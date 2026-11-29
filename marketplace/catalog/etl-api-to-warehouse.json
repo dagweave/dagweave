@@ -1,0 +1,70 @@
+{
+  "workflowId": "etl-api-to-warehouse",
+  "name": "Sync an API into a warehouse",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "apiUrl",
+      "description": "REST endpoint returning the rows to sync"
+    },
+    {
+      "name": "warehouseDsn",
+      "value": "postgres://loader:PASSWORD@warehouse:5432/analytics",
+      "description": "Warehouse DSN the reshaped rows are bulk-loaded into"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "fetch",
+      "typeId": "http-request",
+      "name": "Pull rows from API",
+      "config": {
+        "url": "{{workflow.parameters.apiUrl}}",
+        "method": "GET",
+        "timeoutSeconds": 30
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "transform",
+      "typeId": "run-script",
+      "name": "Reshape rows",
+      "config": {
+        "language": "python",
+        "source": "import csv, io, json\n\nrows = json.loads('''{{inputs.parameters.rows}}''')\nout = io.StringIO()\nwriter = csv.writer(out)\nfor r in rows:\n    writer.writerow([r['id'], r.get('value', 0)])\nprint(out.getvalue(), end='')",
+        "params": ["rows"]
+      },
+      "position": { "x": 260, "y": 0 }
+    },
+    {
+      "id": "load",
+      "typeId": "run-container",
+      "name": "Bulk load to warehouse",
+      "config": {
+        "image": "postgres:16",
+        "command": "sh",
+        "args": ["-c", "echo \"$ROWS\" | psql \"$WAREHOUSE_DSN\" -c \"\\copy staging FROM STDIN WITH (FORMAT csv)\""],
+        "env": [
+          { "name": "WAREHOUSE_DSN", "value": "{{workflow.parameters.warehouseDsn}}" },
+          { "name": "ROWS", "value": "{{inputs.parameters.rows}}" }
+        ],
+        "params": ["rows"]
+      },
+      "position": { "x": 520, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "data",
+      "from": { "nodeId": "fetch", "port": "result" },
+      "to": { "nodeId": "transform", "port": "rows" }
+    },
+    {
+      "id": "e2",
+      "kind": "data",
+      "from": { "nodeId": "transform", "port": "result" },
+      "to": { "nodeId": "load", "port": "rows" }
+    }
+  ]
+}

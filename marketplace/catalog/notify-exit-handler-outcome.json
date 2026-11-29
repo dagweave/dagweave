@@ -1,0 +1,51 @@
+{
+  "workflowId": "notify-exit-handler-outcome",
+  "name": "Post how every run ended to Slack",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "webhookUrl",
+      "description": "Slack incoming webhook URL"
+    }
+  ],
+  "settings": {
+    "onExit": "post-the-outcome"
+  },
+  "nodes": [
+    {
+      "id": "work",
+      "typeId": "run-script",
+      "name": "Do the work",
+      "config": {
+        "language": "bash",
+        "source": "echo \"the work this run exists to do\"\n# Exit non-zero here and the exit handler still posts, reporting the run as Failed.\nexit 0"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [],
+  "rawTemplates": [
+    {
+      "name": "post-the-outcome",
+      "container": {
+        "image": "curlimages/curl:8.22.0",
+        "command": [
+          "sh",
+          "-c"
+        ],
+        "args": [
+          "set -eu\n# Argo runs this once the work is over, whatever the outcome, so a failed or stopped run is posted too.\nsecs=$(printf '%.0f' '{{workflow.duration}}')\ncurl -fsS -X POST -H 'Content-Type: application/json' \\\n  --data \"{\\\"text\\\": \\\"{{workflow.name}} ended {{workflow.status}} after ${secs}s\\\"}\" \\\n  \"$WEBHOOK_URL\"\n"
+        ],
+        "env": [
+          {
+            "name": "WEBHOOK_URL",
+            "value": "{{workflow.parameters.webhookUrl}}"
+          }
+        ]
+      }
+    }
+  ]
+}

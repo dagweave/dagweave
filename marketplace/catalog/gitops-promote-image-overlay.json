@@ -1,0 +1,141 @@
+{
+  "workflowId": "gitops-promote-image-overlay",
+  "name": "Promote an image tag by committing it to an overlay",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "configRepoUrl",
+      "description": "Git repository that holds the Kustomize overlays"
+    },
+    {
+      "name": "revision",
+      "value": "main",
+      "description": "Branch of the config repository to commit to"
+    },
+    {
+      "name": "overlayPath",
+      "description": "Directory holding the kustomization to update, e.g. overlays/staging"
+    },
+    {
+      "name": "image",
+      "description": "Image name as the kustomization refers to it, without a tag"
+    },
+    {
+      "name": "tag",
+      "description": "Tag to promote"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "name": "Check out the config repo",
+      "config": {
+        "repoUrl": "{{workflow.parameters.configRepoUrl}}",
+        "revision": "{{workflow.parameters.revision}}",
+        "gitSecret": "repo-credentials"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "set",
+      "typeId": "run-container",
+      "name": "Set the image tag",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\ncd \"$OVERLAY\"\nkustomize edit set image \"$IMAGE=$IMAGE:$TAG\"\n# A tag that breaks the overlay must fail here, before it is committed.\nkustomize build . > /dev/null\n"
+        ],
+        "env": [
+          {
+            "name": "OVERLAY",
+            "value": "{{workflow.parameters.overlayPath}}"
+          },
+          {
+            "name": "IMAGE",
+            "value": "{{workflow.parameters.image}}"
+          },
+          {
+            "name": "TAG",
+            "value": "{{workflow.parameters.tag}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "push",
+      "typeId": "git-commit-push",
+      "name": "Commit the promotion",
+      "config": {
+        "commitMessage": "chore(deploy): promote the image to {{workflow.parameters.tag}}",
+        "authorName": "dagweave-bot",
+        "authorEmail": "workflow-bot@dagweave.com",
+        "branch": "{{workflow.parameters.revision}}",
+        "gitSecret": "repo-credentials"
+      },
+      "position": {
+        "x": 520,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "data",
+      "from": {
+        "nodeId": "checkout",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "set",
+        "port": "repo"
+      }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": {
+        "nodeId": "checkout",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "set",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e3",
+      "kind": "data",
+      "from": {
+        "nodeId": "set",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "push",
+        "port": "repo"
+      }
+    },
+    {
+      "id": "e4",
+      "kind": "control",
+      "from": {
+        "nodeId": "set",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "push",
+        "port": "in"
+      }
+    }
+  ]
+}

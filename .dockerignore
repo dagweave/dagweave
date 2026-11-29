@@ -1,0 +1,7 @@
+web
+.git
+.beads
+.direnv
+.dolt
+*.db
+result

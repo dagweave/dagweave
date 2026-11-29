@@ -1,0 +1,84 @@
+{
+  "workflowId": "git-roundtrip",
+  "name": "Git round-trip",
+  "params": [
+    {
+      "name": "repoUrl",
+      "value": "https://github.com/example/repo.git",
+      "description": "Repository to clone and push back to"
+    },
+    {
+      "name": "revision",
+      "value": "main",
+      "description": "Branch to clone and push to"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "config": {
+        "repoUrl": "{{workflow.parameters.repoUrl}}",
+        "revision": "{{workflow.parameters.revision}}",
+        "gitSecret": "repo-credentials"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "edit",
+      "typeId": "run-script",
+      "config": {
+        "language": "bash",
+        "source": "echo \"updated by workflow\" >> CHANGELOG.md"
+      },
+      "position": {
+        "x": 220,
+        "y": 0
+      }
+    },
+    {
+      "id": "push",
+      "typeId": "git-commit-push",
+      "config": {
+        "commitMessage": "Automated update",
+        "authorName": "workflow-bot",
+        "authorEmail": "workflow-bot@dagweave.com",
+        "branch": "{{workflow.parameters.revision}}",
+        "gitSecret": "repo-credentials"
+      },
+      "position": {
+        "x": 440,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "data",
+      "from": {
+        "nodeId": "checkout",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "edit",
+        "port": "repo"
+      }
+    },
+    {
+      "id": "e2",
+      "kind": "data",
+      "from": {
+        "nodeId": "edit",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "push",
+        "port": "repo"
+      }
+    }
+  ]
+}

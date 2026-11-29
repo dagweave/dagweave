@@ -1,0 +1,6 @@
+dependencies:
+- name: connector
+  repository: oci://ghcr.io/dagweave/oss
+  version: 0.17.0
+digest: sha256:223d346c9ac565eeadc0aca4ed274c863cb7562a75f798a43e84eac8f47e9679
+generated: "2026-11-29T16:38:26.594603611Z"

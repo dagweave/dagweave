@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Plain container set",
+  "type": "object",
+  "properties": {
+    "images": {
+      "type": "array",
+      "title": "Images",
+      "description": "Container image for each container in the set, in order.",
+      "items": { "type": "string" }
+    }
+  }
+}

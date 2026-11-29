@@ -1,0 +1,28 @@
+{
+  "workflowId": "fanout-numeric-range",
+  "name": "Fan-out over a numeric range",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "workers",
+      "value": "8",
+      "description": "How many parallel instances to fan out over"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "worker",
+      "typeId": "run-container",
+      "name": "Process partition N",
+      "config": {
+        "image": "python:3.12-slim",
+        "command": "python",
+        "args": ["-c", "import sys; print('worker', sys.argv[1], 'of', sys.argv[2])", "{{item}}", "{{workflow.parameters.workers}}"],
+        "workingDir": "/work"
+      },
+      "withSequence": { "count": "{{workflow.parameters.workers}}" },
+      "position": { "x": 0, "y": 0 }
+    }
+  ],
+  "edges": []
+}

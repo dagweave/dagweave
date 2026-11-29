@@ -1,0 +1,26 @@
+{
+  "workflowId": "fanout-matrix-build",
+  "name": "Matrix build across OS and version",
+  "kind": "WorkflowTemplate",
+  "nodes": [
+    {
+      "id": "build",
+      "typeId": "run-container",
+      "name": "Build matrix cell",
+      "config": {
+        "image": "docker:27-cli",
+        "command": "sh",
+        "args": ["-c", "echo building on {{item.os}} with toolchain {{item.version}}"],
+        "workingDir": "/work"
+      },
+      "withItems": [
+        { "os": "linux", "version": "20" },
+        { "os": "linux", "version": "22" },
+        { "os": "windows", "version": "20" },
+        { "os": "windows", "version": "22" }
+      ],
+      "position": { "x": 0, "y": 0 }
+    }
+  ],
+  "edges": []
+}

@@ -1,0 +1,67 @@
+name: dagweave
+
+# The local stack, built from source: `docker compose up --build` at the repo
+# root. `make smoke` runs exactly this and curls it, so the quickstart stays tested.
+#
+# This is the only compose file in the repo.
+#
+# Auth is off (AUTH_ENABLED unset), so the editor opens straight onto the canvas.
+# The compiler is a pure Go library with no service of its own; `go test ./...`
+# exercises it.
+services:
+  postgres:
+    image: postgres:18
+    # Restart on failure. The api opens its pool at boot and calls log.Fatal if it
+    # cannot, and postgres reports healthy once during first-time init and then bounces
+    # the server. Without a restart policy the api can start, be refused, and stay down.
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dagweave
+      POSTGRES_PASSWORD: dagweave
+      POSTGRES_DB: dagweave
+    # postgres:18 keeps the cluster in a version subdirectory, so the volume mounts at
+    # /var/lib/postgresql instead of /var/lib/postgresql/data.
+    volumes:
+      - dagweave-pg:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dagweave -d dagweave"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      # Selects the Postgres store over the in-memory default; db/migrations is
+      # applied on boot.
+      DATABASE_URL: postgres://dagweave:dagweave@postgres:5432/dagweave?sslmode=disable
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    restart: unless-stopped
+    build:
+      context: ./web
+      # Set twice because the two paths to the api resolve it at different times: the
+      # browser's /api calls go through a rewrite Next bakes in at build time, while
+      # app/page.tsx reads the env per request. With either one missing the app still
+      # renders but cannot talk to the api.
+      args:
+        API_INTERNAL_BASE: http://api:8080
+    environment:
+      API_INTERNAL_BASE: http://api:8080
+    # Host 5173 is a holdover from the Vite era, kept so this does not collide with
+    # `npm run dev` on 3000. The container listens on 3000 (web/Dockerfile).
+    ports:
+      - "5173:3000"
+    depends_on:
+      - api
+
+volumes:
+  dagweave-pg:

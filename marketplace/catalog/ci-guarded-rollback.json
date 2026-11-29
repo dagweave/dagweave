@@ -1,0 +1,50 @@
+{
+  "workflowId": "ci-guarded-rollback",
+  "name": "Guarded rollback",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "deployment",
+      "value": "web",
+      "description": "Deployment to roll back"
+    },
+    {
+      "name": "namespace",
+      "value": "default",
+      "description": "Namespace the Deployment lives in"
+    },
+    {
+      "name": "image",
+      "value": "ghcr.io/example/app:v1.2.2",
+      "description": "Known-good image tag to roll back to"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "gate",
+      "typeId": "approval",
+      "name": "Confirm rollback",
+      "config": {},
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "rollback",
+      "typeId": "k8s-resource",
+      "name": "Patch image back",
+      "config": {
+        "action": "patch",
+        "mergeStrategy": "strategic",
+        "manifest": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: {{workflow.parameters.deployment}}\n  namespace: {{workflow.parameters.namespace}}\nspec:\n  template:\n    spec:\n      containers:\n        - name: {{workflow.parameters.deployment}}\n          image: {{workflow.parameters.image}}\n"
+      },
+      "position": { "x": 240, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": { "nodeId": "gate", "port": "out" },
+      "to": { "nodeId": "rollback", "port": "in" }
+    }
+  ]
+}

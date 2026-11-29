@@ -1,0 +1,45 @@
+{
+  "workflowId": "etl-parallel-partitions",
+  "name": "Load many partitions in parallel",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "partitions",
+      "value": "[\"2026-01\", \"2026-02\", \"2026-03\"]",
+      "description": "JSON list of partitions (e.g. months) to extract in parallel"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "extract",
+      "typeId": "run-container",
+      "name": "Extract partition",
+      "config": {
+        "image": "python:3.12-slim",
+        "command": "python",
+        "args": ["-c", "import sys; print('extract + transform partition', sys.argv[1])", "{{item}}"],
+        "workingDir": "/work"
+      },
+      "forEach": { "items": "{{workflow.parameters.partitions}}" },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "load",
+      "typeId": "run-script",
+      "name": "Load into warehouse",
+      "config": {
+        "language": "python",
+        "source": "print('loading all transformed partitions into the warehouse')"
+      },
+      "position": { "x": 280, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": { "nodeId": "extract", "port": "out" },
+      "to": { "nodeId": "load", "port": "in" }
+    }
+  ]
+}

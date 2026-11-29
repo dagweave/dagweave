@@ -1,0 +1,69 @@
+{
+  "workflowId": "gitops-changelog-commit",
+  "name": "Generate changelog and commit",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "repoUrl",
+      "value": "https://github.com/example/app.git",
+      "description": "Repository to generate release notes for"
+    },
+    {
+      "name": "revision",
+      "value": "main",
+      "description": "Branch to read history from and commit back to"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "name": "Check out repo",
+      "config": {
+        "repoUrl": "{{workflow.parameters.repoUrl}}",
+        "revision": "{{workflow.parameters.revision}}",
+        "gitSecret": "repo-credentials"
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "changelog",
+      "typeId": "run-container",
+      "name": "Build changelog from git log",
+      "config": {
+        "image": "alpine/git:2.45.2",
+        "command": "sh",
+        "args": ["-c", "set -e\ngit config --global --add safe.directory /work\ncd /work\n{\n  echo \"# Changelog\"\n  echo\n  echo \"## $(date +%Y-%m-%d)\"\n  echo\n  # Everything since the last tag; with no tag yet, the last 20 commits.\n  if last=$(git describe --tags --abbrev=0 2>/dev/null); then\n    git log --pretty='- %s (%h)' \"$last..HEAD\"\n  else\n    git log --pretty='- %s (%h)' -20\n  fi\n} > CHANGELOG.md"],
+        "workingDir": "/work"
+      },
+      "position": { "x": 240, "y": 0 }
+    },
+    {
+      "id": "push",
+      "typeId": "git-commit-push",
+      "name": "Commit changelog",
+      "config": {
+        "commitMessage": "docs: update changelog",
+        "authorName": "dagweave-bot",
+        "authorEmail": "workflow-bot@dagweave.com",
+        "branch": "{{workflow.parameters.revision}}",
+        "gitSecret": "repo-credentials"
+      },
+      "position": { "x": 480, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "data",
+      "from": { "nodeId": "checkout", "port": "repo" },
+      "to": { "nodeId": "changelog", "port": "repo" }
+    },
+    {
+      "id": "e2",
+      "kind": "data",
+      "from": { "nodeId": "changelog", "port": "repo" },
+      "to": { "nodeId": "push", "port": "repo" }
+    }
+  ]
+}

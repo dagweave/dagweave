@@ -1,0 +1,139 @@
+{
+  "workflowId": "cron-velero-backup-verify",
+  "name": "Back up the cluster with Velero every night and check the backup",
+  "kind": "CronWorkflow",
+  "cron": {
+    "schedule": "0 1 * * *",
+    "timezone": "Etc/UTC",
+    "concurrencyPolicy": "Forbid",
+    "successfulJobsHistoryLimit": 7,
+    "failedJobsHistoryLimit": 3
+  },
+  "params": [
+    {
+      "name": "namespaces",
+      "value": "*",
+      "description": "Namespaces to back up. * backs up every namespace."
+    },
+    {
+      "name": "ttl",
+      "value": "720h0m0s",
+      "description": "How long Velero keeps the backup"
+    },
+    {
+      "name": "veleroNamespace",
+      "value": "velero",
+      "description": "Namespace Velero is installed in"
+    },
+    {
+      "name": "storageLocation",
+      "value": "default",
+      "description": "Velero BackupStorageLocation to write to"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "location",
+      "typeId": "run-container",
+      "name": "Check the storage location",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nphase=$(kubectl -n \"$VELERO_NAMESPACE\" get backupstoragelocation \"$LOCATION\" -o jsonpath='{.status.phase}')\nif [ \"$phase\" != \"Available\" ]; then\n  echo \"storage location $LOCATION is $phase, so a backup written to it could not be restored\"\n  exit 1\nfi\n"
+        ],
+        "env": [
+          {
+            "name": "VELERO_NAMESPACE",
+            "value": "{{workflow.parameters.veleroNamespace}}"
+          },
+          {
+            "name": "LOCATION",
+            "value": "{{workflow.parameters.storageLocation}}"
+          },
+          {
+            "name": "BACKUP",
+            "value": "{{workflow.name}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "backup",
+      "typeId": "k8s-resource",
+      "name": "Back up the cluster",
+      "config": {
+        "action": "create",
+        "manifest": "apiVersion: velero.io/v1\nkind: Backup\nmetadata:\n  name: {{workflow.name}}\n  namespace: {{workflow.parameters.veleroNamespace}}\nspec:\n  includedNamespaces:\n    - '{{workflow.parameters.namespaces}}'\n  storageLocation: {{workflow.parameters.storageLocation}}\n  ttl: {{workflow.parameters.ttl}}\n  snapshotVolumes: true\n",
+        "successCondition": "status.phase == Completed",
+        "failureCondition": "status.phase in (Failed, PartiallyFailed, FailedValidation)"
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "verify",
+      "typeId": "run-container",
+      "name": "Check what was backed up",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nkubectl -n \"$VELERO_NAMESPACE\" get backup \"$BACKUP\" -o json | jq -e '(.status.errors // 0) == 0 and (.status.progress.itemsBackedUp // 0) > 0' > /dev/null || { echo \"backup $BACKUP finished with errors or with nothing in it\"; exit 1; }\nkubectl -n \"$VELERO_NAMESPACE\" get backup \"$BACKUP\" -o json | jq -r '\"backed up \\(.status.progress.itemsBackedUp) items, \\(.status.warnings // 0) warnings\"'\n"
+        ],
+        "env": [
+          {
+            "name": "VELERO_NAMESPACE",
+            "value": "{{workflow.parameters.veleroNamespace}}"
+          },
+          {
+            "name": "LOCATION",
+            "value": "{{workflow.parameters.storageLocation}}"
+          },
+          {
+            "name": "BACKUP",
+            "value": "{{workflow.name}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 520,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": {
+        "nodeId": "location",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "backup",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": {
+        "nodeId": "backup",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "verify",
+        "port": "in"
+      }
+    }
+  ]
+}

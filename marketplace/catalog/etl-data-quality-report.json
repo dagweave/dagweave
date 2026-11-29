@@ -1,0 +1,43 @@
+{
+  "workflowId": "etl-data-quality-report",
+  "name": "Data quality report",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "webhookUrl",
+      "description": "Webhook the quality summary is POSTed to"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "score",
+      "typeId": "run-script",
+      "name": "Run quality checks",
+      "config": {
+        "language": "python",
+        "source": "import json\n# Stand-in checks; a real run would query the warehouse.\nrows = 10000\nnulls = 12\ndupes = 3\nscore = round(100 * (1 - (nulls + dupes) / rows), 2)\nprint(json.dumps({'rows': rows, 'nulls': nulls, 'duplicates': dupes, 'score': score}))"
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "report",
+      "typeId": "http-request",
+      "name": "Publish summary",
+      "config": {
+        "url": "{{workflow.parameters.webhookUrl}}",
+        "method": "POST",
+        "body": "{{tasks.run-quality-checks.outputs.result}}",
+        "timeoutSeconds": 20
+      },
+      "position": { "x": 260, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": { "nodeId": "score", "port": "out" },
+      "to": { "nodeId": "report", "port": "in" }
+    }
+  ]
+}

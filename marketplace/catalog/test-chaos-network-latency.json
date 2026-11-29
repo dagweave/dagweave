@@ -1,0 +1,122 @@
+{
+  "workflowId": "test-chaos-network-latency",
+  "name": "Add network latency with Chaos Mesh and load-test through it",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "namespace",
+      "description": "Namespace of the app to slow down"
+    },
+    {
+      "name": "appName",
+      "description": "Value of the app.kubernetes.io/name label on the pods to slow down"
+    },
+    {
+      "name": "targetUrl",
+      "description": "URL k6 requests during the fault"
+    },
+    {
+      "name": "latency",
+      "value": "200ms",
+      "description": "Delay added to each packet"
+    },
+    {
+      "name": "duration",
+      "value": "2m",
+      "description": "How long the fault lasts, e.g. 2m"
+    },
+    {
+      "name": "p95Ms",
+      "value": "2000",
+      "description": "Highest acceptable 95th percentile response time under the fault, in milliseconds"
+    }
+  ],
+  "settings": {
+    "onExit": "remove-the-fault"
+  },
+  "nodes": [
+    {
+      "id": "inject",
+      "typeId": "k8s-resource",
+      "name": "Inject the latency",
+      "config": {
+        "action": "apply",
+        "manifest": "apiVersion: chaos-mesh.org/v1alpha1\nkind: NetworkChaos\nmetadata:\n  name: latency-{{workflow.name}}\n  namespace: {{workflow.parameters.namespace}}\nspec:\n  action: delay\n  mode: all\n  selector:\n    namespaces:\n      - {{workflow.parameters.namespace}}\n    labelSelectors:\n      app.kubernetes.io/name: {{workflow.parameters.appName}}\n  delay:\n    latency: \"{{workflow.parameters.latency}}\"\n  duration: \"{{workflow.parameters.duration}}\"\n"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "load",
+      "typeId": "run-container",
+      "name": "Load-test through the fault",
+      "config": {
+        "image": "grafana/k6:2.3.0",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\ncat > /tmp/load.js <<'EOF'\nimport http from 'k6/http';\nimport { check } from 'k6';\n\nexport const options = {\n  vus: 10,\n  duration: __ENV.DURATION,\n  thresholds: {\n    http_req_failed: ['rate<0.01'],\n    http_req_duration: ['p(95)<' + __ENV.P95_MS],\n  },\n};\n\nexport default function () {\n  const res = http.get(__ENV.TARGET_URL);\n  check(res, { 'status is 2xx': (r) => r.status >= 200 && r.status < 300 });\n}\nEOF\n# k6 exits non-zero when a threshold is crossed, which fails the step.\nk6 run /tmp/load.js\n"
+        ],
+        "env": [
+          {
+            "name": "TARGET_URL",
+            "value": "{{workflow.parameters.targetUrl}}"
+          },
+          {
+            "name": "P95_MS",
+            "value": "{{workflow.parameters.p95Ms}}"
+          },
+          {
+            "name": "DURATION",
+            "value": "{{workflow.parameters.duration}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": {
+        "nodeId": "inject",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "load",
+        "port": "in"
+      }
+    }
+  ],
+  "rawTemplates": [
+    {
+      "name": "remove-the-fault",
+      "container": {
+        "image": "alpine/k8s:1.36.5",
+        "command": [
+          "sh",
+          "-c"
+        ],
+        "args": [
+          "set -eu\n# Runs whatever the outcome, so the fault never outlives the run.\nkubectl -n \"$NAMESPACE\" delete networkchaos \"latency-$WORKFLOW\" --ignore-not-found\n"
+        ],
+        "env": [
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.parameters.namespace}}"
+          },
+          {
+            "name": "WORKFLOW",
+            "value": "{{workflow.name}}"
+          }
+        ]
+      }
+    }
+  ]
+}

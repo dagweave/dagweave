@@ -1,0 +1,60 @@
+{
+  "workflowId": "provision-namespace",
+  "name": "Provision a namespace with quota and access",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "namespace",
+      "value": "team-alpha",
+      "description": "Namespace to create"
+    },
+    {
+      "name": "team",
+      "value": "team-alpha-admins",
+      "description": "Group granted admin access in the namespace"
+    },
+    {
+      "name": "cpuQuota",
+      "value": "8",
+      "description": "Total CPU the namespace may request"
+    },
+    {
+      "name": "memQuota",
+      "value": "16Gi",
+      "description": "Total memory the namespace may request"
+    },
+    {
+      "name": "role",
+      "value": "admin",
+      "description": "ClusterRole the team is bound to in the namespace"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "gate",
+      "typeId": "approval",
+      "name": "Approve provisioning",
+      "config": {},
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "provision",
+      "typeId": "run-container",
+      "name": "Apply namespace bundle",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": ["-c", "set -eu\nkubectl apply -f - <<'EOF'\napiVersion: v1\nkind: Namespace\nmetadata:\n  name: {{workflow.parameters.namespace}}\n---\napiVersion: v1\nkind: ResourceQuota\nmetadata:\n  name: compute-quota\n  namespace: {{workflow.parameters.namespace}}\nspec:\n  hard:\n    requests.cpu: \"{{workflow.parameters.cpuQuota}}\"\n    requests.memory: \"{{workflow.parameters.memQuota}}\"\n---\napiVersion: rbac.authorization.k8s.io/v1\nkind: RoleBinding\nmetadata:\n  name: team-admin\n  namespace: {{workflow.parameters.namespace}}\nsubjects:\n  - kind: Group\n    name: {{workflow.parameters.team}}\n    apiGroup: rbac.authorization.k8s.io\nroleRef:\n  kind: ClusterRole\n  name: {{workflow.parameters.role}}\n  apiGroup: rbac.authorization.k8s.io\nEOF\n"]
+      },
+      "position": { "x": 240, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": { "nodeId": "gate", "port": "out" },
+      "to": { "nodeId": "provision", "port": "in" }
+    }
+  ]
+}

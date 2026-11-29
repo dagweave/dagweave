@@ -1,0 +1,37 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: stale
+  labels:
+    app.kubernetes.io/managed-by: dagweave
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: done
+          image: <alpine-image>
+          command: ["true"]
+          resources:
+            requests: {memory: 2Mi, cpu: 5m}
+            limits: {memory: 8Mi, cpu: 50m}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: keep
+  labels:
+    app.kubernetes.io/managed-by: someone-else
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: done
+          image: <alpine-image>
+          command: ["true"]
+          resources:
+            requests: {memory: 2Mi, cpu: 5m}
+            limits: {memory: 8Mi, cpu: 50m}

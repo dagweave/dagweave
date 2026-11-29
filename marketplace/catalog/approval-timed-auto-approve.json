@@ -1,0 +1,57 @@
+{
+  "workflowId": "approval-timed-auto-approve",
+  "name": "Timed auto-approve window",
+  "kind": "WorkflowTemplate",
+  "nodes": [
+    {
+      "id": "announce",
+      "typeId": "run-script",
+      "name": "Open the change window",
+      "config": {
+        "language": "bash",
+        "source": "echo \"change scheduled; auto-proceeds in {{workflow.parameters.window}} unless an operator stops the workflow\""
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "hold",
+      "typeId": "approval",
+      "name": "Hold for the window, then auto-resume",
+      "config": {
+        "duration": "{{workflow.parameters.window}}"
+      },
+      "position": { "x": 280, "y": 0 }
+    },
+    {
+      "id": "proceed",
+      "typeId": "run-script",
+      "name": "Proceed with the change",
+      "config": {
+        "language": "bash",
+        "source": "echo \"window elapsed with no objection: applying the change\""
+      },
+      "position": { "x": 560, "y": 0 }
+    }
+  ],
+  "params": [
+    {
+      "name": "window",
+      "value": "30m",
+      "description": "How long to wait before auto-approving (e.g. 30m, 1h)"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": { "nodeId": "announce", "port": "out" },
+      "to": { "nodeId": "hold", "port": "in" }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": { "nodeId": "hold", "port": "out" },
+      "to": { "nodeId": "proceed", "port": "in" }
+    }
+  ]
+}

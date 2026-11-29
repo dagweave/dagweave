@@ -1,0 +1,12 @@
+[
+  {"method": "POST", "path": "/auth", "body": "tok-ci-1"},
+  {"method": "GET", "path": "/api/items", "body": {"items": [1, 2]}},
+  {"method": "GET", "path": "/repos/acme/rel/git/ref/tags/v1.2.3", "body": {}},
+  {"method": "GET", "path": "/repos/acme/rel/releases/tags/v1.2.3", "status": 404, "body": {"message": "Not Found"}},
+  {"method": "POST", "path": "/repos/acme/rel/releases", "status": 201, "body": {"html_url": "http://fake.example/acme/rel/releases/v1.2.3"}},
+  {"method": "GET", "path": "/repos/acme/gate/commits/main", "body": {"sha": "abc123"}},
+  {"method": "GET", "path": "/repos/acme/gate/commits/abc123/check-runs", "body": {"total_count": 1, "check_runs": [{"name": "ci", "conclusion": "success", "status": "completed"}]}},
+  {"method": "GET", "path": "/repos/acme/gate/issues", "body": []},
+  {"method": "POST", "path": "/repos/acme/gate/git/refs", "status": 201, "body": {}},
+  {"method": "POST", "path": "/v1/chat/completions", "body": {"choices": [{"message": {"content": "positive"}}]}}
+]

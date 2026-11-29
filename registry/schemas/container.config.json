@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Plain Container",
+  "type": "object",
+  "properties": {
+    "image": {
+      "type": "string",
+      "title": "Image",
+      "description": "Container image to run",
+      "minLength": 1
+    },
+    "command": {
+      "type": "array",
+      "title": "Command",
+      "description": "Entrypoint override (exec form, e.g. [\"sh\", \"-c\"])",
+      "items": { "type": "string" }
+    },
+    "args": {
+      "type": "array",
+      "title": "Args",
+      "items": { "type": "string" }
+    },
+    "workingDir": {
+      "type": "string",
+      "title": "Working Directory"
+    },
+    "env": {
+      "type": "array",
+      "title": "Environment",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string" },
+          "value": { "type": "string" }
+        }
+      }
+    }
+  }
+}

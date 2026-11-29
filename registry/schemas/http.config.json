@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Plain HTTP",
+  "type": "object",
+  "properties": {
+    "url": {
+      "type": "string",
+      "title": "URL",
+      "description": "URL of the HTTP request"
+    },
+    "method": {
+      "type": "string",
+      "title": "Method",
+      "description": "HTTP method (GET, POST, …)"
+    },
+    "body": {
+      "type": "string",
+      "title": "Body",
+      "description": "Body of the HTTP request"
+    }
+  }
+}

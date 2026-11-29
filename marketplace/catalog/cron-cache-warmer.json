@@ -1,0 +1,32 @@
+{
+  "workflowId": "cron-cache-warmer",
+  "name": "Cache warmer: pre-hit key endpoints",
+  "kind": "CronWorkflow",
+  "cron": {
+    "schedule": "*/15 * * * *",
+    "timezone": "Etc/UTC",
+    "concurrencyPolicy": "Forbid"
+  },
+  "params": [
+    {
+      "name": "endpoints",
+      "value": "",
+      "description": "JSON list of URLs to warm on each run"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "warm",
+      "typeId": "run-container",
+      "name": "Warm one endpoint",
+      "config": {
+        "image": "curlimages/curl:latest",
+        "command": "sh",
+        "args": ["-c", "curl -fsS -o /dev/null -w '%{http_code} {{item}}\\n' \"{{item}}\""]
+      },
+      "forEach": { "items": "{{workflow.parameters.endpoints}}" },
+      "position": { "x": 0, "y": 0 }
+    }
+  ],
+  "edges": []
+}

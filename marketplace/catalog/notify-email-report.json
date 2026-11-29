@@ -1,0 +1,69 @@
+{
+  "workflowId": "notify-email-report",
+  "name": "Email a rendered report over SMTP",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "smtpHost",
+      "description": "SMTP host:port the report is sent through"
+    },
+    {
+      "name": "smtpUser",
+      "description": "SMTP username / envelope sender"
+    },
+    {
+      "name": "smtpPassword",
+      "description": "SMTP password (use a Secret in production)"
+    },
+    {
+      "name": "mailTo",
+      "description": "Recipient address"
+    },
+    {
+      "name": "curlOptions",
+      "value": "",
+      "description": "Extra curl options for the SMTP connection, such as --cacert for a server with a private CA"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "render",
+      "typeId": "run-script",
+      "name": "Render the report",
+      "config": {
+        "language": "python",
+        "source": "# Replace with a real query against your data source.\nrows = {'signups': 128, 'active': 940, 'errors': 3}\nreport = 'Daily report: ' + ', '.join(f'{k}={v}' for k, v in rows.items())\nwith open('/work/report.txt', 'w') as f:\n    f.write(report)\nprint(report)"
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "send",
+      "typeId": "run-container",
+      "name": "Send over SMTP",
+      "config": {
+        "image": "curlimages/curl:8.8.0",
+        "command": "sh",
+        "args": [
+          "-c",
+          "printf 'From: %s\\nTo: %s\\nSubject: Daily report\\n\\n%s\\n' \"$SMTP_USER\" \"$MAIL_TO\" \"$(cat /work/report.txt)\" | curl --silent --show-error --ssl-reqd $CURL_OPTIONS --url \"smtps://$SMTP_HOST\" --mail-from \"$SMTP_USER\" --mail-rcpt \"$MAIL_TO\" --user \"$SMTP_USER:$SMTP_PASSWORD\" --upload-file -"
+        ],
+        "env": [
+          { "name": "SMTP_HOST", "value": "{{workflow.parameters.smtpHost}}" },
+          { "name": "SMTP_USER", "value": "{{workflow.parameters.smtpUser}}" },
+          { "name": "SMTP_PASSWORD", "value": "{{workflow.parameters.smtpPassword}}" },
+          { "name": "MAIL_TO", "value": "{{workflow.parameters.mailTo}}" },
+          { "name": "CURL_OPTIONS", "value": "{{workflow.parameters.curlOptions}}" }
+        ]
+      },
+      "position": { "x": 280, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "data",
+      "from": { "nodeId": "render", "port": "repo" },
+      "to": { "nodeId": "send", "port": "repo" }
+    }
+  ]
+}

@@ -1,0 +1,94 @@
+{
+  "workflowId": "ci-lint-test-parallel",
+  "name": "Lint and unit-test on push",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "repoUrl",
+      "value": "https://github.com/example/app.git",
+      "description": "Repository to check on each push"
+    },
+    {
+      "name": "revision",
+      "value": "main",
+      "description": "Commit the push named. A branch name checks whatever it points at now rather than what was pushed."
+    },
+    {
+      "name": "toolchainImage",
+      "value": "node:22-alpine",
+      "description": "Image both checks run in. It carries the toolchain, so the commands below need nothing installed."
+    }
+  ],
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "name": "Check out the pushed commit",
+      "config": {
+        "repoUrl": "{{workflow.parameters.repoUrl}}",
+        "revision": "{{workflow.parameters.revision}}"
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "lint",
+      "typeId": "run-container",
+      "name": "Lint",
+      "config": {
+        "image": "{{workflow.parameters.toolchainImage}}",
+        "command": "sh",
+        "args": ["-c", "npm ci && npm run lint"],
+        "workingDir": "/work"
+      },
+      "position": { "x": 260, "y": -80 }
+    },
+    {
+      "id": "test",
+      "typeId": "run-container",
+      "name": "Unit tests",
+      "config": {
+        "image": "{{workflow.parameters.toolchainImage}}",
+        "command": "sh",
+        "args": ["-c", "npm ci && npm test"],
+        "workingDir": "/work"
+      },
+      "position": { "x": 260, "y": 80 }
+    },
+    {
+      "id": "scope",
+      "typeId": "run-script",
+      "name": "What a green run means",
+      "config": {
+        "language": "sh",
+        "source": "cat <<'EOF'\n### A green run on this commit means\n\n- `npm run lint` passed, against the commit the push named.\n- `npm test` passed, in the same image.\n\nThat is two commands. Rewrite both lists when you change what runs above.\n\n### It does not mean\n\n- Any other gate passed. Integration suites, browser tests, image builds and\n  dependency scans are all somewhere else, and none of them ran here.\n\nA tick that does not name its own coverage gets read as everything having passed.\nEOF\n"
+      },
+      "position": { "x": 520, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "data",
+      "from": { "nodeId": "checkout", "port": "repo" },
+      "to": { "nodeId": "lint", "port": "repo" }
+    },
+    {
+      "id": "e2",
+      "kind": "data",
+      "from": { "nodeId": "checkout", "port": "repo" },
+      "to": { "nodeId": "test", "port": "repo" }
+    },
+    {
+      "id": "e3",
+      "kind": "data",
+      "from": { "nodeId": "lint", "port": "repo" },
+      "to": { "nodeId": "scope", "port": "repo" }
+    },
+    {
+      "id": "e4",
+      "kind": "control",
+      "from": { "nodeId": "test", "port": "out" },
+      "to": { "nodeId": "scope", "port": "in" }
+    }
+  ]
+}

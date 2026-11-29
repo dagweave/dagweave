@@ -1,0 +1,138 @@
+{
+  "workflowId": "ci-lint-dockerfile-and-chart",
+  "name": "Lint a Dockerfile and a Helm chart in parallel",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "repoUrl",
+      "description": "Repository holding the Dockerfile and the chart"
+    },
+    {
+      "name": "revision",
+      "value": "main",
+      "description": "Branch, tag, or commit SHA to lint"
+    },
+    {
+      "name": "dockerfile",
+      "value": "Dockerfile",
+      "description": "Path to the Dockerfile, relative to the repository root"
+    },
+    {
+      "name": "chartPath",
+      "value": "chart",
+      "description": "Path to the Helm chart, relative to the repository root"
+    },
+    {
+      "name": "failureThreshold",
+      "value": "warning",
+      "description": "Lowest hadolint severity that fails the run: error, warning, info or style"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "name": "Check out the repo",
+      "config": {
+        "repoUrl": "{{workflow.parameters.repoUrl}}",
+        "revision": "{{workflow.parameters.revision}}",
+        "gitSecret": "repo-credentials"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "hadolint",
+      "typeId": "run-container",
+      "name": "Lint the Dockerfile",
+      "config": {
+        "image": "hadolint/hadolint:v2.15.1-alpine",
+        "command": "hadolint",
+        "args": [
+          "--failure-threshold",
+          "{{workflow.parameters.failureThreshold}}",
+          "{{workflow.parameters.dockerfile}}"
+        ]
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "helm",
+      "typeId": "run-container",
+      "name": "Lint the chart",
+      "config": {
+        "image": "alpine/helm:3.21.4",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nhelm lint \"$CHART\" --strict\n# Rendering catches template errors that lint lets through.\nhelm template lint-check \"$CHART\" > /dev/null\n"
+        ],
+        "env": [
+          {
+            "name": "CHART",
+            "value": "{{workflow.parameters.chartPath}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 260,
+        "y": 140
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "data",
+      "from": {
+        "nodeId": "checkout",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "hadolint",
+        "port": "repo"
+      }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": {
+        "nodeId": "checkout",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "hadolint",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e3",
+      "kind": "data",
+      "from": {
+        "nodeId": "checkout",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "helm",
+        "port": "repo"
+      }
+    },
+    {
+      "id": "e4",
+      "kind": "control",
+      "from": {
+        "nodeId": "checkout",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "helm",
+        "port": "in"
+      }
+    }
+  ]
+}

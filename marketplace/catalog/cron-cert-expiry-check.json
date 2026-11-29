@@ -1,0 +1,59 @@
+{
+  "workflowId": "cron-cert-expiry-check",
+  "name": "TLS certificate expiry check with alert",
+  "kind": "CronWorkflow",
+  "cron": {
+    "schedule": "0 8 * * *",
+    "timezone": "Etc/UTC",
+    "concurrencyPolicy": "Replace"
+  },
+  "params": [
+    {
+      "name": "host",
+      "value": "",
+      "description": "host:port whose TLS certificate to inspect"
+    },
+    {
+      "name": "webhookUrl",
+      "value": "",
+      "description": "Webhook to notify when the certificate is expiring soon"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "check",
+      "typeId": "run-container",
+      "name": "Check days until expiry",
+      "config": {
+        "image": "python:3.12-slim",
+        "command": "bash",
+        "args": [
+          "-c",
+          "host='{{workflow.parameters.host}}'\ncert=$(echo | openssl s_client -servername \"${host%:*}\" -connect \"$host\" 2>/dev/null | openssl x509 2>/dev/null)\n[ -n \"$cert\" ] || { echo \"no certificate from $host\" >&2; exit 1; }\necho \"$cert\" | openssl x509 -noout -enddate >&2\nif echo \"$cert\" | openssl x509 -noout -checkend $((14 * 86400)) >/dev/null; then echo OK; else echo EXPIRING; fi"
+        ]
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "notify",
+      "typeId": "http-request",
+      "name": "Alert if expiring soon",
+      "config": {
+        "url": "{{workflow.parameters.webhookUrl}}",
+        "method": "POST",
+        "body": "{\"text\": \"TLS certificate for {{workflow.parameters.host}} is expiring soon\"}",
+        "timeoutSeconds": 15
+      },
+      "when": "\"{{tasks.check-days-until-expiry.outputs.result}}\" == \"EXPIRING\"",
+      "position": { "x": 260, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": { "nodeId": "check", "port": "out" },
+      "to": { "nodeId": "notify", "port": "in" }
+    }
+  ]
+}

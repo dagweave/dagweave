@@ -1,0 +1,28 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kube-bench-tree
+data:
+  kubelet.kubeconfig: |
+    apiVersion: v1
+    kind: Config
+    clusters:
+      - name: local
+        cluster: {server: "https://127.0.0.1:6443", certificate-authority: /var/lib/rancher/k3s/agent/client-ca.crt}
+    contexts:
+      - name: local
+        context: {cluster: local, user: kubelet}
+    current-context: local
+    users:
+      - name: kubelet
+        user: {}
+  kubeproxy.kubeconfig: |
+    apiVersion: v1
+    kind: Config
+    clusters:
+      - name: local
+        cluster: {server: "https://127.0.0.1:6443"}
+  client-ca.crt: |
+    -----BEGIN CERTIFICATE-----
+    stand-in file for the benchmark's file checks
+    -----END CERTIFICATE-----

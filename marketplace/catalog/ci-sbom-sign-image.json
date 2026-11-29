@@ -1,0 +1,282 @@
+{
+  "workflowId": "ci-sbom-sign-image",
+  "name": "Generate an SBOM, attach it to an image and sign it",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "image",
+      "description": "Image to attest and sign, by digest where you can, e.g. ghcr.io/your-org/app@sha256:<digest>"
+    },
+    {
+      "name": "insecureRegistry",
+      "value": "false",
+      "description": "true lets cosign talk to a registry served over plain HTTP"
+    },
+    {
+      "name": "signingConfig",
+      "value": "true",
+      "description": "false stops cosign using the public Sigstore signing config, for a private or air-gapped setup"
+    },
+    {
+      "name": "tlogUpload",
+      "value": "true",
+      "description": "false keeps signatures out of the Rekor transparency log"
+    },
+    {
+      "name": "ignoreTlog",
+      "value": "false",
+      "description": "true verifies without a transparency log entry, to match tlogUpload=false"
+    }
+  ],
+  "settings": {
+    "volumes": [
+      {
+        "name": "registry-auth",
+        "source": {
+          "secret": {
+            "secretName": "registry-push",
+            "items": [
+              {
+                "key": ".dockerconfigjson",
+                "path": "config.json"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "nodes": [
+    {
+      "id": "sbom",
+      "typeId": "run-container",
+      "name": "Generate the SBOM",
+      "config": {
+        "image": "anchore/syft:v1.54.1",
+        "command": "/syft",
+        "args": [
+          "scan",
+          "{{workflow.parameters.image}}",
+          "-o",
+          "cyclonedx-json=/work/sbom.cdx.json"
+        ],
+        "env": [
+          {
+            "name": "DOCKER_CONFIG",
+            "value": "/registry-auth"
+          },
+          {
+            "name": "SYFT_REGISTRY_INSECURE_USE_HTTP",
+            "value": "{{workflow.parameters.insecureRegistry}}"
+          }
+        ]
+      },
+      "advanced": {
+        "retryLimit": 2,
+        "retryPolicy": "Always",
+        "retryBackoffDuration": "10s",
+        "retryBackoffFactor": 2,
+        "volumeMounts": [
+          {
+            "name": "registry-auth",
+            "mountPath": "/registry-auth",
+            "readOnly": true
+          }
+        ]
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "attest",
+      "typeId": "run-container",
+      "name": "Attach the SBOM to the image",
+      "config": {
+        "image": "ghcr.io/sigstore/cosign/cosign:v3.1.3",
+        "command": "cosign",
+        "args": [
+          "attest",
+          "--yes",
+          "--key",
+          "env://COSIGN_PRIVATE_KEY",
+          "--use-signing-config={{workflow.parameters.signingConfig}}",
+          "--tlog-upload={{workflow.parameters.tlogUpload}}",
+          "--allow-insecure-registry={{workflow.parameters.insecureRegistry}}",
+          "--type",
+          "cyclonedx",
+          "--predicate",
+          "/work/sbom.cdx.json",
+          "{{workflow.parameters.image}}"
+        ],
+        "env": [
+          {
+            "name": "DOCKER_CONFIG",
+            "value": "/registry-auth"
+          }
+        ]
+      },
+      "advanced": {
+        "retryLimit": 2,
+        "retryPolicy": "Always",
+        "retryBackoffDuration": "10s",
+        "retryBackoffFactor": 2,
+        "envFrom": [
+          {
+            "secret": "cosign-key"
+          }
+        ],
+        "volumeMounts": [
+          {
+            "name": "registry-auth",
+            "mountPath": "/registry-auth",
+            "readOnly": true
+          }
+        ]
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "sign",
+      "typeId": "run-container",
+      "name": "Sign the image",
+      "config": {
+        "image": "ghcr.io/sigstore/cosign/cosign:v3.1.3",
+        "command": "cosign",
+        "args": [
+          "sign",
+          "--yes",
+          "--key",
+          "env://COSIGN_PRIVATE_KEY",
+          "--use-signing-config={{workflow.parameters.signingConfig}}",
+          "--tlog-upload={{workflow.parameters.tlogUpload}}",
+          "--allow-insecure-registry={{workflow.parameters.insecureRegistry}}",
+          "{{workflow.parameters.image}}"
+        ],
+        "env": [
+          {
+            "name": "DOCKER_CONFIG",
+            "value": "/registry-auth"
+          }
+        ]
+      },
+      "advanced": {
+        "retryLimit": 2,
+        "retryPolicy": "Always",
+        "retryBackoffDuration": "10s",
+        "retryBackoffFactor": 2,
+        "envFrom": [
+          {
+            "secret": "cosign-key"
+          }
+        ],
+        "volumeMounts": [
+          {
+            "name": "registry-auth",
+            "mountPath": "/registry-auth",
+            "readOnly": true
+          }
+        ]
+      },
+      "position": {
+        "x": 520,
+        "y": 0
+      }
+    },
+    {
+      "id": "verify",
+      "typeId": "run-container",
+      "name": "Verify the signature",
+      "config": {
+        "image": "ghcr.io/sigstore/cosign/cosign:v3.1.3",
+        "command": "cosign",
+        "args": [
+          "verify",
+          "--key",
+          "env://COSIGN_PUBLIC_KEY",
+          "--insecure-ignore-tlog={{workflow.parameters.ignoreTlog}}",
+          "--allow-insecure-registry={{workflow.parameters.insecureRegistry}}",
+          "{{workflow.parameters.image}}"
+        ],
+        "env": [
+          {
+            "name": "DOCKER_CONFIG",
+            "value": "/registry-auth"
+          }
+        ]
+      },
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "cosign-key"
+          }
+        ],
+        "volumeMounts": [
+          {
+            "name": "registry-auth",
+            "mountPath": "/registry-auth",
+            "readOnly": true
+          }
+        ]
+      },
+      "position": {
+        "x": 780,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "data",
+      "from": {
+        "nodeId": "sbom",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "attest",
+        "port": "repo"
+      }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": {
+        "nodeId": "sbom",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "attest",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e3",
+      "kind": "control",
+      "from": {
+        "nodeId": "attest",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "sign",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e4",
+      "kind": "control",
+      "from": {
+        "nodeId": "sign",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "verify",
+        "port": "in"
+      }
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Plain Script",
+  "type": "object",
+  "properties": {
+    "image": {
+      "type": "string",
+      "title": "Image",
+      "description": "Container image the script runs in",
+      "minLength": 1
+    },
+    "command": {
+      "type": "array",
+      "title": "Command",
+      "description": "Interpreter (exec form, e.g. [\"bash\"] or [\"python\"])",
+      "items": { "type": "string" }
+    },
+    "source": {
+      "type": "string",
+      "title": "Source",
+      "description": "The script body executed by the interpreter",
+      "format": "multiline"
+    },
+    "workingDir": {
+      "type": "string",
+      "title": "Working Directory"
+    },
+    "env": {
+      "type": "array",
+      "title": "Environment",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string" },
+          "value": { "type": "string" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,103 @@
+{
+  "workflowId": "approval-data-fix",
+  "name": "Preview then approve a data fix",
+  "kind": "WorkflowTemplate",
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "name": "Check out the migrations",
+      "config": {
+        "repoUrl": "{{workflow.parameters.repoUrl}}",
+        "revision": "{{workflow.parameters.revision}}"
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "preview",
+      "typeId": "run-container",
+      "name": "Preview the data change",
+      "config": {
+        "image": "migrate/migrate:v4.19.1",
+        "command": "sh",
+        "args": ["-c", "set -eu\ncd \"/work/$MIGRATIONS\"\n# migrate prints the applied version, with (dirty) after it when an earlier run stopped partway through a migration.\nout=$(migrate -path . -database \"$DATABASE_URL\" version 2>&1) || true\necho \"current version: $out\"\ncase \"$out\" in\n  *dirty*) echo \"an earlier migration stopped partway. Repair the schema and force the version before approving.\" >&2; exit 1 ;;\nesac\ncurrent=$(echo \"$out\" | grep -Eo '^[0-9]+' || echo 0)\necho \"migrations the approval would apply:\"\nfor f in *.up.*; do\n  if [ \"${f%%_*}\" -gt \"$current\" ]; then echo \"--- $f\"; cat \"$f\"; fi\ndone\n"],
+        "workingDir": "/work",
+        "env": [
+          { "name": "MIGRATIONS", "value": "{{workflow.parameters.migrationsPath}}" }
+        ]
+      },
+      "advanced": {
+        "envFrom": [{ "secret": "database-url" }]
+      },
+      "position": { "x": 280, "y": 0 }
+    },
+    {
+      "id": "gate",
+      "typeId": "approval",
+      "name": "Approve the migration",
+      "config": {},
+      "position": { "x": 560, "y": 0 }
+    },
+    {
+      "id": "migrate",
+      "typeId": "run-container",
+      "name": "Run the migration",
+      "config": {
+        "image": "migrate/migrate:v4.19.1",
+        "command": "sh",
+        "args": ["-c", "set -eu\nmigrate -path \"/work/$MIGRATIONS\" -database \"$DATABASE_URL\" up\n"],
+        "workingDir": "/work",
+        "env": [
+          { "name": "MIGRATIONS", "value": "{{workflow.parameters.migrationsPath}}" }
+        ]
+      },
+      "advanced": {
+        "envFrom": [{ "secret": "database-url" }]
+      },
+      "position": { "x": 840, "y": 0 }
+    }
+  ],
+  "params": [
+    {
+      "name": "repoUrl",
+      "value": "https://github.com/example/app.git",
+      "description": "Repository holding the migrations"
+    },
+    {
+      "name": "revision",
+      "value": "main",
+      "description": "Branch, tag, or commit SHA whose migrations are previewed and applied"
+    },
+    {
+      "name": "migrationsPath",
+      "value": "migrations",
+      "description": "Directory of golang-migrate files, relative to the repository root"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "data",
+      "from": { "nodeId": "checkout", "port": "repo" },
+      "to": { "nodeId": "preview", "port": "repo" }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": { "nodeId": "preview", "port": "out" },
+      "to": { "nodeId": "gate", "port": "in" }
+    },
+    {
+      "id": "e3",
+      "kind": "control",
+      "from": { "nodeId": "gate", "port": "out" },
+      "to": { "nodeId": "migrate", "port": "in" }
+    },
+    {
+      "id": "e4",
+      "kind": "data",
+      "from": { "nodeId": "checkout", "port": "repo" },
+      "to": { "nodeId": "migrate", "port": "repo" }
+    }
+  ]
+}

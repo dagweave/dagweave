@@ -1,0 +1,230 @@
+{
+  "workflowId": "release-readiness-gate",
+  "name": "Check a release is ready, approve it, then tag it",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "repository",
+      "description": "Repository as owner/name"
+    },
+    {
+      "name": "ref",
+      "value": "main",
+      "description": "Branch or commit to release"
+    },
+    {
+      "name": "tag",
+      "description": "Tag to create on the checked commit, e.g. v1.4.0"
+    },
+    {
+      "name": "blockerLabel",
+      "value": "release-blocker",
+      "description": "Label that marks an open issue as blocking the release"
+    },
+    {
+      "name": "apiUrl",
+      "value": "https://api.github.com",
+      "description": "GitHub API base URL. Change it for GitHub Enterprise Server."
+    }
+  ],
+  "nodes": [
+    {
+      "id": "ci",
+      "typeId": "run-container",
+      "name": "Check the commit's checks",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nsha=$(curl -fsS -H \"Authorization: Bearer $GITHUB_TOKEN\" -H \"Accept: application/vnd.github+json\" \"$API/repos/$REPO/commits/$REF\" | jq -r .sha)\nchecks=$(curl -fsS -H \"Authorization: Bearer $GITHUB_TOKEN\" -H \"Accept: application/vnd.github+json\" \"$API/repos/$REPO/commits/$sha/check-runs?per_page=100\")\nbad=$(printf '%s' \"$checks\" | jq -r '.check_runs[] | select(.conclusion != \"success\" and .conclusion != \"skipped\" and .conclusion != \"neutral\") | \"\\(.name): \\(.conclusion // .status)\"')\nif [ -n \"$bad\" ]; then\n  echo \"$sha is not green:\"\n  echo \"$bad\"\n  exit 1\nfi\nif [ \"$(printf '%s' \"$checks\" | jq .total_count)\" -eq 0 ]; then\n  echo \"$sha has no checks, so there is nothing to say it is ready\"\n  exit 1\nfi\necho \"every check on $sha passed\"\n# The tag step takes this file, so it tags exactly the commit that was checked.\nprintf '%s' \"$sha\" > /work/sha\n"
+        ],
+        "env": [
+          {
+            "name": "REPO",
+            "value": "{{workflow.parameters.repository}}"
+          },
+          {
+            "name": "REF",
+            "value": "{{workflow.parameters.ref}}"
+          },
+          {
+            "name": "TAG",
+            "value": "{{workflow.parameters.tag}}"
+          },
+          {
+            "name": "LABEL",
+            "value": "{{workflow.parameters.blockerLabel}}"
+          },
+          {
+            "name": "API",
+            "value": "{{workflow.parameters.apiUrl}}"
+          }
+        ]
+      },
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "github-token"
+          }
+        ]
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "blockers",
+      "typeId": "run-container",
+      "name": "Check for blocking issues",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nopen=$(curl -fsS --get -H \"Authorization: Bearer $GITHUB_TOKEN\" -H \"Accept: application/vnd.github+json\" --data-urlencode \"labels=$LABEL\" --data-urlencode \"state=open\" \"$API/repos/$REPO/issues\" | jq -r '.[] | select(has(\"pull_request\") | not) | \"#\\(.number) \\(.title)\"')\nif [ -n \"$open\" ]; then\n  echo \"open issues labelled $LABEL:\"\n  echo \"$open\"\n  exit 1\nfi\necho \"no open issues labelled $LABEL\"\n"
+        ],
+        "env": [
+          {
+            "name": "REPO",
+            "value": "{{workflow.parameters.repository}}"
+          },
+          {
+            "name": "REF",
+            "value": "{{workflow.parameters.ref}}"
+          },
+          {
+            "name": "TAG",
+            "value": "{{workflow.parameters.tag}}"
+          },
+          {
+            "name": "LABEL",
+            "value": "{{workflow.parameters.blockerLabel}}"
+          },
+          {
+            "name": "API",
+            "value": "{{workflow.parameters.apiUrl}}"
+          }
+        ]
+      },
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "github-token"
+          }
+        ]
+      },
+      "position": {
+        "x": 0,
+        "y": 140
+      }
+    },
+    {
+      "id": "approve",
+      "typeId": "approval",
+      "name": "Approve the release",
+      "config": {},
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "tag",
+      "typeId": "run-container",
+      "name": "Tag the checked commit",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nsha=$(cat /work/sha)\nbody=$(jq -n --arg ref \"refs/tags/$TAG\" --arg sha \"$sha\" '{ref: $ref, sha: $sha}')\ncurl -fsS -X POST -H \"Authorization: Bearer $GITHUB_TOKEN\" -H \"Accept: application/vnd.github+json\" -d \"$body\" \"$API/repos/$REPO/git/refs\" > /dev/null\necho \"tagged $sha as $TAG\"\n"
+        ],
+        "env": [
+          {
+            "name": "REPO",
+            "value": "{{workflow.parameters.repository}}"
+          },
+          {
+            "name": "REF",
+            "value": "{{workflow.parameters.ref}}"
+          },
+          {
+            "name": "TAG",
+            "value": "{{workflow.parameters.tag}}"
+          },
+          {
+            "name": "LABEL",
+            "value": "{{workflow.parameters.blockerLabel}}"
+          },
+          {
+            "name": "API",
+            "value": "{{workflow.parameters.apiUrl}}"
+          }
+        ]
+      },
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "github-token"
+          }
+        ]
+      },
+      "position": {
+        "x": 520,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": {
+        "nodeId": "ci",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "approve",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": {
+        "nodeId": "blockers",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "approve",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e3",
+      "kind": "control",
+      "from": {
+        "nodeId": "approve",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "tag",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e4",
+      "kind": "data",
+      "from": {
+        "nodeId": "ci",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "tag",
+        "port": "repo"
+      }
+    }
+  ]
+}

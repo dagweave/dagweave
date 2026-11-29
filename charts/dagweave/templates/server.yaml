@@ -1,0 +1,343 @@
+{{- $fullname := include "dagweave.fullname" . }}
+{{- $sel := dict "root" . "component" "server" }}
+{{- $embedded := include "dagweave.embedded" . }}
+{{- /* What the connector chart's own helpers see, so the names here match the ones it renders. */}}
+{{- $cx := dict "Values" .Values.connector "Release" .Release "Chart" (dict "Name" "connector") }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fullname }}-server
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dagweave.labels" . | nindent 4 }}
+    app.kubernetes.io/component: server
+spec:
+  # One replica: the boot-time seeding and the in-process schedulers are proved on one.
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "dagweave.selector" $sel | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "dagweave.selector" $sel | nindent 8 }}
+      annotations:
+        # The server reads these at boot only.
+        checksum/values: {{ toJson .Values | sha256sum }}
+    spec:
+      {{- if $embedded }}
+      # The connector in this process acts with the connector chart's RBAC.
+      serviceAccountName: {{ include "connector.serviceAccountName" $cx }}
+      {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: server
+          image: {{ include "dagweave.image" (dict "root" . "image" .Values.server.image "component" "server") }}
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: metrics
+              containerPort: 9464
+            {{- if $embedded }}
+            {{- if .Values.connector.logForwarder.enabled }}
+            - name: logfwd
+              containerPort: {{ .Values.connector.logForwarder.port }}
+            {{- end }}
+            {{- if .Values.connector.otlpReceiver.enabled }}
+            - name: otlp
+              containerPort: {{ .Values.connector.otlpReceiver.port }}
+            {{- end }}
+            {{- end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.server.database.secretName }}
+                  key: {{ .Values.server.database.key }}
+            # Its own port, which the Service exposes and no Ingress or Gateway route points at.
+            - name: METRICS_ADDR
+              value: ":9464"
+            - name: APP_BASE_URL
+              value: {{ .Values.appUrl | trimSuffix "/" | quote }}
+            - name: ALLOWED_ORIGINS
+              value: {{ .Values.appUrl | trimSuffix "/" | quote }}
+            - name: PUBLIC_DAGWEAVE_ENDPOINT
+              value: {{ .Values.appUrl | trimSuffix "/" | quote }}
+            - name: WEBAUTHN_RP_ID
+              value: {{ include "dagweave.host" .Values.appUrl | splitList ":" | first | quote }}
+            - name: WEBAUTHN_RP_ORIGINS
+              value: {{ .Values.appUrl | trimSuffix "/" | quote }}
+            - name: ARTIFACT_ORIGIN
+              value: {{ .Values.artifactUrl | trimSuffix "/" | quote }}
+            - name: AUTH_ENABLED
+              value: "true"
+            - name: TEAMS_ENABLED
+              value: "true"
+            - name: AUDIT_ENABLED
+              value: "true"
+            # Without this a member's team role gates nothing: a viewer can edit,
+            # delete and run. It turns on the built-in role checker.
+            - name: RBAC_ENABLED
+              value: "true"
+            # Accounts come from the admin's invites, not a public form.
+            - name: PUBLIC_SIGNUP_ENABLED
+              value: "false"
+            - name: ADMIN_EMAIL
+              value: {{ .Values.server.admin.email | quote }}
+            - name: ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.server.admin.passwordSecretName }}
+                  key: {{ .Values.server.admin.passwordKey }}
+            - name: RUN_UPLOAD_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "dagweave.generatedSecret" . }}
+                  key: run-upload-secret
+            {{- with .Values.server.team.name }}
+            - name: TEAM_NAME
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if .Values.server.team.apiToken }}
+            - name: TEAM_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "dagweave.generatedSecret" . }}
+                  key: team-api-token
+            {{- end }}
+            {{- if .Values.installConnector }}
+            - name: CONNECTOR_ENROLMENT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.connector.enrollment.secretName }}
+                  key: enrollment-token
+            {{- end }}
+            {{- if $embedded }}
+            # The connector runs in this process. These carry what the connector chart
+            # passes its own Deployment as flags.
+            - name: CONNECTOR_EMBEDDED
+              value: "true"
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: CONNECTOR_IDENTITY_SECRET
+              value: {{ include "connector.identitySecretName" $cx | quote }}
+            {{- with include "connector.targetNames" $cx | fromJsonArray }}
+            - name: CONNECTOR_TARGET_NAMESPACES
+              value: {{ join "," . | quote }}
+            {{- end }}
+            {{- if .Values.connector.runIdentity.templates }}
+            - name: CONNECTOR_RUN_IDENTITY_NAMESPACES
+              value: {{ join "," .Values.connector.runIdentity.namespaces | quote }}
+            {{- end }}
+            {{- if .Values.connector.logForwarder.enabled }}
+            - name: CONNECTOR_LOG_FORWARD_ADDR
+              value: {{ printf ":%v" .Values.connector.logForwarder.port | quote }}
+            {{- end }}
+            {{- if .Values.connector.otlpReceiver.enabled }}
+            - name: CONNECTOR_OTLP_ADDR
+              value: {{ printf ":%v" .Values.connector.otlpReceiver.port | quote }}
+            {{- end }}
+            {{- if and .Values.connector.features.logs .Values.connector.logs.sink.loki.dagweaveHosted }}
+            - name: ADOPTED_RUN_LOGS
+              value: "true"
+            {{- end }}
+            {{- /* dig, so a connector chart older than argoServer renders as it did. A private CA for argo-server goes in connector.dagweaveCA, which this pod already trusts. */}}
+            {{- with .Values.connector.argoServer }}
+            {{- if .url }}
+            - name: ARGO_SERVER_URL
+              value: {{ .url | quote }}
+            {{- with (.tokenSecret | default dict) }}
+            {{- if .name }}
+            - name: ARGO_SERVER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .name }}
+                  key: {{ .key | default "token" }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
+            {{- with .Values.server.lokiUrl }}
+            - name: LOKI_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if .Values.server.google.clientId }}
+            - name: GOOGLE_CLIENT_ID
+              value: {{ .Values.server.google.clientId | quote }}
+            - name: GOOGLE_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.server.google.secretName }}
+                  key: {{ .Values.server.google.key }}
+            - name: GOOGLE_OAUTH_REDIRECT_URL
+              value: {{ printf "%s/api/auth/google/callback" (.Values.appUrl | trimSuffix "/") | quote }}
+            {{- end }}
+            {{- with .Values.server.github }}
+            {{- if .appId }}
+            - name: GITHUB_APP_ID
+              value: {{ .appId | int64 | toString | quote }}
+            - name: GITHUB_APP_CLIENT_ID
+              value: {{ .clientId | quote }}
+            - name: GITHUB_APP_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .secretName }}
+                  key: private-key
+            - name: GITHUB_APP_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .secretName }}
+                  key: client-secret
+            - name: GITHUB_WEBHOOK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .secretName }}
+                  key: webhook-secret
+            {{- end }}
+            {{- end }}
+            {{- with .Values.server.oidc }}
+            {{- if .issuer }}
+            - name: OIDC_ISSUER
+              value: {{ .issuer | quote }}
+            - name: OIDC_CLIENT_ID
+              value: {{ .clientId | quote }}
+            - name: OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .secretName }}
+                  key: {{ .key }}
+            - name: OIDC_REDIRECT_URL
+              value: {{ printf "%s/api/auth/oidc/callback" ($.Values.appUrl | trimSuffix "/") | quote }}
+            - name: OIDC_SCOPES
+              value: {{ .scopes | quote }}
+            - name: OIDC_GROUPS_CLAIM
+              value: {{ .groupsClaim | quote }}
+            {{- with .name }}
+            - name: OIDC_NAME
+              value: {{ . | quote }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
+            {{- with .Values.server.saml }}
+            {{- if .metadataUrl }}
+            - name: SAML_IDP_METADATA_URL
+              value: {{ .metadataUrl | quote }}
+            - name: SAML_SP_CERT
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .secretName }}
+                  key: tls.crt
+            - name: SAML_SP_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .secretName }}
+                  key: tls.key
+            - name: SAML_GROUPS_ATTRIBUTE
+              value: {{ .groupsAttribute | quote }}
+            - name: SAML_EMAIL_ATTRIBUTE
+              value: {{ .emailAttribute | quote }}
+            {{- with .name }}
+            - name: SAML_NAME
+              value: {{ . | quote }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
+            {{- with .Values.server.trustedProxies }}
+            - name: TRUSTED_PROXIES
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.connector.dagweaveCA.secretName }}
+            - name: SSL_CERT_DIR
+              value: /etc/dagweave-ca:/etc/ssl/certs
+            {{- end }}
+            {{- with .Values.server.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- if .Values.connector.dagweaveCA.secretName }}
+          volumeMounts:
+            - name: dagweave-ca
+              mountPath: /etc/dagweave-ca
+              readOnly: true
+          {{- end }}
+          # The server waits up to five minutes for its database before it listens.
+          startupProbe:
+            httpGet:
+              path: /api/version
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /api/version
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /api/version
+              port: http
+            initialDelaySeconds: 10
+          {{- with .Values.server.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with .Values.connector.dagweaveCA }}{{ if .secretName }}
+      volumes:
+        - name: dagweave-ca
+          secret:
+            secretName: {{ .secretName }}
+            items:
+              - key: {{ .key }}
+                path: {{ .key }}
+      {{- end }}{{ end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fullname }}-server
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dagweave.labels" . | nindent 4 }}
+    app.kubernetes.io/component: server
+  {{- with .Values.server.serviceAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  selector:
+    {{- include "dagweave.selector" $sel | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+    - name: metrics
+      port: 9464
+      targetPort: metrics
+    # The same server, named apart so the connector Ingress gets its own upstream. See
+    # ingress.connectorAnnotations.
+    - name: rpc
+      port: 8081
+      targetPort: http
+      {{- if .Values.gateway.enabled }}
+      # Says the server speaks HTTP/2 without TLS here. Envoy Gateway v1.10.0 passes helm
+      # test with and without it.
+      appProtocol: kubernetes.io/h2c
+      {{- end }}

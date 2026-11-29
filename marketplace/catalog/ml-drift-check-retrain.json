@@ -1,0 +1,183 @@
+{
+  "workflowId": "ml-drift-check-retrain",
+  "name": "Retrain a model when its input data drifts",
+  "kind": "CronWorkflow",
+  "cron": {
+    "schedule": "0 5 * * 1",
+    "timezone": "Etc/UTC",
+    "concurrencyPolicy": "Forbid",
+    "successfulJobsHistoryLimit": 7,
+    "failedJobsHistoryLimit": 3
+  },
+  "params": [
+    {
+      "name": "repoUrl",
+      "value": "",
+      "description": "Repository to check out"
+    },
+    {
+      "name": "revision",
+      "value": "main",
+      "description": "Branch, tag, or commit SHA to use"
+    },
+    {
+      "name": "image",
+      "value": "python:3.12-slim",
+      "description": "Image the drift check and training run in. requirements.txt is installed on top of it."
+    },
+    {
+      "name": "driftThreshold",
+      "value": "0.2",
+      "description": "Drift score above which the model is retrained"
+    },
+    {
+      "name": "modelUri",
+      "value": "",
+      "description": "Object-storage prefix the retrained model is written to, e.g. s3://my-models/churn"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "name": "Check out the repository",
+      "config": {
+        "repoUrl": "{{workflow.parameters.repoUrl}}",
+        "revision": "{{workflow.parameters.revision}}"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "drift",
+      "typeId": "run-container",
+      "name": "Measure input drift",
+      "config": {
+        "image": "{{workflow.parameters.image}}",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\npip install --no-cache-dir -r requirements.txt\n# src.drift compares live features with the training set and prints the score, a bare number, as its last line.\npython -m src.drift > /tmp/drift.log\ncat /tmp/drift.log\nmkdir -p /tmp/dagweave\ntail -n 1 /tmp/drift.log > /tmp/dagweave/result\n"
+        ],
+        "workingDir": "/work"
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "retrain",
+      "typeId": "run-container",
+      "name": "Retrain the model",
+      "config": {
+        "image": "{{workflow.parameters.image}}",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\npip install --no-cache-dir -r requirements.txt\n[ -n \"$MODEL_URI\" ] || { echo \"set the modelUri parameter\"; exit 1; }\npython -m src.train --out \"$MODEL_URI/$(date -u +%Y%m%dT%H%M%SZ)\"\n"
+        ],
+        "workingDir": "/work",
+        "env": [
+          {
+            "name": "MODEL_URI",
+            "value": "{{workflow.parameters.modelUri}}"
+          }
+        ]
+      },
+      "when": "{{tasks.measure-input-drift.outputs.parameters.result}} > {{workflow.parameters.driftThreshold}}",
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "model-storage-credentials"
+          }
+        ]
+      },
+      "position": {
+        "x": 520,
+        "y": 0
+      }
+    },
+    {
+      "id": "keep",
+      "typeId": "run-script",
+      "name": "Keep the current model",
+      "config": {
+        "language": "sh",
+        "source": "echo \"drift {{inputs.parameters.drift}} is within {{workflow.parameters.driftThreshold}}, so the model stays\"",
+        "params": [
+          "drift"
+        ]
+      },
+      "when": "{{tasks.measure-input-drift.outputs.parameters.result}} <= {{workflow.parameters.driftThreshold}}",
+      "position": {
+        "x": 520,
+        "y": 160
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": {
+        "nodeId": "drift",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "retrain",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": {
+        "nodeId": "drift",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "keep",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e3",
+      "kind": "data",
+      "from": {
+        "nodeId": "checkout",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "drift",
+        "port": "repo"
+      }
+    },
+    {
+      "id": "e4",
+      "kind": "data",
+      "from": {
+        "nodeId": "checkout",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "retrain",
+        "port": "repo"
+      }
+    },
+    {
+      "id": "e5",
+      "kind": "data",
+      "from": {
+        "nodeId": "drift",
+        "port": "result"
+      },
+      "to": {
+        "nodeId": "keep",
+        "port": "drift"
+      }
+    }
+  ]
+}

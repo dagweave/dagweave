@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Plain Resource",
+  "type": "object",
+  "properties": {
+    "action": {
+      "type": "string",
+      "title": "Action",
+      "description": "kubectl action to perform (get, create, apply, delete, replace, patch)"
+    },
+    "manifest": {
+      "type": "string",
+      "title": "Manifest",
+      "description": "Kubernetes manifest to act on"
+    }
+  }
+}

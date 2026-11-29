@@ -1,0 +1,128 @@
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  annotations:
+    dagweave/step-types: '{"checkout":"git-checkout","edit":"run-script","push":"git-commit-push"}'
+  name: hello-world
+spec:
+  entrypoint: main
+  templates:
+  - dag:
+      tasks:
+      - arguments:
+          parameters:
+          - name: repo-url
+            value: https://github.com/example/repo.git
+          - name: revision
+            value: main
+          - name: git-secret
+            value: repo-credentials
+        name: checkout
+        template: checkout
+      - arguments:
+          artifacts:
+          - from: '{{tasks.checkout.outputs.artifacts.repo}}'
+            name: repo
+        depends: checkout
+        name: edit
+        template: edit
+      - arguments:
+          artifacts:
+          - from: '{{tasks.edit.outputs.artifacts.repo}}'
+            name: repo
+          parameters:
+          - name: commit-message
+            value: Automated update
+          - name: author-name
+            value: workflow-bot
+          - name: author-email
+            value: workflow-bot@dagweave.com
+          - name: branch
+            value: main
+          - name: git-secret
+            value: repo-credentials
+        depends: edit
+        name: push
+        template: push
+    name: main
+  - container:
+      args:
+      - git -C /work log --oneline -1 || true
+      command:
+      - sh
+      - -c
+      image: alpine/git:2.45.2
+    inputs:
+      artifacts:
+      - git:
+          passwordSecret:
+            key: password
+            name: '{{inputs.parameters.git-secret}}'
+          repo: '{{inputs.parameters.repo-url}}'
+          revision: '{{inputs.parameters.revision}}'
+          usernameSecret:
+            key: username
+            name: '{{inputs.parameters.git-secret}}'
+        name: source
+        path: /work
+      parameters:
+      - name: repo-url
+      - name: revision
+      - name: git-secret
+    name: checkout
+    outputs:
+      artifacts:
+      - name: repo
+        path: /work
+  - inputs:
+      artifacts:
+      - name: repo
+        path: /work
+    name: edit
+    outputs:
+      artifacts:
+      - name: repo
+        path: /work
+    script:
+      command:
+      - bash
+      image: bash:5.2
+      source: echo "updated by workflow" >> CHANGELOG.md
+      workingDir: /work
+  - container:
+      args:
+      - |
+        set -e
+        cd /work
+        git config user.name "{{inputs.parameters.author-name}}"
+        git config user.email "{{inputs.parameters.author-email}}"
+        git add -A
+        git commit -m "{{inputs.parameters.commit-message}}" || echo "nothing new to commit, pushing what is already committed"
+        git config credential.helper '!f() { echo "username=${GIT_USER}"; echo "password=${GIT_PASSWORD}"; }; f'
+        git push origin HEAD:refs/heads/{{inputs.parameters.branch}}
+      command:
+      - sh
+      - -c
+      env:
+      - name: GIT_USER
+        valueFrom:
+          secretKeyRef:
+            key: username
+            name: '{{inputs.parameters.git-secret}}'
+      - name: GIT_PASSWORD
+        valueFrom:
+          secretKeyRef:
+            key: password
+            name: '{{inputs.parameters.git-secret}}'
+      image: alpine/git:2.45.2
+    inputs:
+      artifacts:
+      - name: repo
+        path: /work
+      parameters:
+      - name: commit-message
+      - name: author-name
+      - name: author-email
+      - name: branch
+      - name: git-secret
+    name: push

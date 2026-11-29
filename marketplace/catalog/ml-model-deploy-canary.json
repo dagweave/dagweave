@@ -1,0 +1,103 @@
+{
+  "workflowId": "ml-model-deploy-canary",
+  "name": "Canary rollout of a model, after approval",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "repoUrl",
+      "value": "https://github.com/example/model.git",
+      "description": "Repository holding the model and its serving/Dockerfile"
+    },
+    {
+      "name": "revision",
+      "value": "main",
+      "description": "Commit or branch of the repository to build"
+    },
+    {
+      "name": "registry",
+      "value": "ghcr.io/example",
+      "description": "Registry and path the image is pushed to and the canary pulls from"
+    },
+    {
+      "name": "insecureRegistry",
+      "value": "",
+      "description": "host:port of a registry served over plain HTTP that the image is pushed to. Empty means every registry uses HTTPS."
+    },
+    {
+      "name": "namespace",
+      "value": "default",
+      "description": "Namespace the canary Deployment is applied in"
+    },
+    {
+      "name": "modelName",
+      "value": "sentiment-classifier",
+      "description": "Name of the model service being rolled out"
+    },
+    {
+      "name": "imageTag",
+      "value": "2026.07.0",
+      "description": "Tag of the packaged model-serving image to ship"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "name": "Check out source",
+      "config": {
+        "repoUrl": "{{workflow.parameters.repoUrl}}",
+        "revision": "{{workflow.parameters.revision}}"
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "package",
+      "typeId": "run-container",
+      "name": "Package model image",
+      "config": {
+        "image": "gcr.io/kaniko-project/executor:latest",
+        "args": ["--context=/work", "--dockerfile=/work/serving/Dockerfile", "--insecure-registry={{workflow.parameters.insecureRegistry}}", "--destination={{workflow.parameters.registry}}/{{workflow.parameters.modelName}}:{{workflow.parameters.imageTag}}"],
+        "workingDir": "/work"
+      },
+      "position": { "x": 300, "y": 0 }
+    },
+    {
+      "id": "gate",
+      "typeId": "approval",
+      "name": "Approve canary",
+      "config": {},
+      "position": { "x": 600, "y": 0 }
+    },
+    {
+      "id": "canary",
+      "typeId": "k8s-resource",
+      "name": "Apply canary rollout",
+      "config": {
+        "action": "apply",
+        "manifest": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: {{workflow.parameters.modelName}}-canary\n  namespace: {{workflow.parameters.namespace}}\n  labels:\n    app: {{workflow.parameters.modelName}}\n    track: canary\nspec:\n  replicas: 1\n  selector:\n    matchLabels:\n      app: {{workflow.parameters.modelName}}\n      track: canary\n  template:\n    metadata:\n      labels:\n        app: {{workflow.parameters.modelName}}\n        track: canary\n    spec:\n      containers:\n        - name: serve\n          image: {{workflow.parameters.registry}}/{{workflow.parameters.modelName}}:{{workflow.parameters.imageTag}}\n",
+        "successCondition": "status.availableReplicas > 0"
+      },
+      "position": { "x": 900, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e0",
+      "kind": "data",
+      "from": { "nodeId": "checkout", "port": "repo" },
+      "to": { "nodeId": "package", "port": "repo" }
+    },
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": { "nodeId": "package", "port": "out" },
+      "to": { "nodeId": "gate", "port": "in" }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": { "nodeId": "gate", "port": "out" },
+      "to": { "nodeId": "canary", "port": "in" }
+    }
+  ]
+}

@@ -1,0 +1,119 @@
+{
+  "workflowId": "cron-database-size-report",
+  "name": "Post the largest tables in a database to Slack every week",
+  "kind": "CronWorkflow",
+  "cron": {
+    "schedule": "0 7 * * 1",
+    "timezone": "Etc/UTC",
+    "concurrencyPolicy": "Forbid",
+    "successfulJobsHistoryLimit": 7,
+    "failedJobsHistoryLimit": 3
+  },
+  "params": [
+    {
+      "name": "webhookUrl",
+      "value": "",
+      "description": "Slack incoming webhook URL"
+    },
+    {
+      "name": "topTables",
+      "value": "10",
+      "description": "How many of the largest tables to list"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "measure",
+      "typeId": "run-container",
+      "name": "Measure the database",
+      "config": {
+        "image": "postgres:18.6-alpine",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nmkdir -p /tmp/dagweave\n# The result is the finished Slack payload, built by Postgres so the text is escaped for JSON.\npsql \"$DATABASE_URL\" -At -c \"SELECT json_build_object('text', 'Database ' || current_database() || ' is ' || pg_size_pretty(pg_database_size(current_database())) || E'\\\\nLargest tables:\\\\n' || coalesce(string_agg(t.line, E'\\\\n'), 'none')) FROM (SELECT format('%s  %s', relid::regclass, pg_size_pretty(pg_total_relation_size(relid))) AS line FROM pg_catalog.pg_statio_user_tables ORDER BY pg_total_relation_size(relid) DESC LIMIT $TOP_TABLES) t\" > /tmp/dagweave/result\ncat /tmp/dagweave/result\n"
+        ],
+        "env": [
+          {
+            "name": "TOP_TABLES",
+            "value": "{{workflow.parameters.topTables}}"
+          }
+        ]
+      },
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "postgres-report-credentials"
+          }
+        ]
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "post",
+      "typeId": "run-container",
+      "name": "Post the report",
+      "config": {
+        "image": "curlimages/curl:8.22.0",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\n[ -n \"$WEBHOOK_URL\" ] || { echo \"set the webhookUrl parameter\"; exit 1; }\ncurl -fsS -X POST -H 'Content-Type: application/json' --data \"$PAYLOAD\" \"$WEBHOOK_URL\"\n"
+        ],
+        "env": [
+          {
+            "name": "PAYLOAD",
+            "value": "{{inputs.parameters.payload}}"
+          },
+          {
+            "name": "WEBHOOK_URL",
+            "value": "{{workflow.parameters.webhookUrl}}"
+          }
+        ],
+        "params": [
+          "payload"
+        ]
+      },
+      "advanced": {
+        "retryLimit": 3,
+        "retryPolicy": "Always",
+        "retryBackoffDuration": "5s",
+        "retryBackoffFactor": 2,
+        "retryBackoffMaxDuration": "2m"
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": {
+        "nodeId": "measure",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "post",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e2",
+      "kind": "data",
+      "from": {
+        "nodeId": "measure",
+        "port": "result"
+      },
+      "to": {
+        "nodeId": "post",
+        "port": "payload"
+      }
+    }
+  ]
+}

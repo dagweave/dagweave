@@ -1,0 +1,147 @@
+{
+  "workflowId": "security-policy-audit-conftest",
+  "name": "Audit live workloads against Rego policies",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "policyRepoUrl",
+      "description": "Repository holding the Rego policies"
+    },
+    {
+      "name": "revision",
+      "value": "main",
+      "description": "Branch, tag, or commit SHA of the policies"
+    },
+    {
+      "name": "policyPath",
+      "value": "policy",
+      "description": "Directory of .rego files, relative to the repository root"
+    },
+    {
+      "name": "resources",
+      "value": "deployments,statefulsets,daemonsets,cronjobs",
+      "description": "Resource types to audit, as kubectl names"
+    },
+    {
+      "name": "namespace",
+      "value": "",
+      "description": "Namespace to audit. Empty audits every namespace."
+    }
+  ],
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "name": "Check out the policies",
+      "config": {
+        "repoUrl": "{{workflow.parameters.policyRepoUrl}}",
+        "revision": "{{workflow.parameters.revision}}",
+        "gitSecret": "repo-credentials"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "dump",
+      "typeId": "run-container",
+      "name": "Export the live resources",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nmkdir -p /work/live\nscope=--all-namespaces\nif [ -n \"$NAMESPACE\" ]; then\n  scope=\"--namespace $NAMESPACE\"\nfi\nkubectl get \"$RESOURCES\" $scope -o json | jq -c '.items[]' > /work/objects.jsonl\n# Conftest checks one object per file, so the list is split.\ni=0\nwhile IFS= read -r object; do\n  i=$((i + 1))\n  printf '%s' \"$object\" > \"/work/live/$i.json\"\ndone < /work/objects.jsonl\necho \"exported $i objects\"\n"
+        ],
+        "env": [
+          {
+            "name": "RESOURCES",
+            "value": "{{workflow.parameters.resources}}"
+          },
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.parameters.namespace}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "test",
+      "typeId": "run-container",
+      "name": "Test them against the policies",
+      "config": {
+        "image": "openpolicyagent/conftest:v0.71.1",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nconftest test /work/live --policy \"/work/$POLICY_PATH\" --all-namespaces --output table\n"
+        ],
+        "env": [
+          {
+            "name": "POLICY_PATH",
+            "value": "{{workflow.parameters.policyPath}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 520,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "data",
+      "from": {
+        "nodeId": "checkout",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "dump",
+        "port": "repo"
+      }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": {
+        "nodeId": "checkout",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "dump",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e3",
+      "kind": "data",
+      "from": {
+        "nodeId": "dump",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "test",
+        "port": "repo"
+      }
+    },
+    {
+      "id": "e4",
+      "kind": "control",
+      "from": {
+        "nodeId": "dump",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "test",
+        "port": "in"
+      }
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "workflowId": "http-load-test-k6",
+  "name": "Load-test an endpoint with k6",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "targetUrl",
+      "description": "URL the virtual users request"
+    },
+    {
+      "name": "vus",
+      "value": "10",
+      "description": "Number of virtual users running at once"
+    },
+    {
+      "name": "duration",
+      "value": "1m",
+      "description": "How long the test runs, e.g. 30s or 5m"
+    },
+    {
+      "name": "p95Ms",
+      "value": "500",
+      "description": "Highest acceptable 95th percentile response time, in milliseconds"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "load",
+      "typeId": "run-container",
+      "name": "Run the load test",
+      "config": {
+        "image": "grafana/k6:2.3.0",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\ncat > /tmp/load.js <<'EOF'\nimport http from 'k6/http';\nimport { check } from 'k6';\n\nexport const options = {\n  vus: Number(__ENV.VUS),\n  duration: __ENV.DURATION,\n  thresholds: {\n    http_req_failed: ['rate<0.01'],\n    http_req_duration: ['p(95)<' + __ENV.P95_MS],\n  },\n};\n\nexport default function () {\n  const res = http.get(__ENV.TARGET_URL);\n  check(res, { 'status is 2xx': (r) => r.status >= 200 && r.status < 300 });\n}\nEOF\n# k6 exits non-zero when a threshold is crossed, which fails the step.\nk6 run /tmp/load.js\n"
+        ],
+        "env": [
+          {
+            "name": "TARGET_URL",
+            "value": "{{workflow.parameters.targetUrl}}"
+          },
+          {
+            "name": "VUS",
+            "value": "{{workflow.parameters.vus}}"
+          },
+          {
+            "name": "DURATION",
+            "value": "{{workflow.parameters.duration}}"
+          },
+          {
+            "name": "P95_MS",
+            "value": "{{workflow.parameters.p95Ms}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "edges": []
+}

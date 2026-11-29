@@ -1,0 +1,702 @@
+[
+  {
+    "file": "ci-build-test-deploy.json",
+    "title": "Test a repo and deploy it if it passes",
+    "description": "Clone a repo, build it and run the test suite before the deployment applies.",
+    "category": "CI/CD",
+    "featured": true
+  },
+  {
+    "file": "etl-parallel-partitions.json",
+    "title": "Load many partitions in parallel",
+    "description": "Extract and transform many partitions in parallel. One load follows them all.",
+    "category": "Data",
+    "featured": true
+  },
+  {
+    "file": "approval-gated-deploy.json",
+    "title": "Approval-gated deploy",
+    "description": "Show a plan and stop there until a human approves the change.",
+    "category": "Approval",
+    "featured": true
+  },
+  {
+    "file": "slack-deploy-notification.json",
+    "title": "Notify Slack after a job",
+    "description": "Run the work, then post a message to a Slack incoming webhook.",
+    "category": "Notifications",
+    "featured": false
+  },
+  {
+    "file": "dependency-update-pr.json",
+    "title": "Automated dependency update branch",
+    "description": "Bump dependencies and push an update branch a human can open a PR from.",
+    "category": "Git",
+    "featured": false
+  },
+  {
+    "file": "git-roundtrip.json",
+    "title": "Auto-format and commit",
+    "description": "Check out a repo, transform the working tree, and push the result back.",
+    "category": "Git",
+    "featured": false
+  },
+  {
+    "file": "loop-params.json",
+    "title": "Static list fan-out",
+    "description": "Run the same step once per item in an inline list of parameters.",
+    "category": "Fan-out",
+    "featured": false
+  },
+  {
+    "file": "gitops-apply-manifests.json",
+    "title": "Apply manifests from a Git repo",
+    "description": "Check out a repo and kubectl apply its manifests, holding until the rollout finishes.",
+    "category": "Kubernetes",
+    "featured": true
+  },
+  {
+    "file": "scheduled-scale-deployment.json",
+    "title": "Scheduled scale of a Deployment",
+    "description": "On a cron schedule, patch a Deployment's replica count (e.g. scale to zero overnight).",
+    "category": "Kubernetes",
+    "featured": false
+  },
+  {
+    "file": "rollout-restart.json",
+    "title": "Rolling restart of a Deployment",
+    "description": "Stamp a restartedAt annotation to trigger a rolling restart, then wait for it.",
+    "category": "Kubernetes",
+    "featured": false
+  },
+  {
+    "file": "cleanup-stale-jobs.json",
+    "title": "Clean up completed Jobs and Pods",
+    "description": "Delete finished Jobs by label selector and sweep up succeeded Pods.",
+    "category": "Kubernetes",
+    "featured": false
+  },
+  {
+    "file": "provision-namespace.json",
+    "title": "Provision a namespace",
+    "description": "After approval, apply a namespace bundled with a ResourceQuota and RoleBinding.",
+    "category": "Kubernetes",
+    "featured": false
+  },
+  {
+    "file": "ml-train-eval-register.json",
+    "title": "Train a model and register it",
+    "description": "Checkout, preprocessing, GPU training and evaluation, ending at the model registry.",
+    "category": "AI",
+    "featured": true
+  },
+  {
+    "file": "ml-batch-inference-shards.json",
+    "title": "Batch inference over shards",
+    "description": "Score a large dataset by fanning inference out over shards in parallel, then merge results.",
+    "category": "AI",
+    "featured": false
+  },
+  {
+    "file": "ml-hyperparameter-sweep.json",
+    "title": "Hyperparameter sweep",
+    "description": "Fan a training job across a grid of hyperparameter configs and keep the best run.",
+    "category": "AI",
+    "featured": false
+  },
+  {
+    "file": "ml-llm-batch-classify.json",
+    "title": "Classify documents with an LLM",
+    "description": "Run each document through an LLM in parallel and collect structured output.",
+    "category": "AI",
+    "featured": false
+  },
+  {
+    "file": "ml-model-deploy-canary.json",
+    "title": "Canary rollout of a model, after approval",
+    "description": "Package a model-serving image, wait on a human gate, then apply a canary rollout.",
+    "category": "AI",
+    "featured": false
+  },
+  {
+    "file": "http-api-orchestration.json",
+    "title": "Authenticate, then call a protected API",
+    "description": "Three chained HTTP calls. The first authenticates, the second fetches a protected resource, the third forwards its payload.",
+    "category": "HTTP",
+    "featured": true
+  },
+  {
+    "file": "http-act-on-status.json",
+    "title": "Act on an external status",
+    "description": "Fetch a status endpoint and run a follow-up step only when the response matches.",
+    "category": "HTTP",
+    "featured": false
+  },
+  {
+    "file": "http-poll-until-ready.json",
+    "title": "Poll an endpoint until ready",
+    "description": "Retry a readiness endpoint with exponential backoff, then continue once it succeeds.",
+    "category": "HTTP",
+    "featured": false
+  },
+  {
+    "file": "http-trigger-pipeline.json",
+    "title": "Trigger an external CI pipeline",
+    "description": "Build a trigger payload and POST it to a pipeline dispatch endpoint.",
+    "category": "HTTP",
+    "featured": false
+  },
+  {
+    "file": "http-healthcheck-endpoints.json",
+    "title": "Health-check endpoints in parallel",
+    "description": "Probe several endpoints concurrently and report once all have responded.",
+    "category": "HTTP",
+    "featured": false
+  },
+  {
+    "file": "cron-nightly-backup.json",
+    "title": "Nightly database backup",
+    "description": "Dump a Postgres database and stream it gzipped to object storage every night.",
+    "category": "Scheduled",
+    "featured": true
+  },
+  {
+    "file": "cron-cert-expiry-check.json",
+    "title": "TLS certificate expiry check",
+    "description": "Check a TLS cert's remaining days daily and alert a webhook when it's expiring soon.",
+    "category": "Scheduled",
+    "featured": false
+  },
+  {
+    "file": "cron-cache-warmer.json",
+    "title": "Cache warmer",
+    "description": "Pre-hit a list of key endpoints on a short interval to keep caches warm.",
+    "category": "Scheduled",
+    "featured": false
+  },
+  {
+    "file": "cron-log-cleanup.json",
+    "title": "Object-storage cleanup",
+    "description": "Prune objects in a storage prefix past a retention window on a nightly schedule.",
+    "category": "Scheduled",
+    "featured": false
+  },
+  {
+    "file": "cron-recurring-report.json",
+    "title": "Recurring report",
+    "description": "Build a weekly report and deliver it to a webhook on a cadence.",
+    "category": "Scheduled",
+    "featured": false
+  },
+  {
+    "file": "ci-build-push-image.json",
+    "title": "Build and push a multi-arch image",
+    "description": "Check out source and build every architecture in one rootless BuildKit pod, pushed as a single manifest list. Needs a registry-push Secret.",
+    "category": "CI/CD",
+    "featured": false
+  },
+  {
+    "file": "ci-lint-test-parallel.json",
+    "title": "Lint and unit-test on push",
+    "description": "Check out the repo, then run lint and unit tests side by side, each in its toolchain image.",
+    "category": "CI/CD",
+    "featured": false
+  },
+  {
+    "file": "ci-helm-chart-on-tag.json",
+    "title": "Publish a Helm chart on a tag",
+    "description": "Package a chart and push it to an OCI registry when a tag is pushed. The run stops if the tag does not match the version in Chart.yaml.",
+    "category": "CI/CD",
+    "featured": false
+  },
+  {
+    "file": "ci-argocd-sync-promote.json",
+    "title": "Promote a release with an ArgoCD sync",
+    "description": "Patch an ArgoCD Application to request a sync, poll its health with retries, and confirm once Healthy.",
+    "category": "CI/CD",
+    "featured": false
+  },
+  {
+    "file": "ci-guarded-rollback.json",
+    "title": "Guarded rollback",
+    "description": "Wait for a human approval, then patch a Deployment's image tag back to a known-good version.",
+    "category": "CI/CD",
+    "featured": false
+  },
+  {
+    "file": "etl-postgres-dump-s3.json",
+    "title": "Postgres dump to object storage",
+    "description": "Nightly logical Postgres backup piped straight to S3-compatible object storage.",
+    "category": "Data",
+    "featured": false
+  },
+  {
+    "file": "etl-csv-validate-clean.json",
+    "title": "Validate and clean a CSV",
+    "description": "Validate an incoming CSV with pandas and commit the cleaned data back to Git.",
+    "category": "Data",
+    "featured": false
+  },
+  {
+    "file": "etl-api-to-warehouse.json",
+    "title": "Sync an API into a warehouse",
+    "description": "Pull rows from a REST API, reshape them, then bulk-load into a warehouse.",
+    "category": "Data",
+    "featured": false
+  },
+  {
+    "file": "etl-data-quality-report.json",
+    "title": "Data quality report",
+    "description": "Run data quality checks and POST the scored summary to a webhook.",
+    "category": "Data",
+    "featured": false
+  },
+  {
+    "file": "notify-email-report.json",
+    "title": "Email a report over SMTP",
+    "description": "Render a report, then send it over SMTP from an env-configured mail client.",
+    "category": "Notifications",
+    "featured": false
+  },
+  {
+    "file": "notify-alert-on-failure.json",
+    "title": "Alert on failure",
+    "description": "Page an on-call events API only when the job fails, gated by a when expression.",
+    "category": "Notifications",
+    "featured": false
+  },
+  {
+    "file": "notify-multi-channel-broadcast.json",
+    "title": "Multi-channel broadcast",
+    "description": "Compose one message and fan it out to Slack, Discord, and Teams in parallel.",
+    "category": "Notifications",
+    "featured": false
+  },
+  {
+    "file": "notify-daily-digest.json",
+    "title": "Daily digest",
+    "description": "CronWorkflow that aggregates the day's activity and posts a digest to a webhook.",
+    "category": "Notifications",
+    "featured": false
+  },
+  {
+    "file": "gitops-changelog-commit.json",
+    "title": "Generate changelog and commit",
+    "description": "Build release notes from git log and commit them back to the branch.",
+    "category": "Git",
+    "featured": false
+  },
+  {
+    "file": "gitops-mirror-repo.json",
+    "title": "Mirror a repo to another remote",
+    "description": "Check out a source repo, retarget the remote, and push it to a mirror.",
+    "category": "Git",
+    "featured": false
+  },
+  {
+    "file": "gitops-bump-version-tag.json",
+    "title": "Bump version and push tag",
+    "description": "Compute the next patch version, write VERSION, and commit the bump.",
+    "category": "Git",
+    "featured": false
+  },
+  {
+    "file": "approval-two-stage-promotion.json",
+    "title": "Two-stage promotion with a QA gate",
+    "description": "Deploy to staging, wait for a manual QA sign-off, then deploy the same tag to production.",
+    "category": "Approval",
+    "featured": false
+  },
+  {
+    "file": "approval-timed-auto-approve.json",
+    "title": "Timed auto-approve window",
+    "description": "Open a change window that auto-proceeds after a fixed duration unless an operator stops it.",
+    "category": "Approval",
+    "featured": false
+  },
+  {
+    "file": "approval-data-fix.json",
+    "title": "Preview then approve a data fix",
+    "description": "Show the golang-migrate migrations a run would apply, wait for a person to approve, then apply them. Stops if an earlier migration left the schema dirty. Reads DATABASE_URL from a database-url Secret.",
+    "category": "Approval",
+    "featured": false
+  },
+  {
+    "file": "approval-break-glass-access.json",
+    "title": "Break-glass access grant with timed revoke",
+    "description": "Approve an access request, create an elevated RoleBinding, then auto-delete it after a timed window.",
+    "category": "Approval",
+    "featured": false
+  },
+  {
+    "file": "fanout-numeric-range.json",
+    "title": "Fan-out over a numeric range",
+    "description": "Fan out N parallel workers over a numeric range using withSequence.",
+    "category": "Fan-out",
+    "featured": false
+  },
+  {
+    "file": "fanout-dynamic-from-result.json",
+    "title": "Dynamic fan-out from an upstream result",
+    "description": "HTTP-GET a JSON list, fan a worker out over it via forEach, then reduce.",
+    "category": "Fan-out",
+    "featured": false
+  },
+  {
+    "file": "fanout-matrix-build.json",
+    "title": "Matrix build across OS and version",
+    "description": "Fan a build across an OS-by-version grid using inline withItems objects.",
+    "category": "Fan-out",
+    "featured": false
+  },
+  {
+    "file": "mapreduce-scatter-gather.json",
+    "title": "Map over shards, then reduce",
+    "description": "Scatter work across parallel mappers, then gather into a reduce step.",
+    "category": "Fan-out",
+    "featured": false
+  },
+  {
+    "file": "ci-helm-upgrade-rollback.json",
+    "title": "Upgrade a Helm release and roll back if it fails",
+    "description": "Upgrade a release from an OCI chart and run its tests. If either fails, roll back to the previous revision and fail the run.",
+    "category": "CI/CD",
+    "featured": false
+  },
+  {
+    "file": "ci-integration-tests-postgres.json",
+    "title": "Integration tests against a throwaway Postgres",
+    "description": "Run the integration suite with a Postgres sidecar in the same pod, so every run starts from an empty database that goes away with it.",
+    "category": "CI/CD",
+    "featured": false
+  },
+  {
+    "file": "etl-dbt-build-nightly.json",
+    "title": "Build and test dbt models every night",
+    "description": "Check out a dbt project and run dbt build each night, so models and their tests run in one pass. Reads profiles.yml from a dbt-profiles Secret.",
+    "category": "Data",
+    "featured": false
+  },
+  {
+    "file": "etl-spark-job.json",
+    "title": "Run a Spark job and wait for it",
+    "description": "Submit a SparkApplication to the Spark operator and hold the step until the job completes or fails. The application is deleted with the workflow.",
+    "category": "Data",
+    "featured": false
+  },
+  {
+    "file": "etl-backup-then-migrate.json",
+    "title": "Back up a database, then migrate it",
+    "description": "Stop if an earlier migration left the schema dirty, dump the database to object storage, then apply pending golang-migrate migrations. Reads DATABASE_URL from a database-url Secret.",
+    "category": "Data",
+    "featured": false
+  },
+  {
+    "file": "approval-terraform-plan-apply.json",
+    "title": "Terraform plan, approval, then apply",
+    "description": "Plan a Terraform change, wait for a human to approve it, then apply the saved plan. Needs a remote state backend and a terraform-credentials Secret.",
+    "category": "Approval",
+    "featured": false
+  },
+  {
+    "file": "notify-exit-handler-outcome.json",
+    "title": "Post how every run ended to Slack",
+    "description": "An exit handler posts the run's status and duration to a Slack webhook, whether the work succeeded, failed or was stopped.",
+    "category": "Notifications",
+    "featured": false
+  },
+  {
+    "file": "k8s-rollout-one-at-a-time.json",
+    "title": "Roll out a new image, one run at a time",
+    "description": "Set a Deployment's image and wait for the rollout. A mutex on the Deployment's name makes a second run wait until the first has finished.",
+    "category": "Kubernetes",
+    "featured": false
+  },
+  {
+    "file": "ml-train-eval-gated-deploy.json",
+    "title": "Deploy a model only if it scores well enough",
+    "description": "Train and evaluate a model, then publish it and serve it with KServe only when the holdout score reaches a threshold. Below it, the current model stays.",
+    "category": "AI",
+    "featured": false
+  },
+  {
+    "file": "http-load-test-k6.json",
+    "title": "Load-test an endpoint with k6",
+    "description": "Run k6 against an endpoint for a fixed time and fail the run if more than 1% of requests fail or p95 latency passes a limit.",
+    "category": "HTTP",
+    "featured": false
+  },
+  {
+    "file": "cron-preview-namespace-cleanup.json",
+    "title": "Delete old preview namespaces",
+    "description": "Each night, delete namespaces that carry a preview label and are older than a set number of hours.",
+    "category": "Scheduled",
+    "featured": false
+  },
+  {
+    "file": "cron-image-vulnerability-scan.json",
+    "title": "Rescan running images for new vulnerabilities",
+    "description": "Each morning, list the images running in a namespace and scan each with Trivy in its own pod. The run fails if any has a fixable vulnerability at the chosen severity.",
+    "category": "Scheduled",
+    "featured": false
+  },
+  {
+    "file": "fanout-bucket-objects.json",
+    "title": "Process every file in a bucket in parallel",
+    "description": "List the objects under an S3 prefix, run one worker per object with retries and backoff, then continue once all of them are done.",
+    "category": "Fan-out",
+    "featured": false
+  },
+  {
+    "file": "etl-s3-csv-to-postgres.json",
+    "title": "Load a CSV from S3 into a Postgres table",
+    "description": "Stream a CSV from S3 into a staging table, then replace the matching rows in the target table in one transaction. Safe to re-run.",
+    "category": "Data",
+    "featured": false
+  },
+  {
+    "file": "etl-copy-postgres-tables.json",
+    "title": "Copy tables between two Postgres databases",
+    "description": "Dump each listed table from a source database and restore it into a target, one pod per table, then compare row counts. Use it to seed a staging database.",
+    "category": "Data",
+    "featured": false
+  },
+  {
+    "file": "etl-backfill-in-id-ranges.json",
+    "title": "Backfill a table in id ranges",
+    "description": "Split a table's id range into chunks, update them in parallel with a cap and retries, then fail the run if any row still matches the backfill condition.",
+    "category": "Data",
+    "featured": false
+  },
+  {
+    "file": "dq-freshness-volume-duplicates.json",
+    "title": "Check a table is fresh, full and free of duplicates",
+    "description": "Three checks run side by side against a Postgres table: the newest row is recent enough, the table holds enough rows, and no key appears twice. Any failure fails the run.",
+    "category": "Data",
+    "featured": false
+  },
+  {
+    "file": "dq-schema-drift.json",
+    "title": "Detect schema drift in a table",
+    "description": "Compare a table's columns and types in Postgres against the list you expect and fail with a diff if a column was added, dropped or changed type.",
+    "category": "Data",
+    "featured": false
+  },
+  {
+    "file": "ml-feature-materialize-daily.json",
+    "title": "Materialize features into the online store every day",
+    "description": "Check out a Feast repo, apply its definitions and load everything new since the last run from the offline store into the online store, in one step so a file registry and file stores are still there.",
+    "category": "AI",
+    "featured": false
+  },
+  {
+    "file": "ml-drift-check-retrain.json",
+    "title": "Retrain a model when its input data drifts",
+    "description": "Each week, score how far the live feature distribution has moved from the training data and retrain only when the drift passes a threshold.",
+    "category": "AI",
+    "featured": false
+  },
+  {
+    "file": "ml-train-gpu-with-checkpoints.json",
+    "title": "Train on a GPU and resume from checkpoints after a node loss",
+    "description": "Train on a GPU node with checkpoints written to object storage. If the node is reclaimed, the retry resumes from the latest checkpoint instead of starting over. A last step checks the model landed.",
+    "category": "AI",
+    "featured": false
+  },
+  {
+    "file": "hpc-monte-carlo-fan-in.json",
+    "title": "Run a Monte Carlo simulation across many workers",
+    "description": "Fan a simulation out over independently seeded workers, retry any that are lost, and combine their counts into one estimate in a final step.",
+    "category": "Fan-out",
+    "featured": false
+  },
+  {
+    "file": "cron-postgres-vacuum-bloated-tables.json",
+    "title": "Vacuum the Postgres tables that need it every week",
+    "description": "Find the tables with the most dead tuples, then vacuum and analyze each in its own pod, two at a time, so a busy table never waits behind a quiet one.",
+    "category": "Scheduled",
+    "featured": false
+  },
+  {
+    "file": "cron-purge-expired-rows.json",
+    "title": "Delete rows past their retention period in batches",
+    "description": "Each night, delete rows older than the retention period in small batches so locks stay short and replicas keep up. A dry run only counts what would go.",
+    "category": "Scheduled",
+    "featured": false
+  },
+  {
+    "file": "cron-orphaned-pvc-cleanup.json",
+    "title": "Delete unused PersistentVolumeClaims",
+    "description": "Each week, find PVCs in a namespace that no pod mounts and that are older than a set number of days, then list them or delete them.",
+    "category": "Scheduled",
+    "featured": false
+  },
+  {
+    "file": "cron-database-size-report.json",
+    "title": "Post the largest tables in a database to Slack every week",
+    "description": "Each Monday, read the size of the database and its biggest tables from Postgres and post them to a Slack webhook.",
+    "category": "Scheduled",
+    "featured": false
+  },
+  {
+    "file": "notify-pagerduty-exit-handler.json",
+    "title": "Page on-call when a run fails and resolve when it recovers",
+    "description": "An exit handler sends a trigger event to PagerDuty when the run does not succeed and a resolve event when it does, under one dedup key so a recovered job closes its own incident.",
+    "category": "Notifications",
+    "featured": false
+  },
+  {
+    "file": "approval-slack-request-then-proceed.json",
+    "title": "Ask for approval in Slack, then run a command",
+    "description": "Post a Slack message that links to the run, wait for someone to resume it, then run the command and post the outcome. Nothing runs until a person approves.",
+    "category": "Approval",
+    "featured": false
+  },
+  {
+    "file": "test-e2e-playwright-shards.json",
+    "title": "Run browser tests in parallel shards with Playwright",
+    "description": "Check out a repo and run its Playwright suite split across shards, one pod each. The run fails if any shard has a failing test.",
+    "category": "Testing",
+    "featured": false
+  },
+  {
+    "file": "test-chaos-kill-pods.json",
+    "title": "Kill pods and check the service keeps answering",
+    "description": "Confirm a Deployment is healthy, delete some of its pods at random while probing a URL, then fail the run if too many probes failed or the Deployment does not recover.",
+    "category": "Testing",
+    "featured": false
+  },
+  {
+    "file": "test-chaos-network-latency.json",
+    "title": "Add network latency with Chaos Mesh and load-test through it",
+    "description": "Inject latency into an app's pods with a Chaos Mesh NetworkChaos, run k6 against the service while it lasts, and remove the fault afterward even if the test fails.",
+    "category": "Testing",
+    "featured": false
+  },
+  {
+    "file": "ci-sbom-sign-image.json",
+    "title": "Generate an SBOM, attach it to an image and sign it",
+    "description": "Scan an image with Syft, attach the CycloneDX SBOM as a Cosign attestation, sign the image and verify the signature. Reads registry credentials from a registry-push Secret and the keys from a cosign-key Secret.",
+    "category": "CI/CD",
+    "featured": false
+  },
+  {
+    "file": "ci-lint-dockerfile-and-chart.json",
+    "title": "Lint a Dockerfile and a Helm chart in parallel",
+    "description": "Check out a repo, then run hadolint on its Dockerfile and helm lint with a render of its chart side by side. Either one failing fails the run.",
+    "category": "CI/CD",
+    "featured": false
+  },
+  {
+    "file": "gitops-argocd-diff-approve-sync.json",
+    "title": "Preview an Argo CD diff, approve it, then sync",
+    "description": "Show what an Argo CD Application would change, wait for a human to approve, then sync and wait for it to be healthy. Skips the approval when nothing differs. Reads the API token from an argocd-token Secret.",
+    "category": "Kubernetes",
+    "featured": false
+  },
+  {
+    "file": "gitops-promote-image-overlay.json",
+    "title": "Promote an image tag by committing it to an overlay",
+    "description": "Check out a config repo, set an image tag in a Kustomize overlay, check the overlay still builds and commit the change for the GitOps controller to roll out.",
+    "category": "Git",
+    "featured": false
+  },
+  {
+    "file": "k8s-canary-metric-gate.json",
+    "title": "Canary a new image, judge it on a Prometheus metric, then promote",
+    "description": "Run the new image as a single canary replica next to the stable pods, let it soak, and promote it only if its error ratio in Prometheus stays under a limit. The canary is removed either way.",
+    "category": "Kubernetes",
+    "featured": false
+  },
+  {
+    "file": "k8s-blue-green-switch.json",
+    "title": "Blue-green switch with a smoke test and automatic revert",
+    "description": "Roll the new image onto whichever of the blue and green Deployments is idle, smoke test its pods, move the Service over, and put it back if the Service stops answering.",
+    "category": "Kubernetes",
+    "featured": false
+  },
+  {
+    "file": "release-github-release.json",
+    "title": "Publish a GitHub release with generated notes",
+    "description": "Check that a tag exists and has no release yet, then create the GitHub release for it with release notes generated from the merged pull requests. Reads the token from a github-token Secret.",
+    "category": "Git",
+    "featured": false
+  },
+  {
+    "file": "release-readiness-gate.json",
+    "title": "Check a release is ready, approve it, then tag it",
+    "description": "Confirm every check on a commit passed and no issue carries a blocker label, wait for a human to approve, then tag exactly the commit that was checked. Reads the token from a github-token Secret.",
+    "category": "Approval",
+    "featured": false
+  },
+  {
+    "file": "security-secret-scan-gitleaks.json",
+    "title": "Scan a repo's history for leaked secrets",
+    "description": "Check out a repo with its full history and run Gitleaks over every commit. A finding fails the run with the secret redacted from the log and posts to a webhook.",
+    "category": "CI/CD",
+    "featured": false
+  },
+  {
+    "file": "security-kube-bench-cis.json",
+    "title": "Run the CIS Kubernetes benchmark on a node",
+    "description": "Run kube-bench as a Job pinned to one node, print its findings and delete the Job. Any failed check fails the run, and the report is printed either way.",
+    "category": "Kubernetes",
+    "featured": false
+  },
+  {
+    "file": "security-policy-audit-conftest.json",
+    "title": "Audit live workloads against Rego policies",
+    "description": "Export the running Deployments, StatefulSets, DaemonSets and CronJobs, then test each one against the Rego policies in a Git repo with Conftest. Any violation fails the run.",
+    "category": "Kubernetes",
+    "featured": false
+  },
+  {
+    "file": "cron-velero-backup-verify.json",
+    "title": "Back up the cluster with Velero every night and check the backup",
+    "description": "Check the Velero storage location is available, take a backup, wait for it to complete and fail the run if it finished with errors or saved nothing.",
+    "category": "Scheduled",
+    "featured": false
+  },
+  {
+    "file": "ops-dr-restore-drill.json",
+    "title": "Restore the latest backup into a scratch namespace and check it comes up",
+    "description": "Restore a Velero backup into a throwaway namespace, wait for the Deployments to become available, report how long that took and delete the namespace. One drill runs at a time, and it refuses a namespace that already exists.",
+    "category": "Kubernetes",
+    "featured": false
+  },
+  {
+    "file": "ops-rotate-tls-certificate.json",
+    "title": "Renew a cert-manager certificate and restart what uses it",
+    "description": "Ask cert-manager to renew a Certificate now, wait until a new one with a later expiry is issued, then restart the Deployment that serves it.",
+    "category": "Kubernetes",
+    "featured": false
+  },
+  {
+    "file": "ops-node-drain-maintenance.json",
+    "title": "Drain a node for maintenance, then bring it back",
+    "description": "Cordon and drain a node, wait for a human to say the maintenance is done, then uncordon it and wait for it to be Ready. A failed drain or a rejected approval uncordons it too.",
+    "category": "Kubernetes",
+    "featured": false
+  },
+  {
+    "file": "incident-page-and-notify.json",
+    "title": "Page on-call and announce an incident in Slack",
+    "description": "Open a PagerDuty incident and post it to Slack at the same time, with the severity and a runbook link. Reads the routing key from a pagerduty-routing Secret and the webhook from a slack-incidents Secret.",
+    "category": "Notifications",
+    "featured": false
+  },
+  {
+    "file": "incident-collect-diagnostics.json",
+    "title": "Collect pod logs, events and state into a bundle before they are lost",
+    "description": "Gather the pods, their descriptions, current and previous logs, events and resource use for a label selector into one archive and copy it to object storage.",
+    "category": "Kubernetes",
+    "featured": false
+  },
+  {
+    "file": "incident-quarantine-pod.json",
+    "title": "Quarantine a suspect pod, keep the evidence, then delete it after approval",
+    "description": "Capture a pod's state and logs to object storage, deny it all network traffic, detach it from its Service, and delete it only after a human approves.",
+    "category": "Kubernetes",
+    "featured": false
+  }
+]

@@ -1,0 +1,248 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { api, ApiError } from "./api";
+import { useDialog } from "./useDialog";
+import type { Grant, GrantRelation, Group, TeamMember } from "./types";
+import { unreadNotice } from "./unreadNotice";
+
+type Props = {
+  // The object being shared. objType is one of the grantable resource types
+  // (workflow/connector/template); name is shown in the header.
+  objType: "workflow" | "connector" | "template";
+  id: string;
+  name: string;
+  onClose: () => void;
+};
+
+// Only a workflow has a run relation (authz/model.fga).
+function relationsFor(objType: Props["objType"]): GrantRelation[] {
+  return objType === "workflow"
+    ? ["viewer", "runner", "editor", "deleter"]
+    : ["viewer", "editor", "deleter"];
+}
+
+const RELATION_LABEL: Record<GrantRelation, string> = {
+  viewer: "Can view",
+  runner: "Can run",
+  editor: "Can edit",
+  deleter: "Can delete",
+};
+
+// What each role allows, and which roles it takes in, per authz/model.fga.
+function relationHint(r: GrantRelation, objType: Props["objType"]): string {
+  switch (r) {
+    case "viewer":
+      return "Can view: see it, but not change it.";
+    case "runner":
+      return "Can run: start runs, but not change it. Give Can view as well if they should see it.";
+    case "editor":
+      return objType === "workflow"
+        ? "Can edit: change it. Includes Can view, Can run and Can delete."
+        : "Can edit: change it. Includes Can view and Can delete.";
+    case "deleter":
+      return "Can delete: delete it, but not change it.";
+  }
+}
+
+// Said when the roster read fails. A team holds at least the caller, so an empty
+// picker is always a failed read, and it must not look like a team with nobody
+// in it.
+const ROSTER_UNREAD = unreadNotice(
+  "this team's members and groups",
+  "a team with nobody in it",
+  "Reload to try again.",
+);
+
+// Per-resource sharing: list the people and groups a
+// workflow (or connector/template) is shared with, add a grant, and revoke one.
+// The picker offers the caller's
+// active team: its members, and its groups when any exist.
+export function ShareModal({ objType, id, name, onClose }: Props) {
+  const dialog = useDialog(onClose);
+  const [grants, setGrants] = useState<Grant[]>([]);
+  const [members, setMembers] = useState<TeamMember[]>([]);
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  // Distinct again: the roster never arrived, so the picker is short.
+  const [rosterUnread, setRosterUnread] = useState(false);
+
+  // One picker for both kinds, encoded as "user:<id>" or "group:<id>".
+  const [addSubject, setAddSubject] = useState("");
+  const [addRelation, setAddRelation] = useState<GrantRelation>("viewer");
+  const [busy, setBusy] = useState(false);
+  // The grant whose Revoke was pressed, waiting on a second click.
+  const [confirming, setConfirming] = useState<Grant | null>(null);
+
+  const loadGrants = useCallback(async () => {
+    setError(null);
+    try {
+      setGrants(await api.listGrants(objType, id));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, [objType, id]);
+
+  const loadSubjects = useCallback(async () => {
+    try {
+      const { activeTeamId } = await api.listTeams();
+      if (!activeTeamId) return;
+      setMembers(await api.listMembers(activeTeamId));
+      try {
+        setGroups(await api.listGroups(activeTeamId));
+      } catch (e) {
+        // Unmounted without a group store, and the mux's 404 does mean none here.
+        if (!(e instanceof ApiError && e.status === 404)) throw e;
+        setGroups([]);
+      }
+      setRosterUnread(false);
+    } catch {
+      setRosterUnread(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadGrants();
+    void loadSubjects();
+  }, [loadGrants, loadSubjects]);
+
+  // Resolve a grant to something readable, falling back to the raw id.
+  const labelFor = (g: Grant) =>
+    g.groupId
+      ? groups.find((x) => x.id === g.groupId)?.name ?? g.groupId
+      : members.find((m) => m.userId === g.userId)?.email ?? g.userId ?? "";
+
+  async function addGrant() {
+    if (!addSubject) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const [kind, subjectId] = addSubject.split(":");
+      await api.createGrant(objType, id, {
+        ...(kind === "group" ? { groupId: subjectId } : { userId: subjectId }),
+        relation: addRelation,
+      });
+      setAddSubject("");
+      await loadGrants();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function revoke(g: Grant) {
+    setConfirming(null);
+    setError(null);
+    try {
+      await api.revokeGrant(objType, id, g);
+      await loadGrants();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  return (
+    <div className="modal-backdrop" {...dialog.backdrop}>
+      <div className="modal code" onClick={(e) => e.stopPropagation()}>
+        <div className="code-header">
+          <h2>Share · {name}</h2>
+          <div className="code-actions">
+            <button onClick={onClose}>Close</button>
+          </div>
+        </div>
+
+        {error && <p className="modal-error">{error}</p>}
+
+        {grants.length === 0 && !error ? (
+          <p className="modal-hint">
+            Not shared with anyone yet. Add a teammate or a group below.
+          </p>
+        ) : (
+          <ul className="workflow-list team-member-list">
+            {grants.map((g) =>
+              confirming === g ? (
+                <li
+                  key={`${g.groupId ?? g.userId}:${g.relation}`}
+                  className="team-member-row exec-row"
+                >
+                  <span className="team-member-email">
+                    Remove {labelFor(g)}&apos;s access to {name} (
+                    {RELATION_LABEL[g.relation] ?? g.relation})?
+                  </span>
+                  <button className="danger" onClick={() => void revoke(g)}>
+                    Remove access
+                  </button>
+                  <button onClick={() => setConfirming(null)}>Keep</button>
+                </li>
+              ) : (
+                <li
+                  key={`${g.groupId ?? g.userId}:${g.relation}`}
+                  className="team-member-row exec-row"
+                >
+                  <span className="team-member-email">{labelFor(g)}</span>
+                  {g.groupId && <span className="phase-badge">group</span>}
+                  <span className="phase-badge">{RELATION_LABEL[g.relation] ?? g.relation}</span>
+                  <button className="danger" onClick={() => setConfirming(g)}>
+                    Revoke
+                  </button>
+                </li>
+              ),
+            )}
+          </ul>
+        )}
+
+        {rosterUnread && (
+          <p className="modal-error" data-testid="share-roster-unread">
+            {ROSTER_UNREAD}
+          </p>
+        )}
+
+        <form
+          className="workflow-rename team-add"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void addGrant();
+          }}
+        >
+          <select
+            className="team-role-select"
+            value={addSubject}
+            onChange={(e) => setAddSubject(e.target.value)}
+          >
+            <option value="">Select a teammate or group…</option>
+            {members.map((m) => (
+              <option key={m.userId} value={`user:${m.userId}`}>
+                {m.email}
+              </option>
+            ))}
+            {groups.map((g) => (
+              <option key={g.id} value={`group:${g.id}`}>
+                {g.name} (group)
+              </option>
+            ))}
+          </select>
+          <select
+            className="team-role-select"
+            value={addRelation}
+            onChange={(e) => setAddRelation(e.target.value as GrantRelation)}
+          >
+            {relationsFor(objType).map((r) => (
+              <option key={r} value={r}>
+                {RELATION_LABEL[r]}
+              </option>
+            ))}
+          </select>
+          <button
+            className="primary"
+            type="submit"
+            disabled={busy || !addSubject}
+          >
+            {busy ? "Sharing…" : "Share"}
+          </button>
+        </form>
+        <p className="modal-hint">{relationHint(addRelation, objType)}</p>
+      </div>
+    </div>
+  );
+}

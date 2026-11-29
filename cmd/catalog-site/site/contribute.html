@@ -1,0 +1,32 @@
+{{template "head" (dict2 "Title" "Contribute: Dagweave catalog" "Desc" "How to add a template to the Dagweave catalogue and the checks it must pass." "Root" "..")}}
+{{template "top" ".."}}
+<main id="main" class="item prose">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../">Catalog</a> / Contribute</nav>
+  <h1>Contributing a template</h1>
+  <p class="lede">A catalogue item is one single-purpose Argo WorkflowTemplate, its metadata and the schema of its parameters. Items are authored in <a href="{{.CatalogRepo}}">the catalogue repository</a> and vendored into Dagweave at a pinned commit.</p>
+
+  <h2>Add an item</h2>
+  <ol>
+    <li>Create <code>catalog/&lt;item-id&gt;/</code> in the catalogue repository. The directory name is the item id and the WorkflowTemplate <code>metadata.name</code>.</li>
+    <li>Write <code>template.yaml</code>: <code>apiVersion: argoproj.io/v1alpha1</code>, <code>kind: WorkflowTemplate</code>, an <code>entrypoint</code>, and the user-facing parameters as <code>inputs.parameters</code> of the entrypoint template.</li>
+    <li>Write <code>metadata.yaml</code>: <code>id</code>, <code>title</code>, <code>description</code>, <code>category</code>, semver <code>version</code>, <code>imageRefs</code> and a <code>changelog</code> list, newest first, whose top entry is the current version.</li>
+    <li>Write <code>config.schema.json</code>, a JSON Schema whose property names are the template's parameter names. Give each a description, and an example for the required ones.</li>
+    <li>Pin every image by digest and put the human tag in a comment on the line above, for example <code># curlimages/curl:8.23.0</code>.</li>
+    <li>Open a pull request. Once it is merged, bumping the pin in Dagweave's <code>catalog/PINNED_SHA</code> publishes it on this site.</li>
+  </ol>
+
+  <h2>What it must pass</h2>
+  <ul>
+    <li>Required metadata: id, title, description, category and a semver version, with the id equal to the template name.</li>
+    <li>The template parses strictly as an Argo WorkflowTemplate, with an entrypoint that exists.</li>
+    <li>Every image is pinned by <code>@sha256:</code> digest.</li>
+    <li>The changelog has an entry for the item's version, and the versions run newest first.</li>
+    <li>The config schema is valid JSON and describes the template's parameters.</li>
+  </ul>
+  <p>The Dagweave side of this is <code>go test ./catalog/...</code>, which runs these checks on the vendored bundle. The catalogue repository runs <code>make check</code> before merge.</p>
+
+  <h2>Releasing a change</h2>
+  <p>Bump the item's <code>version</code> for any change to its template, schema or images, in <code>metadata.yaml</code>, the <code>dagweave.io/catalog-version</code> annotation and a new changelog entry.</p>
+</main>
+{{template "foot" (dict2 "Sha" .Sha "Root" "..")}}
+</html>

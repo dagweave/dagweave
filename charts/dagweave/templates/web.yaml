@@ -1,0 +1,72 @@
+{{- $fullname := include "dagweave.fullname" . }}
+{{- $sel := dict "root" . "component" "web" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fullname }}-web
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dagweave.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "dagweave.selector" $sel | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "dagweave.selector" $sel | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: web
+          image: {{ include "dagweave.image" (dict "root" . "image" .Values.web.image "component" "web") }}
+          ports:
+            - name: http
+              containerPort: 3000
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          env:
+            # Server-rendered pages fetch from here. The browser's /api calls never reach
+            # web: the ingress sends them to the server.
+            - name: API_INTERNAL_BASE
+              value: http://{{ $fullname }}-server:8080
+            # Has to match the server's, or the artifact frame is refused.
+            - name: ARTIFACT_ORIGIN
+              value: {{ .Values.artifactUrl | trimSuffix "/" | quote }}
+            {{- with .Values.web.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          readinessProbe:
+            tcpSocket:
+              port: http
+          {{- with .Values.web.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fullname }}-web
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dagweave.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "dagweave.selector" $sel | nindent 4 }}
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http

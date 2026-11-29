@@ -1,0 +1,124 @@
+{
+  "workflowId": "fanout-bucket-objects",
+  "name": "Process every file in a bucket in parallel",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "bucket",
+      "description": "S3 bucket holding the files"
+    },
+    {
+      "name": "prefix",
+      "value": "incoming/",
+      "description": "Only keys under this prefix are processed"
+    }
+  ],
+  "settings": {
+    "parallelism": 10
+  },
+  "nodes": [
+    {
+      "id": "list",
+      "typeId": "run-container",
+      "name": "List the objects",
+      "config": {
+        "image": "amazon/aws-cli:2.36.41",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nmkdir -p /tmp/dagweave\n# The key list reaches the fan-out as an Argo output parameter, so keep the prefix to hundreds of files.\naws s3api list-objects-v2 --bucket \"$BUCKET\" --prefix \"$PREFIX\" \\\n  --query 'Contents[].Key || `[]`' --output json > /tmp/dagweave/result\n"
+        ],
+        "env": [
+          {
+            "name": "BUCKET",
+            "value": "{{workflow.parameters.bucket}}"
+          },
+          {
+            "name": "PREFIX",
+            "value": "{{workflow.parameters.prefix}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "process",
+      "typeId": "run-container",
+      "name": "Process one object",
+      "config": {
+        "image": "amazon/aws-cli:2.36.41",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\n# Stand-in work: fetch the object and report its size. Swap the image and this script for the real processing.\naws s3 cp \"s3://$BUCKET/$KEY\" /tmp/object\necho \"$KEY: $(wc -c < /tmp/object) bytes\"\n"
+        ],
+        "env": [
+          {
+            "name": "BUCKET",
+            "value": "{{workflow.parameters.bucket}}"
+          },
+          {
+            "name": "KEY",
+            "value": "{{item}}"
+          }
+        ]
+      },
+      "forEach": {
+        "items": "{{tasks.list-the-objects.outputs.parameters.result}}"
+      },
+      "advanced": {
+        "retryLimit": 3,
+        "retryPolicy": "Always",
+        "retryBackoffDuration": "10s",
+        "retryBackoffFactor": 2,
+        "retryBackoffMaxDuration": "2m"
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "join",
+      "typeId": "run-script",
+      "name": "Continue once every object is done",
+      "config": {
+        "language": "sh",
+        "source": "echo \"every object under s3://{{workflow.parameters.bucket}}/{{workflow.parameters.prefix}} was processed\""
+      },
+      "position": {
+        "x": 520,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": {
+        "nodeId": "list",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "process",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": {
+        "nodeId": "process",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "join",
+        "port": "in"
+      }
+    }
+  ]
+}

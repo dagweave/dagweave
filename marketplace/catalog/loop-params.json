@@ -1,0 +1,24 @@
+{
+  "workflowId": "loop-params",
+  "name": "Loop over parameters",
+  "params": [
+    {
+      "name": "targets",
+      "value": "[\"alpha\", \"beta\", \"gamma\"]",
+      "description": "JSON list of items to fan out over"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "fanout",
+      "typeId": "run-script",
+      "config": {
+        "language": "bash",
+        "source": "echo \"processing {{item}}\""
+      },
+      "forEach": { "items": "{{workflow.parameters.targets}}" },
+      "position": { "x": 120, "y": 80 }
+    }
+  ],
+  "edges": []
+}

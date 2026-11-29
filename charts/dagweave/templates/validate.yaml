@@ -1,0 +1,17 @@
+{{- /* Nothing renders here. These are the values a working install cannot do without. */}}
+{{- if not .Values.appUrl }}{{ fail "appUrl is required: the https address people open dagweave on" }}{{ end }}
+{{- if not .Values.artifactUrl }}{{ fail "artifactUrl is required: the https address artifacts are served from, on a host of its own" }}{{ end }}
+{{- $app := include "dagweave.host" .Values.appUrl | splitList ":" | first | lower }}
+{{- $art := include "dagweave.host" .Values.artifactUrl | splitList ":" | first | lower }}
+{{- if eq $app $art }}{{ fail (printf "artifactUrl and appUrl are both on %s. Give artifacts a host of their own, such as a subdomain: an artifact served from the app's host runs as the app." $app) }}{{ end }}
+{{- if not .Values.server.admin.email }}{{ fail "server.admin.email is required: the first account, which invites everyone else" }}{{ end }}
+{{- if and .Values.server.google.clientId (not .Values.server.google.secretName) }}{{ fail "server.google.secretName is required with server.google.clientId: the Secret holding the OAuth client secret" }}{{ end }}
+{{- with .Values.server.github }}{{ if .appId }}
+{{- if not .clientId }}{{ fail "server.github.clientId is required with server.github.appId: the App's client ID, from its settings page" }}{{ end }}
+{{- if not .secretName }}{{ fail "server.github.secretName is required with server.github.appId: the Secret holding private-key, client-secret and webhook-secret" }}{{ end }}
+{{- end }}{{ end }}
+{{- if .Values.installConnector }}
+{{- if ne (trimSuffix "/" .Values.connector.connectorConfig.dagweaveEndpoint) (trimSuffix "/" .Values.appUrl) }}
+{{- fail (printf "connector.connectorConfig.dagweaveEndpoint is %q but appUrl is %q. Set them to the same address: the connector enrols with the server it reaches there." .Values.connector.connectorConfig.dagweaveEndpoint .Values.appUrl) }}
+{{- end }}
+{{- end }}

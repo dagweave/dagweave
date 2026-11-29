@@ -1,0 +1,5 @@
+Contact: mailto:security@dagweave.com
+Expires: 2027-08-06T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://dagweave.com/.well-known/security.txt
+Policy: https://github.com/dagweave/dagweave/blob/main/SECURITY.md

@@ -1,0 +1,52 @@
+api/artifact_tokens.go: mayViewArtifacts answers true on a missing seam from authz.Checker
+api/dispatcher_cluster.go: CanReachConnector answers false on a missing seam from store.CommandStore
+api/dispatcher_cluster.go: CanReachConnector answers false on a store error from store.CommandStore
+api/dispatcher_cluster.go: RefusedOversizedReport answers false on a missing seam from store.CommandStore
+api/dispatcher_cluster.go: RefusedOversizedReport answers false on a store error from store.CommandStore
+api/dispatcher_cluster.go: RouteReply answers true on a missing seam from store.CommandStore
+api/dispatch_scopes.go: grantDispatchScope answers 404 on a store error from store.ConnectorStore
+api/dispatch_scopes.go: revokeDispatchScope answers 404 on a store error from store.DispatchScopeStore
+api/dispatch_scopes.go: scopeAdmin answers "", false on a missing seam from auth.TeamStore
+api/dispatch_scopes.go: scopeAdmin answers "", false on a missing seam from store.DispatchScopeStore
+api/dispatch_scopes.go: scopeAdmin answers "", false on a store error from authz.Checker
+api/dispatch_scopes.go: triggerHoldsScope answers false on a missing seam from store.TriggerStore
+api/ephemeral_namespaces_api.go: createEphemeralScope answers 404 on a store error from store.ConnectorStore
+api/ephemeral_namespaces_api.go: deleteEphemeralScope answers 404 on a store error from store.DispatchScopeStore
+api/git_import.go: importOneRepoDoc answers importItemResult{…}, false on a store error from store.Store
+api/git_installations.go: githubDeliveryOwner answers "", false on a missing seam from store.GitHubInstallationStore
+api/git_installations.go: githubDeliveryOwner answers "", false on a store error from store.GitHubInstallationStore
+api/grants.go: granteeInOwningTeam answers false on a missing seam from auth.GroupStore
+api/grants.go: granteeInOwningTeam answers false on a store error from auth.TeamStore
+api/grants.go: grantTarget answers authz.Object{}, false on a store error from authz.Checker
+api/groups.go: groupContext answers nil, auth.Group{}, false on a missing seam from auth.GroupStore
+api/groups.go: groupContext answers nil, auth.Group{}, false on a store error from auth.GroupStore
+api/groups.go: listGroupMembers answers 404 on a store error from auth.GroupStore
+api/groups.go: manageableTeam answers nil, "", false on a missing seam from auth.GroupStore
+api/groups.go: manageableTeam answers nil, "", false on a store error from auth.TeamStore
+api/groups.go: readableTeam answers nil, auth.TeamMember{}, false on a missing seam from auth.GroupStore
+api/groups.go: readableTeam answers nil, auth.TeamMember{}, false on a store error from auth.TeamStore
+api/impersonate_passkey.go: impersonatePasskeyFinish answers 400 on a store error from auth.MFAStore
+api/mfa.go: confirmTOTP answers 400 on a store error from auth.MFAStore
+api/placement.go: clusterBlocked answers clusterGone on a missing seam from store.ConnectorStore
+api/placement.go: clusterBlocked answers clusterGone on a store error from store.ConnectorStore
+api/placement.go: clusterBlocked answers clusterNotPermitted on a store error from store.DispatchScopeStore
+api/placement.go: comparableWait answers 0, false on a store error from store.RunStore
+api/placement.go: placeRun answers s.preferQuieter(run, needs, placement, blocked, i) on a empty identifier from store.ConnectorStore
+api/placement.go: preferQuieter answers chosen(placement, blocked, waits, first) on a missing seam from store.RunStore
+api/runs.go: clusterName answers connectorID on a missing seam from store.ConnectorStore
+api/sa_specs.go: canApproveSASpec answers false on a missing seam from authz.Checker
+api/sa_specs.go: saApprovalAdmin answers "", false on a missing seam from auth.TeamStore
+api/sa_specs.go: saApprovalAdmin answers "", false on a missing seam from store.SASpecStore
+api/sa_specs.go: saApprovalAdmin answers "", false on a store error from authz.Checker
+api/sa_specs.go: saSpecAutoApproves answers false on a missing seam from auth.TeamStore
+api/sa_specs.go: saSpecComplete answers false on a missing seam from store.DispatchScopeStore
+api/sa_specs.go: saSpecFor answers store.SASpec{}, false on a missing seam from store.SASpecStore
+api/sa_specs.go: saSpecFor answers store.SASpec{}, false on a store error from authz.Checker
+api/sa_specs.go: saSpecFromBody answers store.SASpec{}, false on a store error from store.DispatchScopeStore
+api/sa_specs.go: saSpecs answers nil, false on a missing seam from store.SASpecStore
+api/sa_specs.go: templateOffered answers false, false on a missing seam from store.DispatchScopeStore
+api/teams.go: lastOwner answers false on a store error from auth.TeamStore
+api/teams.go: mutesConnectorOffline answers false on a store error from auth.TeamStore
+api/teams.go: mutesConnectorOffline answers false on a store error from auth.TeamStore
+api/webauthn.go: webauthnRegisterFinish answers 400 on a store error from auth.MFAStore
+decompiler/decompile.go: subflowNode answers ir.Node{}, nil, false on a store error from registry.Blueprint

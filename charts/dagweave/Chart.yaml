@@ -1,0 +1,13 @@
+apiVersion: v2
+name: dagweave
+description: Self-hosted dagweave. The server, the web app and an in-cluster connector, against a Postgres you run.
+type: application
+version: 0.1.0
+# The api and web image tag both templates fall back to. A packaged release stamps it to the build it was cut from.
+appVersion: ""
+kubeVersion: ">=1.25.0-0"
+dependencies:
+  - name: connector
+    version: 0.17.0
+    repository: oci://ghcr.io/dagweave/oss
+    condition: installConnector

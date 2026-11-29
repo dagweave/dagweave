@@ -1,0 +1,49 @@
+{
+  "workflowId": "rollout-restart",
+  "name": "Rolling restart of a Deployment",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "deployment",
+      "value": "web",
+      "description": "Name of the Deployment to restart"
+    },
+    {
+      "name": "namespace",
+      "value": "default",
+      "description": "Namespace the Deployment lives in"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "restart",
+      "typeId": "k8s-resource",
+      "name": "Stamp restartedAt",
+      "config": {
+        "action": "patch",
+        "mergeStrategy": "strategic",
+        "manifest": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: {{workflow.parameters.deployment}}\n  namespace: {{workflow.parameters.namespace}}\nspec:\n  template:\n    metadata:\n      annotations:\n        kubectl.kubernetes.io/restartedAt: \"{{workflow.creationTimestamp}}\"\n"
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "wait",
+      "typeId": "run-container",
+      "name": "Wait for rollout",
+      "config": {
+        "image": "bitnami/kubectl:latest",
+        "command": "sh",
+        "args": ["-c", "kubectl rollout status deployment/{{workflow.parameters.deployment}} -n {{workflow.parameters.namespace}} --timeout=180s"]
+      },
+      "position": { "x": 240, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": { "nodeId": "restart", "port": "out" },
+      "to": { "nodeId": "wait", "port": "in" }
+    }
+  ]
+}

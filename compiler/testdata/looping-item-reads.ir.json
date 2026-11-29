@@ -1,0 +1,76 @@
+{
+  "workflowId": "w",
+  "name": "loops",
+  "nodes": [
+    {
+      "id": "build",
+      "typeId": "run-container",
+      "name": "build",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "config": {
+        "image": "alpine:3.20",
+        "command": "sh",
+        "workingDir": "/work",
+        "args": [
+          "-c",
+          "echo building on {{item.os}}"
+        ],
+        "env": [
+          {
+            "name": "TARGET",
+            "value": "{{item.os}}"
+          }
+        ]
+      },
+      "withItems": [
+        {
+          "os": "linux"
+        },
+        {
+          "os": "windows"
+        }
+      ]
+    },
+    {
+      "id": "shout",
+      "typeId": "run-script",
+      "name": "shout",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "config": {
+        "language": "sh",
+        "source": "echo {{item}}"
+      },
+      "forEach": {
+        "items": "[\"a\",\"b\"]"
+      }
+    },
+    {
+      "id": "count",
+      "typeId": "run-container",
+      "name": "count",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "config": {
+        "image": "alpine:3.20",
+        "command": "sh",
+        "workingDir": "/work",
+        "args": [
+          "-c",
+          "echo {{item}}"
+        ]
+      },
+      "withSequence": {
+        "count": "3"
+      }
+    }
+  ],
+  "edges": []
+}

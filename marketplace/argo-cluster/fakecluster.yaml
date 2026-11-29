@@ -1,0 +1,114 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fake-pki
+data: {}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fake-kwok-kubeconfig
+data:
+  kubeconfig: |
+    apiVersion: v1
+    kind: Config
+    clusters:
+      - name: fake
+        cluster:
+          server: https://127.0.0.1:6443
+          insecure-skip-tls-verify: true
+    contexts:
+      - name: fake
+        context:
+          cluster: fake
+          user: anonymous
+    current-context: fake
+    users:
+      - name: anonymous
+        user: {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fake-apiserver
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: fake-apiserver}
+  template:
+    metadata:
+      labels: {app: fake-apiserver}
+    spec:
+      containers:
+        - name: etcd
+          image: <etcd-image>
+          command:
+            - etcd
+            - --data-dir=/data
+            - --listen-client-urls=http://127.0.0.1:2379
+            - --advertise-client-urls=http://127.0.0.1:2379
+            - --listen-peer-urls=http://127.0.0.1:2380
+            - --unsafe-no-fsync
+            - --quota-backend-bytes=67108864
+          resources:
+            requests: {memory: 96Mi, cpu: 20m}
+            limits: {memory: 160Mi, cpu: 500m}
+          volumeMounts:
+            - {name: etcd-data, mountPath: /data}
+        - name: apiserver
+          image: <kube-apiserver-image>
+          command:
+            - kube-apiserver
+            - --etcd-servers=http://127.0.0.1:2379
+            - --secure-port=6443
+            - --bind-address=0.0.0.0
+            - --cert-dir=/tmp/apiserver-certs
+            - --authorization-mode=ABAC
+            - --authorization-policy-file=/pki/abac.jsonl
+            - --token-auth-file=/pki/tokens.csv
+            - --anonymous-auth=true
+            - --service-cluster-ip-range=10.96.0.0/16
+            - --service-account-issuer=https://fake.invalid
+            - --service-account-key-file=/pki/sa.pub
+            - --service-account-signing-key-file=/pki/sa.key
+            - --watch-cache=false
+            - --disable-admission-plugins=ServiceAccount,DefaultStorageClass,DefaultTolerationSeconds,Priority,ResourceQuota,LimitRanger,MutatingAdmissionWebhook,ValidatingAdmissionWebhook,PodSecurity,TaintNodesByCondition,PersistentVolumeClaimResize,RuntimeClass,StorageObjectInUseProtection,CertificateApproval,CertificateSigning,CertificateSubjectRestriction,DefaultIngressClass,ValidatingAdmissionPolicy,NodeRestriction
+          ports:
+            - containerPort: 6443
+          resources:
+            requests: {memory: 192Mi, cpu: 50m}
+            limits: {memory: 448Mi, cpu: 1000m}
+          volumeMounts:
+            - {name: pki, mountPath: /pki, readOnly: true}
+          readinessProbe:
+            httpGet: {path: /readyz, port: 6443, scheme: HTTPS}
+            periodSeconds: 2
+        - name: kwok
+          image: <kwok-image>
+          command:
+            - kwok
+            - --kubeconfig=/kc/kubeconfig
+            - --manage-all-nodes=false
+            - --manage-nodes-with-annotation-selector=kwok.x-k8s.io/node=fake
+          resources:
+            requests: {memory: 24Mi, cpu: 10m}
+            limits: {memory: 64Mi, cpu: 200m}
+          volumeMounts:
+            - {name: kwok-kc, mountPath: /kc, readOnly: true}
+      volumes:
+        - name: etcd-data
+          emptyDir: {medium: Memory, sizeLimit: 96Mi}
+        - name: pki
+          configMap: {name: fake-pki}
+        - name: kwok-kc
+          configMap: {name: fake-kwok-kubeconfig}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fake-apiserver
+spec:
+  selector: {app: fake-apiserver}
+  ports:
+    - port: 6443
+      targetPort: 6443

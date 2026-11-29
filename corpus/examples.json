@@ -1,0 +1,1297 @@
+[
+  {
+    "filename": "archive-location.yaml",
+    "title": "Archive Location",
+    "description": "Configures a step's artifact archive location with archiveLogs enabled.",
+    "featured": false,
+    "category": "Artifacts"
+  },
+  {
+    "filename": "arguments-artifacts.yaml",
+    "title": "Artifact Arguments",
+    "description": "Passes an HTTP-sourced artifact into a template as an input artifact.",
+    "featured": false,
+    "category": "Artifacts"
+  },
+  {
+    "filename": "arguments-parameters-from-configmap.yaml",
+    "title": "Parameters from ConfigMap",
+    "description": "Loads a template input parameter value from a ConfigMap key reference.",
+    "featured": false,
+    "category": "Parameters & Expressions"
+  },
+  {
+    "filename": "arguments-parameters.yaml",
+    "title": "Parameter Arguments",
+    "description": "Passes a workflow-level parameter into a template and prints it.",
+    "featured": true,
+    "category": "Getting Started"
+  },
+  {
+    "filename": "artifact-disable-archive.yaml",
+    "title": "Disable Artifact Archive",
+    "description": "Saves output artifacts without tar.gz archiving or with custom compression.",
+    "featured": false,
+    "category": "Artifacts"
+  },
+  {
+    "filename": "artifact-gc-workflow.yaml",
+    "title": "Artifact Garbage Collection",
+    "description": "Uses artifactGC to delete artifacts on workflow completion or deletion.",
+    "featured": false,
+    "category": "Artifacts"
+  },
+  {
+    "filename": "artifact-passing-subpath.yaml",
+    "title": "Artifact Passing SubPath",
+    "description": "Passes an artifact between steps and consumes a subPath from within it.",
+    "featured": false,
+    "category": "Artifacts"
+  },
+  {
+    "filename": "artifact-passing.yaml",
+    "title": "Artifact Passing",
+    "description": "Passes a file artifact from one step's output to the next step's input.",
+    "featured": true,
+    "category": "Artifacts"
+  },
+  {
+    "filename": "artifact-path-placeholders.yaml",
+    "title": "Artifact Path Placeholders",
+    "description": "References input/output artifact and parameter paths via placeholders.",
+    "featured": false,
+    "category": "Artifacts"
+  },
+  {
+    "filename": "artifact-repository-ref.yaml",
+    "title": "Artifact Repository Ref",
+    "description": "Uses artifactRepositoryRef to select a named artifact repository config.",
+    "featured": false,
+    "category": "Artifacts"
+  },
+  {
+    "filename": "artifactory-artifact.yaml",
+    "title": "Artifactory Artifacts",
+    "description": "Stores and retrieves artifacts in JFrog Artifactory using credential secrets.",
+    "featured": false,
+    "category": "Artifacts"
+  },
+  {
+    "filename": "artifacts-workflowtemplate.yaml",
+    "title": "Artifact Types Template",
+    "description": "A WorkflowTemplate producing text, JSON, CSS, HTML and directory S3 artifacts.",
+    "featured": false,
+    "category": "Artifacts"
+  },
+  {
+    "filename": "buildkit-template.yaml",
+    "title": "BuildKit Image Build",
+    "description": "A DAG that clones, builds a binary, and pushes an image with BuildKit.",
+    "featured": false,
+    "category": "Advanced Config"
+  },
+  {
+    "filename": "ci-output-artifact.yaml",
+    "title": "CI Output Artifact",
+    "description": "A CI pipeline building Go code across OS images and releasing an artifact.",
+    "featured": false,
+    "category": "Artifacts"
+  },
+  {
+    "filename": "ci-workflowtemplate.yaml",
+    "title": "CI Pipeline Template",
+    "description": "A CI WorkflowTemplate with Go cache restore/store and test report artifacts.",
+    "featured": false,
+    "category": "Artifacts"
+  },
+  {
+    "filename": "ci.yaml",
+    "title": "CI Pipeline",
+    "description": "Builds Go code from git, then tests it across OS images via withItems.",
+    "featured": false,
+    "category": "Loops & Fan-out"
+  },
+  {
+    "filename": "coinflip-recursive.yaml",
+    "title": "Recursive Coinflip",
+    "description": "Recursively re-flips a coin via a script until the result is heads.",
+    "featured": false,
+    "category": "Control Flow"
+  },
+  {
+    "filename": "coinflip.yaml",
+    "title": "Coinflip",
+    "description": "Conditional branching with `when` on a script's random heads/tails result.",
+    "featured": true,
+    "category": "Control Flow"
+  },
+  {
+    "filename": "colored-logs.yaml",
+    "title": "Colored Logs",
+    "description": "A Python script emitting ANSI-colored log lines for the UI log viewer.",
+    "featured": false,
+    "category": "Scripts & HTTP"
+  },
+  {
+    "filename": "conditional-artifacts.yaml",
+    "title": "Conditional Artifacts",
+    "description": "Selects a step's output artifact using a fromExpression over `when` results.",
+    "featured": false,
+    "category": "Control Flow"
+  },
+  {
+    "filename": "conditional-parameters.yaml",
+    "title": "Conditional Parameters",
+    "description": "Selects an output parameter via a valueFrom expression on conditional steps.",
+    "featured": false,
+    "category": "Control Flow"
+  },
+  {
+    "filename": "conditionals-complex.yaml",
+    "title": "Complex Conditionals",
+    "description": "Two coin flips combined with regex and AND/OR logic in `when` clauses.",
+    "featured": false,
+    "category": "Control Flow"
+  },
+  {
+    "filename": "conditionals.yaml",
+    "title": "Conditionals",
+    "description": "Skips or runs a step based on a `when` expression over a boolean parameter.",
+    "featured": false,
+    "category": "Control Flow"
+  },
+  {
+    "filename": "continue-on-fail.yaml",
+    "title": "Continue on Fail",
+    "description": "Uses continueOn.failed so the workflow proceeds despite a failed step.",
+    "featured": false,
+    "category": "Control Flow"
+  },
+  {
+    "filename": "cron-backfill.yaml",
+    "title": "Cron Backfill",
+    "description": "Backfills dates for a daily CronWorkflow via withSequence and resource templates.",
+    "featured": false,
+    "category": "Scheduling"
+  },
+  {
+    "filename": "cron-when.yaml",
+    "title": "Cron When Condition",
+    "description": "A CronWorkflow gated by a `when` expression over lastScheduledTime.",
+    "featured": false,
+    "category": "Scheduling"
+  },
+  {
+    "filename": "cron-workflow-multiple-schedules.yaml",
+    "title": "Cron Multiple Schedules",
+    "description": "A CronWorkflow running on multiple cron schedules with a timezone.",
+    "featured": false,
+    "category": "Scheduling"
+  },
+  {
+    "filename": "cron-workflow.yaml",
+    "title": "Cron Workflow",
+    "description": "Schedules a workflow on a cron expression with concurrency and history limits.",
+    "featured": true,
+    "category": "Scheduling"
+  },
+  {
+    "filename": "custom-metrics.yaml",
+    "title": "Custom Prometheus Metrics",
+    "description": "Emits custom Prometheus gauge, histogram and counter metrics per template.",
+    "featured": false,
+    "category": "Advanced Config"
+  },
+  {
+    "filename": "daemon-nginx.yaml",
+    "title": "Daemon Nginx Server",
+    "description": "Runs an nginx daemon container that a later step curls via its pod IP.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "daemon-step.yaml",
+    "title": "Daemon Step",
+    "description": "A daemoned InfluxDB step feeds producer/consumer steps referencing its IP.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "daemoned-stateful-set-with-service.yaml",
+    "title": "Daemoned StatefulSet",
+    "description": "Creates a StatefulSet and Service, waits for readiness, then tears them down.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "dag-coinflip.yaml",
+    "title": "DAG Coinflip",
+    "description": "A diamond DAG whose tasks each run a recursive coinflip subworkflow.",
+    "featured": false,
+    "category": "DAGs"
+  },
+  {
+    "filename": "dag-conditional-artifacts.yaml",
+    "title": "DAG Conditional Artifacts",
+    "description": "Chooses a DAG output artifact via fromExpression on conditional tasks.",
+    "featured": false,
+    "category": "Control Flow"
+  },
+  {
+    "filename": "dag-conditional-parameters.yaml",
+    "title": "DAG Conditional Parameters",
+    "description": "Chooses a DAG output parameter via an expression on conditional tasks.",
+    "featured": false,
+    "category": "Control Flow"
+  },
+  {
+    "filename": "dag-continue-on-fail.yaml",
+    "title": "DAG Continue on Fail",
+    "description": "A DAG using `depends` on Failed states to continue past intentional failures.",
+    "featured": false,
+    "category": "Control Flow"
+  },
+  {
+    "filename": "dag-custom-metrics.yaml",
+    "title": "DAG Custom Metrics",
+    "description": "A parallel DAG emitting Prometheus metrics at workflow and task level.",
+    "featured": false,
+    "category": "Advanced Config"
+  },
+  {
+    "filename": "dag-daemon-retry-strategy.yaml",
+    "title": "DAG Daemon Retry",
+    "description": "A daemon task with a retryStrategy serving parallel clients in a DAG.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "dag-daemon-task.yaml",
+    "title": "DAG Daemon Task",
+    "description": "A daemoned InfluxDB task feeds producer/consumer tasks via `tasks.x.ip`.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "dag-diamond-steps.yaml",
+    "title": "DAG Diamond of Steps",
+    "description": "A diamond DAG where each task is itself a fan-out steps template.",
+    "featured": false,
+    "category": "DAGs"
+  },
+  {
+    "filename": "dag-diamond.yaml",
+    "title": "DAG Diamond",
+    "description": "A diamond-shaped DAG: two parallel tasks fan out from one and rejoin.",
+    "featured": true,
+    "category": "DAGs"
+  },
+  {
+    "filename": "dag-disable-failFast.yaml",
+    "title": "DAG Disable FailFast",
+    "description": "Sets dag.failFast=false so sibling branches finish despite a failing task.",
+    "featured": false,
+    "category": "Control Flow"
+  },
+  {
+    "filename": "dag-enhanced-depends.yaml",
+    "title": "Enhanced Depends Logic",
+    "description": "Uses `depends` with Succeeded/Failed states and boolean logic to gate tasks.",
+    "featured": false,
+    "category": "DAGs"
+  },
+  {
+    "filename": "dag-inline-clusterworkflowtemplate.yaml",
+    "title": "Inline DAG ClusterTemplate",
+    "description": "A ClusterWorkflowTemplate running a DAG with an inline task template.",
+    "featured": false,
+    "category": "DAGs"
+  },
+  {
+    "filename": "dag-inline-cronworkflow.yaml",
+    "title": "Inline DAG CronWorkflow",
+    "description": "A CronWorkflow scheduling a DAG that uses inline templates.",
+    "featured": false,
+    "category": "DAGs"
+  },
+  {
+    "filename": "dag-inline-workflow.yaml",
+    "title": "Inline DAG Workflow",
+    "description": "A Workflow running a DAG with an inline container task template.",
+    "featured": false,
+    "category": "DAGs"
+  },
+  {
+    "filename": "dag-inline-workflowtemplate.yaml",
+    "title": "Inline DAG WorkflowTemplate",
+    "description": "A WorkflowTemplate running a DAG with an inline task template.",
+    "featured": false,
+    "category": "DAGs"
+  },
+  {
+    "filename": "dag-multiroot.yaml",
+    "title": "DAG Multiple Roots",
+    "description": "A DAG with two independent root tasks that converge on a shared task.",
+    "featured": false,
+    "category": "DAGs"
+  },
+  {
+    "filename": "dag-nested.yaml",
+    "title": "Nested DAG",
+    "description": "A diamond DAG whose tasks each expand into a nested diamond DAG.",
+    "featured": false,
+    "category": "DAGs"
+  },
+  {
+    "filename": "dag-targets.yaml",
+    "title": "DAG Targets",
+    "description": "Restricts execution to a parameterized dag.target, like make targets.",
+    "featured": false,
+    "category": "DAGs"
+  },
+  {
+    "filename": "dag-task-level-timeout.yaml",
+    "title": "DAG Task Timeout",
+    "description": "Sets a per-task `timeout` on DAG tasks via a parameter.",
+    "featured": false,
+    "category": "Retries & Timeouts"
+  },
+  {
+    "filename": "data-transformations.yaml",
+    "title": "Data Transformations",
+    "description": "A data template lists S3 files and filters them with an expression to loop.",
+    "featured": false,
+    "category": "Advanced Config"
+  },
+  {
+    "filename": "default-pdb-support.yaml",
+    "title": "Pod Disruption Budget",
+    "description": "Attaches a PodDisruptionBudget to the workflow to guard its pods.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "dns-config.yaml",
+    "title": "DNS Config",
+    "description": "Sets custom pod dnsConfig nameservers and ndots options.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "exit-code-output-variable.yaml",
+    "title": "Exit Code Variable",
+    "description": "Reads a failed step's exitCode via continueOn and passes it downstream.",
+    "featured": false,
+    "category": "Control Flow"
+  },
+  {
+    "filename": "exit-handler-dag-level.yaml",
+    "title": "DAG Task Exit Handler",
+    "description": "Attaches a per-task onExit cleanup handler to every DAG task.",
+    "featured": false,
+    "category": "Control Flow"
+  },
+  {
+    "filename": "exit-handler-slack.yaml",
+    "title": "Slack Exit Handler",
+    "description": "An onExit handler posting workflow status to a Slack webhook via curl.",
+    "featured": false,
+    "category": "Control Flow"
+  },
+  {
+    "filename": "exit-handler-step-level.yaml",
+    "title": "Step Exit Handler",
+    "description": "Attaches per-step exit hooks that run a cleanup template after each step.",
+    "featured": false,
+    "category": "Control Flow"
+  },
+  {
+    "filename": "exit-handler-with-artifacts.yaml",
+    "title": "Exit Handler Artifacts",
+    "description": "Passes a step's output artifact into its exit hook template.",
+    "featured": false,
+    "category": "Control Flow"
+  },
+  {
+    "filename": "exit-handler-with-param.yaml",
+    "title": "Exit Handler Parameter",
+    "description": "Passes a step's output parameter into its exit hook template.",
+    "featured": false,
+    "category": "Control Flow"
+  },
+  {
+    "filename": "exit-handlers.yaml",
+    "title": "Exit Handlers",
+    "description": "A workflow onExit handler branching on workflow.status to notify success/fail.",
+    "featured": true,
+    "category": "Control Flow"
+  },
+  {
+    "filename": "expression-destructure-json-complex.yaml",
+    "title": "Destructure JSON (Complex)",
+    "description": "Extracts fields from a JSON parameter using jsonpath filter expressions.",
+    "featured": false,
+    "category": "Parameters & Expressions"
+  },
+  {
+    "filename": "expression-destructure-json.yaml",
+    "title": "Destructure JSON",
+    "description": "Pulls values out of a JSON parameter with jsonpath into env vars.",
+    "featured": false,
+    "category": "Parameters & Expressions"
+  },
+  {
+    "filename": "expression-reusing-verbose-snippets.yaml",
+    "title": "Reusing Expressions",
+    "description": "Uses `map` to alias a verbose expression and build a reusable JSON object.",
+    "featured": false,
+    "category": "Parameters & Expressions"
+  },
+  {
+    "filename": "expression-tag-template-workflow.yaml",
+    "title": "Expression Tag Templates",
+    "description": "Uses expr functions like toJson, filter and asInt in tag templates.",
+    "featured": false,
+    "category": "Parameters & Expressions"
+  },
+  {
+    "filename": "fibonacci-seq-conditional-param.yaml",
+    "title": "Fibonacci Sequence",
+    "description": "Computes Fibonacci recursively using memoize and conditional parameters.",
+    "featured": false,
+    "category": "Control Flow"
+  },
+  {
+    "filename": "forever.yaml",
+    "title": "Run Forever",
+    "description": "A single container looping with sleep to run for a long time.",
+    "featured": false,
+    "category": "Getting Started"
+  },
+  {
+    "filename": "fun-with-gifs.yaml",
+    "title": "Fun with GIFs",
+    "description": "Processes GIFs on a PVC with ImageMagick and Gifsicle across steps.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "gc-ttl.yaml",
+    "title": "TTL Garbage Collection",
+    "description": "Uses ttlStrategy to auto-delete the workflow after it completes.",
+    "featured": false,
+    "category": "Advanced Config"
+  },
+  {
+    "filename": "global-outputs.yaml",
+    "title": "Global Outputs",
+    "description": "Exports globalName parameter and artifact reused later and in onExit.",
+    "featured": false,
+    "category": "Parameters & Expressions"
+  },
+  {
+    "filename": "global-parameters-from-configmap-referenced-as-local-variable.yaml",
+    "title": "Global ConfigMap Param as Local",
+    "description": "References a ConfigMap-sourced global parameter as a template-local input.",
+    "featured": false,
+    "category": "Parameters & Expressions"
+  },
+  {
+    "filename": "global-parameters-from-configmap.yaml",
+    "title": "Global Params from ConfigMap",
+    "description": "Loads a workflow-level global parameter from a ConfigMap key.",
+    "featured": false,
+    "category": "Parameters & Expressions"
+  },
+  {
+    "filename": "global-parameters.yaml",
+    "title": "Global Parameters",
+    "description": "Defines a workflow-level parameter referenced via workflow.parameters.",
+    "featured": false,
+    "category": "Parameters & Expressions"
+  },
+  {
+    "filename": "handle-large-output-results.yaml",
+    "title": "Large Output Results",
+    "description": "Works around parameter size limits using an artifact with a withSequence loop.",
+    "featured": false,
+    "category": "Advanced Config"
+  },
+  {
+    "filename": "hdfs-artifact.yaml",
+    "title": "HDFS Artifacts",
+    "description": "Stores and retrieves artifacts on HDFS with user and Kerberos options.",
+    "featured": false,
+    "category": "Artifacts"
+  },
+  {
+    "filename": "hello-hybrid.yaml",
+    "title": "Hybrid Windows/Linux",
+    "description": "Runs Windows and Linux steps selected by nodeSelector on OS labels.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "hello-windows.yaml",
+    "title": "Hello Windows",
+    "description": "Runs a container on a Windows node via nodeSelector on the OS label.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "hello-world.yaml",
+    "title": "Hello World",
+    "description": "The simplest workflow: one container template echoing hello world.",
+    "featured": true,
+    "category": "Getting Started"
+  },
+  {
+    "filename": "http-hello-world.yaml",
+    "title": "HTTP Template",
+    "description": "Uses the http template to make agentless GET requests to URLs.",
+    "featured": false,
+    "category": "Scripts & HTTP"
+  },
+  {
+    "filename": "http-success-condition.yaml",
+    "title": "HTTP Success Condition",
+    "description": "Sets successCondition on http templates over status code, body and headers.",
+    "featured": false,
+    "category": "Scripts & HTTP"
+  },
+  {
+    "filename": "image-pull-secrets.yaml",
+    "title": "Image Pull Secrets",
+    "description": "Attaches imagePullSecrets at the workflow level for all pods.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "influxdb-ci.yaml",
+    "title": "InfluxDB CI",
+    "description": "A multi-stage CI pipeline building and testing InfluxDB with a daemon server.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "init-container.yaml",
+    "title": "Init Container",
+    "description": "Runs an initContainer sharing a volume before the main container.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "input-artifact-azure.yaml",
+    "title": "Azure Input Artifact",
+    "description": "Loads an input artifact from Azure Blob Storage using an account key secret.",
+    "featured": false,
+    "category": "Artifacts"
+  },
+  {
+    "filename": "input-artifact-gcs.yaml",
+    "title": "GCS Input Artifact",
+    "description": "Loads an input artifact from Google Cloud Storage via a service account secret.",
+    "featured": false,
+    "category": "Artifacts"
+  },
+  {
+    "filename": "input-artifact-git.yaml",
+    "title": "Git Input Artifact",
+    "description": "Clones a git repository into the container as an input artifact.",
+    "featured": false,
+    "category": "Artifacts"
+  },
+  {
+    "filename": "input-artifact-http.yaml",
+    "title": "HTTP Input Artifact",
+    "description": "Downloads a file from an HTTP URL as an executable input artifact.",
+    "featured": false,
+    "category": "Artifacts"
+  },
+  {
+    "filename": "input-artifact-oss.yaml",
+    "title": "OSS Input Artifact",
+    "description": "Loads an input artifact from Alibaba Cloud OSS using access-key secrets.",
+    "featured": false,
+    "category": "Artifacts"
+  },
+  {
+    "filename": "input-artifact-raw.yaml",
+    "title": "Raw Input Artifact",
+    "description": "Supplies inline raw text as an input artifact file.",
+    "featured": false,
+    "category": "Artifacts"
+  },
+  {
+    "filename": "input-artifact-s3.yaml",
+    "title": "S3 Input Artifact",
+    "description": "Loads an input artifact from an S3-compatible bucket via key/secret.",
+    "featured": false,
+    "category": "Artifacts"
+  },
+  {
+    "filename": "intermediate-parameters.yaml",
+    "title": "Intermediate Parameters",
+    "description": "A suspend step collects an enum approval parameter to gate a prod deploy.",
+    "featured": false,
+    "category": "Control Flow"
+  },
+  {
+    "filename": "k8s-jobs.yaml",
+    "title": "Kubernetes Jobs",
+    "description": "A resource template creates a Job with success/failure conditions and outputs.",
+    "featured": true,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "k8s-orchestration.yaml",
+    "title": "Kubernetes Orchestration",
+    "description": "Creates a Job, prints its pods' logs, then deletes it via resource templates.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "k8s-owner-reference.yaml",
+    "title": "Owner Reference",
+    "description": "Creates a child resource with setOwnerReference for Kubernetes GC.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "k8s-patch-json-pod.yaml",
+    "title": "Patch Pod (JSON)",
+    "description": "Patches its own pod's annotations using a json mergeStrategy resource.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "k8s-patch-json-workflow.yaml",
+    "title": "Patch Workflow (JSON)",
+    "description": "Patches its own workflow labels using a json mergeStrategy resource.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "k8s-patch-merge-pod.yaml",
+    "title": "Patch Pod (Merge)",
+    "description": "Patches its own pod annotations using a merge mergeStrategy resource.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "k8s-patch-pod.yaml",
+    "title": "Patch Pod",
+    "description": "Patches its own pod annotations using the default strategic merge.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "k8s-resource-log-selector.yaml",
+    "title": "Resource Log Selector",
+    "description": "Labels pods from a custom CRD so Argo collects their logs.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "k8s-set-owner-reference.yaml",
+    "title": "Set Owner Reference",
+    "description": "Creates a ConfigMap with setOwnerReference so it is GC'd with the workflow.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "k8s-wait-wf.yaml",
+    "title": "Wait for Workflow",
+    "description": "A resource template creates another workflow and waits on its phase.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "key-only-artifact.yaml",
+    "title": "Key-Only Artifacts",
+    "description": "Passes artifacts between DAG tasks using only S3 keys, no data copy.",
+    "featured": false,
+    "category": "Artifacts"
+  },
+  {
+    "filename": "label-value-from-workflow.yaml",
+    "title": "Label from Expression",
+    "description": "Sets a workflow label from a parameter using a labelsFrom expression.",
+    "featured": false,
+    "category": "Parameters & Expressions"
+  },
+  {
+    "filename": "life-cycle-hooks-tmpl-level.yaml",
+    "title": "Template Lifecycle Hooks",
+    "description": "Fires running/success hooks on steps that call an http template.",
+    "featured": false,
+    "category": "Control Flow"
+  },
+  {
+    "filename": "life-cycle-hooks-wf-level.yaml",
+    "title": "Workflow Lifecycle Hooks",
+    "description": "Fires workflow-level exit and running hooks calling an http template.",
+    "featured": false,
+    "category": "Control Flow"
+  },
+  {
+    "filename": "loops-arbitrary-sequential-steps.yaml",
+    "title": "Sequential Loop Steps",
+    "description": "Expands a JSON list into sequential steps with parallelism 1 and failFast.",
+    "featured": false,
+    "category": "Loops & Fan-out"
+  },
+  {
+    "filename": "loops-dag.yaml",
+    "title": "DAG Loop",
+    "description": "A DAG task fans out over withItems between two ordered tasks.",
+    "featured": false,
+    "category": "Loops & Fan-out"
+  },
+  {
+    "filename": "loops-maps.yaml",
+    "title": "Loop over Maps",
+    "description": "Loops with withItems over map objects, using their fields as parameters.",
+    "featured": false,
+    "category": "Loops & Fan-out"
+  },
+  {
+    "filename": "loops-param-argument.yaml",
+    "title": "Loop over Param List",
+    "description": "Expands a JSON list parameter into parallel steps with withParam.",
+    "featured": false,
+    "category": "Loops & Fan-out"
+  },
+  {
+    "filename": "loops-param-result.yaml",
+    "title": "Loop over Step Result",
+    "description": "A generator step's JSON result drives withParam fan-out in the next step.",
+    "featured": false,
+    "category": "Loops & Fan-out"
+  },
+  {
+    "filename": "loops-sequence.yaml",
+    "title": "Loop Sequences",
+    "description": "Demonstrates withSequence variations: count, start/end, format and stride.",
+    "featured": false,
+    "category": "Loops & Fan-out"
+  },
+  {
+    "filename": "loops.yaml",
+    "title": "Loops",
+    "description": "Fans out a step over a list of items with withItems.",
+    "featured": true,
+    "category": "Loops & Fan-out"
+  },
+  {
+    "filename": "map-reduce.yaml",
+    "title": "Map Reduce",
+    "description": "A split/map/reduce DAG over key-only S3 artifacts.",
+    "featured": false,
+    "category": "Loops & Fan-out"
+  },
+  {
+    "filename": "memoize-simple.yaml",
+    "title": "Memoization",
+    "description": "Caches a template's output in a ConfigMap with memoize and maxAge.",
+    "featured": false,
+    "category": "Concurrency & Sync"
+  },
+  {
+    "filename": "nested-workflow.yaml",
+    "title": "Nested Workflow",
+    "description": "Passes parameters and artifacts into and out of a nested steps template.",
+    "featured": false,
+    "category": "Advanced Config"
+  },
+  {
+    "filename": "node-selector.yaml",
+    "title": "Node Selector",
+    "description": "Schedules a step onto nodes matching an architecture nodeSelector.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "output-artifact-azure.yaml",
+    "title": "Azure Output Artifact",
+    "description": "Saves an output artifact to Azure Blob Storage at a fixed location.",
+    "featured": false,
+    "category": "Artifacts"
+  },
+  {
+    "filename": "output-artifact-gcs.yaml",
+    "title": "GCS Output Artifact",
+    "description": "Saves an output artifact to Google Cloud Storage at a fixed key.",
+    "featured": false,
+    "category": "Artifacts"
+  },
+  {
+    "filename": "output-artifact-s3.yaml",
+    "title": "S3 Output Artifact",
+    "description": "Saves an output artifact to an S3 bucket at a fixed key.",
+    "featured": false,
+    "category": "Artifacts"
+  },
+  {
+    "filename": "output-parameter.yaml",
+    "title": "Output Parameter",
+    "description": "Captures a file's contents as an output parameter passed to a later step.",
+    "featured": true,
+    "category": "Getting Started"
+  },
+  {
+    "filename": "parallelism-limit.yaml",
+    "title": "Parallelism Limit",
+    "description": "Caps concurrent pods with a workflow-level parallelism setting.",
+    "featured": false,
+    "category": "Concurrency & Sync"
+  },
+  {
+    "filename": "parallelism-nested-dag.yaml",
+    "title": "Nested DAG Parallelism",
+    "description": "Limits concurrent child DAGs with parallelism on the outer DAG.",
+    "featured": false,
+    "category": "Concurrency & Sync"
+  },
+  {
+    "filename": "parallelism-nested-workflow.yaml",
+    "title": "Nested Workflow Parallelism",
+    "description": "Runs nested steps sequentially by setting parallelism on the outer template.",
+    "featured": false,
+    "category": "Concurrency & Sync"
+  },
+  {
+    "filename": "parallelism-nested.yaml",
+    "title": "Nested Parallelism",
+    "description": "Combines horizontal fan-out with per-worker sequential parallelism limits.",
+    "featured": false,
+    "category": "Concurrency & Sync"
+  },
+  {
+    "filename": "parallelism-template-limit.yaml",
+    "title": "Template Parallelism Limit",
+    "description": "Caps concurrent pods with a template-level parallelism setting.",
+    "featured": false,
+    "category": "Concurrency & Sync"
+  },
+  {
+    "filename": "parameter-aggregation-dag.yaml",
+    "title": "DAG Parameter Aggregation",
+    "description": "Aggregates loop task outputs in a DAG and filters them with a `when` clause.",
+    "featured": false,
+    "category": "Loops & Fan-out"
+  },
+  {
+    "filename": "parameter-aggregation-script.yaml",
+    "title": "Script Parameter Aggregation",
+    "description": "Aggregates a script loop's JSON outputs and filters even numbers.",
+    "featured": false,
+    "category": "Loops & Fan-out"
+  },
+  {
+    "filename": "parameter-aggregation.yaml",
+    "title": "Parameter Aggregation",
+    "description": "Aggregates withItems loop outputs and processes even numbers via withParam.",
+    "featured": false,
+    "category": "Loops & Fan-out"
+  },
+  {
+    "filename": "pod-gc-strategy-with-label-selector.yaml",
+    "title": "Pod GC with Label Selector",
+    "description": "Deletes only matching pods after success using podGC with a labelSelector.",
+    "featured": false,
+    "category": "Advanced Config"
+  },
+  {
+    "filename": "pod-gc-strategy.yaml",
+    "title": "Pod Garbage Collection",
+    "description": "Deletes pods automatically on success via a podGC strategy.",
+    "featured": false,
+    "category": "Advanced Config"
+  },
+  {
+    "filename": "pod-metadata-wf-field.yaml",
+    "title": "Pod Metadata (Workflow)",
+    "description": "Sets pod annotations and labels for all pods via podMetadata.",
+    "featured": false,
+    "category": "Advanced Config"
+  },
+  {
+    "filename": "pod-metadata.yaml",
+    "title": "Pod Metadata (Template)",
+    "description": "Sets pod annotations and labels at the template level.",
+    "featured": false,
+    "category": "Advanced Config"
+  },
+  {
+    "filename": "pod-spec-from-previous-step.yaml",
+    "title": "Pod Spec from Step",
+    "description": "Patches a pod's resources from JSON produced by a previous step.",
+    "featured": false,
+    "category": "Advanced Config"
+  },
+  {
+    "filename": "pod-spec-patch-wf-tmpl.yaml",
+    "title": "Pod Spec Patch (Both)",
+    "description": "Patches pod resources at workflow and template level from parameters.",
+    "featured": false,
+    "category": "Advanced Config"
+  },
+  {
+    "filename": "pod-spec-patch.yaml",
+    "title": "Pod Spec Patch",
+    "description": "Patches a container's CPU limit via podSpecPatch from a parameter.",
+    "featured": false,
+    "category": "Advanced Config"
+  },
+  {
+    "filename": "pod-spec-yaml-patch.yaml",
+    "title": "Pod Spec YAML Patch",
+    "description": "Patches pod memory limits using a YAML-format podSpecPatch.",
+    "featured": false,
+    "category": "Advanced Config"
+  },
+  {
+    "filename": "recursive-for-loop.yaml",
+    "title": "Recursive For Loop",
+    "description": "Iterates via a counter that recurses on `when` until it reaches a limit.",
+    "featured": false,
+    "category": "Control Flow"
+  },
+  {
+    "filename": "resource-delete-with-flags.yaml",
+    "title": "Delete by Flags",
+    "description": "Deletes a resource by label-selector flags without a manifest.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "resource-flags.yaml",
+    "title": "Resource Flags",
+    "description": "Creates a resource with kubectl flags, retrying without validation on failure.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "resubmit.yaml",
+    "title": "Resubmit with Memoization",
+    "description": "A randomly failing DAG intended for resubmission with memoized results.",
+    "featured": false,
+    "category": "Retries & Timeouts"
+  },
+  {
+    "filename": "retry-backoff.yaml",
+    "title": "Retry with Backoff",
+    "description": "Retries a failing container with exponential backoff, factor and cap.",
+    "featured": true,
+    "category": "Retries & Timeouts"
+  },
+  {
+    "filename": "retry-conditional.yaml",
+    "title": "Conditional Retry",
+    "description": "Retries only when a retryStrategy expression over the last attempt matches.",
+    "featured": false,
+    "category": "Retries & Timeouts"
+  },
+  {
+    "filename": "retry-container-to-completion.yaml",
+    "title": "Retry to Completion",
+    "description": "Retries a container infinitely with an empty retryStrategy until success.",
+    "featured": false,
+    "category": "Retries & Timeouts"
+  },
+  {
+    "filename": "retry-container.yaml",
+    "title": "Retry Container",
+    "description": "Retries a failing container up to a limit with retryStrategy.",
+    "featured": false,
+    "category": "Retries & Timeouts"
+  },
+  {
+    "filename": "retry-on-error.yaml",
+    "title": "Retry on Error",
+    "description": "Retries on both errors and failures via retryPolicy Always.",
+    "featured": false,
+    "category": "Retries & Timeouts"
+  },
+  {
+    "filename": "retry-script.yaml",
+    "title": "Retry Script",
+    "description": "Retries a failing script template up to a limit.",
+    "featured": false,
+    "category": "Retries & Timeouts"
+  },
+  {
+    "filename": "retry-with-steps.yaml",
+    "title": "Retry with Steps",
+    "description": "Applies a retryStrategy to templates invoked from steps.",
+    "featured": false,
+    "category": "Retries & Timeouts"
+  },
+  {
+    "filename": "scripts-bash.yaml",
+    "title": "Bash Script",
+    "description": "A bash script template generates a value read via outputs.result.",
+    "featured": false,
+    "category": "Scripts & HTTP"
+  },
+  {
+    "filename": "scripts-javascript.yaml",
+    "title": "JavaScript Script",
+    "description": "A Node.js script template generates a value read via outputs.result.",
+    "featured": false,
+    "category": "Scripts & HTTP"
+  },
+  {
+    "filename": "scripts-python.yaml",
+    "title": "Python Script",
+    "description": "A Python script template generates a value passed on via outputs.result.",
+    "featured": true,
+    "category": "Scripts & HTTP"
+  },
+  {
+    "filename": "secrets.yaml",
+    "title": "Secrets",
+    "description": "Consumes a Kubernetes secret as both an env var and a mounted volume.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "sidecar-dind.yaml",
+    "title": "Docker-in-Docker Sidecar",
+    "description": "Runs a Docker daemon sidecar so the main container can run docker commands.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "sidecar-nginx.yaml",
+    "title": "Nginx Sidecar",
+    "description": "Runs an nginx sidecar that the main container curls over localhost.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "sidecar.yaml",
+    "title": "Sidecar",
+    "description": "Runs an InfluxDB sidecar alongside the main container over localhost.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "status-reference.yaml",
+    "title": "Status Reference",
+    "description": "Branches on a prior step's status via `when` after continueOn failed.",
+    "featured": false,
+    "category": "Control Flow"
+  },
+  {
+    "filename": "step-level-timeout.yaml",
+    "title": "Step Timeout",
+    "description": "Sets a per-step `timeout` on templates invoked from steps.",
+    "featured": false,
+    "category": "Retries & Timeouts"
+  },
+  {
+    "filename": "steps-daemon-retry-strategy.yaml",
+    "title": "Steps Daemon Retry",
+    "description": "A daemon server step with retryStrategy serving parallel client steps.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "steps-inline-workflow.yaml",
+    "title": "Inline Steps",
+    "description": "A steps template with an inline container step definition.",
+    "featured": false,
+    "category": "Advanced Config"
+  },
+  {
+    "filename": "steps.yaml",
+    "title": "Steps",
+    "description": "Sequential and parallel steps: hello1, then hello2a/hello2b in parallel.",
+    "featured": true,
+    "category": "Getting Started"
+  },
+  {
+    "filename": "suspend-template-outputs.yaml",
+    "title": "Suspend with Outputs",
+    "description": "A suspend step whose supplied output parameter is set on resume.",
+    "featured": false,
+    "category": "Control Flow"
+  },
+  {
+    "filename": "suspend-template.yaml",
+    "title": "Suspend / Approval",
+    "description": "Pauses at a suspend step for manual approval, with a timed delay resume.",
+    "featured": true,
+    "category": "Control Flow"
+  },
+  {
+    "filename": "synchronization-db-mutex-tmpl-level.yaml",
+    "title": "DB Mutex (Template)",
+    "description": "Limits template concurrency with a database-backed mutex lock.",
+    "featured": false,
+    "category": "Concurrency & Sync"
+  },
+  {
+    "filename": "synchronization-db-mutex-wf-level.yaml",
+    "title": "DB Mutex (Workflow)",
+    "description": "Limits workflow concurrency with a database-backed mutex lock.",
+    "featured": false,
+    "category": "Concurrency & Sync"
+  },
+  {
+    "filename": "synchronization-db-tmpl-level.yaml",
+    "title": "DB Semaphore (Template)",
+    "description": "Limits concurrent template runs with a database-backed semaphore.",
+    "featured": false,
+    "category": "Concurrency & Sync"
+  },
+  {
+    "filename": "synchronization-db-wf-level.yaml",
+    "title": "DB Semaphore (Workflow)",
+    "description": "Limits concurrent workflows with a database-backed semaphore.",
+    "featured": false,
+    "category": "Concurrency & Sync"
+  },
+  {
+    "filename": "synchronization-mutex-tmpl-level-legacy.yaml",
+    "title": "Mutex Template (Legacy)",
+    "description": "Limits template concurrency with a legacy single-mutex lock.",
+    "featured": false,
+    "category": "Concurrency & Sync"
+  },
+  {
+    "filename": "synchronization-mutex-tmpl-level.yaml",
+    "title": "Mutex (Template)",
+    "description": "Limits template concurrency with a named mutex lock.",
+    "featured": false,
+    "category": "Concurrency & Sync"
+  },
+  {
+    "filename": "synchronization-mutex-wf-level-legacy.yaml",
+    "title": "Mutex Workflow (Legacy)",
+    "description": "Limits workflow concurrency with a legacy single-mutex lock.",
+    "featured": false,
+    "category": "Concurrency & Sync"
+  },
+  {
+    "filename": "synchronization-mutex-wf-level.yaml",
+    "title": "Mutex (Workflow)",
+    "description": "Limits workflow concurrency with a named mutex lock.",
+    "featured": false,
+    "category": "Concurrency & Sync"
+  },
+  {
+    "filename": "synchronization-tmpl-level-legacy.yaml",
+    "title": "Semaphore Template (Legacy)",
+    "description": "Limits template concurrency with a legacy ConfigMap semaphore.",
+    "featured": false,
+    "category": "Concurrency & Sync"
+  },
+  {
+    "filename": "synchronization-tmpl-level.yaml",
+    "title": "Semaphore (Template)",
+    "description": "Limits concurrent template runs with a ConfigMap-backed semaphore.",
+    "featured": false,
+    "category": "Concurrency & Sync"
+  },
+  {
+    "filename": "synchronization-wf-level-legacy.yaml",
+    "title": "Semaphore Workflow (Legacy)",
+    "description": "Limits workflow concurrency with a legacy ConfigMap semaphore.",
+    "featured": false,
+    "category": "Concurrency & Sync"
+  },
+  {
+    "filename": "synchronization-wf-level.yaml",
+    "title": "Semaphore (Workflow)",
+    "description": "Limits concurrent workflows with a ConfigMap-backed semaphore.",
+    "featured": false,
+    "category": "Concurrency & Sync"
+  },
+  {
+    "filename": "template-defaults.yaml",
+    "title": "Template Defaults",
+    "description": "Sets default timeout and retryStrategy for all templates via templateDefaults.",
+    "featured": false,
+    "category": "Advanced Config"
+  },
+  {
+    "filename": "template-on-exit.yaml",
+    "title": "Step onExit Template",
+    "description": "Runs an exit hook template after each step regardless of outcome.",
+    "featured": false,
+    "category": "Control Flow"
+  },
+  {
+    "filename": "timeouts-step.yaml",
+    "title": "Step Deadline",
+    "description": "Limits a template's runtime with activeDeadlineSeconds.",
+    "featured": false,
+    "category": "Retries & Timeouts"
+  },
+  {
+    "filename": "timeouts-workflow.yaml",
+    "title": "Workflow Deadline",
+    "description": "Limits total runtime with spec.activeDeadlineSeconds.",
+    "featured": false,
+    "category": "Retries & Timeouts"
+  },
+  {
+    "filename": "title-and-description-with-markdown.yaml",
+    "title": "Title and Description",
+    "description": "Sets workflow title and description annotations with embedded markdown.",
+    "featured": false,
+    "category": "Advanced Config"
+  },
+  {
+    "filename": "volumes-emptydir.yaml",
+    "title": "emptyDir Volume",
+    "description": "Mounts a shared emptyDir volume into a container.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "volumes-existing.yaml",
+    "title": "Existing Volume",
+    "description": "Mounts a pre-existing PVC shared across steps to append to a log.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "volumes-pvc.yaml",
+    "title": "PVC Volume",
+    "description": "Creates an ephemeral PVC via volumeClaimTemplates shared between steps.",
+    "featured": false,
+    "category": "Kubernetes Resources"
+  },
+  {
+    "filename": "webhdfs-input-output-artifacts.yaml",
+    "title": "WebHDFS Artifacts",
+    "description": "Reads and writes webHDFS artifacts over HTTP with OAuth2 and client certs.",
+    "featured": false,
+    "category": "Artifacts"
+  },
+  {
+    "filename": "withsequence-nested-result.yaml",
+    "title": "Nested withSequence",
+    "description": "Nests withSequence loops where each step's result sizes the next loop.",
+    "featured": false,
+    "category": "Loops & Fan-out"
+  },
+  {
+    "filename": "work-avoidance.yaml",
+    "title": "Work Avoidance",
+    "description": "Uses a PVC and optional artifacts with marker files to skip completed work.",
+    "featured": false,
+    "category": "Advanced Config"
+  },
+  {
+    "filename": "workflow-of-workflows.yaml",
+    "title": "Workflow of Workflows",
+    "description": "A parent workflow creates and monitors child workflows via resource templates.",
+    "featured": false,
+    "category": "Advanced Config"
+  }
+]

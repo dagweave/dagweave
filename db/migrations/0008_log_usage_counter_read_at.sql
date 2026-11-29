@@ -1,0 +1,12 @@
+-- When the reading in last_counter was taken off Loki, as against updated_at,
+-- which is when we stored it. At two app instances both scrape the same Loki and
+-- write this row independently, so the order readings arrive in is not the order
+-- they were taken in, and a reading overtaken in flight arrives lower than what is
+-- stored. So does a distributor restart. The counter cannot tell those apart, and
+-- guessing restart adds Loki's whole lifetime counter to a customer's bill.
+--
+-- Nullable: a row written before this column has no read time to give, and the
+-- first reading after the upgrade is let through rather than ordered against a
+-- value that was never recorded. No IF NOT EXISTS; 0001 was the last one.
+-- See docs/adr/0022-metering-loki-from-two-instances.md, ADR 0009.
+ALTER TABLE log_usage ADD COLUMN counter_read_at TIMESTAMPTZ;

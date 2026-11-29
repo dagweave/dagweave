@@ -1,0 +1,76 @@
+{
+  "workflowId": "ml-batch-inference-shards",
+  "name": "Batch inference over shards",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "repoUrl",
+      "value": "https://github.com/example/ml-project.git",
+      "description": "Repository holding the code under src/"
+    },
+    {
+      "name": "revision",
+      "value": "main",
+      "description": "Branch, tag or commit to check out"
+    },
+    {
+      "name": "shards",
+      "value": "[\"shard-0\", \"shard-1\", \"shard-2\", \"shard-3\"]",
+      "description": "JSON list of dataset shards to score in parallel"
+    },
+    {
+      "name": "modelUri",
+      "value": "s3://models/sentiment-classifier/latest",
+      "description": "Location of the model artifact to load for inference"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "name": "Check out the repository",
+      "config": {
+        "repoUrl": "{{workflow.parameters.repoUrl}}",
+        "revision": "{{workflow.parameters.revision}}"
+      },
+      "position": { "x": -300, "y": 0 }
+    },
+    {
+      "id": "infer",
+      "typeId": "run-container",
+      "name": "Score shard",
+      "config": {
+        "image": "python:3.12-slim",
+        "command": "python",
+        "args": ["-m", "src.infer", "--model", "{{workflow.parameters.modelUri}}", "--shard", "{{item}}", "--out", "/work/predictions/{{item}}.parquet"],
+        "workingDir": "/work"
+      },
+      "forEach": { "items": "{{workflow.parameters.shards}}" },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "collect",
+      "typeId": "run-script",
+      "name": "Merge predictions",
+      "config": {
+        "language": "python",
+        "source": "print('merging per-shard predictions into a single output table')"
+      },
+      "position": { "x": 300, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e0",
+      "kind": "data",
+      "from": { "nodeId": "checkout", "port": "repo" },
+      "to": { "nodeId": "infer", "port": "repo" }
+    },
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": { "nodeId": "infer", "port": "out" },
+      "to": { "nodeId": "collect", "port": "in" }
+    }
+  ]
+}

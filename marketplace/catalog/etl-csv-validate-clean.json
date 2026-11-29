@@ -1,0 +1,66 @@
+{
+  "workflowId": "etl-csv-validate-clean",
+  "name": "Validate and clean a CSV",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "repoUrl",
+      "value": "https://github.com/example/data.git",
+      "description": "Repository holding the incoming dataset"
+    },
+    {
+      "name": "dataset",
+      "value": "data/incoming.csv",
+      "description": "Path to the CSV to validate and clean"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "config": {
+        "repoUrl": "{{workflow.parameters.repoUrl}}",
+        "revision": "main",
+        "gitSecret": "repo-credentials"
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "clean",
+      "typeId": "run-script",
+      "name": "Validate and clean with pandas",
+      "config": {
+        "language": "python",
+        "source": "import csv, os\nos.chdir('/work')\nsrc = '{{workflow.parameters.dataset}}'\nwith open(src, newline='') as f:\n    rows = list(csv.reader(f))\nassert len(rows) > 1, 'dataset is empty'\nheader = [c.strip().lower() for c in rows[0]]\nseen, kept = set(), []\nfor row in rows[1:]:\n    if not any(c.strip() for c in row):\n        continue\n    key = tuple(row)\n    if key in seen:\n        continue\n    seen.add(key)\n    kept.append(row)\nwith open(src, 'w', newline='') as f:\n    w = csv.writer(f)\n    w.writerow(header)\n    w.writerows(kept)\nprint(f'cleaned {len(kept)} rows')"
+      },
+      "position": { "x": 240, "y": 0 }
+    },
+    {
+      "id": "push",
+      "typeId": "git-commit-push",
+      "name": "Commit cleaned data",
+      "config": {
+        "commitMessage": "chore(data): validate and clean dataset",
+        "authorName": "dagweave-bot",
+        "authorEmail": "workflow-bot@dagweave.com",
+        "branch": "data/cleaned",
+        "gitSecret": "repo-credentials"
+      },
+      "position": { "x": 480, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "data",
+      "from": { "nodeId": "checkout", "port": "repo" },
+      "to": { "nodeId": "clean", "port": "repo" }
+    },
+    {
+      "id": "e2",
+      "kind": "data",
+      "from": { "nodeId": "clean", "port": "repo" },
+      "to": { "nodeId": "push", "port": "repo" }
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "workflowId": "http-act-on-status",
+  "name": "Act on an external status",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "statusUrl",
+      "description": "Endpoint whose response body decides whether to act"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "check",
+      "typeId": "http-request",
+      "name": "Read status",
+      "config": {
+        "url": "{{workflow.parameters.statusUrl}}",
+        "method": "GET",
+        "timeoutSeconds": 15
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "act",
+      "typeId": "run-script",
+      "name": "Run follow-up",
+      "when": "'{{tasks.read-status.outputs.result}}' =~ 'healthy'",
+      "config": {
+        "language": "bash",
+        "source": "echo \"status reported healthy: running the follow-up action\""
+      },
+      "position": { "x": 260, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": { "nodeId": "check", "port": "out" },
+      "to": { "nodeId": "act", "port": "in" }
+    }
+  ]
+}

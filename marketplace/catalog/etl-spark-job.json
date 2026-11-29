@@ -1,0 +1,51 @@
+{
+  "workflowId": "etl-spark-job",
+  "name": "Run a Spark job and wait for it",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "namespace",
+      "value": "default",
+      "description": "Namespace the Spark operator watches"
+    },
+    {
+      "name": "image",
+      "value": "apache/spark:4.2.0",
+      "description": "Spark image the driver and executors run"
+    },
+    {
+      "name": "mainApplicationFile",
+      "value": "local:///opt/spark/examples/src/main/python/pi.py",
+      "description": "PySpark file to run. The default is the Pi example that ships in the Spark image."
+    },
+    {
+      "name": "executors",
+      "value": "2",
+      "description": "Number of executor pods"
+    },
+    {
+      "name": "serviceAccount",
+      "value": "spark-operator-spark",
+      "description": "Service account the driver runs as. It needs to create executor pods."
+    }
+  ],
+  "nodes": [
+    {
+      "id": "submit",
+      "typeId": "k8s-resource",
+      "name": "Submit the Spark job",
+      "config": {
+        "action": "create",
+        "manifest": "apiVersion: sparkoperator.k8s.io/v1beta2\nkind: SparkApplication\nmetadata:\n  name: {{workflow.name}}\n  namespace: {{workflow.parameters.namespace}}\nspec:\n  type: Python\n  mode: cluster\n  image: {{workflow.parameters.image}}\n  mainApplicationFile: {{workflow.parameters.mainApplicationFile}}\n  sparkVersion: \"4.2.0\"\n  restartPolicy:\n    type: Never\n  driver:\n    cores: 1\n    memory: 512m\n    serviceAccount: {{workflow.parameters.serviceAccount}}\n  executor:\n    instances: {{workflow.parameters.executors}}\n    cores: 1\n    memory: 512m\n",
+        "successCondition": "status.applicationState.state == COMPLETED",
+        "failureCondition": "status.applicationState.state in (FAILED, SUBMISSION_FAILED)",
+        "setOwnerReference": false
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "edges": []
+}

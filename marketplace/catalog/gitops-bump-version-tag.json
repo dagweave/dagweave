@@ -1,0 +1,67 @@
+{
+  "workflowId": "gitops-bump-version-tag",
+  "name": "Bump version and push tag",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "repoUrl",
+      "value": "https://github.com/example/app.git",
+      "description": "Repository to bump"
+    },
+    {
+      "name": "revision",
+      "value": "main",
+      "description": "Branch to bump the version on"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "name": "Check out repo",
+      "config": {
+        "repoUrl": "{{workflow.parameters.repoUrl}}",
+        "revision": "{{workflow.parameters.revision}}",
+        "gitSecret": "repo-credentials"
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "bump",
+      "typeId": "run-script",
+      "name": "Compute next patch version",
+      "config": {
+        "language": "bash",
+        "source": "set -e\ncd /work\ncur=$(cat VERSION 2>/dev/null || echo 0.0.0)\nIFS=. read -r major minor patch <<EOF\n$cur\nEOF\nnext=\"$major.$minor.$((patch + 1))\"\necho \"$next\" > VERSION\necho \"bumped $cur -> $next\""
+      },
+      "position": { "x": 240, "y": 0 }
+    },
+    {
+      "id": "push",
+      "typeId": "git-commit-push",
+      "name": "Commit version bump",
+      "config": {
+        "commitMessage": "chore(release): bump version",
+        "authorName": "dagweave-bot",
+        "authorEmail": "workflow-bot@dagweave.com",
+        "branch": "{{workflow.parameters.revision}}",
+        "gitSecret": "repo-credentials"
+      },
+      "position": { "x": 480, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "data",
+      "from": { "nodeId": "checkout", "port": "repo" },
+      "to": { "nodeId": "bump", "port": "repo" }
+    },
+    {
+      "id": "e2",
+      "kind": "data",
+      "from": { "nodeId": "bump", "port": "repo" },
+      "to": { "nodeId": "push", "port": "repo" }
+    }
+  ]
+}

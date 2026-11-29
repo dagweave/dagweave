@@ -1,0 +1,98 @@
+{
+  "workflowId": "ml-feature-materialize-daily",
+  "name": "Materialize features into the online store every day",
+  "kind": "CronWorkflow",
+  "cron": {
+    "schedule": "0 2 * * *",
+    "timezone": "Etc/UTC",
+    "concurrencyPolicy": "Forbid",
+    "successfulJobsHistoryLimit": 7,
+    "failedJobsHistoryLimit": 3
+  },
+  "params": [
+    {
+      "name": "repoUrl",
+      "value": "",
+      "description": "Repository to check out"
+    },
+    {
+      "name": "revision",
+      "value": "main",
+      "description": "Branch, tag, or commit SHA to use"
+    },
+    {
+      "name": "featureRepoDir",
+      "value": ".",
+      "description": "Directory holding feature_store.yaml, relative to the repository root"
+    },
+    {
+      "name": "feastPackage",
+      "value": "feast[postgres,redis]==0.40.1",
+      "description": "pip requirement for Feast with the extras your stores need"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "name": "Check out the repository",
+      "config": {
+        "repoUrl": "{{workflow.parameters.repoUrl}}",
+        "revision": "{{workflow.parameters.revision}}"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "apply",
+      "typeId": "run-container",
+      "name": "Apply the definitions and load the new rows",
+      "config": {
+        "image": "python:3.12-slim",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\npip install --no-cache-dir \"$FEAST_PACKAGE\"\ncd \"/work/$FEATURE_REPO_DIR\"\n# One step, because the default registry and stores are files in the checkout and a second pod would start without them.\nfeast apply\n# Resumes from the last materialized timestamp, so a missed day is caught up on the next run.\nfeast materialize-incremental \"$(date -u +%Y-%m-%dT%H:%M:%S)\"\n"
+        ],
+        "workingDir": "/work",
+        "env": [
+          {
+            "name": "FEAST_PACKAGE",
+            "value": "{{workflow.parameters.feastPackage}}"
+          },
+          {
+            "name": "FEATURE_REPO_DIR",
+            "value": "{{workflow.parameters.featureRepoDir}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      },
+      "advanced": {
+        "retryLimit": 2,
+        "retryPolicy": "Always",
+        "retryBackoffDuration": "30s",
+        "retryBackoffFactor": 2,
+        "retryBackoffMaxDuration": "2m"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e2",
+      "kind": "data",
+      "from": {
+        "nodeId": "checkout",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "apply",
+        "port": "repo"
+      }
+    }
+  ]
+}

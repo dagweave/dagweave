@@ -1,0 +1,81 @@
+{
+  "workflowId": "etl-copy-postgres-tables",
+  "name": "Copy tables between two Postgres databases",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "tables",
+      "description": "JSON list of tables to copy, e.g. [\"public.users\", \"public.orders\"]"
+    }
+  ],
+  "settings": {
+    "parallelism": 4
+  },
+  "nodes": [
+    {
+      "id": "copy",
+      "typeId": "run-container",
+      "name": "Copy one table",
+      "config": {
+        "image": "postgres:18.6-alpine",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\ncase \"$TABLE\" in *[!A-Za-z0-9_.]*|\"\") echo \"$TABLE must be a plain table name\"; exit 1;; esac\n# SOURCE_URL and TARGET_URL come from the table-copy-databases Secret.\npg_dump \"$SOURCE_URL\" --no-owner --clean --if-exists --table \"$TABLE\" | psql \"$TARGET_URL\" -v ON_ERROR_STOP=1 --single-transaction -q\nsrc=$(psql \"$SOURCE_URL\" -At -c \"SELECT count(*) FROM $TABLE\")\ndst=$(psql \"$TARGET_URL\" -At -c \"SELECT count(*) FROM $TABLE\")\necho \"$TABLE: source $src rows, target $dst rows\"\n[ \"$src\" = \"$dst\" ]\n"
+        ],
+        "env": [
+          {
+            "name": "TABLE",
+            "value": "{{item}}"
+          }
+        ]
+      },
+      "forEach": {
+        "items": "{{workflow.parameters.tables}}"
+      },
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "table-copy-databases"
+          }
+        ],
+        "retryLimit": 2,
+        "retryPolicy": "Always",
+        "retryBackoffDuration": "10s",
+        "retryBackoffFactor": 2,
+        "retryBackoffMaxDuration": "2m"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "done",
+      "typeId": "run-script",
+      "name": "Report the copy",
+      "config": {
+        "language": "sh",
+        "source": "echo \"every table was copied and its row count matches\""
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": {
+        "nodeId": "copy",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "done",
+        "port": "in"
+      }
+    }
+  ]
+}

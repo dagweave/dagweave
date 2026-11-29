@@ -1,0 +1,84 @@
+model
+  schema 1.1
+type user
+type team
+  relations
+    define owner: [user]
+    define admin: [user]
+    define editor: [user]
+    define viewer: [user]
+    define member: owner or admin or editor or viewer
+    define can_manage_members: owner or admin
+    define can_manage_billing: owner
+    define can_read: viewer or editor or admin or owner
+    define can_write: editor or admin or owner
+    define can_delete: admin or owner
+type group
+  relations
+    define owner_team: [team]
+    define member: [user]
+    define manager: [user] or can_manage_members from owner_team
+type folder
+  relations
+    define owner_team: [team]
+    define parent: [folder]
+    define viewer: [user, group#member] or editor or can_read from owner_team or viewer from parent
+    define editor: [user, group#member] or can_write from owner_team or editor from parent
+type workflow
+  relations
+    define owner_team: [team]
+    define folder: [folder]
+    define viewer: [user, group#member] or editor or can_read from owner_team or viewer from folder
+    define editor: [user, group#member] or can_write from owner_team or editor from folder
+    define runner: [user, group#member] or editor or can_write from owner_team
+    define deleter: [user, group#member] or editor or can_delete from owner_team
+type template
+  relations
+    define owner_team: [team]
+    define viewer: [user, group#member] or editor or can_read from owner_team
+    define editor: [user, group#member] or can_write from owner_team
+    define deleter: [user, group#member] or editor or can_delete from owner_team
+type connector
+  relations
+    define owner_team: [team]
+    define viewer: [user, group#member] or editor or can_read from owner_team
+    define editor: [user, group#member] or can_write from owner_team
+    define deleter: [user, group#member] or editor or can_delete from owner_team
+    define dispatcher: [user, group#member]
+type namespace
+  relations
+    define owner_team: [team]
+    define dispatcher: [user, group#member]
+type saspec
+  relations
+    define owner_team: [team]
+    define viewer: [user, group#member] or editor or can_read from owner_team
+    define editor: [user, group#member] or can_write from owner_team
+    define deleter: [user, group#member] or editor or can_delete from owner_team
+    define approver: [user, group#member] or can_manage_members from owner_team
+type source
+  relations
+    define owner_team: [team]
+    define viewer: [user, group#member] or editor or can_read from owner_team
+    define editor: [user, group#member] or can_write from owner_team
+    define deleter: [user, group#member] or editor or can_delete from owner_team
+type trigger
+  relations
+    define owner_team: [team]
+    define workflow: [workflow]
+    define viewer: [user, group#member] or editor or can_read from owner_team or viewer from workflow
+    define editor: [user, group#member] or can_write from owner_team or editor from workflow
+    define runner: [user, group#member] or editor
+    define deleter: [user, group#member] or editor or can_delete from owner_team
+type repo
+  relations
+    define owner_team: [team]
+    define reader: [user, group#member] or writer or can_read from owner_team
+    define writer: [user, group#member] or can_write from owner_team
+type run
+  relations
+    define owner_team: [team]
+    define of_workflow: [workflow]
+    define viewer: [user, group#member] or viewer from of_workflow or can_read from owner_team
+    define artifact_viewer: [user, group#member] or viewer
+    define log_viewer: [user, group#member] or viewer

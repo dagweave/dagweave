@@ -1,0 +1,241 @@
+{
+  "workflowId": "incident-quarantine-pod",
+  "name": "Quarantine a suspect pod, keep the evidence, then delete it after approval",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "namespace",
+      "description": "Namespace of the pod"
+    },
+    {
+      "name": "pod",
+      "description": "Name of the pod to quarantine"
+    },
+    {
+      "name": "appLabel",
+      "value": "app",
+      "description": "Label key the Service and the controller use to find the pod. Removing it detaches the pod and brings up a replacement."
+    },
+    {
+      "name": "evidenceBucket",
+      "description": "Object-storage prefix the evidence is copied to, e.g. s3://incident-evidence"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "evidence",
+      "typeId": "run-container",
+      "name": "Capture the pod's state",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -u\nd=/work/evidence\nmkdir -p \"$d\"\nkubectl -n \"$NAMESPACE\" get pod \"$POD\" -o yaml > \"$d/pod.yaml\"\nkubectl -n \"$NAMESPACE\" describe pod \"$POD\" > \"$d/describe.txt\"\nkubectl -n \"$NAMESPACE\" get events --field-selector \"involvedObject.name=$POD\" > \"$d/events.txt\"\nfor c in $(kubectl -n \"$NAMESPACE\" get pod \"$POD\" -o jsonpath='{.spec.containers[*].name}'); do\n  kubectl -n \"$NAMESPACE\" logs \"$POD\" -c \"$c\" --timestamps > \"$d/$c.log\" 2>&1 || true\n  kubectl -n \"$NAMESPACE\" logs \"$POD\" -c \"$c\" --previous --timestamps > \"$d/$c.previous.log\" 2>/dev/null || rm -f \"$d/$c.previous.log\"\ndone\ntar -czf /work/evidence.tar.gz -C /work evidence\n"
+        ],
+        "env": [
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.parameters.namespace}}"
+          },
+          {
+            "name": "POD",
+            "value": "{{workflow.parameters.pod}}"
+          },
+          {
+            "name": "APP_LABEL",
+            "value": "{{workflow.parameters.appLabel}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "upload",
+      "typeId": "run-container",
+      "name": "Copy the evidence to object storage",
+      "config": {
+        "image": "amazon/aws-cli:2.36.41",
+        "command": "aws",
+        "args": [
+          "s3",
+          "cp",
+          "/work/evidence.tar.gz",
+          "{{workflow.parameters.evidenceBucket}}/{{workflow.parameters.pod}}-{{workflow.name}}.tar.gz"
+        ]
+      },
+      "advanced": {
+        "retryLimit": 3,
+        "retryPolicy": "Always",
+        "retryBackoffDuration": "10s",
+        "retryBackoffFactor": 2
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "deny",
+      "typeId": "k8s-resource",
+      "name": "Cut the pod off the network",
+      "config": {
+        "action": "apply",
+        "manifest": "apiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata:\n  name: quarantine-deny-all\n  namespace: {{workflow.parameters.namespace}}\nspec:\n  podSelector:\n    matchLabels:\n      quarantine: \"true\"\n  policyTypes:\n    - Ingress\n    - Egress\n"
+      },
+      "position": {
+        "x": 520,
+        "y": 0
+      }
+    },
+    {
+      "id": "isolate",
+      "typeId": "run-container",
+      "name": "Detach the pod from its Service",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nkubectl -n \"$NAMESPACE\" label pod \"$POD\" quarantine=true --overwrite\n# Dropping the label the controller selects on leaves the pod running but unowned, and a replacement starts.\nkubectl -n \"$NAMESPACE\" label pod \"$POD\" \"$APP_LABEL-\"\n"
+        ],
+        "env": [
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.parameters.namespace}}"
+          },
+          {
+            "name": "POD",
+            "value": "{{workflow.parameters.pod}}"
+          },
+          {
+            "name": "APP_LABEL",
+            "value": "{{workflow.parameters.appLabel}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 780,
+        "y": 0
+      }
+    },
+    {
+      "id": "approve",
+      "typeId": "approval",
+      "name": "Approve deleting the pod",
+      "config": {},
+      "position": {
+        "x": 1040,
+        "y": 0
+      }
+    },
+    {
+      "id": "delete",
+      "typeId": "run-container",
+      "name": "Delete the pod",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nkubectl -n \"$NAMESPACE\" delete pod \"$POD\" --wait\n"
+        ],
+        "env": [
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.parameters.namespace}}"
+          },
+          {
+            "name": "POD",
+            "value": "{{workflow.parameters.pod}}"
+          },
+          {
+            "name": "APP_LABEL",
+            "value": "{{workflow.parameters.appLabel}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 1300,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "data",
+      "from": {
+        "nodeId": "evidence",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "upload",
+        "port": "repo"
+      }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": {
+        "nodeId": "evidence",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "upload",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e3",
+      "kind": "control",
+      "from": {
+        "nodeId": "upload",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "deny",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e4",
+      "kind": "control",
+      "from": {
+        "nodeId": "deny",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "isolate",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e5",
+      "kind": "control",
+      "from": {
+        "nodeId": "isolate",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "approve",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e6",
+      "kind": "control",
+      "from": {
+        "nodeId": "approve",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "delete",
+        "port": "in"
+      }
+    }
+  ]
+}

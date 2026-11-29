@@ -1,0 +1,156 @@
+{
+  "workflowId": "ml-train-gpu-with-checkpoints",
+  "name": "Train on a GPU and resume from checkpoints after a node loss",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "repoUrl",
+      "value": "",
+      "description": "Repository to check out"
+    },
+    {
+      "name": "revision",
+      "value": "main",
+      "description": "Branch, tag, or commit SHA to use"
+    },
+    {
+      "name": "image",
+      "value": "pytorch/pytorch:2.3.0-cuda12.1-cudnn8-runtime",
+      "description": "Training image. Pick the CUDA build your driver supports."
+    },
+    {
+      "name": "outputUri",
+      "description": "Object-storage prefix for checkpoints and the final model, e.g. s3://my-models/run-42"
+    },
+    {
+      "name": "epochs",
+      "value": "20",
+      "description": "Epochs to train for"
+    },
+    {
+      "name": "trainPodPatch",
+      "value": "containers:\n  - name: main\n    resources:\n      limits:\n        nvidia.com/gpu: \"1\"\n",
+      "description": "Strategic-merge patch for the training pod. The default asks for a GPU; a cluster without one passes a patch that clears the node selector and the GPU limit and sets smaller requests."
+    }
+  ],
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "name": "Check out the repository",
+      "config": {
+        "repoUrl": "{{workflow.parameters.repoUrl}}",
+        "revision": "{{workflow.parameters.revision}}"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "train",
+      "typeId": "run-container",
+      "name": "Train on a GPU",
+      "config": {
+        "image": "{{workflow.parameters.image}}",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\npip install --no-cache-dir -r requirements.txt boto3\n# src.train saves a checkpoint to --checkpoints every epoch and picks up the newest one there when it starts.\npython -m src.train --epochs \"$EPOCHS\" --checkpoints \"$OUTPUT_URI/checkpoints\" --out \"$OUTPUT_URI/model\"\n"
+        ],
+        "workingDir": "/work",
+        "env": [
+          {
+            "name": "EPOCHS",
+            "value": "{{workflow.parameters.epochs}}"
+          },
+          {
+            "name": "OUTPUT_URI",
+            "value": "{{workflow.parameters.outputUri}}"
+          }
+        ]
+      },
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "model-storage-credentials"
+          }
+        ],
+        "retryLimit": 3,
+        "retryPolicy": "OnError",
+        "retryBackoffDuration": "30s",
+        "retryBackoffFactor": 2,
+        "retryBackoffMaxDuration": "10m",
+        "resources": {
+          "cpuRequest": "4",
+          "memoryRequest": "16Gi",
+          "memoryLimit": "32Gi"
+        },
+        "nodeSelector": {
+          "gpu": "true"
+        },
+        "podSpecPatch": "{{workflow.parameters.trainPodPatch}}"
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "check",
+      "typeId": "run-container",
+      "name": "Check the model was written",
+      "config": {
+        "image": "amazon/aws-cli:2.36.41",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\naws s3 ls --recursive \"$OUTPUT_URI/model/\" | tee /tmp/listing\n[ -s /tmp/listing ]\n"
+        ],
+        "env": [
+          {
+            "name": "OUTPUT_URI",
+            "value": "{{workflow.parameters.outputUri}}"
+          }
+        ]
+      },
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "model-storage-credentials"
+          }
+        ]
+      },
+      "position": {
+        "x": 520,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": {
+        "nodeId": "train",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "check",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e2",
+      "kind": "data",
+      "from": {
+        "nodeId": "checkout",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "train",
+        "port": "repo"
+      }
+    }
+  ]
+}

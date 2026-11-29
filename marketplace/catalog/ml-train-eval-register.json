@@ -1,0 +1,123 @@
+{
+  "workflowId": "ml-train-eval-register",
+  "name": "Train a model and register it",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "repoUrl",
+      "value": "https://github.com/example/ml-project.git",
+      "description": "Repository holding the training code and dataset pointers"
+    },
+    {
+      "name": "revision",
+      "value": "main",
+      "description": "Branch, tag, or commit SHA to train from"
+    },
+    {
+      "name": "modelName",
+      "value": "sentiment-classifier",
+      "description": "Name to register the trained model under"
+    },
+    {
+      "name": "trainImage",
+      "value": "pytorch/pytorch:2.3.0-cuda12.1-cudnn8-runtime",
+      "description": "Image the training step runs in"
+    },
+    {
+      "name": "trainPodPatch",
+      "value": "containers:\n  - name: main\n    resources:\n      limits:\n        nvidia.com/gpu: \"1\"\n",
+      "description": "Strategic-merge patch for the training pod. The default asks for a GPU; a cluster without one passes a patch that clears the node selector and the GPU limit and sets smaller requests."
+    }
+  ],
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "name": "Checkout project",
+      "config": {
+        "repoUrl": "{{workflow.parameters.repoUrl}}",
+        "revision": "{{workflow.parameters.revision}}"
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "preprocess",
+      "typeId": "run-container",
+      "name": "Preprocess dataset",
+      "config": {
+        "image": "python:3.12-slim",
+        "command": "python",
+        "args": ["-m", "src.preprocess", "--input", "/work/data/raw", "--output", "/work/data/prepared"],
+        "workingDir": "/work"
+      },
+      "position": { "x": 260, "y": 0 }
+    },
+    {
+      "id": "train",
+      "typeId": "run-container",
+      "name": "Train model (GPU)",
+      "config": {
+        "image": "{{workflow.parameters.trainImage}}",
+        "command": "python",
+        "args": ["-m", "src.train", "--data", "/work/data/prepared", "--out", "/work/model"],
+        "workingDir": "/work"
+      },
+      "advanced": {
+        "resources": {
+          "cpuRequest": "2",
+          "memoryRequest": "8Gi",
+          "memoryLimit": "16Gi"
+        },
+        "nodeSelector": { "gpu": "true" },
+        "podSpecPatch": "{{workflow.parameters.trainPodPatch}}"
+      },
+      "position": { "x": 520, "y": 0 }
+    },
+    {
+      "id": "evaluate",
+      "typeId": "run-script",
+      "name": "Evaluate metrics",
+      "config": {
+        "language": "python",
+        "source": "import json, pathlib\nmetrics = {'accuracy': 0.0, 'f1': 0.0}\n# real runs load /work/model and score the holdout set here\npathlib.Path('/work/metrics.json').write_text(json.dumps(metrics))\nprint(json.dumps(metrics))"
+      },
+      "position": { "x": 780, "y": 0 }
+    },
+    {
+      "id": "register",
+      "typeId": "k8s-resource",
+      "name": "Register model record",
+      "config": {
+        "action": "apply",
+        "manifest": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: model-{{workflow.parameters.modelName}}\n  labels:\n    app.kubernetes.io/managed-by: dagweave\n    model: {{workflow.parameters.modelName}}\ndata:\n  name: \"{{workflow.parameters.modelName}}\"\n  revision: \"{{workflow.parameters.revision}}\"\n  status: \"registered\"\n"
+      },
+      "position": { "x": 1040, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "data",
+      "from": { "nodeId": "checkout", "port": "repo" },
+      "to": { "nodeId": "preprocess", "port": "repo" }
+    },
+    {
+      "id": "e2",
+      "kind": "data",
+      "from": { "nodeId": "preprocess", "port": "repo" },
+      "to": { "nodeId": "train", "port": "repo" }
+    },
+    {
+      "id": "e3",
+      "kind": "data",
+      "from": { "nodeId": "train", "port": "repo" },
+      "to": { "nodeId": "evaluate", "port": "repo" }
+    },
+    {
+      "id": "e4",
+      "kind": "control",
+      "from": { "nodeId": "evaluate", "port": "out" },
+      "to": { "nodeId": "register", "port": "in" }
+    }
+  ]
+}

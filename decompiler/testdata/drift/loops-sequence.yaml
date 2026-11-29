@@ -1,0 +1,66 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: loops-sequence-
+spec:
+  arguments:
+    parameters:
+    - name: count
+      value: "3"
+  entrypoint: loops-sequence
+  templates:
+  - name: loops-sequence
+    steps:
+    - - arguments:
+          parameters:
+          - name: msg
+            value: '{{item}}'
+        name: sequence-count
+        template: echo
+        withSequence:
+          count: 5
+      - arguments:
+          parameters:
+          - name: msg
+            value: '{{item}}'
+        name: sequence-start-end
+        template: echo
+        withSequence:
+          end: 105
+          start: 100
+      - arguments:
+          parameters:
+          - name: msg
+            value: '{{item}}'
+        name: sequence-param
+        template: echo
+        withSequence:
+          count: '{{workflow.parameters.count}}'
+          start: 200
+      - arguments:
+          parameters:
+          - name: msg
+            value: '{{item}}'
+        name: sequence-negative
+        template: echo
+        withSequence:
+          end: 0
+          start: 5
+      - arguments:
+          parameters:
+          - name: msg
+            value: '{{item}}'
+        name: sequence-format
+        template: echo
+        withSequence:
+          count: 5
+          format: testuser%02X
+  - container:
+      command:
+      - echo
+      - '{{inputs.parameters.msg}}'
+      image: alpine:latest
+    inputs:
+      parameters:
+      - name: msg
+    name: echo

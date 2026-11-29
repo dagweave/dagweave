@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Git checkout",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["repoUrl", "revision"],
+  "properties": {
+    "repoUrl": {
+      "type": "string",
+      "title": "Repository URL",
+      "description": "HTTPS clone URL",
+      "minLength": 1
+    },
+    "revision": {
+      "type": "string",
+      "title": "Revision",
+      "description": "Branch, tag, or commit SHA",
+      "default": "main",
+      "minLength": 1
+    },
+    "gitSecret": {
+      "type": "string",
+      "title": "Credentials secret (optional)",
+      "description": "Leave blank for a public repo. For a private repo, the name of a k8s Secret with username/password keys."
+    }
+  }
+}

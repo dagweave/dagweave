@@ -1,0 +1,28 @@
+{{define "head"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}}</title>
+<meta name="description" content="{{.Desc}}">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="{{.Root}}/style.css">
+<script src="{{.Root}}/theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+{{end}}
+{{define "top"}}<header class="top">
+  <a class="brand" href="{{.}}/"><span class="mark" aria-hidden="true"></span>Dagweave catalog</a>
+  <nav aria-label="Site">
+    <a href="{{.}}/">Templates</a>
+    <a href="{{.}}/api/">API</a>
+    <a href="{{.}}/contribute/">Contribute</a>
+    <a href="https://dagweave.com">Dagweave</a>
+    <button type="button" id="theme" class="themebtn" aria-label="Switch colour theme">Theme</button>
+  </nav>
+</header>{{end}}
+{{define "foot"}}<footer class="foot">Built from catalog commit <code>{{.Sha}}</code>. Every template is an Argo Workflows WorkflowTemplate with its images pinned by digest. No trackers, no external requests.</footer>
+<script src="{{.Root}}/site.js"></script>
+</body>
+</html>{{end}}

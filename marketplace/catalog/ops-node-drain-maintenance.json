@@ -1,0 +1,205 @@
+{
+  "workflowId": "ops-node-drain-maintenance",
+  "name": "Drain a node for maintenance, then bring it back",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "node",
+      "description": "Name of the node to take out of service"
+    },
+    {
+      "name": "drainTimeout",
+      "value": "10m",
+      "description": "How long the drain may take before it fails"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "cordon",
+      "typeId": "run-container",
+      "name": "Cordon the node",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nkubectl cordon \"$NODE\"\n"
+        ],
+        "env": [
+          {
+            "name": "NODE",
+            "value": "{{workflow.parameters.node}}"
+          },
+          {
+            "name": "DRAIN_TIMEOUT",
+            "value": "{{workflow.parameters.drainTimeout}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "drain",
+      "typeId": "run-container",
+      "name": "Drain the node",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\n# A PodDisruptionBudget can hold an eviction back, so a failed attempt is retried before the run gives up.\nkubectl drain \"$NODE\" --ignore-daemonsets --delete-emptydir-data --timeout=\"$DRAIN_TIMEOUT\"\n"
+        ],
+        "env": [
+          {
+            "name": "NODE",
+            "value": "{{workflow.parameters.node}}"
+          },
+          {
+            "name": "DRAIN_TIMEOUT",
+            "value": "{{workflow.parameters.drainTimeout}}"
+          }
+        ]
+      },
+      "advanced": {
+        "retryLimit": 2,
+        "retryPolicy": "Always",
+        "retryBackoffDuration": "30s",
+        "retryBackoffFactor": 2
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "done",
+      "typeId": "approval",
+      "name": "Confirm maintenance is finished",
+      "config": {},
+      "position": {
+        "x": 520,
+        "y": 0
+      }
+    },
+    {
+      "id": "uncordon",
+      "typeId": "run-container",
+      "name": "Uncordon the node",
+      "depends": "drain-the-node.Failed || confirm-maintenance-is-finished.Succeeded || confirm-maintenance-is-finished.Failed",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nkubectl uncordon \"$NODE\"\n"
+        ],
+        "env": [
+          {
+            "name": "NODE",
+            "value": "{{workflow.parameters.node}}"
+          },
+          {
+            "name": "DRAIN_TIMEOUT",
+            "value": "{{workflow.parameters.drainTimeout}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 780,
+        "y": 0
+      }
+    },
+    {
+      "id": "ready",
+      "typeId": "run-container",
+      "name": "Wait for the node to be Ready",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nkubectl wait --for=condition=Ready \"node/$NODE\" --timeout=15m\n"
+        ],
+        "env": [
+          {
+            "name": "NODE",
+            "value": "{{workflow.parameters.node}}"
+          },
+          {
+            "name": "DRAIN_TIMEOUT",
+            "value": "{{workflow.parameters.drainTimeout}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 1040,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": {
+        "nodeId": "cordon",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "drain",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": {
+        "nodeId": "drain",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "done",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e3",
+      "kind": "control",
+      "from": {
+        "nodeId": "done",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "uncordon",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e4",
+      "kind": "control",
+      "from": {
+        "nodeId": "drain",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "uncordon",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e5",
+      "kind": "control",
+      "from": {
+        "nodeId": "uncordon",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "ready",
+        "port": "in"
+      }
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "workflowId": "gitops-apply-manifests",
+  "name": "Apply manifests from a Git repo",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "repoUrl",
+      "value": "https://github.com/example/cluster-config.git",
+      "description": "Repository holding the Kubernetes manifests"
+    },
+    {
+      "name": "revision",
+      "value": "main",
+      "description": "Branch, tag, or commit SHA to deploy"
+    },
+    {
+      "name": "path",
+      "value": "manifests/",
+      "description": "Directory of manifests to apply, relative to the repo root"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "name": "Check out manifests",
+      "config": {
+        "repoUrl": "{{workflow.parameters.repoUrl}}",
+        "revision": "{{workflow.parameters.revision}}"
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "apply",
+      "typeId": "run-container",
+      "name": "kubectl apply",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": ["-c", "kubectl apply -f {{workflow.parameters.path}}"],
+        "workingDir": "/work"
+      },
+      "position": { "x": 240, "y": 0 }
+    },
+    {
+      "id": "wait",
+      "typeId": "run-container",
+      "name": "Wait for rollout",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": ["-c", "kubectl rollout status -f {{workflow.parameters.path}} --timeout=180s"],
+        "workingDir": "/work"
+      },
+      "position": { "x": 480, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "data",
+      "from": { "nodeId": "checkout", "port": "repo" },
+      "to": { "nodeId": "apply", "port": "repo" }
+    },
+    {
+      "id": "e2",
+      "kind": "data",
+      "from": { "nodeId": "apply", "port": "repo" },
+      "to": { "nodeId": "wait", "port": "repo" }
+    }
+  ]
+}

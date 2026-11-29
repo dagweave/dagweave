@@ -1,0 +1,76 @@
+{
+  "workflowId": "notify-pagerduty-exit-handler",
+  "name": "Page on-call when a run fails and resolve when it recovers",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "eventsUrl",
+      "value": "https://events.pagerduty.com/v2/enqueue",
+      "description": "Events API endpoint the event is POSTed to"
+    },
+    {
+      "name": "routingKey",
+      "description": "Events API v2 integration key of the PagerDuty service"
+    },
+    {
+      "name": "dedupKey",
+      "description": "Stable key for this job, so repeated failures raise one incident and a success resolves it"
+    }
+  ],
+  "settings": {
+    "onExit": "page-or-resolve"
+  },
+  "nodes": [
+    {
+      "id": "work",
+      "typeId": "run-script",
+      "name": "Do the work",
+      "config": {
+        "language": "bash",
+        "source": "echo \"the work this run exists to do\"\n# Exit non-zero here and the exit handler pages on-call.\nexit 0"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [],
+  "rawTemplates": [
+    {
+      "name": "page-or-resolve",
+      "container": {
+        "image": "curlimages/curl:8.22.0",
+        "command": [
+          "sh",
+          "-c"
+        ],
+        "args": [
+          "set -eu\n# Argo runs this once the work is over, whatever the outcome.\nif [ \"$STATUS\" = Succeeded ]; then action=resolve; else action=trigger; fi\ncurl -fsS -X POST -H 'Content-Type: application/json' \"$EVENTS_URL\" \\\n  --data \"{\\\"routing_key\\\": \\\"$ROUTING_KEY\\\", \\\"event_action\\\": \\\"$action\\\", \\\"dedup_key\\\": \\\"$DEDUP_KEY\\\", \\\"payload\\\": {\\\"summary\\\": \\\"$WORKFLOW ended $STATUS\\\", \\\"source\\\": \\\"argo-workflows\\\", \\\"severity\\\": \\\"error\\\"}}\"\n"
+        ],
+        "env": [
+          {
+            "name": "STATUS",
+            "value": "{{workflow.status}}"
+          },
+          {
+            "name": "WORKFLOW",
+            "value": "{{workflow.name}}"
+          },
+          {
+            "name": "EVENTS_URL",
+            "value": "{{workflow.parameters.eventsUrl}}"
+          },
+          {
+            "name": "ROUTING_KEY",
+            "value": "{{workflow.parameters.routingKey}}"
+          },
+          {
+            "name": "DEDUP_KEY",
+            "value": "{{workflow.parameters.dedupKey}}"
+          }
+        ]
+      }
+    }
+  ]
+}

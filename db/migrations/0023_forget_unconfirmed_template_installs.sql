@@ -1,0 +1,11 @@
+-- Everything this table knew before this deploy is hearsay. A backing
+-- WorkflowTemplate whose apply ack timed out was recorded as installed anyway,
+-- and the record only clears when someone edits the template, so a single apply
+-- lost to a socket with nobody behind it refused every later run of that body at
+-- admission. The table records nothing about how an install was confirmed, so no
+-- row can be told from another and the lot goes; the refusal added to
+-- ensureTemplatesInstalled is what makes rows written after this worth trusting.
+-- The cost is one server-side apply per template per target on next use, plus the
+-- unreferenced installs the GC sweep can no longer see to reclaim.
+-- See docs/adr/0045-a-send-into-a-buffer-is-not-an-install.md, and ADR 0009.
+DELETE FROM installed_templates;

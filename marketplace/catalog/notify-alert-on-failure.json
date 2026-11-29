@@ -1,0 +1,49 @@
+{
+  "workflowId": "notify-alert-on-failure",
+  "name": "Page on-call only when the job fails",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "eventsUrl",
+      "value": "https://events.pagerduty.com/v2/enqueue",
+      "description": "Events API endpoint the alert is POSTed to"
+    },
+    {
+      "name": "routingKey",
+      "description": "Integration / routing key sent with the alert"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "work",
+      "typeId": "run-script",
+      "name": "Do the work",
+      "config": {
+        "language": "bash",
+        "source": "echo \"running the job we want to be paged about on failure\"\n# A non-zero exit here marks the task Failed and triggers the alert below.\nexit 0"
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "alert",
+      "typeId": "http-request",
+      "name": "Page on-call",
+      "when": "{{tasks.do-the-work.status}} == \"Failed\"",
+      "config": {
+        "url": "{{workflow.parameters.eventsUrl}}",
+        "method": "POST",
+        "body": "{\"routing_key\": \"{{workflow.parameters.routingKey}}\", \"event_action\": \"trigger\", \"payload\": {\"summary\": \"Workflow job failed\", \"severity\": \"error\", \"source\": \"dagweave\"}}",
+        "timeoutSeconds": 15
+      },
+      "position": { "x": 280, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": { "nodeId": "work", "port": "out" },
+      "to": { "nodeId": "alert", "port": "in" }
+    }
+  ]
+}

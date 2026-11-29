@@ -1,0 +1,202 @@
+{
+  "workflowId": "ops-rotate-tls-certificate",
+  "name": "Renew a cert-manager certificate and restart what uses it",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "certificate",
+      "description": "Name of the cert-manager Certificate to renew"
+    },
+    {
+      "name": "namespace",
+      "value": "default",
+      "description": "Namespace of the Certificate"
+    },
+    {
+      "name": "deployment",
+      "value": "",
+      "description": "Deployment to restart once the new certificate is issued. Empty restarts nothing."
+    },
+    {
+      "name": "timeoutSeconds",
+      "value": "300",
+      "description": "How long cert-manager gets to issue the new certificate"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "before",
+      "typeId": "run-container",
+      "name": "Record the current expiry",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nkubectl -n \"$NAMESPACE\" get certificate \"$CERT\" -o jsonpath='{.status.notAfter}' > /work/not-after\necho \"$CERT currently expires $(cat /work/not-after)\"\n"
+        ],
+        "env": [
+          {
+            "name": "CERT",
+            "value": "{{workflow.parameters.certificate}}"
+          },
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.parameters.namespace}}"
+          },
+          {
+            "name": "DEPLOYMENT",
+            "value": "{{workflow.parameters.deployment}}"
+          },
+          {
+            "name": "TIMEOUT",
+            "value": "{{workflow.parameters.timeoutSeconds}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "renew",
+      "typeId": "run-container",
+      "name": "Ask cert-manager to renew it",
+      "config": {
+        "image": "quay.io/jetstack/cmctl:v2.6.1",
+        "args": [
+          "renew",
+          "{{workflow.parameters.certificate}}",
+          "--namespace",
+          "{{workflow.parameters.namespace}}"
+        ]
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "wait",
+      "typeId": "run-container",
+      "name": "Wait for the new certificate",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nold=$(cat /work/not-after)\nend=$(( $(date +%s) + TIMEOUT ))\nwhile [ \"$(date +%s)\" -lt \"$end\" ]; do\n  ready=$(kubectl -n \"$NAMESPACE\" get certificate \"$CERT\" -o jsonpath='{.status.conditions[?(@.type==\"Ready\")].status}')\n  now=$(kubectl -n \"$NAMESPACE\" get certificate \"$CERT\" -o jsonpath='{.status.notAfter}')\n  if [ \"$ready\" = True ] && [ \"$now\" != \"$old\" ]; then\n    echo \"issued, now expires $now\"\n    exit 0\n  fi\n  sleep 5\ndone\necho \"$CERT was not reissued within ${TIMEOUT}s\"\nexit 1\n"
+        ],
+        "env": [
+          {
+            "name": "CERT",
+            "value": "{{workflow.parameters.certificate}}"
+          },
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.parameters.namespace}}"
+          },
+          {
+            "name": "DEPLOYMENT",
+            "value": "{{workflow.parameters.deployment}}"
+          },
+          {
+            "name": "TIMEOUT",
+            "value": "{{workflow.parameters.timeoutSeconds}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 520,
+        "y": 0
+      }
+    },
+    {
+      "id": "restart",
+      "typeId": "run-container",
+      "name": "Restart the Deployment",
+      "when": "'{{workflow.parameters.deployment}}' != ''",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nkubectl -n \"$NAMESPACE\" rollout restart \"deployment/$DEPLOYMENT\"\nkubectl -n \"$NAMESPACE\" rollout status \"deployment/$DEPLOYMENT\" --timeout=10m\n"
+        ],
+        "env": [
+          {
+            "name": "CERT",
+            "value": "{{workflow.parameters.certificate}}"
+          },
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.parameters.namespace}}"
+          },
+          {
+            "name": "DEPLOYMENT",
+            "value": "{{workflow.parameters.deployment}}"
+          },
+          {
+            "name": "TIMEOUT",
+            "value": "{{workflow.parameters.timeoutSeconds}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 780,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": {
+        "nodeId": "before",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "renew",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e2",
+      "kind": "data",
+      "from": {
+        "nodeId": "before",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "wait",
+        "port": "repo"
+      }
+    },
+    {
+      "id": "e3",
+      "kind": "control",
+      "from": {
+        "nodeId": "renew",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "wait",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e4",
+      "kind": "control",
+      "from": {
+        "nodeId": "wait",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "restart",
+        "port": "in"
+      }
+    }
+  ]
+}

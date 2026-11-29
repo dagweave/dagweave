@@ -1,0 +1,179 @@
+"use client";
+
+// The machines half of Settings, Clusters. A machine is one person's Dagweave
+// Local: everyone sees their own, and a team owner or admin also sees everyone's
+// so they can revoke one. Each row links to that machine's runs.
+import { useEffect, useState } from "react";
+import { api } from "./api";
+import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
+import { timeAgo } from "./timeAgo";
+import type { ConnectorStatus, Machine, MachinesResponse } from "./types";
+
+const DOCS_URL = "https://docs.dagweave.com/local/";
+
+// An idle laptop is not a fault, so offline is grey here and not the cluster list's red.
+const STATE: Record<ConnectorStatus, { mark: string; className: string; word: string }> = {
+  online: { mark: "◉", className: "row-state-on", word: "ONLINE" },
+  pending: { mark: "◷", className: "row-state-wait", word: "PENDING" },
+  offline: { mark: "○", className: "", word: "OFFLINE" },
+};
+
+function MachineRows({
+  machines,
+  everyone,
+  busy,
+  onRemove,
+  onRuns,
+}: {
+  machines: Machine[];
+  everyone: boolean;
+  busy: boolean;
+  onRemove: (m: Machine) => void;
+  onRuns?: (id: string) => void;
+}) {
+  return (
+    <ul className={`workflow-list data-list machine-list${everyone ? " machine-list-everyone" : ""}`}>
+      <li className="data-head">
+        <span className="conn-state">State</span>
+        <span className="conn-name">Machine</span>
+        {everyone && <span className="machine-owner">Person</span>}
+        <span className="conn-versions">Version</span>
+        <span className="conn-seen">Last seen</span>
+        <span className="row-acts" />
+      </li>
+      {machines.map((m) => {
+        const s = STATE[m.status];
+        return (
+          <li key={m.id} className="connector-item data-row machine-item">
+            <span className={`conn-state row-state ${s.className}`}>
+              <span className="row-state-mark" aria-hidden="true">
+                {s.mark}
+              </span>
+              {s.word}
+            </span>
+            <span className="conn-name row-name" title={m.name}>
+              {m.name}
+            </span>
+            {everyone && (
+              <span className="machine-owner row-mono" title={m.ownerEmail}>
+                {m.ownerEmail || "—"}
+              </span>
+            )}
+            <span className="conn-versions row-mono">{m.version || "—"}</span>
+            <span className="conn-seen row-mono">{m.lastSeenAt ? timeAgo(m.lastSeenAt) : "—"}</span>
+            <div className="row-acts">
+              {onRuns && <button onClick={() => onRuns(m.id)}>Runs</button>}
+              <button className="danger" onClick={() => onRemove(m)} disabled={busy}>
+                {everyone ? "Revoke" : "Remove"}
+              </button>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export function MachinesSection({
+  onRuns,
+}: {
+  // Opens Runs filtered to one machine.
+  onRuns?: (id: string) => void;
+}) {
+  const [data, setData] = useState<MachinesResponse | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<Confirmation | null>(null);
+  const [reloads, setReloads] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .listMachines()
+      .then((d) => {
+        if (!alive) return;
+        setData(d);
+        setFailed(false);
+      })
+      .catch(() => {
+        if (alive) setFailed(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [reloads]);
+
+  async function remove(id: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.deleteMachine(id);
+      setReloads((n) => n + 1);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function askRemove(m: Machine) {
+    setConfirming({
+      title: `Remove ${m.name}?`,
+      body: "It disconnects from Dagweave and its runs stop showing under Runs. Nothing on the machine is deleted, and you can reconnect it with dagweave login.",
+      action: "Remove",
+      run: () => remove(m.id),
+    });
+  }
+
+  function askRevoke(m: Machine) {
+    setConfirming({
+      title: `Revoke ${m.name}${m.ownerEmail ? ` for ${m.ownerEmail}` : ""}?`,
+      body: "It disconnects from Dagweave straight away. Nothing on the machine is deleted, and its owner can reconnect it with dagweave login while they're in this team.",
+      action: "Revoke",
+      run: () => remove(m.id),
+    });
+  }
+
+  return (
+    <>
+      <section className="machines-section" data-testid="your-machines">
+        <h3 className="connector-step">Your machines</h3>
+        {failed ? (
+          <p className="modal-error">Your machines couldn't be loaded. Reload to try again.</p>
+        ) : data === null ? (
+          <p className="modal-hint">Loading your machines…</p>
+        ) : data.mine.length > 0 ? (
+          <MachineRows machines={data.mine} everyone={false} busy={busy} onRemove={askRemove} onRuns={onRuns} />
+        ) : (
+          <p className="modal-hint" data-testid="machines-empty">
+            No machines yet. Install Dagweave Local, then run <code>dagweave login</code> on
+            the computer you want to connect. Its runs show up under Runs, visible only to you.{" "}
+            <a href={DOCS_URL} target="_blank" rel="noreferrer">
+              How to install Dagweave Local
+            </a>
+          </p>
+        )}
+      </section>
+
+      {data?.everyone && (
+        <section className="machines-section" data-testid="everyones-machines">
+          <h3 className="connector-step">Everyone's machines</h3>
+          <p className="modal-hint">
+            Each person's own Dagweave Local. You can revoke one here, but the runs on it
+            stay private to its owner.
+          </p>
+          {data.everyone.length === 0 ? (
+            <p className="modal-hint">Nobody in this team has connected a machine yet.</p>
+          ) : (
+            <MachineRows machines={data.everyone} everyone busy={busy} onRemove={askRevoke} onRuns={onRuns} />
+          )}
+        </section>
+      )}
+
+      {error && <p className="modal-error">{error}</p>}
+
+      {confirming && <ConfirmDialog confirmation={confirming} onClose={() => setConfirming(null)} />}
+    </>
+  );
+}

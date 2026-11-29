@@ -1,0 +1,18 @@
+# govulncheck allowlist: accepted baseline vulnerabilities. SECURITY.md says why each one.
+#
+# Only REACHABLE ("called") govulncheck findings gate the build. The IDs listed here
+# are subtracted from that reachable set: they are printed as informational but do NOT
+# fail `make security`. Any reachable finding NOT listed here fails the gate (red).
+#
+# Format, one accepted vuln per line:
+#   GO-YYYY-NNNN  # <why it's accepted> | re-review: <condition that should retire it>
+# Blank lines and lines starting with '#' are ignored. The parser extracts the first
+# GO-YYYY-NNNN token on each line, so keep the ID first.
+#
+# To ADD an entry: confirm the finding is genuinely unfixable/not-applicable today,
+# write a reason + a concrete re-review trigger, and link an issue.
+# To REMOVE an entry: when the re-review trigger fires (fix released, dep bumped),
+# delete the line and let the gate re-assert it. If it's truly fixed the gate stays
+# green; if not, the gate goes red and forces the fix.
+
+# Nothing is accepted today.

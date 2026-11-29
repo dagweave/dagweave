@@ -1,0 +1,63 @@
+{
+  "workflowId": "dependency-update-pr",
+  "name": "Automated dependency update branch",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "repoUrl",
+      "value": "https://github.com/example/app.git",
+      "description": "Repository to update"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "config": {
+        "repoUrl": "{{workflow.parameters.repoUrl}}",
+        "revision": "main",
+        "gitSecret": "repo-credentials"
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "update",
+      "typeId": "run-container",
+      "name": "Bump dependencies",
+      "config": {
+        "image": "node:20-alpine",
+        "command": "sh",
+        "args": ["-c", "npm update --save && npm install"],
+        "workingDir": "/work"
+      },
+      "position": { "x": 240, "y": 0 }
+    },
+    {
+      "id": "push",
+      "typeId": "git-commit-push",
+      "name": "Push update branch",
+      "config": {
+        "commitMessage": "chore(deps): automated dependency update",
+        "authorName": "dagweave-bot",
+        "authorEmail": "workflow-bot@dagweave.com",
+        "branch": "deps/automated-update",
+        "gitSecret": "repo-credentials"
+      },
+      "position": { "x": 480, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "data",
+      "from": { "nodeId": "checkout", "port": "repo" },
+      "to": { "nodeId": "update", "port": "repo" }
+    },
+    {
+      "id": "e2",
+      "kind": "data",
+      "from": { "nodeId": "update", "port": "repo" },
+      "to": { "nodeId": "push", "port": "repo" }
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "workflowId": "cron-preview-namespace-cleanup",
+  "name": "Delete old preview namespaces every night",
+  "kind": "CronWorkflow",
+  "cron": {
+    "schedule": "30 4 * * *",
+    "timezone": "Etc/UTC",
+    "concurrencyPolicy": "Forbid",
+    "successfulJobsHistoryLimit": 7,
+    "failedJobsHistoryLimit": 3
+  },
+  "params": [
+    {
+      "name": "selector",
+      "value": "environment=preview",
+      "description": "Label selector that marks a namespace as a preview environment"
+    },
+    {
+      "name": "maxAgeHours",
+      "value": "72",
+      "description": "Delete a preview namespace once it is older than this many hours"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "cleanup",
+      "typeId": "run-container",
+      "name": "Delete expired preview namespaces",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\n# An empty selector matches every namespace in the cluster.\nif [ -z \"$SELECTOR\" ]; then\n  echo \"refusing to run without a label selector\"\n  exit 1\nfi\ncutoff=$(( $(date +%s) - MAX_AGE_HOURS * 3600 ))\nkubectl get namespaces -l \"$SELECTOR\" -o json > /tmp/namespaces.json\njq -r --argjson cutoff \"$cutoff\" \\\n  '.items[] | select((.metadata.creationTimestamp | fromdateiso8601) < $cutoff) | .metadata.name' \\\n  /tmp/namespaces.json > /tmp/expired\nif [ ! -s /tmp/expired ]; then\n  echo \"no namespace matching $SELECTOR is older than $MAX_AGE_HOURS hours\"\n  exit 0\nfi\nwhile read -r ns; do\n  echo \"deleting $ns\"\n  kubectl delete namespace \"$ns\" --wait=false\ndone < /tmp/expired\n"
+        ],
+        "env": [
+          {
+            "name": "SELECTOR",
+            "value": "{{workflow.parameters.selector}}"
+          },
+          {
+            "name": "MAX_AGE_HOURS",
+            "value": "{{workflow.parameters.maxAgeHours}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "edges": []
+}

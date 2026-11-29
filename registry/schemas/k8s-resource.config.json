@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Kubernetes Action",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["manifest"],
+  "properties": {
+    "action": {
+      "type": "string",
+      "title": "Action",
+      "enum": ["apply", "create", "delete", "patch", "replace", "get"],
+      "default": "apply"
+    },
+    "manifest": {
+      "type": "string",
+      "title": "Manifest",
+      "description": "Kubernetes resource manifest (YAML)",
+      "format": "textarea",
+      "minLength": 1
+    },
+    "successCondition": {
+      "type": "string",
+      "title": "Success condition",
+      "description": "Label selector expression that must hold to proceed, e.g. status.phase == Running"
+    },
+    "failureCondition": {
+      "type": "string",
+      "title": "Failure condition",
+      "description": "Label selector expression that, once true, fails the step, e.g. status.phase == Failed"
+    },
+    "mergeStrategy": {
+      "type": "string",
+      "title": "Merge strategy",
+      "description": "How to merge a patch (only used for action=patch). Defaults to strategic.",
+      "enum": ["strategic", "merge", "json"]
+    },
+    "setOwnerReference": {
+      "type": "boolean",
+      "title": "Set owner reference",
+      "description": "Make the workflow the owner of the created resource so it is cleaned up with the workflow.",
+      "default": false
+    },
+    "flags": {
+      "type": "array",
+      "title": "kubectl flags",
+      "description": "Extra options passed to kubectl before the resource, e.g. --validate=false",
+      "items": { "type": "string" }
+    }
+  }
+}

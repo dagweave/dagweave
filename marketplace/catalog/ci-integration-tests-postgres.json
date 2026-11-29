@@ -1,0 +1,108 @@
+{
+  "workflowId": "ci-integration-tests-postgres",
+  "name": "Integration tests against a throwaway Postgres",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "repoUrl",
+      "value": "https://github.com/example/app.git",
+      "description": "Repository to test"
+    },
+    {
+      "name": "revision",
+      "value": "main",
+      "description": "Branch, tag, or commit SHA to test"
+    },
+    {
+      "name": "toolchainImage",
+      "value": "node:22-alpine",
+      "description": "Image the tests run in. It needs sh and nc, which the Alpine variants of most toolchain images have."
+    },
+    {
+      "name": "testCommand",
+      "value": "npm ci && npm run test:integration",
+      "description": "Command that runs the integration suite. DATABASE_URL and the PG variables point it at the database."
+    },
+    {
+      "name": "postgresImage",
+      "value": "postgres:16.15",
+      "description": "Postgres image for the database. Match the major version production runs."
+    }
+  ],
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "name": "Check out the commit",
+      "config": {
+        "repoUrl": "{{workflow.parameters.repoUrl}}",
+        "revision": "{{workflow.parameters.revision}}"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "tests",
+      "typeId": "run-container",
+      "name": "Run integration tests",
+      "config": {
+        "image": "{{workflow.parameters.toolchainImage}}",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\n# Postgres is a sidecar in this pod. It listens on localhost and starts at the same time as the tests, so wait for it.\ntries=0\nuntil nc -z 127.0.0.1 5432; do\n  tries=$((tries + 1))\n  if [ \"$tries\" -ge 60 ]; then\n    echo \"postgres did not accept connections within 60 seconds\"\n    exit 1\n  fi\n  sleep 1\ndone\nsh -c \"$TEST_COMMAND\"\n"
+        ],
+        "workingDir": "/work",
+        "env": [
+          {
+            "name": "TEST_COMMAND",
+            "value": "{{workflow.parameters.testCommand}}"
+          },
+          {
+            "name": "DATABASE_URL",
+            "value": "postgres://postgres:postgres@127.0.0.1:5432/test?sslmode=disable"
+          },
+          {
+            "name": "PGHOST",
+            "value": "127.0.0.1"
+          },
+          {
+            "name": "PGUSER",
+            "value": "postgres"
+          },
+          {
+            "name": "PGPASSWORD",
+            "value": "postgres"
+          },
+          {
+            "name": "PGDATABASE",
+            "value": "test"
+          }
+        ]
+      },
+      "advanced": {
+        "sidecars": "- name: postgres\n  image: \"{{workflow.parameters.postgresImage}}\"\n  env:\n    - name: POSTGRES_USER\n      value: postgres\n    - name: POSTGRES_PASSWORD\n      value: postgres\n    - name: POSTGRES_DB\n      value: test\n"
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "data",
+      "from": {
+        "nodeId": "checkout",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "tests",
+        "port": "repo"
+      }
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "workflowId": "cron-recurring-report",
+  "name": "Recurring report: query then deliver",
+  "kind": "CronWorkflow",
+  "cron": {
+    "schedule": "0 7 * * 1",
+    "timezone": "Etc/UTC",
+    "concurrencyPolicy": "Allow"
+  },
+  "params": [
+    {
+      "name": "webhookUrl",
+      "value": "",
+      "description": "Destination webhook the report is delivered to"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "query",
+      "typeId": "run-script",
+      "name": "Build weekly report",
+      "config": {
+        "language": "python",
+        "source": "import json\n# Replace with a real query against your data source.\nsummary = {'signups': 128, 'active': 940, 'errors': 3}\nprint(json.dumps(summary))"
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "deliver",
+      "typeId": "http-request",
+      "name": "Deliver the report",
+      "config": {
+        "url": "{{workflow.parameters.webhookUrl}}",
+        "method": "POST",
+        "body": "{\"text\": \"Weekly report: {{tasks.build-weekly-report.outputs.result}}\"}",
+        "timeoutSeconds": 20
+      },
+      "position": { "x": 260, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": { "nodeId": "query", "port": "out" },
+      "to": { "nodeId": "deliver", "port": "in" }
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Approval / Wait",
+  "type": "object",
+  "properties": {
+    "duration": {
+      "type": "string",
+      "title": "Duration (optional)",
+      "description": "How long to wait before resuming automatically, e.g. \"1h\" or \"30m\". Leave blank for a manual gate that waits until someone resumes it."
+    }
+  }
+}

@@ -1,0 +1,77 @@
+{
+  "workflowId": "ci-argocd-sync-promote",
+  "name": "Promote a release with an ArgoCD sync",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "application",
+      "value": "app-prod",
+      "description": "Name of the ArgoCD Application to sync"
+    },
+    {
+      "name": "namespace",
+      "value": "argocd",
+      "description": "Namespace the ArgoCD Application lives in"
+    },
+    {
+      "name": "healthUrl",
+      "description": "ArgoCD API endpoint reporting the Application health"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "requestSync",
+      "typeId": "k8s-resource",
+      "name": "Request ArgoCD sync",
+      "config": {
+        "action": "patch",
+        "mergeStrategy": "merge",
+        "manifest": "apiVersion: argoproj.io/v1alpha1\nkind: Application\nmetadata:\n  name: {{workflow.parameters.application}}\n  namespace: {{workflow.parameters.namespace}}\noperation:\n  sync:\n    revision: HEAD\n"
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "health",
+      "typeId": "http-request",
+      "name": "Poll app health",
+      "config": {
+        "url": "{{workflow.parameters.healthUrl}}",
+        "method": "GET",
+        "timeoutSeconds": 15
+      },
+      "advanced": {
+        "retryLimit": 30,
+        "retryPolicy": "Always",
+        "retryBackoffDuration": "10s",
+        "retryBackoffFactor": 2,
+        "retryBackoffMaxDuration": "2m"
+      },
+      "position": { "x": 260, "y": 0 }
+    },
+    {
+      "id": "confirm",
+      "typeId": "run-script",
+      "name": "Confirm healthy",
+      "when": "{{tasks.poll-app-health.outputs.result}} =~ Healthy",
+      "config": {
+        "language": "bash",
+        "source": "echo \"ArgoCD reports the application is Healthy: promotion complete\""
+      },
+      "position": { "x": 520, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": { "nodeId": "requestSync", "port": "out" },
+      "to": { "nodeId": "health", "port": "in" }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": { "nodeId": "health", "port": "out" },
+      "to": { "nodeId": "confirm", "port": "in" }
+    }
+  ]
+}

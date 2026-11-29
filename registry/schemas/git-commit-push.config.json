@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Git commit & push",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["commitMessage", "branch", "gitSecret"],
+  "properties": {
+    "commitMessage": {
+      "type": "string",
+      "title": "Commit message",
+      "minLength": 1
+    },
+    "authorName": {
+      "type": "string",
+      "title": "Author name",
+      "default": "workflow-bot"
+    },
+    "authorEmail": {
+      "type": "string",
+      "title": "Author email",
+      "default": "workflow-bot@dagweave.com"
+    },
+    "branch": {
+      "type": "string",
+      "title": "Target branch",
+      "default": "main",
+      "minLength": 1
+    },
+    "gitSecret": {
+      "type": "string",
+      "title": "Credentials secret",
+      "description": "Name of a k8s Secret with username/password keys",
+      "minLength": 1
+    }
+  }
+}

@@ -1,0 +1,211 @@
+{
+  "workflowId": "etl-backup-then-migrate",
+  "name": "Back up a database, then migrate it",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "repoUrl",
+      "value": "https://github.com/example/app.git",
+      "description": "Repository holding the migrations"
+    },
+    {
+      "name": "revision",
+      "value": "main",
+      "description": "Branch, tag, or commit SHA whose migrations are applied"
+    },
+    {
+      "name": "migrationsPath",
+      "value": "migrations",
+      "description": "Directory of golang-migrate files, relative to the repository root"
+    },
+    {
+      "name": "bucket",
+      "description": "Object-storage prefix the dump is copied to, e.g. s3://backups/app"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "name": "Check out the migrations",
+      "config": {
+        "repoUrl": "{{workflow.parameters.repoUrl}}",
+        "revision": "{{workflow.parameters.revision}}"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "precheck",
+      "typeId": "run-container",
+      "name": "Check the schema is clean",
+      "config": {
+        "image": "migrate/migrate:v4.19.1",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -u\n# migrate prints the applied version, with (dirty) after it when an earlier run stopped partway through a migration.\nout=$(migrate -path \"/work/$MIGRATIONS\" -database \"$DATABASE_URL\" version 2>&1)\nstatus=$?\necho \"$out\"\ncase \"$out\" in\n  *dirty*)\n    echo \"an earlier migration stopped partway. Repair the schema and run migrate force before trying again.\"\n    exit 1\n    ;;\n  *\"no migration\"*)\n    exit 0\n    ;;\nesac\nexit \"$status\"\n"
+        ],
+        "workingDir": "/work",
+        "env": [
+          {
+            "name": "MIGRATIONS",
+            "value": "{{workflow.parameters.migrationsPath}}"
+          }
+        ]
+      },
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "database-url"
+          }
+        ]
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "backup",
+      "typeId": "run-container",
+      "name": "Dump the database",
+      "config": {
+        "image": "postgres:18.6-alpine",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nmkdir -p /work/backup\n# pg_dump refuses a server newer than itself, so the client here is the newest major.\npg_dump --format=custom --file=\"/work/backup/$(date -u +%Y%m%dT%H%M%SZ).dump\" \"$DATABASE_URL\"\nls -l /work/backup\n"
+        ],
+        "workingDir": "/work"
+      },
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "database-url"
+          }
+        ]
+      },
+      "position": {
+        "x": 520,
+        "y": 0
+      }
+    },
+    {
+      "id": "upload",
+      "typeId": "run-container",
+      "name": "Copy the dump to object storage",
+      "config": {
+        "image": "amazon/aws-cli:2.36.41",
+        "command": "aws",
+        "args": [
+          "s3",
+          "cp",
+          "--recursive",
+          "/work/backup/",
+          "{{workflow.parameters.bucket}}/"
+        ],
+        "workingDir": "/work"
+      },
+      "position": {
+        "x": 780,
+        "y": 0
+      }
+    },
+    {
+      "id": "migrate",
+      "typeId": "run-container",
+      "name": "Apply the migrations",
+      "config": {
+        "image": "migrate/migrate:v4.19.1",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nmigrate -path \"/work/$MIGRATIONS\" -database \"$DATABASE_URL\" up\n"
+        ],
+        "workingDir": "/work",
+        "env": [
+          {
+            "name": "MIGRATIONS",
+            "value": "{{workflow.parameters.migrationsPath}}"
+          }
+        ]
+      },
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "database-url"
+          }
+        ]
+      },
+      "position": {
+        "x": 1040,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "data",
+      "from": {
+        "nodeId": "checkout",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "precheck",
+        "port": "repo"
+      }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": {
+        "nodeId": "precheck",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "backup",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e3",
+      "kind": "data",
+      "from": {
+        "nodeId": "backup",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "upload",
+        "port": "repo"
+      }
+    },
+    {
+      "id": "e4",
+      "kind": "control",
+      "from": {
+        "nodeId": "upload",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "migrate",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e5",
+      "kind": "data",
+      "from": {
+        "nodeId": "checkout",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "migrate",
+        "port": "repo"
+      }
+    }
+  ]
+}

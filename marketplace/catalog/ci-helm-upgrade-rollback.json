@@ -1,0 +1,190 @@
+{
+  "workflowId": "ci-helm-upgrade-rollback",
+  "name": "Upgrade a Helm release and roll back if it fails",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "release",
+      "description": "Helm release to upgrade. It is installed if it does not exist yet."
+    },
+    {
+      "name": "chart",
+      "description": "Chart to install, as an OCI reference, e.g. oci://ghcr.io/your-org/charts/app, or the URL of a chart archive"
+    },
+    {
+      "name": "chartVersion",
+      "value": "",
+      "description": "Chart version to move to. Empty takes the newest one the registry has."
+    },
+    {
+      "name": "namespace",
+      "value": "default",
+      "description": "Namespace the release lives in"
+    },
+    {
+      "name": "values",
+      "value": "",
+      "description": "values.yaml content for the release. Empty uses the chart's defaults."
+    },
+    {
+      "name": "createNamespace",
+      "value": "true",
+      "description": "Create the namespace if it does not exist. Set false when it is there and the account may not create it."
+    },
+    {
+      "name": "timeout",
+      "value": "5m",
+      "description": "How long the upgrade, and then the rollback, may wait for the release's pods to become ready"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "upgrade",
+      "typeId": "run-container",
+      "name": "Upgrade the release",
+      "config": {
+        "image": "alpine/helm:3.21.4",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nset --\nif [ -n \"$CHART_VERSION\" ]; then\n  set -- \"$@\" --version \"$CHART_VERSION\"\nfi\nif [ \"$CREATE_NAMESPACE\" = true ]; then\n  set -- \"$@\" --create-namespace\nfi\nif [ -n \"$VALUES\" ]; then\n  printf '%s\\n' \"$VALUES\" > /tmp/values.yaml\n  set -- \"$@\" -f /tmp/values.yaml\nfi\n# --wait counts pods that never become ready as a failed upgrade, which sends the run to the rollback.\nhelm upgrade --install \"$RELEASE\" \"$CHART\" \\\n  --namespace \"$NAMESPACE\" \\\n  --wait --timeout \"$TIMEOUT\" \"$@\"\n"
+        ],
+        "env": [
+          {
+            "name": "RELEASE",
+            "value": "{{workflow.parameters.release}}"
+          },
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.parameters.namespace}}"
+          },
+          {
+            "name": "TIMEOUT",
+            "value": "{{workflow.parameters.timeout}}"
+          },
+          {
+            "name": "CHART",
+            "value": "{{workflow.parameters.chart}}"
+          },
+          {
+            "name": "CHART_VERSION",
+            "value": "{{workflow.parameters.chartVersion}}"
+          },
+          {
+            "name": "VALUES",
+            "value": "{{workflow.parameters.values}}"
+          },
+          {
+            "name": "CREATE_NAMESPACE",
+            "value": "{{workflow.parameters.createNamespace}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "test",
+      "typeId": "run-container",
+      "name": "Run the chart tests",
+      "config": {
+        "image": "alpine/helm:3.21.4",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\n# A chart with no test hooks passes here, so this only adds a check when the chart ships one.\nhelm test \"$RELEASE\" --namespace \"$NAMESPACE\" --timeout \"$TIMEOUT\"\n"
+        ],
+        "env": [
+          {
+            "name": "RELEASE",
+            "value": "{{workflow.parameters.release}}"
+          },
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.parameters.namespace}}"
+          },
+          {
+            "name": "TIMEOUT",
+            "value": "{{workflow.parameters.timeout}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "rollback",
+      "typeId": "run-container",
+      "name": "Roll back to the previous revision",
+      "depends": "upgrade-the-release.Failed || run-the-chart-tests.Failed",
+      "config": {
+        "image": "alpine/helm:3.21.4",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nrevisions=$(helm history \"$RELEASE\" --namespace \"$NAMESPACE\" --max 2 -o json | grep -o '\"revision\":' | wc -l)\nif [ \"$revisions\" -lt 2 ]; then\n  echo \"$RELEASE has no earlier revision, so there is nothing to roll back to\"\n  exit 1\nfi\n# With no revision named, helm rollback goes back to the one before the failed upgrade.\nhelm rollback \"$RELEASE\" --namespace \"$NAMESPACE\" --wait --timeout \"$TIMEOUT\"\necho \"rolled $RELEASE back to the revision before this upgrade\"\n# The upgrade still failed, so exit 1 and keep the run red.\nexit 1\n"
+        ],
+        "env": [
+          {
+            "name": "RELEASE",
+            "value": "{{workflow.parameters.release}}"
+          },
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.parameters.namespace}}"
+          },
+          {
+            "name": "TIMEOUT",
+            "value": "{{workflow.parameters.timeout}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 520,
+        "y": 140
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": {
+        "nodeId": "upgrade",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "test",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": {
+        "nodeId": "upgrade",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "rollback",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e3",
+      "kind": "control",
+      "from": {
+        "nodeId": "test",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "rollback",
+        "port": "in"
+      }
+    }
+  ]
+}

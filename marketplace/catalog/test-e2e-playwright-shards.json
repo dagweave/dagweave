@@ -1,0 +1,131 @@
+{
+  "workflowId": "test-e2e-playwright-shards",
+  "name": "Run browser tests in parallel shards with Playwright",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "repoUrl",
+      "value": "",
+      "description": "Repository to check out"
+    },
+    {
+      "name": "revision",
+      "value": "main",
+      "description": "Branch, tag, or commit SHA to use"
+    },
+    {
+      "name": "baseUrl",
+      "description": "URL of the deployed app the tests run against"
+    },
+    {
+      "name": "shards",
+      "value": "4",
+      "description": "How many shards to split the suite into"
+    },
+    {
+      "name": "playwrightImage",
+      "value": "mcr.microsoft.com/playwright:v1.55.0-noble",
+      "description": "Playwright image. Its version must match @playwright/test in package.json."
+    }
+  ],
+  "settings": {
+    "parallelism": 8
+  },
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "name": "Check out the repository",
+      "config": {
+        "repoUrl": "{{workflow.parameters.repoUrl}}",
+        "revision": "{{workflow.parameters.revision}}"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "shard",
+      "typeId": "run-container",
+      "name": "Run one shard",
+      "config": {
+        "image": "{{workflow.parameters.playwrightImage}}",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nnpm ci\nnpx playwright test --shard=\"$SHARD/$SHARDS\" --reporter=line\n"
+        ],
+        "workingDir": "/work",
+        "env": [
+          {
+            "name": "BASE_URL",
+            "value": "{{workflow.parameters.baseUrl}}"
+          },
+          {
+            "name": "SHARD",
+            "value": "{{item}}"
+          },
+          {
+            "name": "SHARDS",
+            "value": "{{workflow.parameters.shards}}"
+          }
+        ]
+      },
+      "withSequence": {
+        "start": "1",
+        "end": "{{workflow.parameters.shards}}"
+      },
+      "advanced": {
+        "retryLimit": 1,
+        "retryPolicy": "OnError",
+        "retryBackoffDuration": "10s",
+        "retryBackoffFactor": 2,
+        "retryBackoffMaxDuration": "2m"
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "done",
+      "typeId": "run-script",
+      "name": "Report the result",
+      "config": {
+        "language": "sh",
+        "source": "echo \"every shard passed\""
+      },
+      "position": {
+        "x": 520,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": {
+        "nodeId": "shard",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "done",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e2",
+      "kind": "data",
+      "from": {
+        "nodeId": "checkout",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "shard",
+        "port": "repo"
+      }
+    }
+  ]
+}

@@ -1,0 +1,246 @@
+{
+  "workflowId": "ml-train-eval-gated-deploy",
+  "name": "Train a model and deploy it only if it scores well enough",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "repoUrl",
+      "value": "https://github.com/example/ml-project.git",
+      "description": "Repository holding the training code"
+    },
+    {
+      "name": "revision",
+      "value": "main",
+      "description": "Branch, tag, or commit SHA to train from"
+    },
+    {
+      "name": "image",
+      "value": "python:3.12-slim",
+      "description": "Image training and evaluation run in. requirements.txt is installed on top of it."
+    },
+    {
+      "name": "minScore",
+      "value": "0.9",
+      "description": "Lowest holdout score that gets deployed"
+    },
+    {
+      "name": "modelUri",
+      "description": "Object-storage prefix models are published under, e.g. s3://models/sentiment"
+    },
+    {
+      "name": "modelName",
+      "value": "sentiment-classifier",
+      "description": "Name of the KServe InferenceService that serves the model"
+    },
+    {
+      "name": "modelFormat",
+      "value": "sklearn",
+      "description": "Model format KServe serves it with, e.g. sklearn, xgboost or pytorch"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "name": "Check out the project",
+      "config": {
+        "repoUrl": "{{workflow.parameters.repoUrl}}",
+        "revision": "{{workflow.parameters.revision}}"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "train",
+      "typeId": "run-container",
+      "name": "Train the model",
+      "config": {
+        "image": "{{workflow.parameters.image}}",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\npip install --no-cache-dir -r requirements.txt\npython -m src.train --out /work/model\n"
+        ],
+        "workingDir": "/work"
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "evaluate",
+      "typeId": "run-container",
+      "name": "Evaluate the model",
+      "config": {
+        "image": "{{workflow.parameters.image}}",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\npip install --no-cache-dir -r requirements.txt\n# src.evaluate scores /work/model on the holdout set and prints the score, a bare number, as its last line.\npython -m src.evaluate --model /work/model > /tmp/evaluate.log\ncat /tmp/evaluate.log\nmkdir -p /tmp/dagweave\ntail -n 1 /tmp/evaluate.log > /tmp/dagweave/result\n"
+        ],
+        "workingDir": "/work"
+      },
+      "position": {
+        "x": 520,
+        "y": 0
+      }
+    },
+    {
+      "id": "publish",
+      "typeId": "run-container",
+      "name": "Publish the model",
+      "when": "{{tasks.evaluate-the-model.outputs.parameters.result}} >= {{workflow.parameters.minScore}}",
+      "config": {
+        "image": "amazon/aws-cli:2.36.41",
+        "command": "aws",
+        "args": [
+          "s3",
+          "cp",
+          "--recursive",
+          "/work/model/",
+          "{{workflow.parameters.modelUri}}/{{workflow.name}}/"
+        ],
+        "workingDir": "/work"
+      },
+      "position": {
+        "x": 780,
+        "y": 0
+      }
+    },
+    {
+      "id": "serve",
+      "typeId": "k8s-resource",
+      "name": "Serve the new model",
+      "depends": "publish-the-model.Succeeded",
+      "config": {
+        "action": "apply",
+        "manifest": "apiVersion: serving.kserve.io/v1beta1\nkind: InferenceService\nmetadata:\n  name: {{workflow.parameters.modelName}}\n  namespace: {{workflow.namespace}}\nspec:\n  predictor:\n    model:\n      modelFormat:\n        name: {{workflow.parameters.modelFormat}}\n      storageUri: {{workflow.parameters.modelUri}}/{{workflow.name}}\n"
+      },
+      "position": {
+        "x": 1040,
+        "y": 0
+      }
+    },
+    {
+      "id": "ready",
+      "typeId": "run-container",
+      "name": "Wait until it is ready",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\n# kubectl wait ignores a Ready condition left over from the previous model until KServe has caught up with this change.\nkubectl -n \"$NAMESPACE\" wait --for=condition=Ready \"inferenceservice/$MODEL_NAME\" --timeout=15m\n"
+        ],
+        "env": [
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.namespace}}"
+          },
+          {
+            "name": "MODEL_NAME",
+            "value": "{{workflow.parameters.modelName}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 1300,
+        "y": 0
+      }
+    },
+    {
+      "id": "keep",
+      "typeId": "run-script",
+      "name": "Keep the current model",
+      "when": "{{tasks.evaluate-the-model.outputs.parameters.result}} < {{workflow.parameters.minScore}}",
+      "config": {
+        "language": "sh",
+        "source": "echo \"scored {{inputs.parameters.score}}, under {{workflow.parameters.minScore}}. The model already serving stays.\"",
+        "params": [
+          "score"
+        ]
+      },
+      "position": {
+        "x": 780,
+        "y": 160
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "data",
+      "from": {
+        "nodeId": "checkout",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "train",
+        "port": "repo"
+      }
+    },
+    {
+      "id": "e2",
+      "kind": "data",
+      "from": {
+        "nodeId": "train",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "evaluate",
+        "port": "repo"
+      }
+    },
+    {
+      "id": "e3",
+      "kind": "data",
+      "from": {
+        "nodeId": "evaluate",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "publish",
+        "port": "repo"
+      }
+    },
+    {
+      "id": "e4",
+      "kind": "control",
+      "from": {
+        "nodeId": "publish",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "serve",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e5",
+      "kind": "control",
+      "from": {
+        "nodeId": "serve",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "ready",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e6",
+      "kind": "data",
+      "from": {
+        "nodeId": "evaluate",
+        "port": "result"
+      },
+      "to": {
+        "nodeId": "keep",
+        "port": "score"
+      }
+    }
+  ]
+}

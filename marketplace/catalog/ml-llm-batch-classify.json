@@ -1,0 +1,89 @@
+{
+  "workflowId": "ml-llm-batch-classify",
+  "name": "Classify documents with an LLM",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "repoUrl",
+      "value": "https://github.com/example/ml-project.git",
+      "description": "Repository holding the code under src/"
+    },
+    {
+      "name": "revision",
+      "value": "main",
+      "description": "Branch, tag or commit to check out"
+    },
+    {
+      "name": "documents",
+      "value": "[\"doc-001\", \"doc-002\", \"doc-003\"]",
+      "description": "JSON list of document ids to classify through the LLM"
+    },
+    {
+      "name": "apiBase",
+      "value": "https://api.example-llm.com/v1",
+      "description": "Base URL of the LLM chat/completions endpoint"
+    },
+    {
+      "name": "model",
+      "value": "gpt-4o-mini",
+      "description": "Model to run each document through"
+    },
+    {
+      "name": "apiKey",
+      "value": "",
+      "description": "API key for the LLM endpoint (set at run time or via a secret)"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "name": "Check out the repository",
+      "config": {
+        "repoUrl": "{{workflow.parameters.repoUrl}}",
+        "revision": "{{workflow.parameters.revision}}"
+      },
+      "position": { "x": -300, "y": 0 }
+    },
+    {
+      "id": "classify",
+      "typeId": "run-container",
+      "name": "Classify document",
+      "config": {
+        "image": "python:3.12-slim",
+        "command": "python",
+        "args": ["-m", "src.classify", "--api-base", "{{workflow.parameters.apiBase}}", "--model", "{{workflow.parameters.model}}", "--doc", "{{item}}", "--out", "/work/labels/{{item}}.json"],
+        "workingDir": "/work",
+        "env": [
+          { "name": "LLM_API_KEY", "value": "{{workflow.parameters.apiKey}}" }
+        ]
+      },
+      "forEach": { "items": "{{workflow.parameters.documents}}" },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "collect",
+      "typeId": "run-script",
+      "name": "Collect structured output",
+      "config": {
+        "language": "python",
+        "source": "print('collecting per-document JSON labels into a single structured dataset')"
+      },
+      "position": { "x": 300, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e0",
+      "kind": "data",
+      "from": { "nodeId": "checkout", "port": "repo" },
+      "to": { "nodeId": "classify", "port": "repo" }
+    },
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": { "nodeId": "classify", "port": "out" },
+      "to": { "nodeId": "collect", "port": "in" }
+    }
+  ]
+}

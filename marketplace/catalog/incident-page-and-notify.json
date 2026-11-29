@@ -1,0 +1,137 @@
+{
+  "workflowId": "incident-page-and-notify",
+  "name": "Page on-call and announce an incident in Slack",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "eventsUrl",
+      "value": "https://events.pagerduty.com/v2/enqueue",
+      "description": "Events API endpoint the page is POSTed to"
+    },
+    {
+      "name": "summary",
+      "description": "One line saying what is wrong"
+    },
+    {
+      "name": "service",
+      "description": "Service or system that is affected"
+    },
+    {
+      "name": "severity",
+      "value": "error",
+      "description": "PagerDuty severity: critical, error, warning or info"
+    },
+    {
+      "name": "runbookUrl",
+      "value": "",
+      "description": "Link to the runbook. Empty adds none."
+    }
+  ],
+  "nodes": [
+    {
+      "id": "page",
+      "typeId": "run-container",
+      "name": "Page on-call",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nbody=$(jq -n --arg key \"$PAGERDUTY_ROUTING_KEY\" --arg summary \"$SUMMARY\" --arg source \"$SERVICE\" --arg severity \"$SEVERITY\" --arg dedup \"$WORKFLOW\" --arg runbook \"$RUNBOOK\" '{routing_key: $key, event_action: \"trigger\", dedup_key: $dedup, payload: {summary: $summary, source: $source, severity: $severity}, links: (if $runbook == \"\" then [] else [{href: $runbook, text: \"Runbook\"}] end)}')\ncurl -fsS -X POST -H 'Content-Type: application/json' -d \"$body\" \"$EVENTS_URL\"\n"
+        ],
+        "env": [
+          {
+            "name": "SUMMARY",
+            "value": "{{workflow.parameters.summary}}"
+          },
+          {
+            "name": "SERVICE",
+            "value": "{{workflow.parameters.service}}"
+          },
+          {
+            "name": "SEVERITY",
+            "value": "{{workflow.parameters.severity}}"
+          },
+          {
+            "name": "RUNBOOK",
+            "value": "{{workflow.parameters.runbookUrl}}"
+          },
+          {
+            "name": "WORKFLOW",
+            "value": "{{workflow.name}}"
+          },
+          {
+            "name": "EVENTS_URL",
+            "value": "{{workflow.parameters.eventsUrl}}"
+          }
+        ]
+      },
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "pagerduty-routing"
+          }
+        ],
+        "retryLimit": 5,
+        "retryPolicy": "Always",
+        "retryBackoffDuration": "10s",
+        "retryBackoffFactor": 2
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "announce",
+      "typeId": "run-container",
+      "name": "Announce it in Slack",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\ntext=\"Incident ($SEVERITY) on $SERVICE: $SUMMARY\"\nif [ -n \"$RUNBOOK\" ]; then\n  text=\"$text. Runbook: $RUNBOOK\"\nfi\nbody=$(jq -n --arg text \"$text\" '{text: $text}')\ncurl -fsS -X POST -H 'Content-Type: application/json' -d \"$body\" \"$SLACK_WEBHOOK_URL\"\n"
+        ],
+        "env": [
+          {
+            "name": "SUMMARY",
+            "value": "{{workflow.parameters.summary}}"
+          },
+          {
+            "name": "SERVICE",
+            "value": "{{workflow.parameters.service}}"
+          },
+          {
+            "name": "SEVERITY",
+            "value": "{{workflow.parameters.severity}}"
+          },
+          {
+            "name": "RUNBOOK",
+            "value": "{{workflow.parameters.runbookUrl}}"
+          },
+          {
+            "name": "WORKFLOW",
+            "value": "{{workflow.name}}"
+          }
+        ]
+      },
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "slack-incidents"
+          }
+        ],
+        "retryLimit": 5,
+        "retryPolicy": "Always",
+        "retryBackoffDuration": "10s",
+        "retryBackoffFactor": 2
+      },
+      "position": {
+        "x": 0,
+        "y": 140
+      }
+    }
+  ],
+  "edges": []
+}

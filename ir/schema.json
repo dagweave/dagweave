@@ -1,0 +1,521 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dagweave.dev/schemas/ir/workflow.json",
+  "title": "Workflow graph IR",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "nodes", "edges"],
+  "anyOf": [
+    { "properties": { "name": { "minLength": 1 } } },
+    { "required": ["generateName"], "properties": { "generateName": { "minLength": 1 } } }
+  ],
+  "properties": {
+    "workflowId": { "type": "string" },
+    "name": { "type": "string" },
+    "generateName": { "type": "string" },
+    "folder": { "type": "string" },
+    "params": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/param" }
+    },
+    "artifacts": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/artifact" }
+    },
+    "settings": { "$ref": "#/$defs/settings" },
+    "kind": {
+      "type": "string",
+      "enum": ["Workflow", "WorkflowTemplate", "ClusterWorkflowTemplate", "CronWorkflow"]
+    },
+    "cron": { "$ref": "#/$defs/cron" },
+    "nodes": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/node" }
+    },
+    "edges": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/edge" }
+    },
+    "entrypoint": { "type": "string" },
+    "entrypointShape": { "type": "string", "enum": ["dag", "steps"] },
+    "entrypointInputs": { "type": "object" },
+    "entrypointOutputs": { "type": "object" },
+    "entrypointMetadata": { "type": "object" },
+    "rawTemplates": {
+      "type": "array",
+      "items": { "type": "object" }
+    },
+    "specExtras": { "type": "object" },
+    "cronExtras": { "type": "object" },
+    "templateExtras": {
+      "type": "object",
+      "additionalProperties": { "type": "object" }
+    },
+    "trigger": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "position"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["manual", "schedule", "webhook"] },
+        "position": { "$ref": "#/$defs/position" }
+      }
+    }
+  },
+  "$defs": {
+    "param": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "value": { "type": "string" },
+        "description": { "type": "string" },
+        "enum": { "type": "array", "items": { "type": "string" } },
+        "valueFrom": { "$ref": "#/$defs/configMapValue" }
+      }
+    },
+    "configMapValue": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "configMap": { "type": "string", "title": "ConfigMap" },
+        "key": { "type": "string", "title": "Key" }
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "source": { "type": "object" }
+      }
+    },
+    "settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "namespace": { "type": "string" },
+        "serviceAccountName": { "type": "string" },
+        "parallelism": { "type": "integer", "minimum": 1 },
+        "dagParallelism": { "type": "integer", "title": "Max concurrent tasks", "minimum": 1 },
+        "dagFailFast": { "type": "boolean", "title": "Fail fast (expanded children)" },
+        "dagSchedulingFailFast": { "type": "boolean", "title": "Fail fast (DAG scheduling)" },
+        "dagTarget": { "type": "string", "title": "DAG target tasks" },
+        "priority": { "type": "integer", "title": "Workflow priority" },
+        "metrics": { "type": "string", "title": "Workflow metrics (YAML)", "format": "textarea" },
+        "dagMetrics": { "type": "string", "title": "DAG metrics (YAML)", "format": "textarea" },
+        "semaphore": { "$ref": "#/$defs/semaphore" },
+        "mutex": { "$ref": "#/$defs/mutex" },
+        "synchronization": { "type": "string", "title": "Synchronization (YAML)", "format": "textarea" },
+        "workflowTemplateRef": { "$ref": "#/$defs/workflowTemplateRef" },
+        "ttlSecondsAfterCompletion": { "type": "integer", "minimum": 0 },
+        "ttlSecondsAfterSuccess": { "type": "integer", "minimum": 0 },
+        "ttlSecondsAfterFailure": { "type": "integer", "minimum": 0 },
+        "activeDeadlineSeconds": { "type": "integer", "title": "Workflow timeout (seconds)", "minimum": 0 },
+        "podGC": { "$ref": "#/$defs/podGC" },
+        "onExit": { "type": "string", "title": "Exit handler template" },
+        "hooks": {
+          "type": "array",
+          "title": "Lifecycle hooks",
+          "items": { "$ref": "#/$defs/hook" }
+        },
+        "templateDefaults": { "type": "string", "title": "Template defaults (YAML)", "format": "textarea" },
+        "podSpecPatch": { "type": "string", "title": "Pod spec patch (YAML)", "format": "textarea" },
+        "podResources": { "$ref": "#/$defs/podResources" },
+        "resourceClaims": {
+          "type": "array",
+          "title": "Resource claims",
+          "description": "Devices every pod in this workflow reserves through Kubernetes Dynamic Resource Allocation. A step that sets its own list replaces this one rather than adding to it. Needs the DynamicResourceAllocation feature gate and a DRA driver on the cluster.",
+          "items": { "$ref": "#/$defs/resourceClaim" }
+        },
+        "imagePullSecrets": {
+          "type": "array",
+          "title": "Image pull secrets",
+          "items": { "type": "string" }
+        },
+        "artifactRepositoryRef": { "$ref": "#/$defs/artifactRepositoryRef" },
+        "artifactGCStrategy": {
+          "type": "string",
+          "title": "Artifact GC",
+          "enum": ["", "OnWorkflowCompletion", "OnWorkflowDeletion", "Never"]
+        },
+        "archiveLogs": {
+          "type": "boolean",
+          "title": "Archive logs"
+        },
+        "dnsConfig": { "$ref": "#/$defs/dnsConfig" },
+        "podDisruptionBudget": { "$ref": "#/$defs/podDisruptionBudget" },
+        "labels": { "type": "object", "title": "Labels", "additionalProperties": { "type": "string" } },
+        "annotations": { "type": "object", "title": "Annotations", "additionalProperties": { "type": "string" } },
+        "podMetadata": { "$ref": "#/$defs/podMeta" },
+        "workflowMetadata": { "$ref": "#/$defs/workflowMeta" },
+        "volumes": {
+          "type": "array",
+          "title": "Volumes",
+          "items": { "$ref": "#/$defs/volume" }
+        },
+        "volumeClaimTemplates": {
+          "type": "array",
+          "title": "Volume claim templates",
+          "items": { "$ref": "#/$defs/volumeClaimTemplate" }
+        }
+      }
+    },
+    "volume": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "title": "Name", "minLength": 1 },
+        "source": { "type": "object", "title": "Source" }
+      }
+    },
+    "volumeClaimTemplate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "title": "Name", "minLength": 1 },
+        "spec": { "type": "object", "title": "PVC spec" }
+      }
+    },
+    "artifactRepositoryRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "configMap": { "type": "string", "title": "ConfigMap" },
+        "key": { "type": "string", "title": "Key" }
+      }
+    },
+    "hook": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event"],
+      "properties": {
+        "event": { "type": "string", "title": "Event", "minLength": 1 },
+        "template": { "type": "string", "title": "Template" },
+        "expression": { "type": "string", "title": "Expression" }
+      }
+    },
+    "dnsConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "nameservers": { "type": "array", "title": "Nameservers", "items": { "type": "string" } },
+        "searches": { "type": "array", "title": "Search domains", "items": { "type": "string" } },
+        "options": {
+          "type": "object",
+          "title": "Resolver options",
+          "additionalProperties": { "type": "string" }
+        }
+      }
+    },
+    "podDisruptionBudget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "minAvailable": { "type": "string", "title": "Min available" },
+        "maxUnavailable": { "type": "string", "title": "Max unavailable" }
+      }
+    },
+    "podMeta": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "labels": { "type": "object", "title": "Labels", "additionalProperties": { "type": "string" } },
+        "annotations": { "type": "object", "title": "Annotations", "additionalProperties": { "type": "string" } }
+      }
+    },
+    "workflowMeta": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "labels": { "type": "object", "title": "Labels", "additionalProperties": { "type": "string" } },
+        "annotations": { "type": "object", "title": "Annotations", "additionalProperties": { "type": "string" } },
+        "labelsFrom": { "type": "object", "title": "Labels from expression", "additionalProperties": { "type": "string" } }
+      }
+    },
+    "podGC": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "strategy": {
+          "type": "string",
+          "title": "Strategy",
+          "enum": ["", "OnPodCompletion", "OnPodSuccess", "OnWorkflowCompletion", "OnWorkflowSuccess"]
+        },
+        "labelSelector": {
+          "type": "object",
+          "title": "Label selector",
+          "additionalProperties": { "type": "string" }
+        },
+        "deleteDelay": { "type": "string", "title": "Delete delay" }
+      }
+    },
+    "semaphore": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["configMap", "key"],
+      "properties": {
+        "configMap": { "type": "string", "minLength": 1 },
+        "key": { "type": "string", "minLength": 1 }
+      }
+    },
+    "mutex": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 }
+      }
+    },
+    "synchronization": {
+      "type": "object",
+      "title": "Step lock",
+      "description": "A lock this step holds while it runs, released when it finishes rather than when the run does. Use the same name from every step that competes for the resource; a name nothing else takes serialises nothing.",
+      "additionalProperties": false,
+      "properties": {
+        "semaphore": { "$ref": "#/$defs/semaphore" },
+        "mutex": { "$ref": "#/$defs/mutex" }
+      }
+    },
+    "workflowTemplateRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "title": "Name" },
+        "clusterScope": { "type": "boolean", "title": "Cluster scope" }
+      }
+    },
+    "cron": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schedule": { "type": "string" },
+        "schedules": { "type": "array", "items": { "type": "string" } },
+        "timezone": { "type": "string" },
+        "concurrencyPolicy": { "type": "string", "enum": ["Allow", "Forbid", "Replace"] },
+        "startingDeadlineSeconds": { "type": "integer", "minimum": 0 },
+        "suspend": { "type": "boolean" },
+        "successfulJobsHistoryLimit": { "type": "integer", "minimum": 0 },
+        "failedJobsHistoryLimit": { "type": "integer", "minimum": 0 },
+        "when": { "type": "string", "title": "Run only when" }
+      }
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "typeId"],
+      "oneOf": [
+        { "required": ["config"] },
+        { "required": ["raw"] }
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "typeId": { "type": "string", "minLength": 1 },
+        "config": { "type": "object" },
+        "raw": { "type": "object" },
+        "arguments": { "type": "object" },
+        "name": { "type": "string" },
+        "label": { "type": "string" },
+        "sourceTemplate": { "type": "string" },
+        "nodeVersion": { "type": "string" },
+        "forEach": { "$ref": "#/$defs/forEach" },
+        "when": { "type": "string" },
+        "depends": { "type": "string" },
+        "withItems": { "type": "array" },
+        "withSequence": { "$ref": "#/$defs/sequence" },
+        "continueOn": { "type": "object" },
+        "hooks": { "type": "object" },
+        "onExit": { "type": "string" },
+        "inline": { "type": "boolean" },
+        "advanced": { "$ref": "#/$defs/nodeAdvanced" },
+        "position": { "$ref": "#/$defs/position" }
+      }
+    },
+    "nodeAdvanced": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "resources": { "$ref": "#/$defs/resources" },
+        "podResources": { "$ref": "#/$defs/podResources" },
+        "resourceClaims": {
+          "type": "array",
+          "title": "Resource claims",
+          "description": "Devices this step's pod reserves through Kubernetes Dynamic Resource Allocation. Listing any replaces the workflow-level list outright, so a step needing both has to name both. Argo rejects these on a step that runs no pod.",
+          "items": { "$ref": "#/$defs/resourceClaim" }
+        },
+        "containerClaims": {
+          "type": "array",
+          "title": "Devices this container asks for",
+          "description": "A claim only reaches the container if it is named here. One that is not still holds the pod until Kubernetes allocates the device, and then the container runs without it. Use a name from this step's claims, or from the workflow's if this step sets none.",
+          "items": { "type": "string", "title": "Claim name", "minLength": 1 }
+        },
+        "nodeSelector": {
+          "type": "object",
+          "title": "Node selector",
+          "additionalProperties": { "type": "string" }
+        },
+        "env": {
+          "type": "array",
+          "title": "Environment variables",
+          "items": { "$ref": "#/$defs/envVar" }
+        },
+        "envFrom": {
+          "type": "array",
+          "title": "Env from ConfigMap / Secret",
+          "items": { "$ref": "#/$defs/envFrom" }
+        },
+        "retryLimit": { "type": "integer", "title": "Retry limit", "minimum": 0 },
+        "retryPolicy": {
+          "type": "string",
+          "title": "Retry policy",
+          "enum": ["", "Always", "OnFailure", "OnError", "OnTransientError"]
+        },
+        "retryBackoffDuration": { "type": "string", "title": "Retry backoff duration" },
+        "retryBackoffFactor": { "type": "integer", "title": "Retry backoff factor", "minimum": 1 },
+        "retryBackoffMaxDuration": { "type": "string", "title": "Retry backoff max duration" },
+        "memoizeKey": { "type": "string", "title": "Memoize key" },
+        "memoizeMaxAge": { "type": "string", "title": "Memoize max age" },
+        "memoizeCacheConfigMap": { "type": "string", "title": "Memoize cache ConfigMap" },
+        "synchronization": { "$ref": "#/$defs/synchronization" },
+        "activeDeadlineSeconds": { "type": "integer", "title": "Active deadline (seconds)", "minimum": 0 },
+        "timeout": { "type": "string", "title": "Timeout" },
+        "pendingTimeout": {
+          "type": "string",
+          "title": "Pending timeout",
+          "description": "How long the pod may stay Pending before Argo gives up on it, for pods stuck on scheduling or quota. A duration string such as 30s or 5m. Timeout above budgets the whole run instead."
+        },
+        "imagePullPolicy": { "type": "string", "title": "Image pull policy", "enum": ["", "Always", "IfNotPresent", "Never"] },
+        "podSpecPatch": { "type": "string", "title": "Pod spec patch (YAML)", "format": "textarea" },
+        "volumeMounts": {
+          "type": "array",
+          "title": "Volume mounts",
+          "items": { "$ref": "#/$defs/volumeMount" }
+        },
+        "daemon": { "type": "boolean", "title": "Run as daemon (service)" },
+        "initContainers": { "type": "string", "title": "Init containers (YAML)", "format": "textarea" },
+        "sidecars": { "type": "string", "title": "Sidecars (YAML)", "format": "textarea" },
+        "priorityClassName": { "type": "string", "title": "Priority class" },
+        "schedulerName": { "type": "string", "title": "Scheduler name" },
+        "tolerations": { "type": "string", "title": "Tolerations (YAML)", "format": "textarea" },
+        "affinity": { "type": "string", "title": "Affinity (YAML)", "format": "textarea" },
+        "serviceAccountName": { "type": "string", "title": "Service account" },
+        "securityContext": { "type": "string", "title": "Pod security context (YAML)", "format": "textarea" },
+        "metrics": { "type": "string", "title": "Metrics (YAML)", "format": "textarea" },
+        "podMetadata": { "$ref": "#/$defs/podMeta" }
+      }
+    },
+    "volumeMount": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "mountPath"],
+      "properties": {
+        "name": { "type": "string", "title": "Volume name", "minLength": 1 },
+        "mountPath": { "type": "string", "title": "Mount path", "minLength": 1 },
+        "subPath": { "type": "string", "title": "Sub path" },
+        "readOnly": { "type": "boolean", "title": "Read only" }
+      }
+    },
+    "resources": {
+      "type": "object",
+      "title": "Container resources",
+      "additionalProperties": false,
+      "properties": {
+        "cpuRequest": { "type": "string", "title": "CPU request" },
+        "cpuLimit": { "type": "string", "title": "CPU limit" },
+        "memoryRequest": { "type": "string", "title": "Memory request" },
+        "memoryLimit": { "type": "string", "title": "Memory limit" }
+      }
+    },
+    "podResources": {
+      "type": "object",
+      "title": "Pod-level resources",
+      "description": "One budget shared by every container in the pod, not per container. Needs the Kubernetes PodLevelResources feature gate (beta from 1.34); without it the API server drops the field and Argo warns PodLevelResourcesDropped.",
+      "additionalProperties": false,
+      "properties": {
+        "cpuRequest": { "type": "string", "title": "Pod CPU request" },
+        "cpuLimit": { "type": "string", "title": "Pod CPU limit" },
+        "memoryRequest": { "type": "string", "title": "Pod memory request" },
+        "memoryLimit": { "type": "string", "title": "Pod memory limit" }
+      }
+    },
+    "resourceClaim": {
+      "type": "object",
+      "title": "Resource claim",
+      "description": "Name is what a container asks for the device by. Fill exactly one of the two below: an existing ResourceClaim to share, or a ResourceClaimTemplate that mints a fresh claim per pod.",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "title": "Name", "minLength": 1 },
+        "resourceClaimName": { "type": "string", "title": "Existing claim" },
+        "resourceClaimTemplateName": { "type": "string", "title": "Claim template" }
+      }
+    },
+    "envVar": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "value"],
+      "properties": {
+        "name": { "type": "string", "title": "Name", "minLength": 1 },
+        "value": { "type": "string", "title": "Value" }
+      }
+    },
+    "envFrom": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "configMap": { "type": "string", "title": "ConfigMap" },
+        "secret": { "type": "string", "title": "Secret" },
+        "prefix": { "type": "string", "title": "Prefix" }
+      }
+    },
+    "forEach": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items"],
+      "properties": {
+        "items": { "type": "string", "minLength": 1 }
+      }
+    },
+    "sequence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "count": { "type": "string" },
+        "start": { "type": "string" },
+        "end": { "type": "string" },
+        "format": { "type": "string" }
+      }
+    },
+    "position": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "from", "to"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "kind": { "type": "string", "enum": ["control", "data"] },
+        "from": { "$ref": "#/$defs/endpoint" },
+        "to": { "$ref": "#/$defs/endpoint" }
+      }
+    },
+    "endpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nodeId", "port"],
+      "properties": {
+        "nodeId": { "type": "string", "minLength": 1 },
+        "port": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

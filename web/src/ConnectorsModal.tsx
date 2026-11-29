@@ -1,0 +1,553 @@
+"use client";
+
+import { useState } from "react";
+import { featuresOff, featuresOffNote } from "./clusterCapability";
+import { useDialog } from "./useDialog";
+import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
+import { ShareModal } from "./ShareModal";
+import { copyText } from "./yamlActions";
+import { timeAgo } from "./timeAgo";
+import { unreadNotice } from "./unreadNotice";
+import { MachinesSection } from "./MachinesSection";
+import { DataSourcesSection } from "./DataSourcesSection";
+import type {
+  Connector,
+  ConnectorLogs,
+  ConnectorStatus,
+  CreateConnectorResult,
+} from "./types";
+
+type Props = {
+  connectors: Connector[];
+  // Set when the read behind `connectors` never answered, so the empty array is a
+  // missing answer and not a missing cluster. While it holds, this modal says so
+  // and does not tell a team with a healthy fleet they have never enrolled one.
+  unread?: boolean;
+  onClose: () => void;
+  onCreate: (name: string) => Promise<CreateConnectorResult>;
+  onDelete: (id: string) => Promise<void>;
+  // The connector's own pod logs; rejects with the server's 403 for a non-admin.
+  onLogs: (id: string) => Promise<ConnectorLogs>;
+  // Opens Runs filtered to one of the caller's machines.
+  onMachineRuns?: (id: string) => void;
+  // Set when opened as the just-in-time step off the Run action: the user hit Run
+  // with no connector able to serve it, so frame enrollment as "connect to run"
+  // instead of a bare connector manager.
+  runIntent?: boolean;
+  // Opened from the test panel to add a data source, so that form is open on arrival.
+  addSource?: boolean;
+};
+
+// The run panel's phase marks, reused: a shape, then the word.
+const STATE_MARK: Record<ConnectorStatus, string> = {
+  online: "◉",
+  pending: "◷",
+  offline: "✗",
+};
+const STATE_CLASS: Record<ConnectorStatus, string> = {
+  online: "row-state-on",
+  pending: "row-state-wait",
+  offline: "row-state-bad",
+};
+
+// The column is too narrow to say where the digits come from, so the cell does.
+const KEY_TITLE = "The first 48 bits of the sha256 of this cluster's public key";
+
+// A typed name is never corrected by anything the machine says later, so show both.
+const ORIGIN_TITLE =
+  "The name the cluster gave when it connected: the cluster ID from the helm install. A machine signed in with dagweave login is listed under Your machines instead.";
+
+// Said in place of the empty-state copy, which is a claim about the team's
+// clusters that a request nobody got an answer to cannot support.
+const UNREAD_NOTICE = unreadNotice(
+  "this team's clusters",
+  "a team without a cluster",
+  "Reload to try again.",
+);
+
+// clusterVersions names what the connector found on the cluster. A connector too
+// old to report them, or one that has not seen a run yet, shows nothing here
+// and not a version we would be guessing at.
+function clusterVersions(c: Connector): string {
+  const instances = c.servedInstances ?? [];
+  const argo = instances.find((s) => s.argoVersion)?.argoVersion;
+  const kube = instances.find((s) => s.kubernetesVersion)?.kubernetesVersion;
+  const parts: string[] = [];
+  if (argo) parts.push(`Argo ${argo}`);
+  // A controller that answered without the version metric predates v3.6.0.
+  else if (instances.some((s) => s.argoVersionSource === "pre-metric"))
+    parts.push("Argo before v3.6.0");
+  if (kube) parts.push(`Kubernetes ${kube}`);
+  return parts.join(" · ");
+}
+
+// The cluster the enrollment command needs somewhere to land. Same shape as the
+// connector repo's `make k3d-up`, on the Argo major this codebase compiles against.
+const LOCAL_CLUSTER_CMDS = [
+  "k3d cluster create dagweave --wait",
+  "kubectl create namespace argo",
+  "kubectl apply -n argo --server-side -f https://github.com/argoproj/argo-workflows/releases/download/v4.1.6/quick-start-minimal.yaml",
+].join("\n");
+
+// Chart 0.9.0 renders the ArgoConnection, so the helm command is the whole setup.
+const GITOPS_DOCS = "https://docs.dagweave.com/connector/#install-with-flux-or-argo-cd";
+
+// Enrollment hands out a helm command for "your cluster". A first-run user has no
+// cluster, so the command was a dead end: this is the way out of it, folded shut so
+// it costs nothing to the operator who already has one.
+function NoClusterRecipe() {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    await copyText(LOCAL_CLUSTER_CMDS);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1500);
+  }
+  return (
+    <details className="connector-no-cluster">
+      <summary>No cluster yet? Start one on your machine</summary>
+      <p className="modal-hint">
+        These three commands create a single-node cluster with Argo Workflows
+        installed. You need docker, <code>k3d</code>, <code>kubectl</code> and{" "}
+        <code>helm</code>. Already running Argo Workflows somewhere? Skip this and
+        add that cluster.
+      </p>
+      <pre className="connector-helm">{LOCAL_CLUSTER_CMDS}</pre>
+      <div className="modal-actions">
+        <button onClick={() => void copy()}>
+          {copied ? "Copied" : "Copy commands"}
+        </button>
+      </div>
+    </details>
+  );
+}
+
+// Manage connectors: list with status badges, add one (which returns a one-time
+// enrollment token + helm command), and delete. Mutations run through the parent
+// (which refreshes the list); this component drives the actions and surfaces
+// busy/error state. Modeled on WorkflowsModal.
+export function ConnectorsModal({
+  connectors,
+  unread,
+  onClose,
+  onCreate,
+  onDelete,
+  onLogs,
+  onMachineRuns,
+  runIntent,
+  addSource = false,
+}: Props) {
+  const dialog = useDialog(onClose);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // Empty, this left the connect-to-run panel's only button disabled on arrival.
+  const [name, setName] = useState(connectors.length === 0 ? "my-cluster" : "");
+  // Fetched on demand and dropped on close; a privileged read should not linger.
+  const [logsFor, setLogsFor] = useState<string | null>(null);
+  // Reaching a cluster is its own permission, so a connector is shared on its own
+  // row and not inherited from a workflow somebody can already run.
+  const [sharing, setSharing] = useState<{ id: string; name: string } | null>(null);
+  const [logs, setLogs] = useState<ConnectorLogs | null>(null);
+  const [logsError, setLogsError] = useState<string | null>(null);
+  // The just-created connector's one-time enrollment details (token + helm
+  // command). Shown until dismissed / another is created.
+  const [created, setCreated] = useState<CreateConnectorResult | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [confirming, setConfirming] = useState<Confirmation | null>(null);
+  // The list is the main view, so the add form waits for its button. With no clusters there is nothing else to do.
+  const [adding, setAdding] = useState(false);
+  const showAdd = adding || connectors.length === 0;
+
+  async function run(id: string, fn: () => Promise<void>) {
+    setBusy(id);
+    setError(null);
+    try {
+      await fn();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function addConnector() {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setBusy("__new");
+    setError(null);
+    setCreated(null);
+    try {
+      const result = await onCreate(trimmed);
+      setCreated(result);
+      setName("");
+      setAdding(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  // Fresh tail on each open. No streaming, no polling: you ask this once.
+  async function toggleLogs(id: string) {
+    if (logsFor === id) {
+      setLogsFor(null);
+      setLogs(null);
+      setLogsError(null);
+      return;
+    }
+    setLogsFor(id);
+    setLogs(null);
+    setLogsError(null);
+    setBusy(id);
+    try {
+      setLogs(await onLogs(id));
+    } catch (e) {
+      setLogsError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function copyHelm() {
+    if (!created) return;
+    await copyText(created.helmCommand);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1500);
+  }
+
+  return (
+    <div className="modal-backdrop" {...dialog.backdrop}>
+      <div
+        className="modal mid"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Clusters"
+        tabIndex={-1}
+        ref={dialog.panel}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="code-header">
+          <h2>
+            {runIntent && !unread
+              ? "Connect your cluster to run"
+              : "Clusters"}
+          </h2>
+          <div className="code-actions">
+            <button onClick={onClose}>Close</button>
+          </div>
+        </div>
+
+        <MachinesSection onRuns={onMachineRuns} />
+
+        <div className="connector-section-head">
+          <h3 className="connector-step">Team clusters</h3>
+          {!showAdd && (
+            <button onClick={() => setAdding(true)} disabled={busy !== null}>
+              Add cluster
+            </button>
+          )}
+        </div>
+        {unread ? (
+          <p className="modal-error" data-testid="connector-unread">
+            {UNREAD_NOTICE}
+          </p>
+        ) : (
+          runIntent && (
+            <p className="connector-run-intent">
+              Building a workflow never needs a cluster. Running one does. Add a
+              cluster below, run the helm command it gives you, then press Run.
+            </p>
+          )
+        )}
+
+        {created && (
+          <div className="connector-enroll">
+            <h3 className="connector-step">Connect {created.name}</h3>
+            <p className="modal-hint">
+              Run this in a Kubernetes cluster that has Argo Workflows. It contains a
+              token that is shown <strong>once</strong>, so copy it now.
+            </p>
+            <pre className="connector-helm">{created.helmCommand}</pre>
+            <p className="modal-hint">
+              Workflows run in the <code>argo</code> namespace. To use others, add{" "}
+              <code>{"--set 'argoConnection.namespaces={argo,team-a}'"}</code>.
+              Installing with Flux or Argo CD?{" "}
+              <a href={GITOPS_DOCS} target="_blank" rel="noreferrer">
+                Follow the GitOps guide
+              </a>
+              .
+            </p>
+            <div className="modal-actions">
+              <button className="primary" onClick={() => void copyHelm()}>
+                {copied ? "Copied" : "Copy command"}
+              </button>
+              <button onClick={() => setCreated(null)}>Done</button>
+            </div>
+          </div>
+        )}
+
+        {connectors.length === 0 && !unread && (
+          <>
+            <p className="modal-hint">
+              No clusters yet. Name one below and Dagweave gives you a helm command
+              to run in a Kubernetes cluster that has Argo Workflows. Your runs go
+              there once it connects.
+            </p>
+            <NoClusterRecipe />
+          </>
+        )}
+
+        {showAdd && (
+          <form
+            className="workflow-rename connector-add"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void addConnector();
+            }}
+          >
+            <label className="connector-name-field">
+              Name the new cluster
+              <input
+                value={name}
+                placeholder="e.g. prod-eu or staging"
+                onChange={(e) => setName(e.target.value)}
+                autoFocus={adding}
+              />
+            </label>
+            <button
+              className="primary"
+              type="submit"
+              disabled={busy !== null || !name.trim()}
+            >
+              {busy === "__new" ? "Adding…" : "Add cluster"}
+            </button>
+            {adding && connectors.length > 0 && (
+              <button type="button" onClick={() => setAdding(false)}>
+                Cancel
+              </button>
+            )}
+          </form>
+        )}
+
+        {connectors.length > 0 && (
+          <ul className="workflow-list data-list connector-list">
+            <li className="data-head">
+              <span className="conn-state">State</span>
+              <span className="conn-name">Name</span>
+              <span className="conn-key">Fingerprint</span>
+              <span className="conn-versions">Versions</span>
+              <span className="conn-seen">Last seen</span>
+              <span className="row-acts" />
+            </li>
+            {connectors.map((c) => {
+              // The panel above already shows this one's command, so the row does not repeat it.
+              const justCreated = created?.id === c.id;
+              const versions = [c.connectorVersion, clusterVersions(c)]
+                .filter(Boolean)
+                .join(" · ");
+              const off = featuresOff(c);
+              return (
+                <li
+                  key={c.id}
+                  className={`connector-item data-row connector-${c.status}`}
+                >
+                  <span className={`conn-state row-state ${STATE_CLASS[c.status]}`}>
+                    <span className="row-state-mark" aria-hidden="true">
+                      {STATE_MARK[c.status]}
+                    </span>
+                    {c.status.toUpperCase()}
+                  </span>
+                  <span className="conn-name row-name" title={c.name}>
+                    {c.name}
+                    {c.clusterId && (
+                      <span className="conn-origin" title={ORIGIN_TITLE}>
+                        {c.clusterId}
+                      </span>
+                    )}
+                  </span>
+                  {/* Two rows side by side are what show the clusters share no key. */}
+                  <span
+                    className="conn-key row-mono"
+                    title={c.keyFingerprint ? KEY_TITLE : undefined}
+                  >
+                    {c.keyFingerprint || "—"}
+                  </span>
+                  <span className="conn-versions row-mono" title={versions}>
+                    {versions || "—"}
+                  </span>
+                  <span className="conn-seen row-mono">
+                    {c.status !== "pending" && c.lastSeenAt
+                      ? timeAgo(c.lastSeenAt)
+                      : "—"}
+                  </span>
+                  <div className="row-acts">
+                    {c.status !== "pending" && (
+                      <button
+                        onClick={() => void toggleLogs(c.id)}
+                        disabled={busy !== null}
+                        aria-expanded={logsFor === c.id}
+                      >
+                        {logsFor === c.id ? "Hide logs" : "Logs"}
+                      </button>
+                    )}
+                    {c.status !== "pending" && (
+                      <button
+                        onClick={() => setSharing({ id: c.id, name: c.name })}
+                        disabled={busy !== null}
+                      >
+                        Share
+                      </button>
+                    )}
+                    <button
+                      className="danger"
+                      onClick={() =>
+                        setConfirming({
+                          title: `Remove the cluster ${c.name} from Dagweave?`,
+                          body: "Runs and triggers that use it stop working. Dagweave stays installed in the cluster until you run helm uninstall there.",
+                          action: "Remove",
+                          run: () => run(c.id, () => onDelete(c.id)),
+                        })
+                      }
+                      disabled={busy !== null}
+                    >
+                      Remove
+                    </button>
+                  </div>
+
+                  {(c.servedInstances?.length ?? 0) > 0 && (
+                    <div className="conn-namespaces" data-testid="conn-namespaces">
+                      Runs in{" "}
+                      {c.servedInstances!.map((si, i) => (
+                        <span key={`${si.argoInstanceId}/${si.namespace}`}>
+                          {i > 0 && ", "}
+                          <code>{si.namespace}</code>
+                          {!si.healthy && <span className="row-state-bad"> (not healthy)</span>}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Said here, on the cluster, before a run finds out the hard way. */}
+                  {off.length > 0 && (
+                    <div className="connector-hint connector-hint-features">
+                      <div className="connector-features">
+                        {off.map((f) => (
+                          <span key={f.name} className="badge feature-off">
+                            {f.name} off
+                          </span>
+                        ))}
+                      </div>
+                      <p className="modal-hint">{featuresOffNote(off)}</p>
+                    </div>
+                  )}
+
+                  {/* An empty list, not an absent one, is a chart from before 0.9.0, which made no ArgoConnection. */}
+                  {c.status === "online" && c.servedInstances?.length === 0 && (
+                    <div className="connector-hint connector-hint-unserved">
+                      <p className="modal-hint">
+                        Connected, but it can&apos;t run workflows yet. It was installed
+                        with an older chart. Upgrade it with this command.
+                      </p>
+                      {c.upgradeCommand && (
+                        <>
+                          <pre className="connector-helm">{c.upgradeCommand}</pre>
+                          <div className="modal-actions">
+                            <button onClick={() => void copyText(c.upgradeCommand ?? "")}>
+                              Copy command
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
+
+                  {c.status === "pending" && (
+                    <div className="connector-hint connector-hint-pending">
+                      <span className="connector-waiting">
+                        <span className="connector-waiting-dot" aria-hidden="true" />
+                        Waiting for the cluster to connect…
+                      </span>
+                      <p className="modal-hint">
+                        {justCreated
+                          ? "Run the command above. This row turns online by itself when the cluster connects."
+                          : "Run the helm command you copied when you added this cluster. Lost it? Remove this cluster and add it again to get a new one."}
+                      </p>
+                    </div>
+                  )}
+
+                  {c.status === "offline" && !c.disconnected && (
+                    <div className="connector-hint connector-hint-offline">
+                      <p className="modal-hint">
+                        This cluster has stopped checking in
+                        {c.lastSeenAt ? ` (last seen ${timeAgo(c.lastSeenAt)})` : ""}.
+                        Check that Dagweave is still running in it.
+                      </p>
+                    </div>
+                  )}
+
+                  {/* A machine that said goodbye has no cluster to check. */}
+                  {c.status === "offline" && c.disconnected && (
+                    <div className="connector-hint connector-hint-disconnected">
+                      <p className="modal-hint">
+                        Not running anything
+                        {c.lastSeenAt ? ` (last seen ${timeAgo(c.lastSeenAt)})` : ""}.
+                        It goes back online when its next run starts. Nobody gets an
+                        offline alert while it is idle.
+                      </p>
+                    </div>
+                  )}
+
+                  {logsFor === c.id && (
+                    <div className="connector-logs">
+                      {/* Say whose logs these are: not the run's steps, and one of two replicas. */}
+                      <p className="modal-hint">
+                        Logs from Dagweave&apos;s connector in this cluster, not your step logs.
+                        {logs?.podName ? ` From pod ${logs.podName}, the replica connected to Dagweave.` : ""}
+                        {logs?.truncated ? " Older lines were dropped." : ""}
+                      </p>
+                      {logsError ? (
+                        <p className="modal-error">{logsError}</p>
+                      ) : logs === null ? (
+                        <p className="modal-hint">Fetching logs…</p>
+                      ) : logs.lines.length === 0 ? (
+                        <p className="modal-hint">
+                          Nothing logged since it last started.
+                        </p>
+                      ) : (
+                        <pre className="connector-log-lines">
+                          {logs.lines.join("\n")}
+                        </pre>
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {error && <p className="modal-error">{error}</p>}
+
+        {!unread && (
+          <DataSourcesSection connectors={connectors} openForm={addSource} />
+        )}
+      </div>
+
+      {confirming && (
+        <ConfirmDialog
+          confirmation={confirming}
+          onClose={() => setConfirming(null)}
+        />
+      )}
+
+      {sharing && (
+        <ShareModal
+          objType="connector"
+          id={sharing.id}
+          name={sharing.name}
+          onClose={() => setSharing(null)}
+        />
+      )}
+    </div>
+  );
+}

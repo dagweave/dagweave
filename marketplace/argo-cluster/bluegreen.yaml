@@ -1,0 +1,65 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app-blue
+  labels:
+    app: app
+    color: blue
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: app, color: blue}
+  template:
+    metadata:
+      labels: {app: app, color: blue}
+    spec:
+      containers:
+        - name: app
+          image: <httpbin-image>
+          command: ["/bin/go-httpbin"]
+          ports:
+            - containerPort: 8080
+          resources:
+            requests: {memory: 8Mi, cpu: 5m}
+            limits: {memory: 32Mi, cpu: 100m}
+          readinessProbe:
+            httpGet: {path: /get, port: 8080}
+            periodSeconds: 2
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app-green
+  labels:
+    app: app
+    color: green
+spec:
+  replicas: 0
+  selector:
+    matchLabels: {app: app, color: green}
+  template:
+    metadata:
+      labels: {app: app, color: green}
+    spec:
+      containers:
+        - name: app
+          image: <httpbin-image>
+          command: ["/bin/go-httpbin"]
+          ports:
+            - containerPort: 8080
+          resources:
+            requests: {memory: 8Mi, cpu: 5m}
+            limits: {memory: 32Mi, cpu: 100m}
+          readinessProbe:
+            httpGet: {path: /get, port: 8080}
+            periodSeconds: 2
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: app
+spec:
+  selector: {app: app, color: blue}
+  ports:
+    - port: 8080
+      targetPort: 8080

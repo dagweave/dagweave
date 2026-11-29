@@ -1,0 +1,45 @@
+{
+  "workflowId": "mapreduce-scatter-gather",
+  "name": "Map over shards, then reduce",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "shards",
+      "value": "[\"a-f\", \"g-m\", \"n-s\", \"t-z\"]",
+      "description": "JSON list of work shards to scatter across parallel mappers"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "map",
+      "typeId": "run-container",
+      "name": "Map shard",
+      "config": {
+        "image": "python:3.12-slim",
+        "command": "python",
+        "args": ["-c", "import sys; print('mapping shard', sys.argv[1])", "{{item}}"],
+        "workingDir": "/work"
+      },
+      "forEach": { "items": "{{workflow.parameters.shards}}" },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "reduce",
+      "typeId": "run-script",
+      "name": "Reduce shards",
+      "config": {
+        "language": "python",
+        "source": "print('gathering all mapped shards and reducing to a single result')"
+      },
+      "position": { "x": 300, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": { "nodeId": "map", "port": "out" },
+      "to": { "nodeId": "reduce", "port": "in" }
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{{template "head" (dict2 "Title" "Dagweave catalog: Argo Workflows templates" "Desc" "Reusable Argo Workflows WorkflowTemplates: search them, read the parameters, and install one with kubectl or the public API." "Root" ".")}}
+{{template "top" "."}}
+<main id="main">
+  <section class="hero">
+    <h1>Steps for Argo Workflows, already written</h1>
+    <p>{{len .Items}} WorkflowTemplates across {{len .Categories}} categories. Each one pins its images by digest, declares its parameters and installs with one command. The whole catalogue is also a <a href="api/">public JSON API</a>.</p>
+    <label class="search"><span class="sr">Search the catalogue by name, description, parameter, image or tag</span>
+      <input id="q" type="search" placeholder="Search names, parameters, images, tags" autocomplete="off" autofocus>
+      <kbd aria-hidden="true">/</kbd>
+    </label>
+    <p class="hint">Press <kbd>/</kbd> or <kbd>Ctrl</kbd> <kbd>K</kbd> to search from anywhere. Filters live in the address, so a view can be shared.</p>
+  </section>
+  <div class="browse">
+    <aside class="filters" aria-label="Filters">
+      <h2 class="fh">Category</h2>
+      <div class="cats" id="cats">
+        <button type="button" class="cat on" data-cat="" aria-pressed="true">All <span>{{len .Items}}</span></button>
+        {{range .Categories}}<button type="button" class="cat" data-cat="{{.Name}}" aria-pressed="false">{{.Name}} <span>{{.Count}}</span></button>
+        {{end}}
+      </div>
+      <h2 class="fh">Tags</h2>
+      <div class="tagbar" id="tags">
+        {{range .Tags}}<button type="button" class="chip" data-tag="{{.Name}}" aria-pressed="false">{{.Name}} <span>{{.Count}}</span></button>
+        {{end}}
+      </div>
+    </aside>
+    <section aria-label="Templates">
+      <p id="count" class="count" role="status" aria-live="polite">{{len .Items}} templates</p>
+      <ul class="grid" id="grid">
+        {{range $i, $p := .Items}}<li class="card" data-order="{{$i}}" data-cat="{{$p.Category}}" data-tags="{{range $p.Tags}} {{.}} {{end}}" data-name="{{$p.ID}}" data-title="{{lower $p.Title}}" data-desc="{{lower $p.Description}}" data-params="{{range $p.Params}}{{.Name}} {{end}}" data-images="{{range $p.Images}}{{.Ref}} {{.Tag}} {{end}}" data-search="{{$p.Search}}">
+          <a href="items/{{$p.ID}}/">
+            <span class="tag">{{$p.Category}}</span>
+            <h3>{{$p.Title}}</h3>
+            <p>{{$p.Description}}</p>
+            <span class="meta"><code>{{$p.ID}}</code><span>v{{$p.Version}}</span><span>{{len $p.Params}} parameters</span></span>
+          </a>
+        </li>
+        {{end}}
+      </ul>
+      <p id="none" class="none" hidden>No template matches that. Try a shorter word, or clear the filters.</p>
+    </section>
+  </div>
+</main>
+{{template "foot" (dict2 "Sha" .Sha "Root" ".")}}
+</html>

@@ -1,0 +1,55 @@
+{
+  "workflowId": "approval-gated-deploy",
+  "name": "Deploy with a manual approval gate",
+  "kind": "WorkflowTemplate",
+  "nodes": [
+    {
+      "id": "plan",
+      "typeId": "run-script",
+      "name": "Show the plan",
+      "config": {
+        "language": "bash",
+        "source": "echo \"about to apply the following change; review before approving\""
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "gate",
+      "typeId": "approval",
+      "name": "Wait for approval",
+      "config": {},
+      "position": { "x": 240, "y": 0 }
+    },
+    {
+      "id": "apply",
+      "typeId": "k8s-resource",
+      "name": "Apply the change",
+      "config": {
+        "action": "apply",
+        "manifest": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: release-flag\n  namespace: {{workflow.parameters.namespace}}\ndata:\n  released: \"true\"\n"
+      },
+      "position": { "x": 480, "y": 0 }
+    }
+  ],
+  "params": [
+    {
+      "name": "namespace",
+      "value": "",
+      "description": "Namespace the ConfigMap goes in. Empty uses the namespace the workflow runs in."
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": { "nodeId": "plan", "port": "out" },
+      "to": { "nodeId": "gate", "port": "in" }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": { "nodeId": "gate", "port": "out" },
+      "to": { "nodeId": "apply", "port": "in" }
+    }
+  ]
+}

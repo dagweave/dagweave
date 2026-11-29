@@ -1,0 +1,51 @@
+{
+  "workflowId": "hello-world",
+  "name": "hello-world",
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "config": {
+        "repoUrl": "https://github.com/example/repo.git",
+        "revision": "main",
+        "gitSecret": "repo-credentials"
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "edit",
+      "typeId": "run-script",
+      "config": {
+        "language": "bash",
+        "source": "echo \"updated by workflow\" >> CHANGELOG.md"
+      },
+      "position": { "x": 220, "y": 0 }
+    },
+    {
+      "id": "push",
+      "typeId": "git-commit-push",
+      "config": {
+        "commitMessage": "Automated update",
+        "authorName": "workflow-bot",
+        "authorEmail": "workflow-bot@dagweave.com",
+        "branch": "main",
+        "gitSecret": "repo-credentials"
+      },
+      "position": { "x": 440, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "data",
+      "from": { "nodeId": "checkout", "port": "repo" },
+      "to": { "nodeId": "edit", "port": "repo" }
+    },
+    {
+      "id": "e2",
+      "kind": "data",
+      "from": { "nodeId": "edit", "port": "repo" },
+      "to": { "nodeId": "push", "port": "repo" }
+    }
+  ]
+}

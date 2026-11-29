@@ -1,0 +1,88 @@
+{
+  "workflowId": "cron-purge-expired-rows",
+  "name": "Delete rows past their retention period in batches",
+  "kind": "CronWorkflow",
+  "cron": {
+    "schedule": "15 3 * * *",
+    "timezone": "Etc/UTC",
+    "concurrencyPolicy": "Forbid",
+    "successfulJobsHistoryLimit": 7,
+    "failedJobsHistoryLimit": 3
+  },
+  "params": [
+    {
+      "name": "table",
+      "value": "",
+      "description": "Table to purge, e.g. public.audit_log"
+    },
+    {
+      "name": "timestampColumn",
+      "value": "created_at",
+      "description": "Column holding when each row was written"
+    },
+    {
+      "name": "retentionDays",
+      "value": "90",
+      "description": "Rows older than this many days are deleted"
+    },
+    {
+      "name": "batchSize",
+      "value": "5000",
+      "description": "Rows deleted per statement"
+    },
+    {
+      "name": "dryRun",
+      "value": "true",
+      "description": "true only counts the rows that would be deleted. Set false to delete them."
+    }
+  ],
+  "nodes": [
+    {
+      "id": "purge",
+      "typeId": "run-container",
+      "name": "Purge in batches",
+      "config": {
+        "image": "postgres:18.6-alpine",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\ncase \"$TABLE\" in *[!A-Za-z0-9_.]*|\"\") echo \"$TABLE must be a plain table name\"; exit 1;; esac\ncase \"$TS_COLUMN\" in *[!A-Za-z0-9_.]*|\"\") echo \"$TS_COLUMN must be a plain table name\"; exit 1;; esac\ncutoff=\"now() - interval '$RETENTION_DAYS days'\"\nif [ \"$DRY_RUN\" = true ]; then\n  n=$(psql \"$DATABASE_URL\" -At -c \"SELECT count(*) FROM $TABLE WHERE $TS_COLUMN < $cutoff\")\n  echo \"dry run: $n rows in $TABLE are older than $RETENTION_DAYS days\"\n  exit 0\nfi\ntotal=0\nwhile :; do\n  n=$(psql \"$DATABASE_URL\" -At -v ON_ERROR_STOP=1 -c \"WITH d AS (DELETE FROM $TABLE WHERE ctid IN (SELECT ctid FROM $TABLE WHERE $TS_COLUMN < $cutoff LIMIT $BATCH_SIZE) RETURNING 1) SELECT count(*) FROM d\" | head -n 1)\n  total=$((total + n))\n  [ \"$n\" -gt 0 ] || break\n  sleep 1\ndone\necho \"deleted $total rows from $TABLE\"\n"
+        ],
+        "env": [
+          {
+            "name": "TABLE",
+            "value": "{{workflow.parameters.table}}"
+          },
+          {
+            "name": "TS_COLUMN",
+            "value": "{{workflow.parameters.timestampColumn}}"
+          },
+          {
+            "name": "RETENTION_DAYS",
+            "value": "{{workflow.parameters.retentionDays}}"
+          },
+          {
+            "name": "BATCH_SIZE",
+            "value": "{{workflow.parameters.batchSize}}"
+          },
+          {
+            "name": "DRY_RUN",
+            "value": "{{workflow.parameters.dryRun}}"
+          }
+        ]
+      },
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "postgres-retention-credentials"
+          }
+        ]
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "edges": []
+}

@@ -1,0 +1,61 @@
+{
+  "workflowId": "dq-schema-drift",
+  "name": "Detect schema drift in a table",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "schema",
+      "value": "public",
+      "description": "Schema the table lives in"
+    },
+    {
+      "name": "table",
+      "description": "Table to compare"
+    },
+    {
+      "name": "expectedColumns",
+      "description": "One column per line as name:type, using information_schema type names, e.g. id:bigint"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "compare",
+      "typeId": "run-container",
+      "name": "Compare against the expected columns",
+      "config": {
+        "image": "postgres:18.6-alpine",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\ncase \"$SCHEMA\" in *[!A-Za-z0-9_.]*|\"\") echo \"$SCHEMA must be a plain table name\"; exit 1;; esac\ncase \"$TABLE\" in *[!A-Za-z0-9_.]*|\"\") echo \"$TABLE must be a plain table name\"; exit 1;; esac\npsql \"$DATABASE_URL\" -At -c \"SELECT column_name || ':' || data_type FROM information_schema.columns WHERE table_schema = '$SCHEMA' AND table_name = '$TABLE'\" | sort > /tmp/actual\nprintf '%s\\n' \"$EXPECTED\" | sed '/^$/d' | sort > /tmp/expected\nif [ ! -s /tmp/actual ]; then echo \"$SCHEMA.$TABLE has no columns or does not exist\"; exit 1; fi\n# A line starting with < is expected but missing, with > is present but unexpected.\ndiff /tmp/expected /tmp/actual && echo \"schema matches\"\n"
+        ],
+        "env": [
+          {
+            "name": "SCHEMA",
+            "value": "{{workflow.parameters.schema}}"
+          },
+          {
+            "name": "TABLE",
+            "value": "{{workflow.parameters.table}}"
+          },
+          {
+            "name": "EXPECTED",
+            "value": "{{workflow.parameters.expectedColumns}}"
+          }
+        ]
+      },
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "postgres-quality-credentials"
+          }
+        ]
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "edges": []
+}

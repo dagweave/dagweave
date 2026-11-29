@@ -1,0 +1,167 @@
+import { test, expect, type Page } from "@playwright/test";
+import { apiFetch, asNewOwner, call, openTeamPane } from "./authed";
+
+// The Sign-in pane is the only thing that can turn Google SSO on, and two fields
+// on it are the feature. Without an admin subject nothing reads the Admin SDK at
+// all; without a mapping SyncMembership sets Unmapped and returns before it calls
+// Google. Both are easy to drop on the wire and a rendered input proves nothing
+// about either, so every assertion here reads the value back off the server and
+// not off the form that sent it.
+
+type Connection = {
+  domain: string;
+  adminSubject: string;
+  verified: boolean;
+  enforced: boolean;
+};
+
+// idpGroupId and ssoRole are omitempty, so a manual group carries neither.
+type GroupRow = {
+  id: string;
+  name: string;
+  source: string;
+  idpGroupId?: string;
+  ssoRole?: string;
+};
+
+// The domain is unique across the server this file shares, so a fixed one collides.
+let seq = 0;
+function freshDomain(): string {
+  seq += 1;
+  return `sso-${seq}-${process.pid}.test`;
+}
+
+// The pane refetches the connection as it opens and that answer overwrites the
+// domain field, so anything typed before it lands is thrown away.
+async function openSignIn(page: Page) {
+  const loaded = page.waitForResponse(
+    (r) => new URL(r.url()).pathname.endsWith("/sso") && r.request().method() === "GET",
+  );
+  const pane = await openTeamPane(page, "Sign-in");
+  await loaded;
+  return pane;
+}
+
+test("saving a connection sends the address the directory is read as", async ({
+  context,
+  page,
+}) => {
+  const { teamId } = await asNewOwner(context, page, "Reads its own directory");
+  const domain = freshDomain();
+  const pane = await openSignIn(page);
+
+  await pane.getByLabel("Workspace domain").fill(domain);
+  await pane.getByRole("button", { name: "Save domain" }).click();
+  // Mixed case, so a match on the way back is the server's lowercasing and not an echo.
+  await pane.getByLabel("Directory admin").fill(`Sync-Admin@${domain.toUpperCase()}`);
+  await pane.getByRole("button", { name: "Save admin" }).click();
+  await expect(pane.locator(".sso-step.done")).toHaveCount(2);
+
+  await expect(pane).toContainText("Not verified yet");
+  // Enforcement is last and the proof unlocks it, so an unproved domain leaves it out of reach.
+  await expect(pane.getByRole("checkbox")).toBeDisabled();
+
+  const saved = await call<Connection>(
+    context.request,
+    "get",
+    `/api/teams/${teamId}/sso`,
+  );
+  expect(saved.domain).toBe(domain);
+  expect(
+    saved.adminSubject,
+    "the pane saved a domain with no admin subject behind it, which leaves the sync switched off",
+  ).toBe(`sync-admin@${domain}`);
+});
+
+test("mapping a group sends the Google group and the role it hands out", async ({
+  context,
+  page,
+}) => {
+  const { teamId } = await asNewOwner(context, page, "Filled from the directory");
+  const domain = freshDomain();
+  const pane = await openSignIn(page);
+
+  // Nothing to name a group in before a connection exists, which is the pane's ordering.
+  await expect(pane.getByLabel("Google group")).toBeDisabled();
+
+  await pane.getByLabel("Workspace domain").fill(domain);
+  await pane.getByRole("button", { name: "Save domain" }).click();
+  await pane.getByLabel("Directory admin").fill(`admin@${domain}`);
+  await pane.getByRole("button", { name: "Save admin" }).click();
+  await expect(pane.getByLabel("Google group")).toBeEnabled();
+
+  // A connection with nothing mapped reads as configured and syncs nobody.
+  await expect(pane).toContainText("No groups mapped, so nobody is added from Google");
+
+  await pane.getByLabel("Google group").fill(`Engineering@${domain.toUpperCase()}`);
+  await pane.getByLabel("Fills the Dagweave group").fill("Engineering");
+  await pane.getByLabel("Its members get").selectOption("admin");
+  await pane.getByRole("button", { name: "Map group" }).click();
+  // The form clears on a create that landed, mapped or not, so this waits without assuming which.
+  await expect(pane.getByLabel("Fills the Dagweave group")).toHaveValue("");
+
+  const groups = await call<GroupRow[]>(
+    context.request,
+    "get",
+    `/api/teams/${teamId}/groups`,
+  );
+  const mapped = groups.find((g) => g.name === "Engineering");
+  expect(mapped, "the pane created no group at all").toBeTruthy();
+  expect(
+    mapped?.idpGroupId,
+    "a group was created with no Google group under it, so the sync has nothing to reconcile against",
+  ).toBe(`engineering@${domain}`);
+  expect(
+    mapped?.ssoRole,
+    "a mapped group with no role reads as no role at all and takes its members out of the team",
+  ).toBe("admin");
+  expect(
+    mapped?.source,
+    "the group is the team's own list rather than one the sync fills",
+  ).toBe("idp");
+
+  await expect(pane).not.toContainText("No groups mapped, so nobody is added from Google");
+});
+
+test("the role picker does not offer owner, which no sync can take back", async ({
+  context,
+  page,
+}) => {
+  await asNewOwner(context, page, "Ranks what it hands out");
+  const pane = await openSignIn(page);
+  const roles = await pane.getByLabel("Its members get").locator("option").allInnerTexts();
+  expect(roles).toEqual(["Admin", "Editor", "Viewer"]);
+});
+
+// DELETE /api/teams/{id}/sso frees the domain for another team, and a mapping row can go.
+test("Google sign-in can be removed, and a mapping deleted", async ({ context, page }) => {
+  const { teamId } = await asNewOwner(context, page, "Changed its mind");
+  const domain = freshDomain();
+  const pane = await openSignIn(page);
+
+  await pane.getByLabel("Workspace domain").fill(domain);
+  await pane.getByRole("button", { name: "Save domain" }).click();
+  await pane.getByLabel("Directory admin").fill(`admin@${domain}`);
+  await pane.getByRole("button", { name: "Save admin" }).click();
+  await pane.getByLabel("Google group").fill(`ops@${domain}`);
+  await pane.getByLabel("Fills the Dagweave group").fill("Ops");
+  await pane.getByRole("button", { name: "Map group" }).click();
+
+  const row = pane.locator(".team-person", { hasText: `ops@${domain}` });
+  await row.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+  await expect(row).toHaveCount(0);
+  const groups = await call<GroupRow[]>(context.request, "get", `/api/teams/${teamId}/groups`);
+  expect(groups.find((g) => g.name === "Ops"), "the mapping row went and the group stayed").toBeUndefined();
+
+  await pane.getByRole("button", { name: "Remove Google sign-in" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+  await expect(pane.getByLabel("Workspace domain")).toHaveValue("");
+  const after = await call<Connection>(context.request, "get", `/api/teams/${teamId}/sso`);
+  expect(after.domain, "the domain is still held").toBe("");
+
+  // And a second team can now claim it.
+  const other = await asNewOwner(context, page, "Claims it next");
+  const claimed = await apiFetch(context.request, "put", `/api/teams/${other.teamId}/sso`, { domain });
+  expect(claimed.status(), await claimed.text()).toBe(200);
+});

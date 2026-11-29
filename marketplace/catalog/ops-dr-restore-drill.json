@@ -1,0 +1,285 @@
+{
+  "workflowId": "ops-dr-restore-drill",
+  "name": "Restore the latest backup into a scratch namespace and check it comes up",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "sourceNamespace",
+      "description": "Namespace whose backup is restored"
+    },
+    {
+      "name": "backup",
+      "value": "",
+      "description": "Velero backup to restore. Empty takes the newest completed one."
+    },
+    {
+      "name": "drillNamespace",
+      "value": "dr-drill",
+      "description": "Scratch namespace the backup is restored into. It must not exist, and it is deleted afterwards."
+    },
+    {
+      "name": "veleroNamespace",
+      "value": "velero",
+      "description": "Namespace Velero is installed in"
+    },
+    {
+      "name": "readyTimeout",
+      "value": "10m",
+      "description": "How long the restored Deployments get to become available"
+    }
+  ],
+  "settings": {
+    "mutex": {
+      "name": "dr-drill"
+    }
+  },
+  "nodes": [
+    {
+      "id": "pick",
+      "typeId": "run-container",
+      "name": "Pick the backup",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\n# The drill deletes its namespace at the end, so it must never be pointed at one that already exists.\nif kubectl get namespace \"$DRILL\" > /dev/null 2>&1; then\n  echo \"namespace $DRILL already exists, so the drill will not use it\"\n  exit 1\nfi\nname=\"$BACKUP\"\nif [ -z \"$name\" ]; then\n  name=$(kubectl -n \"$VELERO_NAMESPACE\" get backups -o json | jq -r '[.items[] | select(.status.phase == \"Completed\")] | sort_by(.status.completionTimestamp) | last | .metadata.name // empty')\nfi\nif [ -z \"$name\" ]; then\n  echo \"there is no completed backup to restore\"\n  exit 1\nfi\necho \"restoring $name\"\nprintf '%s' \"$name\" > /work/backup\ndate +%s > /work/started\n"
+        ],
+        "env": [
+          {
+            "name": "SOURCE",
+            "value": "{{workflow.parameters.sourceNamespace}}"
+          },
+          {
+            "name": "BACKUP",
+            "value": "{{workflow.parameters.backup}}"
+          },
+          {
+            "name": "DRILL",
+            "value": "{{workflow.parameters.drillNamespace}}"
+          },
+          {
+            "name": "VELERO_NAMESPACE",
+            "value": "{{workflow.parameters.veleroNamespace}}"
+          },
+          {
+            "name": "TIMEOUT",
+            "value": "{{workflow.parameters.readyTimeout}}"
+          },
+          {
+            "name": "RESTORE",
+            "value": "{{workflow.name}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "restore",
+      "typeId": "run-container",
+      "name": "Restore into the scratch namespace",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nkubectl apply -f - <<EOF\napiVersion: velero.io/v1\nkind: Restore\nmetadata:\n  name: $RESTORE\n  namespace: $VELERO_NAMESPACE\nspec:\n  backupName: $(cat /work/backup)\n  includedNamespaces:\n    - $SOURCE\n  namespaceMapping:\n    $SOURCE: $DRILL\n  restorePVs: true\nEOF\ni=0\nwhile [ \"$i\" -lt 360 ]; do\n  phase=$(kubectl -n \"$VELERO_NAMESPACE\" get restore \"$RESTORE\" -o jsonpath='{.status.phase}')\n  echo \"restore is ${phase:-starting}\"\n  case \"$phase\" in\n    Completed) exit 0 ;;\n    Failed|PartiallyFailed|FailedValidation) exit 1 ;;\n  esac\n  i=$((i + 1))\n  sleep 10\ndone\necho \"the restore did not finish within an hour\"\nexit 1\n"
+        ],
+        "env": [
+          {
+            "name": "SOURCE",
+            "value": "{{workflow.parameters.sourceNamespace}}"
+          },
+          {
+            "name": "BACKUP",
+            "value": "{{workflow.parameters.backup}}"
+          },
+          {
+            "name": "DRILL",
+            "value": "{{workflow.parameters.drillNamespace}}"
+          },
+          {
+            "name": "VELERO_NAMESPACE",
+            "value": "{{workflow.parameters.veleroNamespace}}"
+          },
+          {
+            "name": "TIMEOUT",
+            "value": "{{workflow.parameters.readyTimeout}}"
+          },
+          {
+            "name": "RESTORE",
+            "value": "{{workflow.name}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "verify",
+      "typeId": "run-container",
+      "name": "Check the restored workloads",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nif [ -z \"$(kubectl -n \"$DRILL\" get deployments -o name)\" ]; then\n  echo \"the restore produced no Deployments in $DRILL\"\n  exit 1\nfi\nkubectl -n \"$DRILL\" wait --for=condition=Available deployment --all --timeout=\"$TIMEOUT\"\necho \"restored and healthy after $(( $(date +%s) - $(cat /work/started) )) seconds\"\n"
+        ],
+        "env": [
+          {
+            "name": "SOURCE",
+            "value": "{{workflow.parameters.sourceNamespace}}"
+          },
+          {
+            "name": "BACKUP",
+            "value": "{{workflow.parameters.backup}}"
+          },
+          {
+            "name": "DRILL",
+            "value": "{{workflow.parameters.drillNamespace}}"
+          },
+          {
+            "name": "VELERO_NAMESPACE",
+            "value": "{{workflow.parameters.veleroNamespace}}"
+          },
+          {
+            "name": "TIMEOUT",
+            "value": "{{workflow.parameters.readyTimeout}}"
+          },
+          {
+            "name": "RESTORE",
+            "value": "{{workflow.name}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 520,
+        "y": 0
+      }
+    },
+    {
+      "id": "cleanup",
+      "typeId": "run-container",
+      "name": "Delete the scratch namespace",
+      "depends": "restore-into-the-scratch-namespace.Failed || check-the-restored-workloads.Succeeded || check-the-restored-workloads.Failed",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nkubectl delete namespace \"$DRILL\" --ignore-not-found --wait=false\nkubectl -n \"$VELERO_NAMESPACE\" delete restore \"$RESTORE\" --ignore-not-found\n"
+        ],
+        "env": [
+          {
+            "name": "SOURCE",
+            "value": "{{workflow.parameters.sourceNamespace}}"
+          },
+          {
+            "name": "BACKUP",
+            "value": "{{workflow.parameters.backup}}"
+          },
+          {
+            "name": "DRILL",
+            "value": "{{workflow.parameters.drillNamespace}}"
+          },
+          {
+            "name": "VELERO_NAMESPACE",
+            "value": "{{workflow.parameters.veleroNamespace}}"
+          },
+          {
+            "name": "TIMEOUT",
+            "value": "{{workflow.parameters.readyTimeout}}"
+          },
+          {
+            "name": "RESTORE",
+            "value": "{{workflow.name}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 780,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": {
+        "nodeId": "pick",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "restore",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e2",
+      "kind": "data",
+      "from": {
+        "nodeId": "pick",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "restore",
+        "port": "repo"
+      }
+    },
+    {
+      "id": "e3",
+      "kind": "control",
+      "from": {
+        "nodeId": "restore",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "verify",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e4",
+      "kind": "data",
+      "from": {
+        "nodeId": "restore",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "verify",
+        "port": "repo"
+      }
+    },
+    {
+      "id": "e5",
+      "kind": "control",
+      "from": {
+        "nodeId": "restore",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "cleanup",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e6",
+      "kind": "control",
+      "from": {
+        "nodeId": "verify",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "cleanup",
+        "port": "in"
+      }
+    }
+  ]
+}

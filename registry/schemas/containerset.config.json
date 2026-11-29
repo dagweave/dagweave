@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ContainerSet",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["containers"],
+  "properties": {
+    "containers": {
+      "type": "array",
+      "title": "Containers",
+      "description": "Containers that share one pod. Wire them into a graph with dependencies.",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "image"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Unique name within the set; referenced by other containers' dependencies.",
+            "minLength": 1
+          },
+          "image": {
+            "type": "string",
+            "title": "Image",
+            "minLength": 1
+          },
+          "command": {
+            "type": "array",
+            "title": "Command",
+            "items": { "type": "string" }
+          },
+          "args": {
+            "type": "array",
+            "title": "Args",
+            "items": { "type": "string" }
+          },
+          "dependencies": {
+            "type": "array",
+            "title": "Dependencies",
+            "description": "Names of containers in this set that must finish first.",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}

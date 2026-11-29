@@ -1,0 +1,21 @@
+{
+  "workflowId": "w-settings",
+  "name": "with-settings",
+  "settings": {
+    "namespace": "ci",
+    "serviceAccountName": "argo-runner",
+    "parallelism": 3,
+    "semaphore": { "configMap": "workflow-limits", "key": "deploy" },
+    "mutex": { "name": "deploy-lock" },
+    "ttlSecondsAfterCompletion": 3600
+  },
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "config": { "repoUrl": "https://github.com/example/repo.git", "revision": "main" },
+      "position": { "x": 0, "y": 0 }
+    }
+  ],
+  "edges": []
+}

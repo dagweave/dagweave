@@ -1,0 +1,67 @@
+{
+  "workflowId": "k8s-rollout-one-at-a-time",
+  "name": "Roll out a new image, one run at a time",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "namespace",
+      "value": "default",
+      "description": "Namespace the Deployment is in"
+    },
+    {
+      "name": "deployment",
+      "description": "Deployment to update"
+    },
+    {
+      "name": "container",
+      "description": "Container in the Deployment's pod template whose image changes"
+    },
+    {
+      "name": "image",
+      "description": "Image to roll out, including its tag"
+    }
+  ],
+  "settings": {
+    "mutex": {
+      "name": "rollout-{{workflow.parameters.namespace}}-{{workflow.parameters.deployment}}"
+    }
+  },
+  "nodes": [
+    {
+      "id": "rollout",
+      "typeId": "run-container",
+      "name": "Set the image and wait for the rollout",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nkubectl -n \"$NAMESPACE\" set image \"deployment/$DEPLOYMENT\" \"$CONTAINER=$IMAGE\"\nkubectl -n \"$NAMESPACE\" rollout status \"deployment/$DEPLOYMENT\" --timeout=10m\n"
+        ],
+        "env": [
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.parameters.namespace}}"
+          },
+          {
+            "name": "DEPLOYMENT",
+            "value": "{{workflow.parameters.deployment}}"
+          },
+          {
+            "name": "CONTAINER",
+            "value": "{{workflow.parameters.container}}"
+          },
+          {
+            "name": "IMAGE",
+            "value": "{{workflow.parameters.image}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "edges": []
+}

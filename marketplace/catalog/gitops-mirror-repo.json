@@ -1,0 +1,75 @@
+{
+  "workflowId": "gitops-mirror-repo",
+  "name": "Mirror a repo to another remote",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "sourceUrl",
+      "value": "https://github.com/example/source.git",
+      "description": "Repository to mirror content from"
+    },
+    {
+      "name": "targetUrl",
+      "value": "https://github.com/example/mirror.git",
+      "description": "Repository to mirror content into"
+    },
+    {
+      "name": "revision",
+      "value": "main",
+      "description": "Branch to mirror"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "name": "Check out source",
+      "config": {
+        "repoUrl": "{{workflow.parameters.sourceUrl}}",
+        "revision": "{{workflow.parameters.revision}}",
+        "gitSecret": "source-credentials"
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "retarget",
+      "typeId": "run-container",
+      "name": "Point origin at the mirror",
+      "config": {
+        "image": "alpine/git:2.45.2",
+        "command": "sh",
+        "args": ["-c", "set -e\ngit config --global --add safe.directory /work\ncd /work\ngit remote set-url origin \"$TARGET_URL\""],
+        "workingDir": "/work",
+        "env": [{ "name": "TARGET_URL", "value": "{{workflow.parameters.targetUrl}}" }]
+      },
+      "position": { "x": 240, "y": 0 }
+    },
+    {
+      "id": "push",
+      "typeId": "git-commit-push",
+      "name": "Push to mirror",
+      "config": {
+        "commitMessage": "chore: mirror from source",
+        "authorName": "dagweave-bot",
+        "authorEmail": "workflow-bot@dagweave.com",
+        "branch": "{{workflow.parameters.revision}}",
+        "gitSecret": "target-credentials"
+      },
+      "position": { "x": 480, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "data",
+      "from": { "nodeId": "checkout", "port": "repo" },
+      "to": { "nodeId": "retarget", "port": "repo" }
+    },
+    {
+      "id": "e2",
+      "kind": "data",
+      "from": { "nodeId": "retarget", "port": "repo" },
+      "to": { "nodeId": "push", "port": "repo" }
+    }
+  ]
+}

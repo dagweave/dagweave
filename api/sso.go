@@ -1,0 +1,473 @@
+// The team-facing half of Google SSO: read the connection, save the domain and
+// the address its directory is read as, and turn enforcement on once a round
+// trip has proved it. Owner and admin only, like every other team policy route.
+// This is the config surface that verification and the superadmin override act on.
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/dagweave/dagweave/auth"
+	"github.com/dagweave/dagweave/store"
+)
+
+// errSSODomainRequired refuses a blank domain before it can reach the store as an empty unique key.
+var errSSODomainRequired = errors.New("Enter the email domain your team signs in from.")
+
+// errSSOSubjectOIDC refuses a directory account on a connection whose groups come on the token.
+var errSSOSubjectOIDC = errors.New("An OpenID Connect connection takes its groups from the sign-in, so it has no admin email.")
+
+// errSSOSubjectDomain refuses an address Google would refuse to impersonate on every call.
+var errSSOSubjectDomain = errors.New("The admin email has to be on your Workspace domain.")
+
+// ssoStore narrows Auth.Store to the SSO seam, absent on a deployment without one.
+func (s *Server) ssoStore() (auth.SSOStore, bool) {
+	if s.Auth == nil {
+		return nil, false
+	}
+	st, ok := s.Auth.Store.(auth.SSOStore)
+	return st, ok
+}
+
+type ssoConnectionView struct {
+	Provider string `json:"provider"`
+	Domain   string `json:"domain"`
+	// The address the directory is read as. Blank leaves the group sync off.
+	AdminSubject string `json:"adminSubject"`
+	Verified     bool   `json:"verified"`
+	Enforced     bool   `json:"enforced"`
+	// TestGroups is what the last verification sign-in put in the group claim, for the mapping step.
+	TestGroups []string `json:"testGroups"`
+	// Providers is what this server can run, so the pane offers only those.
+	Providers []ssoProviderView `json:"providers"`
+}
+
+// ssoProviderView is one provider the server has a client for. Issuer is the discovered one, so an admin sees which identity provider it really is.
+type ssoProviderView struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Issuer string `json:"issuer,omitempty"`
+}
+
+func (s *Server) ssoProviders() []ssoProviderView {
+	var out []ssoProviderView
+	if s.Auth.Google != nil {
+		out = append(out, ssoProviderView{ID: auth.ProviderGoogle, Name: "Google Workspace"})
+	}
+	if p := s.Auth.oidc(); p != nil {
+		v := ssoProviderView{ID: auth.ProviderOIDC, Name: s.oidcName()}
+		if p, ok := p.(interface{ issuerURL() string }); ok {
+			v.Issuer = p.issuerURL()
+		}
+		out = append(out, v)
+	}
+	if p := s.Auth.saml(); p != nil {
+		v := ssoProviderView{ID: auth.ProviderSAML, Name: s.samlName()}
+		if p, ok := p.(interface{ issuerURL() string }); ok {
+			v.Issuer = p.issuerURL()
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// oidcButton is the label for the login screen, empty when this server has no OpenID Connect client.
+func (s *Server) oidcButton() string {
+	if s.Auth == nil || s.Auth.oidc() == nil {
+		return ""
+	}
+	return s.oidcName()
+}
+
+// getSSOConnection answers 200 with an empty view when a team has none, so the settings pane can draw itself either way.
+func (s *Server) getSSOConnection(w http.ResponseWriter, r *http.Request) {
+	ts, _ := s.teamStore()
+	st, ok := s.ssoStore()
+	if !ok {
+		writeError(w, http.StatusNotFound, auth.ErrSSONotConfigured)
+		return
+	}
+	teamID := r.PathValue("id")
+	if _, err := s.requireTeamManager(r, ts, teamID); err != nil {
+		writeAuthzErr(w, err)
+		return
+	}
+	c, err := st.SSOConnectionByTeam(r.Context(), teamID)
+	if errors.Is(err, auth.ErrSSONotConfigured) {
+		writeJSON(w, http.StatusOK, ssoConnectionView{TestGroups: []string{}, Providers: s.ssoProviders()})
+		return
+	}
+	if err != nil {
+		writeSentinelErr(w, err)
+		return
+	}
+	groups := c.TestGroups
+	if groups == nil {
+		groups = []string{}
+	}
+	writeJSON(w, http.StatusOK, ssoConnectionView{
+		Provider:     c.Provider,
+		TestGroups:   groups,
+		Providers:    s.ssoProviders(),
+		Domain:       c.HDDomain,
+		AdminSubject: c.AdminSubject,
+		Verified:     c.VerifiedAt != nil,
+		Enforced:     c.Enforced,
+	})
+}
+
+// putSSOConnection saves the Workspace domain and the address the Admin SDK is
+// read as. Changing the domain drops the proof and any enforcement resting on it.
+// Nothing else writes admin_subject, so a blank one here is what leaves the group
+// sync switched off on a deployment.
+func (s *Server) putSSOConnection(w http.ResponseWriter, r *http.Request) {
+	ts, _ := s.teamStore()
+	st, ok := s.ssoStore()
+	if !ok {
+		writeError(w, http.StatusNotFound, auth.ErrSSONotConfigured)
+		return
+	}
+	teamID := r.PathValue("id")
+	if _, err := s.requireTeamManager(r, ts, teamID); err != nil {
+		writeAuthzErr(w, err)
+		return
+	}
+	var body struct {
+		Provider     string `json:"provider"`
+		Domain       string `json:"domain"`
+		AdminSubject string `json:"adminSubject"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, maxBody)).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	domain := auth.NormalizeDomain(body.Domain)
+	if domain == "" {
+		writeError(w, http.StatusBadRequest, errSSODomainRequired)
+		return
+	}
+	provider := body.Provider
+	if provider == "" {
+		provider = auth.ProviderGoogle
+	}
+	// Google stays saveable without a client, as before; OIDC needs the operator's client to sign in through.
+	if provider != auth.ProviderGoogle && (!carriesGroups(provider) || s.oauthProvider(provider) == nil) {
+		writeError(w, http.StatusBadRequest, errSSOProviderOff)
+		return
+	}
+	subject := strings.ToLower(strings.TrimSpace(body.AdminSubject))
+	// The directory read is Google's; an OIDC or SAML provider sends its groups on the sign-in.
+	if carriesGroups(provider) && subject != "" {
+		writeError(w, http.StatusBadRequest, errSSOSubjectOIDC)
+		return
+	}
+	// Delegation reads the directory as somebody inside the domain, so an address outside it can only fail.
+	if subject != "" && !strings.HasSuffix(subject, "@"+domain) {
+		writeError(w, http.StatusBadRequest, errSSOSubjectDomain)
+		return
+	}
+	// The store keeps the stored subject when this is blank, so saving the domain alone does not switch the sync off.
+	if err := st.SaveSSOConnection(r.Context(), auth.SSOConnection{TeamID: teamID, Provider: provider, HDDomain: domain, AdminSubject: subject}); err != nil {
+		writeSentinelErr(w, err)
+		return
+	}
+	s.getSSOConnection(w, r)
+}
+
+// putSSOEnforced turns enforcement on or off. The store refuses it while the domain is unproved, and so does the schema.
+func (s *Server) putSSOEnforced(w http.ResponseWriter, r *http.Request) {
+	ts, _ := s.teamStore()
+	st, ok := s.ssoStore()
+	if !ok {
+		writeError(w, http.StatusNotFound, auth.ErrSSONotConfigured)
+		return
+	}
+	teamID := r.PathValue("id")
+	if _, err := s.requireTeamManager(r, ts, teamID); err != nil {
+		writeAuthzErr(w, err)
+		return
+	}
+	var body struct {
+		Enforced bool `json:"enforced"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, maxBody)).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if err := st.SetSSOEnforced(r.Context(), teamID, body.Enforced); err != nil {
+		writeSentinelErr(w, err)
+		return
+	}
+	// Sessions from before enforcement would otherwise run their thirty days, so members it binds are signed out; the caller stays in.
+	if body.Enforced {
+		caller, _ := userFromContext(r.Context())
+		// Both auth stores implement it, and auth/tokens.go asserts that.
+		vs, _ := s.Auth.Store.(auth.VerificationStore)
+		conn, err := st.SSOConnectionByTeam(r.Context(), teamID)
+		var members []auth.TeamMember
+		if err == nil {
+			members, err = ts.ListMembers(r.Context(), teamID)
+		}
+		for i := 0; err == nil && i < len(members); i++ {
+			if members[i].UserID == caller.ID {
+				continue
+			}
+			u, readErr := s.Auth.Store.UserByID(r.Context(), members[i].UserID)
+			switch {
+			case errors.Is(readErr, auth.ErrUserNotFound):
+				// No account behind the membership, so no session to end.
+			case readErr != nil:
+				err = readErr
+			case inSSODomain(u.Email, conn):
+				err = vs.DeleteUserSessions(r.Context(), u.ID)
+			}
+		}
+		if err != nil {
+			log.Printf("503: enforcing SSO on team %s: signing its members out: %v", teamID, err)
+			writeError(w, http.StatusServiceUnavailable, errSSOSignOutFailed)
+			return
+		}
+	}
+	s.getSSOConnection(w, r)
+}
+
+// errSSOSignOutFailed is the 503 when enforcement went on but the sessions it should have ended did not.
+var errSSOSignOutFailed = errors.New("Google sign-in is now required, but we couldn't sign your team's other sessions out. Turn it on again to retry.")
+
+// deleteSSOConnection drops a team's own connection, which puts its members back on passwords.
+func (s *Server) deleteSSOConnection(w http.ResponseWriter, r *http.Request) {
+	ts, _ := s.teamStore()
+	st, ok := s.ssoStore()
+	if !ok {
+		writeError(w, http.StatusNotFound, auth.ErrSSONotConfigured)
+		return
+	}
+	teamID := r.PathValue("id")
+	if _, err := s.requireTeamManager(r, ts, teamID); err != nil {
+		writeAuthzErr(w, err)
+		return
+	}
+	// Read first so the audit row says which domain the team gave up.
+	conn, _ := st.SSOConnectionByTeam(r.Context(), teamID)
+	if err := st.DeleteSSOConnection(r.Context(), teamID); err != nil {
+		writeSentinelErr(w, err)
+		return
+	}
+	s.recordAudit(r, teamID, auditActionSSORemove, store.AuditOutcomeSuccess, "team", teamID,
+		map[string]string{"domain": conn.HDDomain})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// errSSOEnforced tells somebody with the right password why it is not enough any more.
+var errSSOEnforced = errors.New("Your team signs in with Google. Use Continue with Google instead.")
+
+// ssoEnforcedError is errSSOEnforced naming the provider the connection actually uses.
+func (s *Server) ssoEnforcedError(c auth.SSOConnection) error {
+	var name string
+	switch c.Provider {
+	case auth.ProviderOIDC:
+		name = s.oidcName()
+	case auth.ProviderSAML:
+		name = s.samlName()
+	default:
+		return errSSOEnforced
+	}
+	return fmt.Errorf("Your team signs in with %s. Use Continue with %s instead.", name, name)
+}
+
+// samlButton is the label for the login screen, empty when this server has no SAML service provider.
+func (s *Server) samlButton() string {
+	if s.Auth == nil || s.Auth.saml() == nil {
+		return ""
+	}
+	return s.samlName()
+}
+
+// samlName is what the sign-in button calls the deployment's SAML identity provider.
+func (s *Server) samlName() string {
+	if p, ok := s.Auth.saml().(interface{ displayName() string }); ok {
+		return p.displayName()
+	}
+	return "your identity provider"
+}
+
+// oidcName is what the sign-in button calls the deployment's OpenID Connect provider.
+func (s *Server) oidcName() string {
+	if p, ok := s.Auth.oidc().(interface{ displayName() string }); ok {
+		return p.displayName()
+	}
+	return "your identity provider"
+}
+
+// ssoEnforcedFor reports whether a password or GitHub sign-in has to be refused
+// for a user, and the connection that refuses it. A team that has not turned
+// enforcement on does not count, and neither does a team with no connection.
+//
+// Only ErrSSONotConfigured says there is no connection. Any other error is a read
+// that did not happen. It comes back as the error with on still true, so a caller
+// that skips the error still refuses: this is the only control on that path, and
+// a Postgres blip must not read as consent. A build with no SSO seam at
+// all is a fact about the deployment and not a failed read, so it still lets
+// the password through.
+//
+// A connection binds only addresses in its own domain, because that is all the
+// domain proof covers. Anybody else on the team was added by a manager without
+// being asked, and counting them would let that manager shut any account out.
+func (s *Server) ssoEnforcedFor(ctx context.Context, u auth.User) (auth.SSOConnection, bool, error) {
+	st, ok := s.ssoStore()
+	if !ok {
+		return auth.SSOConnection{}, false, nil
+	}
+	ts, ok := s.teamStore()
+	if !ok {
+		return auth.SSOConnection{}, false, nil
+	}
+	teams, err := ts.ListTeamsForUser(ctx, u.ID)
+	if err != nil {
+		return auth.SSOConnection{}, true, err
+	}
+	for _, t := range teams {
+		c, err := st.SSOConnectionByTeam(ctx, t.ID)
+		if errors.Is(err, auth.ErrSSONotConfigured) {
+			continue
+		}
+		if err != nil {
+			return auth.SSOConnection{}, true, err
+		}
+		if c.Enforced && inSSODomain(u.Email, c) {
+			return c, true, nil
+		}
+	}
+	return auth.SSOConnection{}, false, nil
+}
+
+// inSSODomain reports whether an address is one the connection's domain proof covers.
+func inSSODomain(email string, c auth.SSOConnection) bool {
+	at := strings.LastIndex(email, "@")
+	return at >= 0 && c.HDDomain != "" && auth.NormalizeDomain(email[at+1:]) == c.HDDomain
+}
+
+// discoverResponse tells the login screen which second step to draw for an address.
+type discoverResponse struct {
+	Method   string `json:"method"`
+	Provider string `json:"provider,omitempty"`
+}
+
+// discoverLoginMethod answers which way in an address uses, so the login screen
+// can ask for a password or send them to Google. It is unauthenticated by
+// definition: it runs before anybody has a session. That makes it a user
+// enumeration surface; the mitigation is the
+// per-IP throttle here and nothing narrower, because a per-address budget would
+// let anyone lock a real user out of reaching their own login method.
+func (s *Server) discoverLoginMethod(w http.ResponseWriter, r *http.Request) {
+	if !s.authLimit().byIP.allow(s.rateLimitIP(r)) {
+		writeError(w, http.StatusTooManyRequests, errTooManyAttempts)
+		return
+	}
+	var body struct {
+		Email string `json:"email"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, maxBody)).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	password := discoverResponse{Method: "password"}
+	st, ok := s.ssoStore()
+	if !ok {
+		writeJSON(w, http.StatusOK, password)
+		return
+	}
+	at := strings.LastIndex(body.Email, "@")
+	if at < 0 || at == len(body.Email)-1 {
+		writeJSON(w, http.StatusOK, password)
+		return
+	}
+	c, err := st.SSOConnectionByDomain(r.Context(), body.Email[at+1:])
+	if failedToAsk(err, auth.ErrSSONotConfigured) {
+		writeError(w, http.StatusServiceUnavailable, signInUnavailable("discover: reading the domain's connection", err))
+		return
+	}
+	// Only an enforced connection changes the way in; a configured one still takes a password.
+	if err != nil || !c.Enforced {
+		writeJSON(w, http.StatusOK, password)
+		return
+	}
+	writeJSON(w, http.StatusOK, discoverResponse{Method: "sso", Provider: c.Provider})
+}
+
+// ssoGroupRecheck bounds how long a removal takes to bite. It mirrors sessionTouchInterval, which throttles last_seen_at the same way.
+const ssoGroupRecheck = 15 * time.Minute
+
+// syncSSOGroups reconciles the caller's membership when their session has not
+// been checked for fifteen minutes. It runs on the request path:
+// sessions last thirty days, so a login-only check would let somebody removed
+// from a Google group keep working for a month. A fresh session costs nothing, a
+// stale one costs one Admin SDK call, and a failure is logged and swallowed
+// because a Google outage must not log everybody out.
+func (s *Server) syncSSOGroups(r *http.Request, teamID string) {
+	st, ok := s.ssoStore()
+	if !ok {
+		return
+	}
+	sync, ok := s.Auth.Store.(auth.SyncStore)
+	if !ok {
+		return
+	}
+	c, err := r.Cookie(s.sessionCookieName())
+	if err != nil || c.Value == "" {
+		return
+	}
+	hash := auth.HashToken(c.Value)
+	sess, err := s.Auth.Store.SessionByTokenHash(r.Context(), hash)
+	if err != nil {
+		return
+	}
+	now := time.Now()
+	if sess.GroupsCheckedAt != nil && now.Sub(*sess.GroupsCheckedAt) < ssoGroupRecheck {
+		return
+	}
+	conn, err := st.SSOConnectionByTeam(r.Context(), teamID)
+	// Only a connection people sign in with owns the roster; short of that the team still holds members the directory has never heard of.
+	if err != nil || conn.VerifiedAt == nil || !conn.Enforced {
+		return
+	}
+	// Google is asked as the admin the team named. An OIDC session asks its own provider with the refresh token its sign-in was given.
+	oidc := conn.Provider == auth.ProviderOIDC && sess.SignInProvider == auth.ProviderOIDC && sess.OIDCRefreshToken != ""
+	if !oidc && (conn.Provider != auth.ProviderGoogle || conn.AdminSubject == "" || s.Directory == nil) {
+		return
+	}
+	u, err := s.Auth.Store.UserByID(r.Context(), sess.UserID)
+	if err != nil {
+		return
+	}
+	dir, subject := s.Directory, conn.AdminSubject
+	if oidc {
+		groups, err := s.refreshOIDCGroups(r.Context(), hash, sess.OIDCRefreshToken)
+		dir, subject = claimGroups(groups), conn.HDDomain
+		if err != nil {
+			log.Printf("sso: oidc group recheck for %s in %s: %v", u.ID, teamID, err)
+			dir = nil
+		}
+	}
+	if dir != nil {
+		if _, err := auth.SyncMembership(r.Context(), sync, dir, teamID, u.ID, subject, u.Email); err != nil {
+			log.Printf("sso: group sync for %s in %s: %v", u.ID, teamID, err)
+		}
+	}
+	// The stamp goes down even on a failure, so a directory that is down is retried on a cadence and not on every request.
+	if toucher, ok := s.Auth.Store.(interface {
+		TouchSessionGroups(context.Context, string, time.Time) error
+	}); ok {
+		if err := toucher.TouchSessionGroups(r.Context(), hash, now); err != nil {
+			log.Printf("sso: stamping the group check for %s: %v", u.ID, err)
+		}
+	}
+}

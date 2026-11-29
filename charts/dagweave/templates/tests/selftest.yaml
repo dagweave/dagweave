@@ -1,0 +1,72 @@
+{{- /* helm test: the path a person takes, from sign-in to opening an artifact, through appUrl. */}}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "dagweave.fullname" . }}-selftest
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dagweave.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: test
+    # Kept until the next run, so helm test --logs and kubectl logs can still read it.
+    helm.sh/hook-delete-policy: before-hook-creation
+    # Argo CD skips helm test hooks, so there the same Pod runs after each sync. Helm ignores these.
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  restartPolicy: Never
+  {{- with .Values.imagePullSecrets }}
+  imagePullSecrets:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: selftest
+      image: {{ include "dagweave.image" (dict "root" . "image" .Values.server.image "component" "server") }}
+      args: [selftest]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: [ALL]
+      {{- with .Values.selftest.resources }}
+      resources:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      env:
+        - name: SELFTEST_URL
+          value: {{ .Values.appUrl | trimSuffix "/" | quote }}
+        - name: SELFTEST_IMAGE
+          value: {{ .Values.selftest.image | quote }}
+        - name: SELFTEST_NAMESPACE
+          value: {{ .Values.selftest.namespace | quote }}
+        - name: SELFTEST_SERVICE_ACCOUNT
+          value: {{ .Values.selftest.serviceAccountName | quote }}
+        - name: SELFTEST_TEAM
+          value: {{ .Values.selftest.team | quote }}
+        - name: ADMIN_EMAIL
+          value: {{ .Values.server.admin.email | quote }}
+        - name: ADMIN_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.server.admin.passwordSecretName }}
+              key: {{ .Values.server.admin.passwordKey }}
+        {{- with .Values.connector.dagweaveCA }}{{ if .secretName }}
+        - name: SSL_CERT_DIR
+          value: /etc/dagweave-ca:/etc/ssl/certs
+      volumeMounts:
+        - name: dagweave-ca
+          mountPath: /etc/dagweave-ca
+          readOnly: true
+  volumes:
+    - name: dagweave-ca
+      secret:
+        secretName: {{ .secretName }}
+        items:
+          - key: {{ .key | default "ca.crt" }}
+            path: {{ .key | default "ca.crt" }}
+        {{- end }}{{ end }}

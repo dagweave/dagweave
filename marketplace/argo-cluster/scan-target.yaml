@@ -1,0 +1,19 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scan-target
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: scan-target}
+  template:
+    metadata:
+      labels: {app: scan-target}
+    spec:
+      containers:
+        - name: scan-target
+          image: <alpine-image>
+          command: ["sleep", "3600"]
+          resources:
+            requests: {memory: 2Mi, cpu: 5m}
+            limits: {memory: 8Mi, cpu: 50m}

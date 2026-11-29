@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Data source",
+  "type": "object",
+  "properties": {
+    "transformation": {
+      "type": "array",
+      "title": "Transformation",
+      "description": "expr expressions applied in order to the sourced data.",
+      "items": { "type": "string" }
+    }
+  }
+}

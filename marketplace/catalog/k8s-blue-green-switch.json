@@ -1,0 +1,389 @@
+{
+  "workflowId": "k8s-blue-green-switch",
+  "name": "Blue-green switch with a smoke test and automatic revert",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "namespace",
+      "value": "default",
+      "description": "Namespace of the Service and Deployments"
+    },
+    {
+      "name": "app",
+      "description": "Service name. Deployments are <app>-blue and <app>-green, and the Service selects pods by a color label."
+    },
+    {
+      "name": "image",
+      "description": "New image, including its tag"
+    },
+    {
+      "name": "port",
+      "value": "8080",
+      "description": "Container port the health endpoint listens on"
+    },
+    {
+      "name": "healthPath",
+      "value": "/healthz",
+      "description": "Path that answers 200 when the pod is healthy"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "find",
+      "typeId": "run-container",
+      "name": "Find the idle color",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nlive=$(kubectl -n \"$NAMESPACE\" get service \"$APP\" -o jsonpath='{.spec.selector.color}')\ncase \"$live\" in\n  blue) idle=green ;;\n  green) idle=blue ;;\n  *) echo \"service $APP selects color '$live', expected blue or green\"; exit 1 ;;\nesac\necho \"$live is live, so the new image goes to $idle\"\nprintf '%s' \"$live\" > /work/live\nprintf '%s' \"$idle\" > /work/idle\n"
+        ],
+        "env": [
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.parameters.namespace}}"
+          },
+          {
+            "name": "APP",
+            "value": "{{workflow.parameters.app}}"
+          },
+          {
+            "name": "IMAGE",
+            "value": "{{workflow.parameters.image}}"
+          },
+          {
+            "name": "PORT",
+            "value": "{{workflow.parameters.port}}"
+          },
+          {
+            "name": "HEALTH_PATH",
+            "value": "{{workflow.parameters.healthPath}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "deploy",
+      "typeId": "run-container",
+      "name": "Deploy to the idle color",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nlive=$(cat /work/live)\nidle=$(cat /work/idle)\nreplicas=$(kubectl -n \"$NAMESPACE\" get deployment \"$APP-$live\" -o jsonpath='{.spec.replicas}')\ncontainer=$(kubectl -n \"$NAMESPACE\" get deployment \"$APP-$idle\" -o jsonpath='{.spec.template.spec.containers[0].name}')\nkubectl -n \"$NAMESPACE\" scale \"deployment/$APP-$idle\" --replicas=\"$replicas\"\nkubectl -n \"$NAMESPACE\" set image \"deployment/$APP-$idle\" \"$container=$IMAGE\"\nkubectl -n \"$NAMESPACE\" rollout status \"deployment/$APP-$idle\" --timeout=10m\n"
+        ],
+        "env": [
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.parameters.namespace}}"
+          },
+          {
+            "name": "APP",
+            "value": "{{workflow.parameters.app}}"
+          },
+          {
+            "name": "IMAGE",
+            "value": "{{workflow.parameters.image}}"
+          },
+          {
+            "name": "PORT",
+            "value": "{{workflow.parameters.port}}"
+          },
+          {
+            "name": "HEALTH_PATH",
+            "value": "{{workflow.parameters.healthPath}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "smoke",
+      "typeId": "run-container",
+      "name": "Smoke test the idle pods",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nidle=$(cat /work/idle)\nips=$(kubectl -n \"$NAMESPACE\" get pods -l \"app=$APP,color=$idle\" -o jsonpath='{.items[*].status.podIP}')\nif [ -z \"$ips\" ]; then\n  echo \"no pods are running for $APP-$idle\"\n  exit 1\nfi\nfor ip in $ips; do\n  curl -fsS --retry 5 --retry-delay 3 --retry-connrefused \"http://$ip:$PORT$HEALTH_PATH\" > /dev/null\n  echo \"$ip is healthy\"\ndone\n"
+        ],
+        "env": [
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.parameters.namespace}}"
+          },
+          {
+            "name": "APP",
+            "value": "{{workflow.parameters.app}}"
+          },
+          {
+            "name": "IMAGE",
+            "value": "{{workflow.parameters.image}}"
+          },
+          {
+            "name": "PORT",
+            "value": "{{workflow.parameters.port}}"
+          },
+          {
+            "name": "HEALTH_PATH",
+            "value": "{{workflow.parameters.healthPath}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 520,
+        "y": 0
+      }
+    },
+    {
+      "id": "switch",
+      "typeId": "run-container",
+      "name": "Switch traffic",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nidle=$(cat /work/idle)\nkubectl -n \"$NAMESPACE\" patch service \"$APP\" --type merge -p \"{\\\"spec\\\":{\\\"selector\\\":{\\\"color\\\":\\\"$idle\\\"}}}\"\n"
+        ],
+        "env": [
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.parameters.namespace}}"
+          },
+          {
+            "name": "APP",
+            "value": "{{workflow.parameters.app}}"
+          },
+          {
+            "name": "IMAGE",
+            "value": "{{workflow.parameters.image}}"
+          },
+          {
+            "name": "PORT",
+            "value": "{{workflow.parameters.port}}"
+          },
+          {
+            "name": "HEALTH_PATH",
+            "value": "{{workflow.parameters.healthPath}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 780,
+        "y": 0
+      }
+    },
+    {
+      "id": "verify",
+      "typeId": "run-container",
+      "name": "Verify through the Service",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\ncurl -fsS --retry 5 --retry-delay 3 --retry-connrefused \"http://$APP.$NAMESPACE.svc:$PORT$HEALTH_PATH\" > /dev/null\necho \"$APP answers through the Service\"\n"
+        ],
+        "env": [
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.parameters.namespace}}"
+          },
+          {
+            "name": "APP",
+            "value": "{{workflow.parameters.app}}"
+          },
+          {
+            "name": "IMAGE",
+            "value": "{{workflow.parameters.image}}"
+          },
+          {
+            "name": "PORT",
+            "value": "{{workflow.parameters.port}}"
+          },
+          {
+            "name": "HEALTH_PATH",
+            "value": "{{workflow.parameters.healthPath}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 1040,
+        "y": 0
+      }
+    },
+    {
+      "id": "revert",
+      "typeId": "run-container",
+      "name": "Revert to the previous color",
+      "depends": "switch-traffic.Succeeded && verify-through-the-service.Failed",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nlive=$(cat /work/live)\nkubectl -n \"$NAMESPACE\" patch service \"$APP\" --type merge -p \"{\\\"spec\\\":{\\\"selector\\\":{\\\"color\\\":\\\"$live\\\"}}}\"\necho \"traffic is back on $live\"\n# The new image failed its check, so the run stays red.\nexit 1\n"
+        ],
+        "env": [
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.parameters.namespace}}"
+          },
+          {
+            "name": "APP",
+            "value": "{{workflow.parameters.app}}"
+          },
+          {
+            "name": "IMAGE",
+            "value": "{{workflow.parameters.image}}"
+          },
+          {
+            "name": "PORT",
+            "value": "{{workflow.parameters.port}}"
+          },
+          {
+            "name": "HEALTH_PATH",
+            "value": "{{workflow.parameters.healthPath}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 1300,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": {
+        "nodeId": "find",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "deploy",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": {
+        "nodeId": "deploy",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "smoke",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e3",
+      "kind": "control",
+      "from": {
+        "nodeId": "smoke",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "switch",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e4",
+      "kind": "control",
+      "from": {
+        "nodeId": "switch",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "verify",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e5",
+      "kind": "control",
+      "from": {
+        "nodeId": "verify",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "revert",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e6",
+      "kind": "data",
+      "from": {
+        "nodeId": "find",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "deploy",
+        "port": "repo"
+      }
+    },
+    {
+      "id": "e7",
+      "kind": "data",
+      "from": {
+        "nodeId": "deploy",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "smoke",
+        "port": "repo"
+      }
+    },
+    {
+      "id": "e8",
+      "kind": "data",
+      "from": {
+        "nodeId": "smoke",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "switch",
+        "port": "repo"
+      }
+    },
+    {
+      "id": "e9",
+      "kind": "data",
+      "from": {
+        "nodeId": "switch",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "verify",
+        "port": "repo"
+      }
+    },
+    {
+      "id": "e10",
+      "kind": "data",
+      "from": {
+        "nodeId": "switch",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "revert",
+        "port": "repo"
+      }
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "workflowId": "cron-orphaned-pvc-cleanup",
+  "name": "Delete unused PersistentVolumeClaims",
+  "kind": "CronWorkflow",
+  "cron": {
+    "schedule": "0 5 * * 6",
+    "timezone": "Etc/UTC",
+    "concurrencyPolicy": "Forbid",
+    "successfulJobsHistoryLimit": 7,
+    "failedJobsHistoryLimit": 3
+  },
+  "params": [
+    {
+      "name": "namespace",
+      "value": "default",
+      "description": "Namespace to clean"
+    },
+    {
+      "name": "minAgeDays",
+      "value": "7",
+      "description": "A claim must be at least this many days old to count as abandoned"
+    },
+    {
+      "name": "dryRun",
+      "value": "true",
+      "description": "true only lists the claims. Set false to delete them."
+    }
+  ],
+  "nodes": [
+    {
+      "id": "clean",
+      "typeId": "run-container",
+      "name": "Find and delete unused claims",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\ncutoff=$(( $(date +%s) - MIN_AGE_DAYS * 86400 ))\nkubectl -n \"$NAMESPACE\" get pods -o json | jq -r '[.items[].spec.volumes[]?.persistentVolumeClaim.claimName | select(.)] | unique | .[]' > /tmp/used\nkubectl -n \"$NAMESPACE\" get pvc -o json | jq -r --argjson cutoff \"$cutoff\" '.items[] | select((.metadata.creationTimestamp | fromdateiso8601) < $cutoff) | .metadata.name' > /tmp/old\ngrep -vxFf /tmp/used /tmp/old > /tmp/unused || true\nif [ ! -s /tmp/unused ]; then\n  echo \"no unused claim older than $MIN_AGE_DAYS days in $NAMESPACE\"\n  exit 0\nfi\nwhile read -r pvc; do\n  if [ \"$DRY_RUN\" = true ]; then\n    echo \"would delete $pvc\"\n  else\n    echo \"deleting $pvc\"\n    kubectl -n \"$NAMESPACE\" delete pvc \"$pvc\" --wait=false\n  fi\ndone < /tmp/unused\n"
+        ],
+        "env": [
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.parameters.namespace}}"
+          },
+          {
+            "name": "MIN_AGE_DAYS",
+            "value": "{{workflow.parameters.minAgeDays}}"
+          },
+          {
+            "name": "DRY_RUN",
+            "value": "{{workflow.parameters.dryRun}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "edges": []
+}

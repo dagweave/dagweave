@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>PDF artifact</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; font: 13px/1.5 system-ui, sans-serif; }
+  .bar { display: flex; gap: 8px; align-items: center; padding: 6px 10px; border-bottom: 1px solid; }
+  .sheet { display: block; margin: 10px auto; max-width: 100%; }
+  .note { margin: 10px; }
+</style>
+<div class="bar" id="bar" hidden>
+  <button id="prev" type="button">Previous</button>
+  <span id="count"></span>
+  <button id="next" type="button">Next</button>
+</div>
+<p class="note" id="note">Drawing this document.</p>
+<canvas class="sheet" id="sheet"></canvas>
+<script type="module">__PDFJS_WORKER__</script>
+<script type="module">__PDFJS_MAIN__
+globalThis.pdfjsLib = { getDocument };</script>
+<script type="module">__PDF_VIEWER__</script>
+<script id="artifact" type="application/pdf-base64">__ARTIFACT_BASE64__</script>

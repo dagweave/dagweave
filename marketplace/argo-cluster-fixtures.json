@@ -1,0 +1,260 @@
+{
+  "quotas": {"verify-target": "320Mi", "verify-staging": "256Mi", "verify-production": "256Mi", "verify-bench": "192Mi", "verify-fake": "768Mi"},
+  "entries": {
+    "rollout-restart": {
+      "seeds": ["web.yaml"], "vars": {"replicas": "1"},
+      "expect": [
+        {"get": "/apis/apps/v1/namespaces/<ns>/deployments/web", "at": "/spec/template/metadata/annotations/kubectl.kubernetes.io~1restartedAt", "present": true},
+        {"get": "/apis/apps/v1/namespaces/<ns>/deployments/web", "at": "/metadata/generation", "changed": true},
+        {"get": "/apis/apps/v1/namespaces/<ns>/deployments/web", "at": "/status/availableReplicas", "equals": 1}
+      ]
+    },
+    "scheduled-scale-deployment": {
+      "seeds": ["web.yaml"], "vars": {"replicas": "2"},
+      "expect": [
+        {"get": "/apis/apps/v1/namespaces/<ns>/deployments/web", "at": "/spec/replicas", "equals": 0},
+        {"get": "/api/v1/namespaces/<ns>/pods?labelSelector=app%3Dweb", "at": "/items/*", "gone": true}
+      ]
+    },
+    "cleanup-stale-jobs": {
+      "seeds": ["jobs.yaml"],
+      "expect": [
+        {"get": "/apis/batch/v1/namespaces/<ns>/jobs/stale", "gone": true},
+        {"get": "/apis/batch/v1/namespaces/<ns>/jobs/keep", "at": "/metadata/name", "equals": "keep"}
+      ]
+    },
+    "cron-orphaned-pvc-cleanup": {
+      "seeds": ["claims.yaml"],
+      "expect": [
+        {"get": "/api/v1/namespaces/<ns>/persistentvolumeclaims/orphan", "gone": true},
+        {"get": "/api/v1/namespaces/<ns>/persistentvolumeclaims/in-use", "at": "/metadata/name", "equals": "in-use"}
+      ]
+    },
+    "k8s-rollout-one-at-a-time": {
+      "seeds": ["web.yaml"], "vars": {"replicas": "1"},
+      "expect": [
+        {"get": "/apis/apps/v1/namespaces/<ns>/deployments/web", "at": "/spec/template/spec/containers/0/image", "equals": "<httpbin-digest-image>"},
+        {"get": "/apis/apps/v1/namespaces/<ns>/deployments/web", "at": "/status/updatedReplicas", "equals": 1}
+      ]
+    },
+    "k8s-blue-green-switch": {
+      "seeds": ["bluegreen.yaml"],
+      "expect": [
+        {"get": "/api/v1/namespaces/<ns>/services/app", "at": "/spec/selector/color", "equals": "green"},
+        {"get": "/apis/apps/v1/namespaces/<ns>/deployments/app-green", "at": "/spec/template/spec/containers/0/image", "equals": "<httpbin-digest-image>"},
+        {"get": "/apis/apps/v1/namespaces/<ns>/deployments/app-green", "at": "/status/availableReplicas", "equals": 1}
+      ]
+    },
+    "k8s-canary-metric-gate": {
+      "seeds": ["web.yaml", "prom.yaml"], "vars": {"replicas": "1"},
+      "expect": [
+        {"get": "/apis/apps/v1/namespaces/<ns>/deployments/web", "at": "/spec/template/spec/containers/0/image", "equals": "<httpbin-digest-image>"},
+        {"get": "/apis/apps/v1/namespaces/<ns>/deployments/web-canary", "gone": true},
+        {"get": "/apis/apps/v1/namespaces/<ns>/deployments/web", "at": "/status/availableReplicas", "equals": 1}
+      ]
+    },
+    "ci-guarded-rollback": {
+      "seeds": ["web.yaml"], "vars": {"replicas": "1"}, "approve": ["confirm-rollback"],
+      "expect": [
+        {"get": "/apis/apps/v1/namespaces/<ns>/deployments/web", "at": "/spec/template/spec/containers/0/image", "equals": "<httpbin-digest-image>"}
+      ]
+    },
+    "approval-gated-deploy": {
+      "approve": ["wait-for-approval"],
+      "expect": [
+        {"get": "/api/v1/namespaces/<ns>/configmaps/release-flag", "at": "/data/released", "equals": "true"}
+      ]
+    },
+    "approval-two-stage-promotion": {
+      "namespaces": ["verify-staging", "verify-production"], "approve": ["wait-for-qa-sign-off"],
+      "expect": [
+        {"get": "/apis/apps/v1/namespaces/verify-staging/deployments/web", "at": "/spec/replicas", "equals": 2},
+        {"get": "/apis/apps/v1/namespaces/verify-staging/deployments/web", "at": "/spec/template/spec/containers/0/image", "equals": "<httpbin-image>"},
+        {"get": "/apis/apps/v1/namespaces/verify-production/deployments/web", "at": "/spec/replicas", "equals": 6},
+        {"get": "/apis/apps/v1/namespaces/verify-production/deployments/web", "at": "/spec/template/spec/containers/0/image", "equals": "<httpbin-image>"}
+      ]
+    },
+    "approval-break-glass-access": {
+      "namespace": "verify-production", "approve": ["approve-the-access-request"], "cleanup": ["rolebindings/break-glass"],
+      "expect": [
+        {"get": "/apis/rbac.authorization.k8s.io/v1/namespaces/<ns>/rolebindings/break-glass", "at": "/subjects/0/name", "equals": "ci-user", "seen": true},
+        {"get": "/apis/rbac.authorization.k8s.io/v1/namespaces/<ns>/rolebindings/break-glass", "gone": true}
+      ]
+    },
+    "test-chaos-kill-pods": {
+      "seeds": ["web.yaml"], "vars": {"replicas": "2"},
+      "expect": [
+        {"get": "/api/v1/namespaces/<ns>/pods?labelSelector=app%3Dweb", "at": "/items/*/metadata/name", "changed": true},
+        {"get": "/apis/apps/v1/namespaces/<ns>/deployments/web", "at": "/status/availableReplicas", "equals": 2}
+      ]
+    },
+    "ci-argocd-sync-promote": {
+      "seeds": ["web.yaml", "application.yaml"], "vars": {"replicas": "1"},
+      "expect": [
+        {"get": "/apis/argoproj.io/v1alpha1/namespaces/<ns>/applications/app-prod", "at": "/operation/sync/revision", "equals": "HEAD"}
+      ]
+    },
+    "cron-velero-backup-verify": {
+      "seeds": ["storage-location.yaml"],
+      "operator": [{"list": "/apis/velero.io/v1/namespaces/<ns>/backups", "when": "/status/phase", "status": {"phase": "Completed", "errors": 0, "progress": {"itemsBackedUp": 12, "totalItems": 12}}}],
+      "expect": [
+        {"get": "/apis/velero.io/v1/namespaces/<ns>/backups", "at": "/items/*/spec/storageLocation", "equals": "default"},
+        {"get": "/apis/velero.io/v1/namespaces/<ns>/backups", "at": "/items/*/spec/ttl", "equals": "720h0m0s"},
+        {"get": "/apis/velero.io/v1/namespaces/<ns>/backups", "at": "/items/*/status/phase", "equals": "Completed"}
+      ]
+    },
+    "test-chaos-network-latency": {
+      "seeds": ["web.yaml"], "vars": {"replicas": "1"},
+      "expect": [
+        {"get": "/apis/chaos-mesh.org/v1alpha1/namespaces/<ns>/networkchaos", "at": "/items/*/spec/delay/latency", "equals": "200ms", "seen": true},
+        {"get": "/apis/chaos-mesh.org/v1alpha1/namespaces/<ns>/networkchaos", "at": "/items/*/spec/duration", "equals": "5s", "seen": true}
+      ]
+    },
+    "cron-preview-namespace-cleanup": {
+      "seeds": ["preview-namespaces.yaml"], "dropNamespaces": ["verify-ns-preview-old", "verify-ns-preview-keep"],
+      "expect": [
+        {"get": "/api/v1/namespaces/verify-ns-preview-old", "at": "/metadata/name", "gone": true},
+        {"get": "/api/v1/namespaces/verify-ns-preview-keep", "at": "/metadata/name", "equals": "verify-ns-preview-keep"}
+      ]
+    },
+    "provision-namespace": {
+      "namespace": "verify-ns-provision", "noSweep": true, "approve": ["approve-provisioning"],
+      "cleanup": ["resourcequotas/compute-quota", "rolebindings/team-admin"],
+      "expect": [
+        {"get": "/api/v1/namespaces/<ns>/resourcequotas/compute-quota", "at": "/spec/hard/requests.cpu", "equals": "1"},
+        {"get": "/api/v1/namespaces/<ns>/resourcequotas/compute-quota", "at": "/spec/hard/requests.memory", "equals": "64Mi"},
+        {"get": "/apis/rbac.authorization.k8s.io/v1/namespaces/<ns>/rolebindings/team-admin", "at": "/subjects/0/name", "equals": "ci-admins"},
+        {"get": "/apis/rbac.authorization.k8s.io/v1/namespaces/<ns>/rolebindings/team-admin", "at": "/roleRef/name", "equals": "view"}
+      ]
+    },
+    "cron-image-vulnerability-scan": {
+      "seeds": ["scan-target.yaml"],
+      "expect": [
+        {"nodePrefix": "list", "min": 1},
+        {"nodePrefix": "scan-an-image-with-trivy(", "min": 1}
+      ]
+    },
+    "security-kube-bench-cis": {
+      "namespace": "verify-bench", "seeds": ["bench-tree.yaml"],
+      "expect": [
+        {"nodePrefix": "print-the-findings", "min": 1},
+        {"nodePrefix": "delete-the-job", "min": 1},
+        {"podLog": true, "contains": ["[INFO]", "== Summary node =="]}
+      ]
+    },
+    "etl-spark-job": {
+      "operator": [{"list": "/apis/sparkoperator.k8s.io/v1beta2/namespaces/<ns>/sparkapplications", "when": "/status/applicationState", "status": {"applicationState": {"state": "COMPLETED"}}}],
+      "expect": [
+        {"get": "/apis/sparkoperator.k8s.io/v1beta2/namespaces/<ns>/sparkapplications", "at": "/items/*/spec/image", "equals": "apache/spark:4.2.0"},
+        {"get": "/apis/sparkoperator.k8s.io/v1beta2/namespaces/<ns>/sparkapplications", "at": "/items/*/spec/executor/instances", "equals": 2},
+        {"get": "/apis/sparkoperator.k8s.io/v1beta2/namespaces/<ns>/sparkapplications", "at": "/items/*/status/applicationState/state", "equals": "COMPLETED"}
+      ]
+    },
+    "gitops-apply-manifests": {
+      "standins": ["git"],
+      "expect": [
+        {"get": "/apis/apps/v1/namespaces/<ns>/deployments/gitops-web", "at": "/spec/template/spec/containers/0/image", "equals": "<httpbin-image>"},
+        {"get": "/apis/apps/v1/namespaces/<ns>/deployments/gitops-web", "at": "/status/availableReplicas", "equals": 1},
+        {"get": "/apis/apps/v1/namespaces/<ns>/deployments/gitops-api", "at": "/status/availableReplicas", "equals": 1}
+      ]
+    },
+    "ci-build-test-deploy": {
+      "standins": ["git"],
+      "expect": [
+        {"nodePrefix": "build-image", "min": 1},
+        {"nodePrefix": "run-tests", "min": 1},
+        {"get": "/apis/apps/v1/namespaces/<ns>/deployments/app", "at": "/spec/template/spec/containers/0/image", "equals": "<httpbin-repo>:<httpbin-tag>"},
+        {"get": "/apis/apps/v1/namespaces/<ns>/deployments/app", "at": "/spec/replicas", "equals": 2},
+        {"get": "/apis/apps/v1/namespaces/<ns>/deployments/app", "at": "/status/availableReplicas", "equals": 2}
+      ]
+    },
+    "incident-quarantine-pod": {
+      "seeds": ["web.yaml"], "vars": {"replicas": "1"}, "standins": ["minio"],
+      "approve": ["approve-deleting-the-pod"],
+      "cleanup": ["networkpolicies/quarantine-deny-all"],
+      "expect": [
+        {"get": "/apis/networking.k8s.io/v1/namespaces/<ns>/networkpolicies/quarantine-deny-all", "at": "/spec/podSelector/matchLabels/quarantine", "equals": "true"},
+        {"get": "/api/v1/namespaces/<ns>/pods/<pod>", "gone": true}
+      ],
+      "checks": [{"image": "awscli", "env": {"AWS_ACCESS_KEY_ID": "ciuser", "AWS_SECRET_ACCESS_KEY": "cicicici", "AWS_DEFAULT_REGION": "us-east-1", "AWS_ENDPOINT_URL": "http://<minio>:9000"}, "script": "set -eu\naws s3 ls --recursive s3://library/incident-evidence/ | tee /tmp/l\nkey=$(awk '{print $4}' /tmp/l | head -1)\naws s3 cp \"s3://library/$key\" /tmp/e.tgz\npython3 - <<'PY'\nimport tarfile\nn = tarfile.open('/tmp/e.tgz').getnames()\nprint(n)\nassert 'evidence/pod.yaml' in n, n\nPY\n"}]
+    },
+    "ml-model-deploy-canary": {
+      "standins": ["git", "registry"],
+      "approve": ["approve-canary"],
+      "expect": [
+        {"get": "/apis/apps/v1/namespaces/<ns>/deployments/sentiment-classifier-canary", "at": "/status/availableReplicas", "equals": 1}
+      ]
+    },
+    "incident-collect-diagnostics": {
+      "seeds": ["web.yaml"], "vars": {"replicas": "1"}, "standins": ["minio"],
+      "expect": [
+        {"get": "/apis/apps/v1/namespaces/<ns>/deployments/web", "at": "/status/availableReplicas", "equals": 1}
+      ],
+      "checks": [{"image": "awscli", "env": {"AWS_ACCESS_KEY_ID": "ciuser", "AWS_SECRET_ACCESS_KEY": "cicicici", "AWS_DEFAULT_REGION": "us-east-1", "AWS_ENDPOINT_URL": "http://<minio>:9000"}, "script": "set -eu\naws s3 ls --recursive s3://library/diagnostics/ | tee /tmp/l\nkey=$(awk '{print $4}' /tmp/l | head -1)\naws s3 cp \"s3://library/$key\" /tmp/d.tgz\npython3 - <<'PY'\nimport tarfile\nt = tarfile.open('/tmp/d.tgz')\nnames = t.getnames()\nprint(names)\nassert 'bundle/resources.txt' in names, names\nassert 'pod/web-' in t.extractfile('bundle/resources.txt').read().decode()\nassert any(n.startswith('bundle/logs/web-') for n in names), names\nPY\n"}]
+    },
+    "ci-helm-upgrade-rollback": {
+      "standins": ["git"],
+      "expect": [
+        {"get": "/api/v1/namespaces/<ns>/configmaps/app", "at": "/data/message", "equals": "hello-ci"},
+        {"get": "/api/v1/namespaces/<ns>/configmaps/sh.helm.release.v1.ci-app.v1", "at": "/metadata/labels/status", "equals": "deployed"}
+      ]
+    },
+    "ml-train-eval-gated-deploy": {
+      "namespace": "catalog-verify", "noSweep": true, "standins": ["git", "minio"],
+      "cleanup": ["inferenceservices/ci-gated"],
+      "operator": [{"list": "/apis/serving.kserve.io/v1beta1/namespaces/<ns>/inferenceservices", "when": "/status/conditions", "status": {"conditions": [{"type": "Ready", "status": "True"}]}}],
+      "expect": [
+        {"get": "/apis/serving.kserve.io/v1beta1/namespaces/<ns>/inferenceservices/ci-gated", "at": "/spec/predictor/model/modelFormat/name", "equals": "sklearn"},
+        {"get": "/apis/serving.kserve.io/v1beta1/namespaces/<ns>/inferenceservices/ci-gated", "at": "/status/conditions/0/status", "equals": "True"}
+      ],
+      "checks": [{"image": "awscli", "env": {"AWS_ACCESS_KEY_ID": "ciuser", "AWS_SECRET_ACCESS_KEY": "cicicici", "AWS_DEFAULT_REGION": "us-east-1", "AWS_ENDPOINT_URL": "http://<minio>:9000"}, "script": "set -eu\naws s3 ls --recursive s3://library/models/gated/ | tee /tmp/l\ngrep -q ' models/gated/.*/model.txt$' /tmp/l\n"}]
+    },
+    "security-policy-audit-conftest": {
+      "seeds": ["web.yaml"], "vars": {"replicas": "1"}, "standins": ["git"],
+      "expect": [
+        {"nodePrefix": "export-the-live-resources", "min": 1},
+        {"nodePrefix": "test", "min": 1}
+      ]
+    },
+    "gitops-argocd-diff-approve-sync": {
+      "seeds": ["argocd-standin.yaml"],
+      "secrets": {"argocd-token": {"ARGOCD_AUTH_TOKEN": "ci-token"}},
+      "approve": ["approve-the-sync"],
+      "expect": [
+        {"podLog": true, "contains": ["\"rpc\": \"ApplicationService/ManagedResources\"", "\"rpc\": \"ApplicationService/Sync\""]}
+      ]
+    },
+    "ops-rotate-tls-certificate": {
+      "seeds": ["web.yaml", "certificate.yaml"], "vars": {"replicas": "1"},
+      "operator": [{"list": "/apis/cert-manager.io/v1/namespaces/<ns>/certificates", "when": "/status/conditions/*/type", "equals": "Issuing", "status": {"notAfter": "2027-02-01T00:00:00Z", "conditions": [{"type": "Ready", "status": "True"}]}}],
+      "expect": [
+        {"get": "/apis/cert-manager.io/v1/namespaces/<ns>/certificates/web-tls", "at": "/status/notAfter", "changed": true},
+        {"get": "/apis/apps/v1/namespaces/<ns>/deployments/web", "at": "/spec/template/metadata/annotations/kubectl.kubernetes.io~1restartedAt", "present": true}
+      ]
+    },
+    "ops-node-drain-maintenance": {
+      "fakeCluster": true, "fakeSeeds": ["fake-nodes.yaml"], "approve": ["confirm-maintenance-is-finished"],
+      "expect": [
+        {"fake": true, "get": "/api/v1/nodes/fake-node-0", "at": "/spec/unschedulable", "equals": "true", "seen": true},
+        {"fake": true, "get": "/api/v1/namespaces/default/pods", "at": "/items/0", "gone": true},
+        {"fake": true, "get": "/api/v1/nodes/fake-node-0", "at": "/spec/unschedulable", "gone": true}
+      ]
+    },
+    "ops-dr-restore-drill": {
+      "fakeCluster": true, "fakeSeeds": ["fake-velero.yaml"],
+      "operator": [
+        {"fake": true, "list": "/apis/velero.io/v1/namespaces/velero/restores", "when": "/status/phase",
+         "create": [
+           {"path": "/api/v1/namespaces", "body": {"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": "dr-drill"}}},
+           {"path": "/apis/apps/v1/namespaces/dr-drill/deployments", "body": {"apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": "app"}, "spec": {"replicas": 1, "selector": {"matchLabels": {"app": "app"}}, "template": {"metadata": {"labels": {"app": "app"}}, "spec": {"containers": [{"name": "app", "image": "fake"}]}}}}}
+         ],
+         "status": {"phase": "Completed"}},
+        {"fake": true, "list": "/apis/apps/v1/namespaces/dr-drill/deployments", "when": "/status/conditions", "status": {"conditions": [{"type": "Available", "status": "True"}]}}
+      ],
+      "expect": [
+        {"fake": true, "get": "/apis/velero.io/v1/namespaces/velero/restores", "at": "/items/*/spec/namespaceMapping/app", "equals": "dr-drill", "seen": true},
+        {"fake": true, "get": "/api/v1/namespaces/dr-drill", "at": "/metadata/deletionTimestamp", "present": true}
+      ]
+    }
+  }
+}

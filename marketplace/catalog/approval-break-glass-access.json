@@ -1,0 +1,84 @@
+{
+  "workflowId": "approval-break-glass-access",
+  "name": "Break-glass access grant with timed revoke",
+  "kind": "WorkflowTemplate",
+  "nodes": [
+    {
+      "id": "request",
+      "typeId": "approval",
+      "name": "Approve the access request",
+      "config": {},
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "grant",
+      "typeId": "k8s-resource",
+      "name": "Grant elevated access",
+      "config": {
+        "action": "apply",
+        "manifest": "apiVersion: rbac.authorization.k8s.io/v1\nkind: RoleBinding\nmetadata:\n  name: break-glass\n  namespace: {{workflow.parameters.namespace}}\nsubjects:\n  - kind: User\n    name: '{{workflow.parameters.user}}'\n    apiGroup: rbac.authorization.k8s.io\nroleRef:\n  kind: ClusterRole\n  name: {{workflow.parameters.role}}\n  apiGroup: rbac.authorization.k8s.io\n"
+      },
+      "position": { "x": 260, "y": 0 }
+    },
+    {
+      "id": "window",
+      "typeId": "approval",
+      "name": "Hold the access window",
+      "config": {
+        "duration": "{{workflow.parameters.window}}"
+      },
+      "position": { "x": 520, "y": 0 }
+    },
+    {
+      "id": "revoke",
+      "typeId": "k8s-resource",
+      "name": "Revoke the access",
+      "config": {
+        "action": "delete",
+        "manifest": "apiVersion: rbac.authorization.k8s.io/v1\nkind: RoleBinding\nmetadata:\n  name: break-glass\n  namespace: {{workflow.parameters.namespace}}\n"
+      },
+      "position": { "x": 780, "y": 0 }
+    }
+  ],
+  "params": [
+    {
+      "name": "user",
+      "description": "User to grant temporary elevated access to"
+    },
+    {
+      "name": "window",
+      "value": "1h",
+      "description": "How long the elevated access stays granted before auto-revoke"
+    },
+    {
+      "name": "namespace",
+      "value": "production",
+      "description": "Namespace the access is granted in"
+    },
+    {
+      "name": "role",
+      "value": "admin",
+      "description": "ClusterRole the user is bound to for the window"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": { "nodeId": "request", "port": "out" },
+      "to": { "nodeId": "grant", "port": "in" }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": { "nodeId": "grant", "port": "out" },
+      "to": { "nodeId": "window", "port": "in" }
+    },
+    {
+      "id": "e3",
+      "kind": "control",
+      "from": { "nodeId": "window", "port": "out" },
+      "to": { "nodeId": "revoke", "port": "in" }
+    }
+  ]
+}

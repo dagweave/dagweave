@@ -1,0 +1,49 @@
+{
+  "workflowId": "cleanup-stale-jobs",
+  "name": "Clean up completed Jobs and Pods",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "namespace",
+      "value": "default",
+      "description": "Namespace to clean up"
+    },
+    {
+      "name": "selector",
+      "value": "app.kubernetes.io/managed-by=dagweave",
+      "description": "Label selector identifying Jobs to delete"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "delete-jobs",
+      "typeId": "run-container",
+      "name": "Delete finished Jobs",
+      "config": {
+        "image": "bitnami/kubectl:latest",
+        "command": "sh",
+        "args": ["-c", "kubectl delete jobs -n {{workflow.parameters.namespace}} -l {{workflow.parameters.selector}} --ignore-not-found"]
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "delete-pods",
+      "typeId": "run-container",
+      "name": "Delete succeeded Pods",
+      "config": {
+        "image": "bitnami/kubectl:latest",
+        "command": "sh",
+        "args": ["-c", "kubectl delete pods -n {{workflow.parameters.namespace}} --field-selector=status.phase=Succeeded --ignore-not-found"]
+      },
+      "position": { "x": 240, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": { "nodeId": "delete-jobs", "port": "out" },
+      "to": { "nodeId": "delete-pods", "port": "in" }
+    }
+  ]
+}

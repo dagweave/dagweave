@@ -1,0 +1,165 @@
+{
+  "workflowId": "gitops-argocd-diff-approve-sync",
+  "name": "Preview an Argo CD diff, approve it, then sync",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "application",
+      "description": "Argo CD Application to sync"
+    },
+    {
+      "name": "server",
+      "description": "Host or host:port of the Argo CD API server"
+    },
+    {
+      "name": "revision",
+      "value": "",
+      "description": "Revision to sync to. Empty uses the revision the Application tracks."
+    },
+    {
+      "name": "prune",
+      "value": "false",
+      "description": "Delete live resources that are no longer in Git: true or false"
+    },
+    {
+      "name": "timeoutSeconds",
+      "value": "600",
+      "description": "How long to wait for the Application to become healthy after the sync"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "diff",
+      "typeId": "run-container",
+      "name": "Preview the diff",
+      "config": {
+        "image": "quay.io/argoproj/argocd:v3.5.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -u\nmkdir -p /tmp/dagweave\nset --\nif [ -n \"$REVISION\" ]; then\n  set -- --revision \"$REVISION\"\nfi\n# argocd app diff exits 1 when there is a difference and 2 when it could not compare.\nargocd app diff \"$APP\" --server \"$SERVER\" --grpc-web \"$@\"\nrc=$?\nif [ \"$rc\" -gt 1 ]; then\n  exit \"$rc\"\nfi\nif [ \"$rc\" -eq 1 ]; then\n  printf changes > /tmp/dagweave/result\nelse\n  echo \"$APP is already in sync\"\n  printf none > /tmp/dagweave/result\nfi\n"
+        ],
+        "env": [
+          {
+            "name": "APP",
+            "value": "{{workflow.parameters.application}}"
+          },
+          {
+            "name": "SERVER",
+            "value": "{{workflow.parameters.server}}"
+          },
+          {
+            "name": "REVISION",
+            "value": "{{workflow.parameters.revision}}"
+          },
+          {
+            "name": "PRUNE",
+            "value": "{{workflow.parameters.prune}}"
+          },
+          {
+            "name": "TIMEOUT",
+            "value": "{{workflow.parameters.timeoutSeconds}}"
+          }
+        ]
+      },
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "argocd-token"
+          }
+        ]
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "approve",
+      "typeId": "approval",
+      "name": "Approve the sync",
+      "when": "'{{tasks.preview-the-diff.outputs.parameters.result}}' == 'changes'",
+      "config": {},
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "sync",
+      "typeId": "run-container",
+      "name": "Sync and wait for healthy",
+      "config": {
+        "image": "quay.io/argoproj/argocd:v3.5.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nset --\nif [ -n \"$REVISION\" ]; then\n  set -- --revision \"$REVISION\"\nfi\nif [ \"$PRUNE\" = \"true\" ]; then\n  set -- \"$@\" --prune\nfi\nargocd app sync \"$APP\" --server \"$SERVER\" --grpc-web \"$@\"\nargocd app wait \"$APP\" --server \"$SERVER\" --grpc-web --health --timeout \"$TIMEOUT\"\n"
+        ],
+        "env": [
+          {
+            "name": "APP",
+            "value": "{{workflow.parameters.application}}"
+          },
+          {
+            "name": "SERVER",
+            "value": "{{workflow.parameters.server}}"
+          },
+          {
+            "name": "REVISION",
+            "value": "{{workflow.parameters.revision}}"
+          },
+          {
+            "name": "PRUNE",
+            "value": "{{workflow.parameters.prune}}"
+          },
+          {
+            "name": "TIMEOUT",
+            "value": "{{workflow.parameters.timeoutSeconds}}"
+          }
+        ]
+      },
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "argocd-token"
+          }
+        ],
+        "retryLimit": 2,
+        "retryPolicy": "Always",
+        "retryBackoffDuration": "30s",
+        "retryBackoffFactor": 2
+      },
+      "position": {
+        "x": 520,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": {
+        "nodeId": "diff",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "approve",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": {
+        "nodeId": "approve",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "sync",
+        "port": "in"
+      }
+    }
+  ]
+}

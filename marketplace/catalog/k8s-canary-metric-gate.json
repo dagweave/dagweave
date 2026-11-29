@@ -1,0 +1,268 @@
+{
+  "workflowId": "k8s-canary-metric-gate",
+  "name": "Canary a new image, judge it on a Prometheus metric, then promote",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "namespace",
+      "value": "default",
+      "description": "Namespace of the Deployment"
+    },
+    {
+      "name": "deployment",
+      "description": "Deployment to roll the new image out to"
+    },
+    {
+      "name": "image",
+      "description": "New image, including its tag"
+    },
+    {
+      "name": "prometheusUrl",
+      "description": "Base URL of the Prometheus API, without a trailing slash"
+    },
+    {
+      "name": "errorRatioQuery",
+      "description": "PromQL that returns the canary's error ratio as a single value between 0 and 1"
+    },
+    {
+      "name": "maxErrorRatio",
+      "value": "0.01",
+      "description": "Highest error ratio the canary may show and still be promoted"
+    },
+    {
+      "name": "soakSeconds",
+      "value": "300",
+      "description": "How long the canary takes traffic before it is judged"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "canary",
+      "typeId": "run-container",
+      "name": "Deploy the canary",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\n# One extra replica with its own track label, so the Service sends it a share of the traffic next to the stable pods.\nkubectl -n \"$NAMESPACE\" get deployment \"$DEPLOYMENT\" -o json | jq --arg name \"$DEPLOYMENT-canary\" --arg image \"$IMAGE\" '{apiVersion: .apiVersion, kind: .kind, metadata: {name: $name, labels: ((.metadata.labels // {}) + {track: \"canary\"})}, spec: {replicas: 1, selector: {matchLabels: (.spec.selector.matchLabels + {track: \"canary\"})}, template: (.spec.template | .metadata.labels += {track: \"canary\"} | .spec.containers[0].image = $image)}}' | kubectl -n \"$NAMESPACE\" apply -f -\nkubectl -n \"$NAMESPACE\" rollout status \"deployment/$DEPLOYMENT-canary\" --timeout=5m\n"
+        ],
+        "env": [
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.parameters.namespace}}"
+          },
+          {
+            "name": "DEPLOYMENT",
+            "value": "{{workflow.parameters.deployment}}"
+          },
+          {
+            "name": "IMAGE",
+            "value": "{{workflow.parameters.image}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "soak",
+      "typeId": "run-container",
+      "name": "Let the canary take traffic",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "sleep \"$SOAK\"\n"
+        ],
+        "env": [
+          {
+            "name": "SOAK",
+            "value": "{{workflow.parameters.soakSeconds}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "judge",
+      "typeId": "run-container",
+      "name": "Judge the canary",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nresp=$(curl -fsS --get --data-urlencode \"query=$QUERY\" \"$PROMETHEUS_URL/api/v1/query\")\nvalue=$(printf '%s' \"$resp\" | jq -r '.data.result[0].value[1] // empty')\nif [ -z \"$value\" ]; then\n  echo \"the query returned no data, so the canary cannot be judged\"\n  exit 1\nfi\necho \"canary error ratio $value, limit $MAX\"\n# A NaN ratio compares false and fails the run.\nawk -v v=\"$value\" -v m=\"$MAX\" 'BEGIN { exit !(v + 0 <= m + 0) }'\n"
+        ],
+        "env": [
+          {
+            "name": "PROMETHEUS_URL",
+            "value": "{{workflow.parameters.prometheusUrl}}"
+          },
+          {
+            "name": "QUERY",
+            "value": "{{workflow.parameters.errorRatioQuery}}"
+          },
+          {
+            "name": "MAX",
+            "value": "{{workflow.parameters.maxErrorRatio}}"
+          }
+        ]
+      },
+      "advanced": {
+        "retryLimit": 3,
+        "retryPolicy": "Always",
+        "retryBackoffDuration": "10s",
+        "retryBackoffFactor": 2
+      },
+      "position": {
+        "x": 520,
+        "y": 0
+      }
+    },
+    {
+      "id": "promote",
+      "typeId": "run-container",
+      "name": "Promote the new image",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\ncontainer=$(kubectl -n \"$NAMESPACE\" get deployment \"$DEPLOYMENT\" -o jsonpath='{.spec.template.spec.containers[0].name}')\nkubectl -n \"$NAMESPACE\" set image \"deployment/$DEPLOYMENT\" \"$container=$IMAGE\"\nkubectl -n \"$NAMESPACE\" rollout status \"deployment/$DEPLOYMENT\" --timeout=10m\n"
+        ],
+        "env": [
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.parameters.namespace}}"
+          },
+          {
+            "name": "DEPLOYMENT",
+            "value": "{{workflow.parameters.deployment}}"
+          },
+          {
+            "name": "IMAGE",
+            "value": "{{workflow.parameters.image}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 780,
+        "y": 0
+      }
+    },
+    {
+      "id": "cleanup",
+      "typeId": "run-container",
+      "name": "Remove the canary",
+      "depends": "deploy-the-canary.Failed || judge-the-canary.Failed || promote-the-new-image.Succeeded || promote-the-new-image.Failed",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nkubectl -n \"$NAMESPACE\" delete deployment \"$DEPLOYMENT-canary\" --ignore-not-found\n"
+        ],
+        "env": [
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.parameters.namespace}}"
+          },
+          {
+            "name": "DEPLOYMENT",
+            "value": "{{workflow.parameters.deployment}}"
+          },
+          {
+            "name": "IMAGE",
+            "value": "{{workflow.parameters.image}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 1040,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": {
+        "nodeId": "canary",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "soak",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": {
+        "nodeId": "soak",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "judge",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e3",
+      "kind": "control",
+      "from": {
+        "nodeId": "judge",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "promote",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e4",
+      "kind": "control",
+      "from": {
+        "nodeId": "canary",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "cleanup",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e5",
+      "kind": "control",
+      "from": {
+        "nodeId": "judge",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "cleanup",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e6",
+      "kind": "control",
+      "from": {
+        "nodeId": "promote",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "cleanup",
+        "port": "in"
+      }
+    }
+  ]
+}

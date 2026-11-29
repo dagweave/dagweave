@@ -1,0 +1,76 @@
+{
+  "workflowId": "ml-hyperparameter-sweep",
+  "name": "Hyperparameter sweep",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "repoUrl",
+      "value": "https://github.com/example/ml-project.git",
+      "description": "Repository holding the training code under src/"
+    },
+    {
+      "name": "revision",
+      "value": "main",
+      "description": "Branch, tag or commit to check out"
+    },
+    {
+      "name": "image",
+      "value": "pytorch/pytorch:2.3.0-cuda12.1-cudnn8-runtime",
+      "description": "Image the training runs in"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "name": "Check out the repository",
+      "config": {
+        "repoUrl": "{{workflow.parameters.repoUrl}}",
+        "revision": "{{workflow.parameters.revision}}"
+      },
+      "position": { "x": -300, "y": 0 }
+    },
+    {
+      "id": "sweep",
+      "typeId": "run-container",
+      "name": "Train config",
+      "config": {
+        "image": "{{workflow.parameters.image}}",
+        "command": "python",
+        "args": ["-m", "src.train", "--lr", "{{item.lr}}", "--batch-size", "{{item.batchSize}}", "--epochs", "{{item.epochs}}"],
+        "workingDir": "/work"
+      },
+      "withItems": [
+        { "lr": "0.01", "batchSize": "32", "epochs": "10" },
+        { "lr": "0.001", "batchSize": "32", "epochs": "10" },
+        { "lr": "0.001", "batchSize": "64", "epochs": "20" },
+        { "lr": "0.0001", "batchSize": "64", "epochs": "20" }
+      ],
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "select",
+      "typeId": "run-script",
+      "name": "Select best run",
+      "config": {
+        "language": "python",
+        "source": "print('comparing validation scores across sweep runs and keeping the best checkpoint')"
+      },
+      "position": { "x": 300, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e0",
+      "kind": "data",
+      "from": { "nodeId": "checkout", "port": "repo" },
+      "to": { "nodeId": "sweep", "port": "repo" }
+    },
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": { "nodeId": "sweep", "port": "out" },
+      "to": { "nodeId": "select", "port": "in" }
+    }
+  ]
+}

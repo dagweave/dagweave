@@ -1,0 +1,96 @@
+{
+  "workflowId": "etl-postgres-dump-s3",
+  "name": "Postgres dump to object storage",
+  "kind": "CronWorkflow",
+  "cron": {
+    "schedule": "0 1 * * *",
+    "timezone": "Etc/UTC",
+    "concurrencyPolicy": "Forbid",
+    "successfulJobsHistoryLimit": 7,
+    "failedJobsHistoryLimit": 3
+  },
+  "params": [
+    {
+      "name": "databaseUrl",
+      "value": "postgres://app:PASSWORD@postgres:5432/app",
+      "description": "Postgres DSN to dump (host, port, credentials, database)"
+    },
+    {
+      "name": "bucket",
+      "value": "s3://my-backups/app",
+      "description": "Object-storage destination prefix for the dump"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "dump",
+      "typeId": "run-container",
+      "name": "pg_dump to a file",
+      "config": {
+        "image": "postgres:18.6-alpine",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\n# pg_dump refuses a server newer than itself, so the client here is the newest major.\nmkdir -p /work\npg_dump --format=custom --file=/work/dump \"$DATABASE_URL\"\n"
+        ],
+        "workingDir": "/work",
+        "env": [
+          {
+            "name": "DATABASE_URL",
+            "value": "{{workflow.parameters.databaseUrl}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "upload",
+      "typeId": "run-container",
+      "name": "Copy the dump to object storage",
+      "config": {
+        "image": "amazon/aws-cli:2.36.41",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\naws s3 cp /work/dump \"{{workflow.parameters.bucket}}/$(date +%Y-%m-%d).dump\"\n"
+        ],
+        "workingDir": "/work",
+        "env": [
+          {
+            "name": "AWS_ACCESS_KEY_ID",
+            "value": ""
+          },
+          {
+            "name": "AWS_SECRET_ACCESS_KEY",
+            "value": ""
+          },
+          {
+            "name": "AWS_DEFAULT_REGION",
+            "value": "us-east-1"
+          }
+        ]
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "data",
+      "from": {
+        "nodeId": "dump",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "upload",
+        "port": "repo"
+      }
+    }
+  ]
+}

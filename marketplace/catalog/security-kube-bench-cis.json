@@ -1,0 +1,145 @@
+{
+  "workflowId": "security-kube-bench-cis",
+  "name": "Run the CIS Kubernetes benchmark on a node",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "node",
+      "description": "Name of the node to benchmark"
+    },
+    {
+      "name": "targets",
+      "value": "node",
+      "description": "kube-bench targets to run: master, node, etcd, controlplane or policies, comma separated"
+    },
+    {
+      "name": "namespace",
+      "value": "kube-system",
+      "description": "Namespace the benchmark Job runs in. It needs hostPath volumes, so use one that allows them."
+    },
+    {
+      "name": "hostPID",
+      "value": "true",
+      "description": "Whether the benchmark pod sees the host's processes, which the process checks need. A run with no host access sets false."
+    },
+    {
+      "name": "exitCode",
+      "value": "1",
+      "description": "Exit code kube-bench returns when a check fails. 0 reports the findings and passes."
+    },
+    {
+      "name": "benchmark",
+      "value": "",
+      "description": "kube-bench benchmark to run, for example k3s-cis-1.8. Empty lets kube-bench pick one for the node."
+    },
+    {
+      "name": "volumes",
+      "value": "[{\"name\":\"var-lib-etcd\",\"hostPath\":{\"path\":\"/var/lib/etcd\"}},{\"name\":\"var-lib-kubelet\",\"hostPath\":{\"path\":\"/var/lib/kubelet\"}},{\"name\":\"etc-systemd\",\"hostPath\":{\"path\":\"/etc/systemd\"}},{\"name\":\"etc-kubernetes\",\"hostPath\":{\"path\":\"/etc/kubernetes\"}},{\"name\":\"usr-bin\",\"hostPath\":{\"path\":\"/usr/bin\"}}]",
+      "description": "Volumes of the benchmark pod, as a JSON list. The default reads the host's files."
+    },
+    {
+      "name": "volumeMounts",
+      "value": "[{\"name\":\"var-lib-etcd\",\"mountPath\":\"/var/lib/etcd\",\"readOnly\":true},{\"name\":\"var-lib-kubelet\",\"mountPath\":\"/var/lib/kubelet\",\"readOnly\":true},{\"name\":\"etc-systemd\",\"mountPath\":\"/etc/systemd\",\"readOnly\":true},{\"name\":\"etc-kubernetes\",\"mountPath\":\"/etc/kubernetes\",\"readOnly\":true},{\"name\":\"usr-bin\",\"mountPath\":\"/usr/local/mount-from-host/bin\",\"readOnly\":true}]",
+      "description": "Mounts of the benchmark container, as a JSON list."
+    }
+  ],
+  "nodes": [
+    {
+      "id": "scan",
+      "typeId": "k8s-resource",
+      "name": "Run kube-bench",
+      "config": {
+        "action": "create",
+        "manifest": "apiVersion: batch/v1\nkind: Job\nmetadata:\n  name: {{workflow.name}}\n  namespace: {{workflow.parameters.namespace}}\nspec:\n  backoffLimit: 0\n  template:\n    spec:\n      hostPID: {{workflow.parameters.hostPID}}\n      nodeName: {{workflow.parameters.node}}\n      restartPolicy: Never\n      containers:\n        - name: kube-bench\n          image: aquasec/kube-bench:v0.16.0\n          command: [\"kube-bench\"]\n          args: [\"run\", \"--targets\", \"{{workflow.parameters.targets}}\", \"--exit-code\", \"{{workflow.parameters.exitCode}}\", \"--benchmark={{workflow.parameters.benchmark}}\"]\n          volumeMounts: {{workflow.parameters.volumeMounts}}\n      volumes: {{workflow.parameters.volumes}}\n",
+        "successCondition": "status.succeeded > 0",
+        "failureCondition": "status.failed > 0"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "report",
+      "typeId": "run-container",
+      "name": "Print the findings",
+      "depends": "run-kube-bench.Succeeded || run-kube-bench.Failed",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nkubectl -n \"$NAMESPACE\" logs \"job/$JOB\"\n"
+        ],
+        "env": [
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.parameters.namespace}}"
+          },
+          {
+            "name": "JOB",
+            "value": "{{workflow.name}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "cleanup",
+      "typeId": "run-container",
+      "name": "Delete the Job",
+      "depends": "print-the-findings.Succeeded || print-the-findings.Failed",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nkubectl -n \"$NAMESPACE\" delete \"job/$JOB\" --ignore-not-found\n"
+        ],
+        "env": [
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.parameters.namespace}}"
+          },
+          {
+            "name": "JOB",
+            "value": "{{workflow.name}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 520,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": {
+        "nodeId": "scan",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "report",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": {
+        "nodeId": "report",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "cleanup",
+        "port": "in"
+      }
+    }
+  ]
+}

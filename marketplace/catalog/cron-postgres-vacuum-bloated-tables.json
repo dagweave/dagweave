@@ -1,0 +1,115 @@
+{
+  "workflowId": "cron-postgres-vacuum-bloated-tables",
+  "name": "Vacuum the Postgres tables that need it every week",
+  "kind": "CronWorkflow",
+  "cron": {
+    "schedule": "0 2 * * 0",
+    "timezone": "Etc/UTC",
+    "concurrencyPolicy": "Forbid",
+    "successfulJobsHistoryLimit": 7,
+    "failedJobsHistoryLimit": 3
+  },
+  "params": [
+    {
+      "name": "minDeadTuples",
+      "value": "10000",
+      "description": "Only tables with at least this many dead tuples are vacuumed"
+    },
+    {
+      "name": "maxTables",
+      "value": "20",
+      "description": "Most tables to vacuum in one run"
+    }
+  ],
+  "settings": {
+    "parallelism": 2
+  },
+  "nodes": [
+    {
+      "id": "find",
+      "typeId": "run-container",
+      "name": "Find tables with dead tuples",
+      "config": {
+        "image": "postgres:18.6-alpine",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nmkdir -p /tmp/dagweave\n# Names with unusual characters are skipped so each one can go straight into a VACUUM statement.\npsql \"$DATABASE_URL\" -At -c \"SELECT coalesce(json_agg(t), '[]') FROM (SELECT schemaname || '.' || relname AS t FROM pg_stat_user_tables WHERE n_dead_tup >= $MIN_DEAD_TUPLES AND schemaname || relname ~ '^[a-z0-9_]+$' ORDER BY n_dead_tup DESC LIMIT $MAX_TABLES) q\" | tr -d '\\n' > /tmp/dagweave/result\ncat /tmp/dagweave/result\n"
+        ],
+        "env": [
+          {
+            "name": "MIN_DEAD_TUPLES",
+            "value": "{{workflow.parameters.minDeadTuples}}"
+          },
+          {
+            "name": "MAX_TABLES",
+            "value": "{{workflow.parameters.maxTables}}"
+          }
+        ]
+      },
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "postgres-maintenance-credentials"
+          }
+        ]
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "vacuum",
+      "typeId": "run-container",
+      "name": "Vacuum and analyze one table",
+      "config": {
+        "image": "postgres:18.6-alpine",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\ncase \"$TABLE\" in *[!A-Za-z0-9_.]*|\"\") echo \"$TABLE must be a plain table name\"; exit 1;; esac\npsql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -c \"VACUUM (ANALYZE, VERBOSE) $TABLE\"\n"
+        ],
+        "env": [
+          {
+            "name": "TABLE",
+            "value": "{{item}}"
+          }
+        ]
+      },
+      "forEach": {
+        "items": "{{tasks.find-tables-with-dead-tuples.outputs.parameters.result}}"
+      },
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "postgres-maintenance-credentials"
+          }
+        ],
+        "retryLimit": 2,
+        "retryPolicy": "Always",
+        "retryBackoffDuration": "10s",
+        "retryBackoffFactor": 2,
+        "retryBackoffMaxDuration": "2m"
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": {
+        "nodeId": "find",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "vacuum",
+        "port": "in"
+      }
+    }
+  ]
+}

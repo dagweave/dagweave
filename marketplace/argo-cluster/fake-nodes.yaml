@@ -1,0 +1,37 @@
+apiVersion: v1
+kind: Node
+metadata:
+  name: fake-node-0
+  annotations:
+    kwok.x-k8s.io/node: fake
+    node.alpha.kubernetes.io/ttl: "0"
+  labels:
+    type: kwok
+    kubernetes.io/hostname: fake-node-0
+status:
+  allocatable: {cpu: "4", memory: 8Gi, pods: "110"}
+  capacity: {cpu: "4", memory: 8Gi, pods: "110"}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: app-1
+  namespace: default
+  ownerReferences:
+    - {apiVersion: apps/v1, kind: ReplicaSet, name: app, uid: 11111111-1111-1111-1111-111111111111, controller: true}
+spec:
+  nodeName: fake-node-0
+  containers:
+    - {name: app, image: fake}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: app-2
+  namespace: default
+  ownerReferences:
+    - {apiVersion: apps/v1, kind: ReplicaSet, name: app, uid: 11111111-1111-1111-1111-111111111111, controller: true}
+spec:
+  nodeName: fake-node-0
+  containers:
+    - {name: app, image: fake}

@@ -1,0 +1,20 @@
+name: cla
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  cla:
+    # Only on the public repo. Members and collaborators are covered by their own agreements.
+    if: ${{ !github.event.repository.private && !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) && !endsWith(github.event.pull_request.user.login, '[bot]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ./scripts/cla-check.sh "$AUTHOR"
+        env:
+          AUTHOR: ${{ github.event.pull_request.user.login }}

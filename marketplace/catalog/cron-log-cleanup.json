@@ -1,0 +1,37 @@
+{
+  "workflowId": "cron-log-cleanup",
+  "name": "Periodic object-storage cleanup with retention",
+  "kind": "CronWorkflow",
+  "cron": {
+    "schedule": "30 3 * * *",
+    "timezone": "Etc/UTC",
+    "concurrencyPolicy": "Forbid",
+    "startingDeadlineSeconds": 3600
+  },
+  "params": [
+    {
+      "name": "prefix",
+      "value": "s3://my-logs/app",
+      "description": "Object-storage prefix to prune"
+    },
+    {
+      "name": "retentionDays",
+      "value": "30",
+      "description": "Delete objects older than this many days"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "prune",
+      "typeId": "run-container",
+      "name": "Delete objects past retention",
+      "config": {
+        "image": "amazon/aws-cli:2.36.41",
+        "command": "bash",
+        "args": ["-c", "set -euo pipefail\np='{{workflow.parameters.prefix}}'\np=${p#s3://}\nbucket=${p%%/*}\nkey=''\n[ \"$p\" = \"$bucket\" ] || key=\"${p#*/}/\"\ncutoff=$(date -u -d '-{{workflow.parameters.retentionDays}} days' +%Y-%m-%dT%H:%M:%S)\n# The key is the whole rest of the line, so keys with spaces survive. An empty prefix prints None.\naws s3api list-objects-v2 --bucket \"$bucket\" --prefix \"$key\" --query 'Contents[].[LastModified,Key]' --output text |\nwhile IFS=$'\\t' read -r modified k; do\n  if [ \"$modified\" != None ] && [[ \"$modified\" < \"$cutoff\" ]]; then aws s3 rm \"s3://$bucket/$k\"; fi\ndone\n"]
+      },
+      "position": { "x": 0, "y": 0 }
+    }
+  ],
+  "edges": []
+}

@@ -1,0 +1,139 @@
+{
+  "workflowId": "dq-freshness-volume-duplicates",
+  "name": "Check a table is fresh, full and free of duplicates",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "table",
+      "description": "Table to check, e.g. public.events"
+    },
+    {
+      "name": "timestampColumn",
+      "value": "created_at",
+      "description": "Column holding when each row was written"
+    },
+    {
+      "name": "maxAgeHours",
+      "value": "24",
+      "description": "Newest row may be at most this many hours old"
+    },
+    {
+      "name": "minRows",
+      "value": "1",
+      "description": "Fewest rows the table may hold"
+    },
+    {
+      "name": "keyColumn",
+      "description": "Column that must be unique"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "fresh",
+      "typeId": "run-container",
+      "name": "Newest row is recent enough",
+      "config": {
+        "image": "postgres:18.6-alpine",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\ncase \"$TABLE\" in *[!A-Za-z0-9_.]*|\"\") echo \"$TABLE must be a plain table name\"; exit 1;; esac\ncase \"$TS_COLUMN\" in *[!A-Za-z0-9_.]*|\"\") echo \"$TS_COLUMN must be a plain table name\"; exit 1;; esac\nage=$(psql \"$DATABASE_URL\" -At -c \"SELECT coalesce(floor(extract(epoch FROM now() - max($TS_COLUMN)) / 3600), 999999) FROM $TABLE\")\necho \"newest row in $TABLE is $age hours old, limit $MAX_AGE_HOURS\"\n[ \"$age\" -le \"$MAX_AGE_HOURS\" ]\n"
+        ],
+        "env": [
+          {
+            "name": "TABLE",
+            "value": "{{workflow.parameters.table}}"
+          },
+          {
+            "name": "TS_COLUMN",
+            "value": "{{workflow.parameters.timestampColumn}}"
+          },
+          {
+            "name": "MAX_AGE_HOURS",
+            "value": "{{workflow.parameters.maxAgeHours}}"
+          }
+        ]
+      },
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "postgres-quality-credentials"
+          }
+        ]
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "volume",
+      "typeId": "run-container",
+      "name": "Table holds enough rows",
+      "config": {
+        "image": "postgres:18.6-alpine",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\ncase \"$TABLE\" in *[!A-Za-z0-9_.]*|\"\") echo \"$TABLE must be a plain table name\"; exit 1;; esac\nrows=$(psql \"$DATABASE_URL\" -At -c \"SELECT count(*) FROM $TABLE\")\necho \"$TABLE holds $rows rows, minimum $MIN_ROWS\"\n[ \"$rows\" -ge \"$MIN_ROWS\" ]\n"
+        ],
+        "env": [
+          {
+            "name": "TABLE",
+            "value": "{{workflow.parameters.table}}"
+          },
+          {
+            "name": "MIN_ROWS",
+            "value": "{{workflow.parameters.minRows}}"
+          }
+        ]
+      },
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "postgres-quality-credentials"
+          }
+        ]
+      },
+      "position": {
+        "x": 0,
+        "y": 160
+      }
+    },
+    {
+      "id": "unique",
+      "typeId": "run-container",
+      "name": "No key appears twice",
+      "config": {
+        "image": "postgres:18.6-alpine",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\ncase \"$TABLE\" in *[!A-Za-z0-9_.]*|\"\") echo \"$TABLE must be a plain table name\"; exit 1;; esac\ncase \"$KEY_COLUMN\" in *[!A-Za-z0-9_.]*|\"\") echo \"$KEY_COLUMN must be a plain table name\"; exit 1;; esac\ndupes=$(psql \"$DATABASE_URL\" -At -c \"SELECT count(*) FROM (SELECT $KEY_COLUMN FROM $TABLE GROUP BY $KEY_COLUMN HAVING count(*) > 1) d\")\necho \"$dupes keys appear more than once in $TABLE\"\n[ \"$dupes\" = 0 ]\n"
+        ],
+        "env": [
+          {
+            "name": "TABLE",
+            "value": "{{workflow.parameters.table}}"
+          },
+          {
+            "name": "KEY_COLUMN",
+            "value": "{{workflow.parameters.keyColumn}}"
+          }
+        ]
+      },
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "postgres-quality-credentials"
+          }
+        ]
+      },
+      "position": {
+        "x": 0,
+        "y": 320
+      }
+    }
+  ],
+  "edges": []
+}

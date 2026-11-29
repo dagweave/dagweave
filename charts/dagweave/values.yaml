@@ -1,0 +1,227 @@
+# The address people open dagweave on, with https and no path. The connector enrols
+# against it too, so it has to resolve and serve trusted TLS from inside the cluster.
+appUrl: ""
+# Where artifact bytes are served from. It must be a different host from appUrl, or an
+# artifact's HTML would run as the app. A subdomain of your own domain is fine, such as
+# content.example.com next to dagweave.example.com. The chart refuses the same host for both.
+artifactUrl: ""
+
+# The released images are public. To pull from a mirror that needs credentials, name a
+# dockerconfigjson Secret here and in connector.imagePullSecrets, which the connector reads.
+imagePullSecrets: []
+
+server:
+  image:
+    repository: ghcr.io/dagweave/oss/api
+    # Empty takes the chart appVersion.
+    tag: ""
+  # An existing Secret holding the Postgres URL, for example
+  # postgres://dagweave:<password>@postgres.db:5432/dagweave?sslmode=require
+  database:
+    secretName: dagweave-database
+    key: DATABASE_URL
+  # The first account, seeded at boot if it does not exist yet. It signs in with this
+  # password and invites everyone else from the Team screen.
+  admin:
+    email: ""
+    passwordSecretName: dagweave-admin
+    passwordKey: password
+  # The first team, which is the admin's. name replaces its default name at boot, until
+  # someone renames it in the app. With apiToken true the chart generates a team API token
+  # with every scope, kept in the <release>-generated Secret under team-api-token, for
+  # automation that calls /api/v1 or the MCP endpoint without a browser. The server adds
+  # it once. Revoke it in the app to end it; it is not added again.
+  team:
+    name: ""
+    apiToken: false
+  # Loki's base URL, for example http://loki-gateway.monitoring. The server writes run
+  # logs there under the owning team's tenant and reads them back under the same one.
+  lokiUrl: ""
+  # CIDRs whose X-Forwarded-For the server believes, usually the ingress controller's
+  # pod range. Empty trusts none, so every request counts against the controller's IP.
+  trustedProxies: ""
+  # Sign in with Google through your own OAuth client, as well as passwords. Leave
+  # clientId empty for passwords only. The OAuth client needs two redirect URIs:
+  # <appUrl>/api/auth/google/callback and <appUrl>/api/auth/sso/verify/callback.
+  # Only invited addresses can sign in, as with passwords.
+  #   kubectl create secret generic dagweave-google --from-literal=client-secret='<secret>'
+  google:
+    clientId: ""
+    secretName: dagweave-google
+    key: client-secret
+  # Your own GitHub App, so workflows can link to a repository, import from it, publish
+  # to it and run on its pushes. Leave appId empty to turn it off. The README section
+  # Connecting GitHub says how to register the App. The Secret holds three keys:
+  #   kubectl create secret generic dagweave-github --from-file=private-key=<app>.private-key.pem \
+  #     --from-literal=client-secret='<client secret>' --from-literal=webhook-secret='<webhook secret>'
+  github:
+    appId: ""
+    clientId: ""
+    secretName: dagweave-github
+  # Sign in through your own OpenID Connect provider (Okta, Entra ID, Keycloak, Dex).
+  # Leave issuer empty to turn it off. Register two redirect URIs on the client:
+  # <appUrl>/api/auth/oidc/callback and <appUrl>/api/auth/oidc/verify/callback.
+  # A team owner then sets it up under Team settings, Sign-in.
+  #   kubectl create secret generic dagweave-oidc --from-literal=client-secret='<secret>'
+  oidc:
+    issuer: ""
+    clientId: ""
+    # The sign-in button label, such as Okta.
+    name: ""
+    # Okta and Dex send groups only when asked for the groups scope. Entra sends
+    # them without one and refuses a scope it does not know. Add offline_access
+    # for a refresh token, which lets groups be read again between sign-ins.
+    scopes: "openid email profile"
+    groupsClaim: groups
+    secretName: dagweave-oidc
+    key: client-secret
+  # Sign in through your own SAML 2.0 identity provider (Entra ID, Okta, ADFS, Keycloak).
+  # Leave metadataUrl empty to turn it off. The identity provider imports
+  # <appUrl>/api/auth/saml/metadata, which names the entity ID, the ACS at
+  # <appUrl>/api/auth/saml/acs and the signing certificate. The key pair is yours:
+  #   openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj /CN=dagweave -keyout sp.key -out sp.crt
+  #   kubectl create secret tls dagweave-saml --cert=sp.crt --key=sp.key
+  saml:
+    # The identity provider's metadata URL, read once at startup.
+    metadataUrl: ""
+    # The sign-in button label, such as Entra ID.
+    name: ""
+    # Attribute names, matched against Name or FriendlyName.
+    groupsAttribute: groups
+    emailAttribute: email
+    secretName: dagweave-saml
+  # Any other server setting, as container env.
+  extraEnv: []
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+  # Traefik speaks plain HTTP/1.1 to a backend unless told otherwise, and the connector's
+  # status stream needs HTTP/2. ingress-nginx takes ingress.connectorAnnotations instead.
+  serviceAnnotations:
+    traefik.ingress.kubernetes.io/service.serversscheme: h2c
+
+web:
+  image:
+    repository: ghcr.io/dagweave/oss/web
+    tag: ""
+  extraEnv: []
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+
+# A Prometheus Operator ServiceMonitor for the server's /metrics, which counts requests, runs
+# by phase and connectors by state. Needs the monitoring.coreos.com CRDs, so it is off by default.
+# /metrics is on its own container and Service port (9464) that no Ingress or Gateway route points at.
+serviceMonitor:
+  enabled: false
+  # Where the ServiceMonitor goes when your Prometheus only watches one namespace. Empty is the release namespace.
+  namespace: ""
+  # Extra labels, such as the release label a kube-prometheus-stack selector looks for.
+  labels: {}
+  interval: 30s
+  scrapeTimeout: 10s
+
+ingress:
+  # Set false when gateway.enabled routes traffic in place of an Ingress.
+  enabled: true
+  className: ""
+  annotations: {}
+  # Added to annotations on the Ingress that carries only the connector's two RPC services.
+  # Those streams need HTTP/2 to the server and stay open for hours. On ingress-nginx:
+  #   nginx.ingress.kubernetes.io/backend-protocol: GRPC
+  #   nginx.ingress.kubernetes.io/service-upstream: "true"
+  #   nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+  #   nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+  # service-upstream is not optional. ingress-nginx reuses upstream connections by address.
+  # This Ingress goes to the Service's rpc port, and service-upstream sends it to the
+  # Service address in place of the pod's. Without that, an HTTP/2 connection meant for the
+  # connector can be handed to a browser request on the same pod, and that request fails.
+  connectorAnnotations: {}
+  # TLS Secrets for the two hosts. Leave a name empty when the controller terminates
+  # TLS some other way.
+  appTlsSecretName: ""
+  artifactTlsSecretName: ""
+
+# Gateway API routes in place of the Ingress, for a cluster that has a Gateway already.
+# The Gateway owns TLS, so it needs listeners for both appUrl and artifactUrl.
+# Set ingress.enabled false alongside this.
+gateway:
+  enabled: false
+  # Where the routes attach, for example:
+  #   - name: shared
+  #     namespace: gateway-system
+  parentRefs: []
+  # The route for artifactUrl. Set parentRefs here when that host is on another Gateway or
+  # listener; empty uses the parentRefs above. Set enabled false to route it yourself.
+  content:
+    enabled: true
+    parentRefs: []
+
+# helm test runs one workflow in this image, on the cluster the connector serves, to
+# prove a run end to end. The workflow needs sh and echo. Point it at a mirror if the
+# cluster cannot pull from Docker Hub.
+selftest:
+  image: busybox:1.37
+  # Submit only to this namespace. Empty tries each namespace the connector serves until
+  # one takes the run, since a namespace with submit off refuses it.
+  namespace: ""
+  # The service account the workflow runs as. Argo's executor needs it to create and patch
+  # workflowtaskresults. Empty uses the namespace's default account.
+  serviceAccountName: ""
+  # The team to run in, by name or id. Empty runs in the team the admin signs in to,
+  # which is the team that owns the install's connector.
+  team: ""
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 64Mi
+
+# Install the connector chart as a subchart. dagweave seeds this connector at boot and
+# both sides read one generated token, so it enrols without anyone pasting one.
+installConnector: true
+
+# The connector chart's own values. Its schema refuses keys it does not define.
+connector:
+  imagePullSecrets: []
+  enrollment:
+    # This chart creates the Secret, so the server can read the same token.
+    create: false
+    secretName: dagweave-connector-enrollment
+  connectorConfig:
+    # Must equal appUrl. The connector only talks TLS off the loopback.
+    dagweaveEndpoint: ""
+  # A Secret with a PEM bundle from your own CA, for certificates the public roots do not
+  # cover. The connector, the server and helm test trust it as well as the public roots.
+  # The connector needs it for appUrl. The server needs it for anything it reaches over
+  # TLS, such as Loki or Postgres.
+  #   kubectl create secret generic dagweave-ca --from-file=ca.crt=/path/to/ca.crt
+  dagweaveCA:
+    secretName: ""
+    key: ca.crt
+  # The connector version is this chart's to pin, so it does not move itself.
+  selfUpdate:
+    enabled: false
+  # The server runs the connector in its own process, so there is no connector pod. The
+  # server pod takes the connector's ServiceAccount, and the connector chart's Services
+  # select it by these labels. Set enabled to true to run the connector as its own
+  # Deployment instead, from the image below.
+  deployment:
+    enabled: false
+    podSelector:
+      app.kubernetes.io/name: dagweave
+      app.kubernetes.io/component: server
+  # The image for a connector Deployment, from the same connector commit the server embeds.
+  image:
+    tag: v0.17.0
+  logForwarder:
+    enabled: true
+  logs:
+    sink:
+      type: loki
+      loki:
+        # Ship through the connector's forwarder to the server, which writes to lokiUrl.
+        dagweaveHosted: true

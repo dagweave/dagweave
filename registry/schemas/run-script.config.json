@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Script",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["language", "source"],
+  "properties": {
+    "language": {
+      "type": "string",
+      "title": "Language",
+      "enum": ["bash", "sh", "python", "node"],
+      "default": "bash"
+    },
+    "source": {
+      "type": "string",
+      "title": "Script",
+      "description": "Runs against the working tree at /work",
+      "format": "textarea",
+      "minLength": 1
+    },
+    "params": {
+      "type": "array",
+      "title": "Inputs from other steps",
+      "description": "Name each value this step takes from another step. Each name adds an input on the step. Read it in the script as {{inputs.parameters.NAME}}, not {{tasks.OTHER.outputs.result}}.",
+      "items": { "type": "string" }
+    }
+  }
+}

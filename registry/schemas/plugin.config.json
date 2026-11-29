@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Plugin",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name"],
+  "properties": {
+    "name": {
+      "type": "string",
+      "title": "Plugin name",
+      "description": "The plugin key, e.g. \"hello\" or \"slack\".",
+      "minLength": 1
+    },
+    "config": {
+      "type": "string",
+      "title": "Config (JSON)",
+      "description": "The plugin's own configuration as a raw JSON object, e.g. {\"key\":\"value\"}."
+    }
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "workflowId": "http-poll-until-ready",
+  "name": "Poll an endpoint until ready",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "readyUrl",
+      "description": "Readiness endpoint that returns success once the resource is ready"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "poll",
+      "typeId": "http-request",
+      "name": "Poll readiness",
+      "config": {
+        "url": "{{workflow.parameters.readyUrl}}",
+        "method": "GET",
+        "timeoutSeconds": 10
+      },
+      "advanced": {
+        "retryLimit": 30,
+        "retryPolicy": "Always",
+        "retryBackoffDuration": "10s",
+        "retryBackoffFactor": 2,
+        "retryBackoffMaxDuration": "2m"
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "continue",
+      "typeId": "run-script",
+      "name": "Continue once ready",
+      "config": {
+        "language": "bash",
+        "source": "echo \"resource is ready: continuing the workflow\""
+      },
+      "position": { "x": 260, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": { "nodeId": "poll", "port": "out" },
+      "to": { "nodeId": "continue", "port": "in" }
+    }
+  ]
+}

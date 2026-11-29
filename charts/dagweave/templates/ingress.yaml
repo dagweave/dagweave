@@ -1,0 +1,100 @@
+{{- $fullname := include "dagweave.fullname" . }}
+{{- $app := include "dagweave.host" .Values.appUrl | splitList ":" | first }}
+{{- $art := include "dagweave.host" .Values.artifactUrl | splitList ":" | first }}
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $fullname }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dagweave.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if or .Values.ingress.appTlsSecretName .Values.ingress.artifactTlsSecretName }}
+  tls:
+    {{- with .Values.ingress.appTlsSecretName }}
+    - hosts: [{{ $app | quote }}]
+      secretName: {{ . }}
+    {{- end }}
+    {{- with .Values.ingress.artifactTlsSecretName }}
+    - hosts: [{{ $art | quote }}]
+      secretName: {{ . }}
+    {{- end }}
+  {{- end }}
+  rules:
+    # The api owns /api, and the connector's two RPC services below; web owns everything else.
+    # The web image bakes its own /api rewrite at build time, so it must never see these.
+    - host: {{ $app | quote }}
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $fullname }}-server
+                port:
+                  name: http
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $fullname }}-web
+                port:
+                  name: http
+    # Artifact bytes come from the server, which checks the Host matches artifactUrl.
+    - host: {{ $art | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $fullname }}-server
+                port:
+                  name: http
+{{- if not (include "dagweave.embedded" .) }}
+---
+# The connector's two RPC services, alone so ingress.connectorAnnotations can ask the
+# controller for HTTP/2 to the server without touching the web paths.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $fullname }}-connector
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dagweave.labels" . | nindent 4 }}
+  {{- with merge (deepCopy (.Values.ingress.connectorAnnotations | default dict)) (.Values.ingress.annotations | default dict) }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .Values.ingress.appTlsSecretName }}
+  tls:
+    - hosts: [{{ $app | quote }}]
+      secretName: {{ . }}
+  {{- end }}
+  rules:
+    - host: {{ $app | quote }}
+      http:
+        paths:
+          {{- range list "/dagweave.connector.v1.EnrollmentService" "/dagweave.connector.v1.ConnectorService" }}
+          - path: {{ . }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $fullname }}-server
+                port:
+                  name: rpc
+          {{- end }}
+{{- end }}
+{{- end }}

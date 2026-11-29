@@ -1,0 +1,167 @@
+{
+  "workflowId": "approval-terraform-plan-apply",
+  "name": "Terraform plan, approval, then apply",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "repoUrl",
+      "value": "https://github.com/example/infra.git",
+      "description": "Repository holding the Terraform configuration"
+    },
+    {
+      "name": "revision",
+      "value": "main",
+      "description": "Branch, tag, or commit SHA to plan from"
+    },
+    {
+      "name": "workingDir",
+      "value": ".",
+      "description": "Directory holding the configuration, relative to the repository root"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "name": "Check out the configuration",
+      "config": {
+        "repoUrl": "{{workflow.parameters.repoUrl}}",
+        "revision": "{{workflow.parameters.revision}}"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "plan",
+      "typeId": "run-container",
+      "name": "Plan the change",
+      "config": {
+        "image": "hashicorp/terraform:1.16.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\ncd \"/work/$TF_DIR\"\nterraform init -input=false\nterraform plan -input=false -out=tfplan\n# Apply reinstalls providers from the lock file, so they stay out of the artifact passed to it.\nrm -rf .terraform/providers\n"
+        ],
+        "workingDir": "/work",
+        "env": [
+          {
+            "name": "TF_DIR",
+            "value": "{{workflow.parameters.workingDir}}"
+          },
+          {
+            "name": "TF_IN_AUTOMATION",
+            "value": "1"
+          }
+        ]
+      },
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "terraform-credentials"
+          }
+        ]
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "approve",
+      "typeId": "approval",
+      "name": "Approve the plan",
+      "config": {},
+      "position": {
+        "x": 520,
+        "y": 0
+      }
+    },
+    {
+      "id": "apply",
+      "typeId": "run-container",
+      "name": "Apply the saved plan",
+      "config": {
+        "image": "hashicorp/terraform:1.16.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\ncd \"/work/$TF_DIR\"\nterraform init -input=false\n# This applies the plan that was approved. If the state has moved since, Terraform refuses the plan as stale.\nterraform apply -input=false tfplan\n"
+        ],
+        "workingDir": "/work",
+        "env": [
+          {
+            "name": "TF_DIR",
+            "value": "{{workflow.parameters.workingDir}}"
+          },
+          {
+            "name": "TF_IN_AUTOMATION",
+            "value": "1"
+          }
+        ]
+      },
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "terraform-credentials"
+          }
+        ]
+      },
+      "position": {
+        "x": 780,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "data",
+      "from": {
+        "nodeId": "checkout",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "plan",
+        "port": "repo"
+      }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": {
+        "nodeId": "plan",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "approve",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e3",
+      "kind": "control",
+      "from": {
+        "nodeId": "approve",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "apply",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e4",
+      "kind": "data",
+      "from": {
+        "nodeId": "plan",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "apply",
+        "port": "repo"
+      }
+    }
+  ]
+}

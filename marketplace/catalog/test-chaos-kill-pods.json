@@ -1,0 +1,210 @@
+{
+  "workflowId": "test-chaos-kill-pods",
+  "name": "Kill pods and check the service keeps answering",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "namespace",
+      "description": "Namespace of the Deployment"
+    },
+    {
+      "name": "deployment",
+      "description": "Deployment to disturb"
+    },
+    {
+      "name": "healthUrl",
+      "description": "URL probed during the disturbance. It must be reachable from inside the cluster."
+    },
+    {
+      "name": "podsToKill",
+      "value": "1",
+      "description": "Pods deleted at once"
+    },
+    {
+      "name": "probeSeconds",
+      "value": "60",
+      "description": "How long the probe runs"
+    },
+    {
+      "name": "maxFailures",
+      "value": "3",
+      "description": "Probes allowed to fail"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "baseline",
+      "typeId": "run-container",
+      "name": "Check it is healthy first",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nkubectl -n \"$NAMESPACE\" rollout status \"deployment/$DEPLOYMENT\" --timeout=5m\ncurl -fsS -o /dev/null --max-time 5 \"$HEALTH_URL\"\n"
+        ],
+        "env": [
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.parameters.namespace}}"
+          },
+          {
+            "name": "DEPLOYMENT",
+            "value": "{{workflow.parameters.deployment}}"
+          },
+          {
+            "name": "HEALTH_URL",
+            "value": "{{workflow.parameters.healthUrl}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "probe",
+      "typeId": "run-container",
+      "name": "Probe while pods are killed",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nfailures=0\nend=$(( $(date +%s) + PROBE_SECONDS ))\nwhile [ \"$(date +%s)\" -lt \"$end\" ]; do\n  curl -fsS -o /dev/null --max-time 2 \"$HEALTH_URL\" || failures=$((failures + 1))\n  sleep 1\ndone\necho \"$failures probes failed, $MAX_FAILURES allowed\"\n[ \"$failures\" -le \"$MAX_FAILURES\" ]\n"
+        ],
+        "env": [
+          {
+            "name": "HEALTH_URL",
+            "value": "{{workflow.parameters.healthUrl}}"
+          },
+          {
+            "name": "PROBE_SECONDS",
+            "value": "{{workflow.parameters.probeSeconds}}"
+          },
+          {
+            "name": "MAX_FAILURES",
+            "value": "{{workflow.parameters.maxFailures}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "kill",
+      "typeId": "run-container",
+      "name": "Delete pods at random",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nsleep 5\nselector=$(kubectl -n \"$NAMESPACE\" get \"deployment/$DEPLOYMENT\" -o json | jq -r '.spec.selector.matchLabels | to_entries | map(.key + \"=\" + .value) | join(\",\")')\nkubectl -n \"$NAMESPACE\" get pods -l \"$selector\" -o name | awk 'BEGIN { srand() } { print rand() \"\\t\" $0 }' | sort | cut -f2 | head -n \"$PODS_TO_KILL\" > /tmp/victims\ncat /tmp/victims\nxargs -r kubectl -n \"$NAMESPACE\" delete --wait=false < /tmp/victims\n"
+        ],
+        "env": [
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.parameters.namespace}}"
+          },
+          {
+            "name": "DEPLOYMENT",
+            "value": "{{workflow.parameters.deployment}}"
+          },
+          {
+            "name": "PODS_TO_KILL",
+            "value": "{{workflow.parameters.podsToKill}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 260,
+        "y": 160
+      }
+    },
+    {
+      "id": "recover",
+      "typeId": "run-container",
+      "name": "Wait for it to recover",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nkubectl -n \"$NAMESPACE\" rollout status \"deployment/$DEPLOYMENT\" --timeout=5m\ncurl -fsS -o /dev/null --max-time 5 \"$HEALTH_URL\"\n"
+        ],
+        "env": [
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.parameters.namespace}}"
+          },
+          {
+            "name": "DEPLOYMENT",
+            "value": "{{workflow.parameters.deployment}}"
+          },
+          {
+            "name": "HEALTH_URL",
+            "value": "{{workflow.parameters.healthUrl}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 520,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": {
+        "nodeId": "baseline",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "probe",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": {
+        "nodeId": "baseline",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "kill",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e3",
+      "kind": "control",
+      "from": {
+        "nodeId": "probe",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "recover",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e4",
+      "kind": "control",
+      "from": {
+        "nodeId": "kill",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "recover",
+        "port": "in"
+      }
+    }
+  ]
+}

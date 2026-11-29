@@ -1,0 +1,4 @@
+# The label pair build.yml targets: the org-level self-hosted NixOS runner.
+self-hosted-runner:
+  labels:
+    - nixos

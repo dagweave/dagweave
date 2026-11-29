@@ -1,0 +1,129 @@
+{
+  "workflowId": "release-github-release",
+  "name": "Publish a GitHub release with generated notes",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "repository",
+      "description": "Repository as owner/name"
+    },
+    {
+      "name": "tag",
+      "description": "Existing tag to release, e.g. v1.4.0"
+    },
+    {
+      "name": "prerelease",
+      "value": "false",
+      "description": "Mark the release as a pre-release: true or false"
+    },
+    {
+      "name": "apiUrl",
+      "value": "https://api.github.com",
+      "description": "GitHub API base URL. Change it for GitHub Enterprise Server."
+    }
+  ],
+  "nodes": [
+    {
+      "id": "check",
+      "typeId": "run-container",
+      "name": "Check the tag",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\ncode() { curl -s -o /dev/null -w '%{http_code}' -H \"Authorization: Bearer $GITHUB_TOKEN\" -H \"Accept: application/vnd.github+json\" \"$1\"; }\nif [ \"$(code \"$API/repos/$REPO/git/ref/tags/$TAG\")\" != 200 ]; then\n  echo \"tag $TAG does not exist in $REPO\"\n  exit 1\nfi\n# A second release for the same tag would be refused, so stop with a clearer reason.\nif [ \"$(code \"$API/repos/$REPO/releases/tags/$TAG\")\" = 200 ]; then\n  echo \"$TAG already has a release\"\n  exit 1\nfi\n"
+        ],
+        "env": [
+          {
+            "name": "REPO",
+            "value": "{{workflow.parameters.repository}}"
+          },
+          {
+            "name": "TAG",
+            "value": "{{workflow.parameters.tag}}"
+          },
+          {
+            "name": "PRERELEASE",
+            "value": "{{workflow.parameters.prerelease}}"
+          },
+          {
+            "name": "API",
+            "value": "{{workflow.parameters.apiUrl}}"
+          }
+        ]
+      },
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "github-token"
+          }
+        ],
+        "retryLimit": 2,
+        "retryPolicy": "Always",
+        "retryBackoffDuration": "10s",
+        "retryBackoffFactor": 2
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "release",
+      "typeId": "run-container",
+      "name": "Create the release",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nbody=$(jq -n --arg tag \"$TAG\" --argjson pre \"$PRERELEASE\" '{tag_name: $tag, name: $tag, generate_release_notes: true, prerelease: $pre}')\ncurl -fsS -X POST -H \"Authorization: Bearer $GITHUB_TOKEN\" -H \"Accept: application/vnd.github+json\" -d \"$body\" \"$API/repos/$REPO/releases\" | jq -r '.html_url'\n"
+        ],
+        "env": [
+          {
+            "name": "REPO",
+            "value": "{{workflow.parameters.repository}}"
+          },
+          {
+            "name": "TAG",
+            "value": "{{workflow.parameters.tag}}"
+          },
+          {
+            "name": "PRERELEASE",
+            "value": "{{workflow.parameters.prerelease}}"
+          },
+          {
+            "name": "API",
+            "value": "{{workflow.parameters.apiUrl}}"
+          }
+        ]
+      },
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "github-token"
+          }
+        ]
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": {
+        "nodeId": "check",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "release",
+        "port": "in"
+      }
+    }
+  ]
+}

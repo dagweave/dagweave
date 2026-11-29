@@ -1,0 +1,104 @@
+{
+  "workflowId": "ci-build-test-deploy",
+  "name": "Test a repo and deploy it if it passes",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "repoUrl",
+      "value": "https://github.com/example/app.git",
+      "description": "Application repository to build"
+    },
+    {
+      "name": "revision",
+      "value": "main",
+      "description": "Branch, tag, or commit SHA to build"
+    },
+    {
+      "name": "image",
+      "value": "ghcr.io/example/app",
+      "description": "Image repository to deploy"
+    },
+    {
+      "name": "imageTag",
+      "value": "",
+      "description": "Tag of the image to deploy. Empty uses the revision."
+    },
+    {
+      "name": "namespace",
+      "value": "default",
+      "description": "Namespace to deploy into"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "config": {
+        "repoUrl": "{{workflow.parameters.repoUrl}}",
+        "revision": "{{workflow.parameters.revision}}"
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "build",
+      "typeId": "run-container",
+      "name": "Build image",
+      "config": {
+        "image": "node:20-alpine",
+        "command": "sh",
+        "args": ["-c", "npm ci && npm run build"],
+        "workingDir": "/work"
+      },
+      "position": { "x": 240, "y": 0 }
+    },
+    {
+      "id": "test",
+      "typeId": "run-container",
+      "name": "Run tests",
+      "config": {
+        "image": "node:20-alpine",
+        "command": "sh",
+        "args": ["-c", "npm test"],
+        "workingDir": "/work"
+      },
+      "position": { "x": 480, "y": 0 }
+    },
+    {
+      "id": "deploy",
+      "typeId": "run-container",
+      "name": "Deploy to cluster",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": ["-c", "set -eu\nkubectl -n \"$NAMESPACE\" apply -f - <<EOF\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: app\n  labels:\n    app: app\nspec:\n  replicas: 2\n  selector:\n    matchLabels:\n      app: app\n  template:\n    metadata:\n      labels:\n        app: app\n    spec:\n      containers:\n        - name: app\n          image: $IMAGE:${IMAGE_TAG:-$REVISION}\nEOF\nkubectl -n \"$NAMESPACE\" rollout status deployment/app --timeout=5m\n"],
+        "env": [
+          { "name": "NAMESPACE", "value": "{{workflow.parameters.namespace}}" },
+          { "name": "IMAGE", "value": "{{workflow.parameters.image}}" },
+          { "name": "REVISION", "value": "{{workflow.parameters.revision}}" },
+          { "name": "IMAGE_TAG", "value": "{{workflow.parameters.imageTag}}" }
+        ]
+      },
+      "position": { "x": 720, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "data",
+      "from": { "nodeId": "checkout", "port": "repo" },
+      "to": { "nodeId": "build", "port": "repo" }
+    },
+    {
+      "id": "e2",
+      "kind": "data",
+      "from": { "nodeId": "build", "port": "repo" },
+      "to": { "nodeId": "test", "port": "repo" }
+    },
+    {
+      "id": "e3",
+      "kind": "control",
+      "from": { "nodeId": "test", "port": "out" },
+      "to": { "nodeId": "deploy", "port": "in" }
+    }
+  ]
+}

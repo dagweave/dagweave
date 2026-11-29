@@ -1,0 +1,71 @@
+{
+  "workflowId": "http-api-orchestration",
+  "name": "Authenticate, then call a protected API",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "authUrl",
+      "description": "Endpoint that returns an access token"
+    },
+    {
+      "name": "credentials",
+      "description": "Form-encoded credentials posted to the auth endpoint"
+    },
+    {
+      "name": "apiUrl",
+      "description": "Protected resource to read once authenticated"
+    },
+    {
+      "name": "forwardUrl",
+      "description": "Where the fetched payload is forwarded"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "auth",
+      "typeId": "http-request",
+      "config": {
+        "url": "{{workflow.parameters.authUrl}}",
+        "method": "POST",
+        "body": "{{workflow.parameters.credentials}}",
+        "timeoutSeconds": 20
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "fetch",
+      "typeId": "http-request",
+      "config": {
+        "url": "{{workflow.parameters.apiUrl}}?access_token={{tasks.auth.outputs.result}}",
+        "method": "GET",
+        "timeoutSeconds": 20
+      },
+      "position": { "x": 260, "y": 0 }
+    },
+    {
+      "id": "forward",
+      "typeId": "http-request",
+      "config": {
+        "url": "{{workflow.parameters.forwardUrl}}",
+        "method": "POST",
+        "body": "{{tasks.fetch.outputs.result}}",
+        "timeoutSeconds": 20
+      },
+      "position": { "x": 520, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": { "nodeId": "auth", "port": "out" },
+      "to": { "nodeId": "fetch", "port": "in" }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": { "nodeId": "fetch", "port": "out" },
+      "to": { "nodeId": "forward", "port": "in" }
+    }
+  ]
+}

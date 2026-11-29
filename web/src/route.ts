@@ -1,0 +1,62 @@
+// Pages with a path of their own. Each path serves the same editor (web/app),
+// which stays mounted and reads the path back, so a refresh or a shared link
+// opens the page and not just the canvas.
+export type Route =
+  | { page: "editor" }
+  // phase and connector narrow the list, so a count elsewhere can link to what it counted.
+  | { page: "runs"; phase?: string; connector?: string }
+  // step opens the run on one of its steps; /runs/<id>?node=<id> is read the same way.
+  | { page: "run"; runId: string; step?: string }
+  // workflow opens the team's triggers filtered to that workflow's.
+  | { page: "triggers"; workflow?: string }
+  | { page: "analysis" }
+  // The live Argo templates and cron workflows on a connected cluster.
+  | { page: "resources" }
+  // Opens that workflow in the editor, for a link from a run, an email or a check.
+  | { page: "workflow"; workflowId: string }
+  | { page: "settings"; pane?: string };
+
+// The Clusters page is a settings pane in the URL and its own panel on screen.
+export const CLUSTERS_PANE = "clusters";
+
+export function parseRoute(pathname: string, search = ""): Route {
+  const parts = pathname.split("/").filter(Boolean).map(decodeURIComponent);
+  const [head, arg, extra] = parts;
+  const q = new URLSearchParams(search);
+  if (head === "runs" && extra === undefined) {
+    if (arg) return { page: "run", runId: arg, step: q.get("node") ?? q.get("step") ?? undefined };
+    return { page: "runs", phase: q.get("phase") ?? undefined, connector: q.get("connector") ?? undefined };
+  }
+  if (head === "analysis" && arg === undefined) return { page: "analysis" };
+  if (head === "triggers" && arg === undefined) return { page: "triggers", workflow: q.get("workflow") ?? undefined };
+  if (head === "resources" && arg === undefined) return { page: "resources" };
+  if (head === "workflows" && arg && extra === undefined) return { page: "workflow", workflowId: arg };
+  if (head === "settings" && extra === undefined) return { page: "settings", pane: arg };
+  return { page: "editor" };
+}
+
+export function routePath(r: Route): string {
+  switch (r.page) {
+    case "runs": {
+      const q = new URLSearchParams();
+      if (r.phase) q.set("phase", r.phase);
+      if (r.connector) q.set("connector", r.connector);
+      const qs = q.toString();
+      return qs ? `/runs?${qs}` : "/runs";
+    }
+    case "run":
+      return `/runs/${encodeURIComponent(r.runId)}${r.step ? `?step=${encodeURIComponent(r.step)}` : ""}`;
+    case "triggers":
+      return r.workflow ? `/triggers?workflow=${encodeURIComponent(r.workflow)}` : "/triggers";
+    case "analysis":
+      return "/analysis";
+    case "resources":
+      return "/resources";
+    case "workflow":
+      return `/workflows/${encodeURIComponent(r.workflowId)}`;
+    case "settings":
+      return r.pane ? `/settings/${encodeURIComponent(r.pane)}` : "/settings";
+    default:
+      return "/";
+  }
+}

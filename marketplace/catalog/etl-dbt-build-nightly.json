@@ -1,0 +1,121 @@
+{
+  "workflowId": "etl-dbt-build-nightly",
+  "name": "Build and test dbt models every night",
+  "kind": "CronWorkflow",
+  "cron": {
+    "schedule": "0 3 * * *",
+    "timezone": "Etc/UTC",
+    "concurrencyPolicy": "Forbid",
+    "successfulJobsHistoryLimit": 7,
+    "failedJobsHistoryLimit": 3
+  },
+  "params": [
+    {
+      "name": "repoUrl",
+      "value": "https://github.com/example/analytics.git",
+      "description": "Repository holding the dbt project"
+    },
+    {
+      "name": "revision",
+      "value": "main",
+      "description": "Branch, tag, or commit SHA to build"
+    },
+    {
+      "name": "projectDir",
+      "value": ".",
+      "description": "Directory holding dbt_project.yml, relative to the repository root"
+    },
+    {
+      "name": "target",
+      "value": "prod",
+      "description": "Target in profiles.yml to build against"
+    },
+    {
+      "name": "dbtImage",
+      "value": "ghcr.io/dbt-labs/dbt-postgres:1.9.0",
+      "description": "dbt image for your warehouse's adapter, e.g. ghcr.io/dbt-labs/dbt-snowflake"
+    }
+  ],
+  "settings": {
+    "volumes": [
+      {
+        "name": "dbt-profiles",
+        "source": {
+          "secret": {
+            "secretName": "dbt-profiles"
+          }
+        }
+      }
+    ]
+  },
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "name": "Check out the dbt project",
+      "config": {
+        "repoUrl": "{{workflow.parameters.repoUrl}}",
+        "revision": "{{workflow.parameters.revision}}"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "build",
+      "typeId": "run-container",
+      "name": "dbt build",
+      "config": {
+        "image": "{{workflow.parameters.dbtImage}}",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\ncd \"/work/$PROJECT_DIR\"\ndbt deps\n# build runs seeds, models, snapshots and tests in dependency order, so a failing test stops the models built on top of it.\ndbt build --target \"$TARGET\"\n"
+        ],
+        "workingDir": "/work",
+        "env": [
+          {
+            "name": "PROJECT_DIR",
+            "value": "{{workflow.parameters.projectDir}}"
+          },
+          {
+            "name": "TARGET",
+            "value": "{{workflow.parameters.target}}"
+          },
+          {
+            "name": "DBT_PROFILES_DIR",
+            "value": "/etc/dbt"
+          }
+        ]
+      },
+      "advanced": {
+        "volumeMounts": [
+          {
+            "name": "dbt-profiles",
+            "mountPath": "/etc/dbt",
+            "readOnly": true
+          }
+        ]
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "data",
+      "from": {
+        "nodeId": "checkout",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "build",
+        "port": "repo"
+      }
+    }
+  ]
+}

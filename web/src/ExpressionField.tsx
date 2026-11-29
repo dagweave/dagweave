@@ -1,0 +1,279 @@
+"use client";
+
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { stringify as stringifyYaml } from "yaml";
+import { api } from "./api";
+import { ExpressionEditor } from "./ExpressionEditor";
+import { complete, namesIn, snippets } from "./expressionWords";
+import type { PastRun } from "./pastRunValues";
+import type { ExpressionAnswer, ExpressionKind, ExpressionProblem, ExpressionScope, ExpressionVocabulary } from "./types";
+
+let vocabulary: Promise<ExpressionVocabulary | null> | null = null;
+function loadVocabulary(): Promise<ExpressionVocabulary | null> {
+  vocabulary ??= api.expressionVocabulary().catch(() => {
+    vocabulary = null;
+    return null;
+  });
+  return vocabulary;
+}
+
+const DEPENDS_RESULTS = ["Succeeded", "Failed", "Errored", "Skipped", "Omitted", "Daemoned"];
+
+type Props = {
+  kind: ExpressionKind;
+  value: string;
+  onChange: (value: string) => void;
+  scope: ExpressionScope;
+  label: string;
+  placeholder: string;
+  dark: boolean;
+  // Sample values to start Try it from, such as each parameter's default.
+  defaults: Record<string, string>;
+  loadPastRun?: () => Promise<PastRun | null>;
+  // The plain box's own helpers, such as the step output picker.
+  children?: ReactNode;
+  // Draws the edge that makes a named step run first, when a problem names one.
+  onRunAfter?: (step: string) => void;
+};
+
+// One expression field on a step: the plain box and a sentence when it won't
+// parse. The builder adds suggestions, snippets, the Argo text and Try it.
+export function ExpressionField(props: Props) {
+  const { kind, value, onChange, scope, label, placeholder, dark, children, onRunAfter } = props;
+  const [open, setOpen] = useState(false);
+  const [checked, setProblem] = useState<ExpressionProblem | null>(null);
+  const problem = value.trim() ? checked : null;
+  const [vocab, setVocab] = useState<ExpressionVocabulary | null>(null);
+  const scopeKey = JSON.stringify(scope);
+
+  // Checked a moment after typing stops, so each keystroke doesn't make a request.
+  useEffect(() => {
+    if (!value.trim()) return;
+    const abort = new AbortController();
+    const t = window.setTimeout(() => {
+      api
+        .checkExpression({ kind, text: value, scope: JSON.parse(scopeKey) as ExpressionScope }, abort.signal)
+        .then((a) => setProblem(a.ok ? null : (a.problem ?? null)))
+        .catch(() => {});
+    }, 300);
+    return () => {
+      window.clearTimeout(t);
+      abort.abort();
+    };
+  }, [kind, value, scopeKey]);
+
+  useEffect(() => {
+    if (open) void loadVocabulary().then(setVocab);
+  }, [open]);
+
+  const toggle = () => {
+    setOpen((o) => !o);
+  };
+
+  return (
+    <div className="expr-field">
+      <div className="expr-field-row">
+        {open ? (
+          <ExpressionEditor
+            value={value}
+            onChange={onChange}
+            complete={(text, pos, explicit) => complete(kind, text, pos, scope, vocab, explicit)}
+            problem={problem}
+            dark={dark}
+            placeholder={placeholder}
+            label={label}
+          />
+        ) : (
+          <input
+            className="foreach-items"
+            aria-label={label}
+            value={value}
+            placeholder={placeholder}
+            aria-invalid={problem ? true : undefined}
+            onChange={(e) => onChange(e.target.value)}
+          />
+        )}
+        <button
+          type="button"
+          className="expr-builder-toggle"
+          aria-pressed={open}
+          aria-label={open ? `Close the builder for ${label}` : `Open the builder for ${label}`}
+          onClick={toggle}
+        >
+          {open ? "Plain box" : "Builder"}
+        </button>
+      </div>
+      {problem && (
+        <p className="expr-error" role="alert">
+          {problem.message}
+          {problem.after && onRunAfter && (
+            <>
+              {" "}
+              <button type="button" className="expr-run-after" onClick={() => onRunAfter(problem.after!)}>
+                Run after {problem.after}
+              </button>
+            </>
+          )}
+        </p>
+      )}
+      {children}
+      {open && <BuilderPanel {...props} vocab={vocab} />}
+    </div>
+  );
+}
+
+function BuilderPanel({
+  kind,
+  value,
+  onChange,
+  scope,
+  defaults,
+  loadPastRun,
+  vocab,
+}: Props & { vocab: ExpressionVocabulary | null }) {
+  const argo = useMemo(() => {
+    const text = kind === "depends" && !value.trim() ? [...scope.wired].sort().join(" && ") : value.trim();
+    return text ? stringifyYaml({ [kind]: text }).trimEnd() : `# No ${kind} set.`;
+  }, [kind, value, scope.wired]);
+
+  return (
+    <div className="expr-builder">
+      <div className="expr-snippets" role="group" aria-label="Snippets">
+        {snippets(scope)
+          .filter((s) => s.kinds.includes(kind))
+          .map((s) => (
+            <button key={s.id} type="button" className="expr-snippet" title={s.text} onClick={() => onChange(s.text)}>
+              {s.label}
+            </button>
+          ))}
+      </div>
+      <div className="expr-argo">
+        <span className="expr-argo-label">Argo gets</span>
+        <pre data-testid="expr-argo">{argo}</pre>
+      </div>
+      <TryIt kind={kind} value={value} scope={scope} defaults={defaults} loadPastRun={loadPastRun} vocab={vocab} />
+    </div>
+  );
+}
+
+function TryIt({
+  kind,
+  value,
+  scope,
+  defaults,
+  loadPastRun,
+  vocab,
+}: Pick<Props, "kind" | "value" | "scope" | "defaults" | "loadPastRun"> & { vocab: ExpressionVocabulary | null }) {
+  const names = useMemo(() => namesIn(kind, value, scope, vocab), [kind, value, scope, vocab]);
+  const [sample, setSample] = useState<Record<string, string>>({});
+  const [past, setPast] = useState<PastRun | null>(null);
+  const [answered, setAnswered] = useState<{ text: string; answer: ExpressionAnswer } | null>(null);
+  const answer = answered?.text === value ? answered.answer : null;
+  const setAnswer = (a: ExpressionAnswer) => setAnswered({ text: value, answer: a });
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    loadPastRun?.()
+      .then((p) => live && setPast(p))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [loadPastRun]);
+
+  const valueOf = (n: string) => sample[n] ?? (kind === "depends" ? "Succeeded" : (defaults[n] ?? ""));
+
+  const usePast = () => {
+    if (!past) return;
+    const next: Record<string, string> = {};
+    for (const n of names) {
+      const v = kind === "depends" ? past.values[`tasks.${n}.status`]?.replace(/^Error$/, "Errored") : past.values[n];
+      if (v !== undefined) next[n] = v;
+    }
+    setSample((s) => ({ ...s, ...next }));
+  };
+
+  const run = async () => {
+    setBusy(true);
+    try {
+      const s: Record<string, string> = {};
+      for (const n of names) s[n] = valueOf(n);
+      setAnswer(await api.evaluateExpression({ kind, text: value, scope, sample: s }));
+    } catch {
+      setAnswer({ ok: false, problem: { message: "Try it isn't answering. Try again in a moment.", from: 0, to: 0 } });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <details className="expr-try">
+      <summary>Try it</summary>
+      {names.length === 0 ? (
+        <p className="foreach-hint">This uses no values, so Try it runs it as it is.</p>
+      ) : (
+        <div className="expr-try-values">
+          {names.map((n) => (
+            <label key={n} className="expr-try-value">
+              <span>
+                {n}
+                {Object.entries(scope.ports ?? {})
+                  .filter(([, src]) => src === n)
+                  .map(([port]) => (
+                    <em key={port} className="expr-try-wired">
+                      {" "}
+                      wired into {port}
+                    </em>
+                  ))}
+              </span>
+              {kind === "depends" ? (
+                <select className="foreach-select" value={valueOf(n)} onChange={(e) => setSample((s) => ({ ...s, [n]: e.target.value }))}>
+                  {DEPENDS_RESULTS.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  className="foreach-items"
+                  value={valueOf(n)}
+                  placeholder="sample value"
+                  onChange={(e) => setSample((s) => ({ ...s, [n]: e.target.value }))}
+                />
+              )}
+            </label>
+          ))}
+        </div>
+      )}
+      <div className="expr-try-actions">
+        {past && names.length > 0 && (
+          <button type="button" className="expr-snippet" onClick={usePast}>
+            Use values from {past.label}
+          </button>
+        )}
+        <button type="button" className="expr-try-run" disabled={busy || !value.trim()} onClick={() => void run()}>
+          {busy ? "Trying…" : "Try it"}
+        </button>
+      </div>
+      {answer?.ok && answer.result && (
+        <div className="expr-result" data-testid="expr-result">
+          <p>
+            Result: <code>{answer.result.value}</code> <span className="expr-result-type">({answer.result.type})</span>
+          </p>
+          {answer.result.resolved !== undefined && answer.result.resolved !== answer.result.value && (
+            <p className="foreach-hint">
+              Argo reads <code>{answer.result.resolved}</code>
+            </p>
+          )}
+        </div>
+      )}
+      {answer && !answer.ok && answer.problem && (
+        <p className="expr-error" role="alert">
+          {answer.problem.message}
+        </p>
+      )}
+    </details>
+  );
+}

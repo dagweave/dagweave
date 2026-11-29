@@ -1,0 +1,35 @@
+
+
+# Dev environment
+/.direnv/
+/result
+*.out
+# `make e2e-api`: the API binary the browser image's e2e step is handed.
+/.e2e-api
+.claude/worktrees/
+
+.beads/proxieddb/
+
+# Track the issue DB export. A global gitignore may ignore '.beads/' entirely, so
+# re-include the directory here to track its export (issues.jsonl). The Dolt store
+# (embeddeddolt/, backup/, runtime locks) stays ignored via .beads/.gitignore.
+!.beads/
+!.beads/issues.jsonl
+!.beads/config.yaml
+!.beads/metadata.json
+.beads/interactions.jsonl
+.beads/hooks/
+.beads/README.md
+.agents/
+.codex/
+scratch-ui/
+
+# Machine-local credentials, never committed. See .envrc.
+.envrc.local
+
+# go build ./cmd/server/ drops the binary here, and git add -A takes it.
+/server
+
+# Written from catalog/PINNED_SHA by every build, so a Renovate bump of the pin is the whole change.
+/catalog-site/
+/catalog-pack/

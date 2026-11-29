@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Run Container",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["image"],
+  "properties": {
+    "image": {
+      "type": "string",
+      "title": "Image",
+      "description": "Container image to run against the working tree at /work",
+      "minLength": 1
+    },
+    "command": {
+      "type": "string",
+      "title": "Command",
+      "description": "Entrypoint override (leave empty to use the image's default)"
+    },
+    "args": {
+      "type": "array",
+      "title": "Args",
+      "items": { "type": "string" }
+    },
+    "workingDir": {
+      "type": "string",
+      "title": "Working Directory",
+      "default": "/work"
+    },
+    "env": {
+      "type": "array",
+      "title": "Environment",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "value"],
+        "properties": {
+          "name": { "type": "string" },
+          "value": { "type": "string" }
+        }
+      }
+    },
+    "resultPath": {
+      "type": "string",
+      "title": "Result File",
+      "description": "File the container writes to expose as the 'result' output for downstream fan-out (withParam) or conditions. Defaults to /tmp/dagweave/result; empty if unused."
+    },
+    "params": {
+      "type": "array",
+      "title": "Inputs from other steps",
+      "description": "Name each value this step takes from another step. Each name adds an input on the step. Read it in args or env as {{inputs.parameters.NAME}}, not {{tasks.OTHER.outputs.result}}.",
+      "items": { "type": "string" }
+    }
+  }
+}

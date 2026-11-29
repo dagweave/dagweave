@@ -1,0 +1,461 @@
+"use client";
+
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { api, type AuditQuery } from "./api";
+import { useDialog } from "./useDialog";
+import { fmtAt } from "./runWords";
+import type { AuditEvent } from "./types";
+
+type Props = {
+  onClose: () => void;
+  // Opens a row's object where the app has a page for it: a workflow, a run, triggers.
+  onOpenObject?: (objectType: string, objectId: string) => void;
+};
+
+// The one object the list is narrowed to, and what to call it on the chip.
+type ObjectFilter = { type: string; id: string; label: string };
+
+const PAGE = 50;
+
+// Group the server's action names by their namespace ("workflow.publish" ->
+// "workflow"), so the dropdown stays navigable without a hand-kept map that
+// would drift out of date.
+//
+// Two of the actions are auth.*: those rows are written against the user, and a
+// trail read reaches the reader's own owner as well as the team's, so a reader's
+// own sign-ins are on the page and filterable.
+function groupActions(actions: string[]): { label: string; actions: string[] }[] {
+  const groups = new Map<string, string[]>();
+  for (const a of actions) {
+    const label = a.split(".")[0] || a;
+    const bucket = groups.get(label);
+    if (bucket) bucket.push(a);
+    else groups.set(label, [a]);
+  }
+  return [...groups.entries()]
+    .map(([label, list]) => ({ label, actions: list }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+}
+
+// datetime-local yields a local wall-clock string (no zone); toISOString renders
+// it back as the RFC3339 the API expects. Empty stays empty.
+function toRfc3339(local: string): string | undefined {
+  if (!local) return undefined;
+  const d = new Date(local);
+  return isNaN(d.getTime()) ? undefined : d.toISOString();
+}
+
+// Audit log viewer: the team's append-only activity trail,
+// newest first. Filterable by action, actor, outcome, reads and a from/to date
+// range; paginated by a "before" cursor; exportable to CSV with those filters applied.
+export function AuditModal({ onClose, onOpenObject }: Props) {
+  const [events, setEvents] = useState<AuditEvent[]>([]);
+  const [action, setAction] = useState("");
+  const [actor, setActor] = useState("");
+  const [outcome, setOutcome] = useState("");
+  const [reads, setReads] = useState<"" | "hide" | "only">("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [object, setObject] = useState<ObjectFilter | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Distinct from a generic error: the audit log is not available here.
+  // The action filter's options, read off the trail and not a copy of them.
+  const [actions, setActions] = useState<string[]>([]);
+
+  const dialog = useDialog(onClose);
+
+  // The current filter set as an API query (before/limit added per call).
+  const filters = useMemo<AuditQuery>(
+    () => ({
+      action: action || undefined,
+      actor: actor.trim() || undefined,
+      outcome: outcome || undefined,
+      objectType: object?.type,
+      objectId: object?.id,
+      reads: reads || undefined,
+      from: toRfc3339(from),
+      to: toRfc3339(to),
+    }),
+    [action, actor, outcome, object, reads, from, to],
+  );
+
+  // Load a page. before === undefined replaces the list (initial / filter
+  // change); a cursor appends (load more).
+  const loadPage = useCallback(
+    async (q: AuditQuery, before?: string) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const page = await api.getAudit({ ...q, before, limit: PAGE });
+        setEvents((prev) => (before ? [...prev, ...page] : page));
+        setHasMore(page.length === PAGE);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [],
+  );
+
+  // Refetch from the top whenever a filter changes. Debounced so typing in the
+  // actor field doesn't fire a request per keystroke.
+  useEffect(() => {
+    const id = setTimeout(() => void loadPage(filters), 250);
+    return () => clearTimeout(id);
+  }, [filters, loadPage]);
+
+  // Best-effort: the dropdown falls back to "All actions" if this fails.
+  useEffect(() => {
+    api
+      .getAuditActions()
+      .then(setActions)
+      .catch(() => setActions([]));
+  }, []);
+
+  return (
+    <div className="modal-backdrop" {...dialog.backdrop}>
+      <div
+        className="modal code"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Audit log"
+        tabIndex={-1}
+        ref={dialog.panel}
+      >
+        <div className="code-header">
+          <h2>Audit log</h2>
+          <div className="code-actions">
+            <button
+              onClick={() =>
+                api.exportAuditCsv(filters).catch((e) =>
+                  setError(e instanceof Error ? e.message : String(e)),
+                )
+              }
+              disabled={events.length === 0}
+              title="Every row these filters match, not just the ones loaded here"
+            >
+              Export CSV
+            </button>
+            <button onClick={onClose}>Close</button>
+          </div>
+        </div>
+
+        <div className="audit-filters">
+          <select
+            aria-label="Action"
+            value={action}
+            onChange={(e) => setAction(e.target.value)}
+          >
+            <option value="">All actions</option>
+            {groupActions(actions).map((g) => (
+              <optgroup key={g.label} label={g.label}>
+                {g.actions.map((a) => (
+                  <option key={a} value={a}>
+                    {a}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          <select
+            aria-label="Outcome"
+            value={outcome}
+            onChange={(e) => setOutcome(e.target.value)}
+          >
+            <option value="">Any outcome</option>
+            <option value="success">success</option>
+            <option value="denied">denied</option>
+            <option value="failure">failure</option>
+          </select>
+          <select
+            aria-label="Reads"
+            value={reads}
+            onChange={(e) => setReads(e.target.value as "" | "hide" | "only")}
+          >
+            <option value="">With reads</option>
+            <option value="hide">Without reads</option>
+            <option value="only">Only reads</option>
+          </select>
+          <input
+            type="text"
+            aria-label="Actor"
+            placeholder="Actor (email, id or token name)"
+            value={actor}
+            onChange={(e) => setActor(e.target.value)}
+          />
+          <label>
+            From
+            <input
+              type="datetime-local"
+              value={from}
+              onChange={(e) => setFrom(e.target.value)}
+            />
+          </label>
+          <label>
+            To
+            <input
+              type="datetime-local"
+              value={to}
+              onChange={(e) => setTo(e.target.value)}
+            />
+          </label>
+        </div>
+
+        <p className="modal-hint audit-tz">
+          Times are in your time zone, {localZone()}. From and To use it too.
+        </p>
+
+        {object && (
+          <p className="modal-hint audit-object-filter">
+            Only events about {object.label}.{" "}
+            <button type="button" className="link-button" onClick={() => setObject(null)}>
+              Show everything
+            </button>
+          </p>
+        )}
+
+        {error && <p className="modal-error">{error}</p>}
+
+        {events.length === 0 && !loading && !error ? (
+          <p className="modal-hint">No audit events yet.</p>
+        ) : (
+          <ul className="workflow-list audit-list">
+            <li className="audit-row audit-head">
+              <span className="audit-when">When</span>
+              <span className="audit-actor">Actor</span>
+              <span className="audit-action">Action</span>
+              <span className="audit-object">Object</span>
+              <span className="audit-outcome">Outcome</span>
+            </li>
+            {events.map((e) => (
+              <Fragment key={e.id}>
+                <AuditRow
+                  event={e}
+                  open={open === e.id}
+                  onToggle={() => setOpen(open === e.id ? null : e.id)}
+                />
+                {open === e.id && (
+                  <AuditDetail
+                    event={e}
+                    onOpenObject={onOpenObject}
+                    onHistory={
+                      object?.id === e.objectId
+                        ? undefined
+                        : () => setObject({ type: e.objectType!, id: e.objectId!, label: objectLabel(e) })
+                    }
+                  />
+                )}
+              </Fragment>
+            ))}
+          </ul>
+        )}
+
+        {hasMore && (
+          <button
+            className="exec-more"
+            disabled={loading}
+            onClick={() =>
+              void loadPage(filters, events[events.length - 1]?.occurredAt)
+            }
+          >
+            {loading ? "Loading…" : "Load more"}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function AuditRow({
+  event,
+  open,
+  onToggle,
+}: {
+  event: AuditEvent;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <li className={`audit-row${open ? " open" : ""}`} onClick={onToggle}>
+      <button type="button" className="audit-when" aria-expanded={open} aria-label={`Details of ${event.action} at ${fmtAt(event.occurredAt, true)}`}>
+        {fmtAt(event.occurredAt, true)}
+      </button>
+      <span className="audit-actor">
+        <span>{actorLabel(event)}</span>
+        <span className="audit-credential">{credentialLabel(event)}</span>
+      </span>
+      <span className="audit-action">{event.action}</span>
+      <span className="audit-object">
+        {event.objectType ? objectLabel(event) : "—"}
+      </span>
+      <span className={`phase-tag phase-tag-${event.outcome.toUpperCase()}`}>
+        {event.outcome}
+      </span>
+    </li>
+  );
+}
+
+// Everything the row had no room for: the full object id, where the call came
+// from, why a refusal was refused, and the event's own details.
+function AuditDetail({
+  event,
+  onOpenObject,
+  onHistory,
+}: {
+  event: AuditEvent;
+  onOpenObject?: (objectType: string, objectId: string) => void;
+  onHistory?: () => void;
+}) {
+  const [copied, setCopied] = useState<"" | "yes" | "no">("");
+  const details = detailsOf(event);
+  const reason = typeof details.reason === "string" ? details.reason : "";
+  const canOpen = !!onOpenObject && !!event.objectId && opensTo(event) !== "";
+  return (
+    <li className="audit-detail">
+      <dl>
+        {event.objectType && (
+          <>
+            <dt>Object</dt>
+            <dd>
+              <span>{objectLabel(event)}</span>
+              {event.objectId && (
+                <>
+                  <code className="audit-object-id">{event.objectId}</code>
+                  <button
+                    type="button"
+                    className="link-button"
+                    onClick={() =>
+                      navigator.clipboard
+                        .writeText(event.objectId ?? "")
+                        .then(() => setCopied("yes"), () => setCopied("no"))
+                    }
+                  >
+                    {copied === "yes" ? "Copied" : copied === "no" ? "Couldn't copy" : "Copy id"}
+                  </button>
+                  {canOpen && (
+                    <button
+                      type="button"
+                      className="link-button"
+                      onClick={() => onOpenObject!(event.objectType!, event.objectId!)}
+                    >
+                      {opensTo(event)}
+                    </button>
+                  )}
+                  {onHistory && (
+                    <button type="button" className="link-button" onClick={onHistory}>
+                      Every event about it
+                    </button>
+                  )}
+                </>
+              )}
+            </dd>
+          </>
+        )}
+        {event.outcome === "denied" && (
+          <>
+            <dt>Refused because</dt>
+            <dd>{reason ? reasonWords(reason) : "The row doesn't say."}</dd>
+          </>
+        )}
+        <dt>From IP</dt>
+        <dd>{event.actorIp || "Not recorded"}</dd>
+        {event.actorTokenId && (
+          <>
+            <dt>Token</dt>
+            <dd>
+              {event.actorTokenName ? `${event.actorTokenName} ` : ""}
+              <code>{event.actorTokenId}</code>
+            </dd>
+          </>
+        )}
+        {Object.keys(details).length > 0 && (
+          <>
+            <dt>Details</dt>
+            <dd>
+              <pre className="audit-details-json">{JSON.stringify(details, null, 2)}</pre>
+            </dd>
+          </>
+        )}
+      </dl>
+    </li>
+  );
+}
+
+function detailsOf(event: AuditEvent): Record<string, unknown> {
+  const d = event.details;
+  return d && typeof d === "object" && !Array.isArray(d) ? (d as Record<string, unknown>) : {};
+}
+
+// The object as a person would name it: the name the event recorded, else a short id.
+function objectLabel(event: AuditEvent): string {
+  const d = detailsOf(event);
+  const name = typeof d.name === "string" && d.name ? d.name : "";
+  return `${event.objectType} ${name || short(event.objectId)}`;
+}
+
+// The link a row's object gets, or "" where the app has no page for it or it is gone.
+function opensTo(event: AuditEvent): string {
+  switch (event.objectType) {
+    case "workflow":
+      return event.action === "workflow.delete" ? "" : "Open workflow";
+    case "run":
+      return "Open run";
+    case "trigger":
+      return "Open triggers";
+    default:
+      return "";
+  }
+}
+
+// The refusal codes a person is most likely to be reading, in words. Anything else shows its code.
+const REASONS: Record<string, string> = {
+  rbac_denied: "Their role on the team doesn't allow it.",
+  impersonation_read_only: "A support session can only read.",
+  not_owned: "It belongs to someone else.",
+  invalid_scope: "It asked for a scope that doesn't exist.",
+  bad_password: "Wrong password.",
+  sso_enforced: "The team requires Google sign-in.",
+  attempts_exhausted: "Too many wrong codes in a row.",
+};
+
+function reasonWords(code: string): string {
+  return REASONS[code] ?? code.replaceAll("_", " ");
+}
+
+// Who acted. An event with no actor email was not raised by a person (today
+// that is a connector enrolling itself, api/connector_service.go auditEnroll),
+// so it is named by the component. The source IP the event also carries says
+// where from, not who, and on a local cluster it renders as "::1".
+function actorLabel(event: AuditEvent): string {
+  if (event.actorEmail) return event.actorEmail;
+  return event.action.startsWith("connector.") ? "Cluster" : "System";
+}
+
+// How the actor got in, which the email above cannot say: an assistant holding a
+// token and the person who minted it resolve to the same address, so without this
+// line the two are the same row. The token is named and not only marked,
+// because "the token called CI deploy, held by tim@" is a different claim from
+// either half on its own. The word "token" stays in front of the name so a token
+// somebody called "browser" cannot borrow the other label. A row that recorded no
+// credential says nothing at all: older rows are in that state, and
+// a blank is better than a guess.
+function credentialLabel(event: AuditEvent): string {
+  if (event.actorCredential === "token") {
+    return event.actorTokenName ? `via token "${event.actorTokenName}"` : "via a token";
+  }
+  return event.actorCredential === "session" ? "via browser" : "";
+}
+
+function localZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
+function short(id?: string): string {
+  if (!id) return "";
+  return id.length > 8 ? id.slice(0, 8) : id;
+}
+

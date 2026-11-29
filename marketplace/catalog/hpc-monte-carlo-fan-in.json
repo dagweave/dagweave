@@ -1,0 +1,87 @@
+{
+  "workflowId": "hpc-monte-carlo-fan-in",
+  "name": "Run a Monte Carlo simulation across many workers",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "workers",
+      "value": "16",
+      "description": "How many independently seeded workers to run"
+    },
+    {
+      "name": "samplesPerWorker",
+      "value": "2000000",
+      "description": "Random draws each worker makes"
+    }
+  ],
+  "settings": {
+    "parallelism": 8
+  },
+  "nodes": [
+    {
+      "id": "simulate",
+      "typeId": "run-script",
+      "name": "Simulate one worker",
+      "config": {
+        "language": "python",
+        "source": "import random\nrandom.seed(int('{{item}}'))\nn = int('{{workflow.parameters.samplesPerWorker}}')\nhits = 0\nfor _ in range(n):\n    x, y = random.random(), random.random()\n    if x * x + y * y <= 1.0:\n        hits += 1\nprint(hits)"
+      },
+      "withSequence": {
+        "count": "{{workflow.parameters.workers}}"
+      },
+      "advanced": {
+        "retryLimit": 2,
+        "retryPolicy": "OnError",
+        "retryBackoffDuration": "10s",
+        "retryBackoffFactor": 2,
+        "retryBackoffMaxDuration": "2m"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "combine",
+      "typeId": "run-script",
+      "name": "Combine the counts",
+      "config": {
+        "language": "python",
+        "source": "import json\nhits = json.loads('''{{inputs.parameters.hits}}''')\nworkers = int('{{workflow.parameters.workers}}')\nsamples = int('{{workflow.parameters.samplesPerWorker}}')\ntotal = workers * samples\nprint('draws:', total)\nprint('pi estimate:', 4 * sum(int(h) for h in hits) / total)",
+        "params": [
+          "hits"
+        ]
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": {
+        "nodeId": "simulate",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "combine",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e2",
+      "kind": "data",
+      "from": {
+        "nodeId": "simulate",
+        "port": "result"
+      },
+      "to": {
+        "nodeId": "combine",
+        "port": "hits"
+      }
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+import { expect, test } from "@playwright/test";
+
+// A run that started child workflows shows them as a tree; each child opens in the
+// viewer with its own graph, and links back to its parent. The server side is
+// api/ui_runs_test.go; here the API is mocked.
+
+const SHOTS = "/home/tim/Documents/git/dagweave/dry-runs/2026-11-23-ui-runs";
+const ago = (s: number) => new Date(Date.now() - s * 1000).toISOString();
+const RUNS = [
+  { id: "parent01", workflowId: "wf-p", workflowName: "release", connectorId: "c", phase: "RUNNING", createdAt: ago(300) },
+  { id: "child001", workflowId: "wf-a", workflowName: "build-image", connectorId: "c", phase: "SUCCEEDED", parentRunId: "parent01", createdAt: ago(200) },
+  { id: "child002", workflowId: "wf-b", workflowName: "run-migrations", connectorId: "c", phase: "RUNNING", parentRunId: "parent01", createdAt: ago(100) },
+];
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`parent and children show as a tree and link both ways (${scheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    for (const r of RUNS) {
+      await page.route(`**/api/runs/${r.id}`, (route) =>
+        route.fulfill({ json: { ...r, nodes: [{ id: `${r.id}-n`, name: `${r.workflowName}-step`, phase: r.phase }], artifacts: [], logs: [] } }));
+      await page.route(`**/api/runs/${r.id}/tree`, (route) => route.fulfill({ json: { rootId: "parent01", runs: RUNS } }));
+    }
+    await page.route("**/api/runs/*/nodes/*/logs**", (route) => route.fulfill({ json: { kind: "none", nodeId: "x" } }));
+    await page.addInitScript(() => {
+      localStorage.setItem("dagweave:onboarded:v1", "1");
+      localStorage.removeItem("dagweave:draft:v1");
+    });
+
+    await page.goto("/runs/parent01");
+    const modal = page.locator(".modal.code");
+    const tree = modal.getByTestId("run-tree");
+    await expect(tree.getByRole("button", { name: "build-image" })).toBeVisible();
+    await expect(tree.getByRole("button", { name: "run-migrations" })).toBeVisible();
+    await page.screenshot({ path: `${SHOTS}/run-tree-parent-${scheme}.png` });
+
+    // A child opens with its own graph, and names the run that started it.
+    await tree.getByRole("button", { name: "build-image" }).click();
+    await expect(modal.getByRole("button", { name: /build-image-step/ }).first()).toBeVisible();
+    await expect(modal.getByTestId("run-tree")).toContainText("Started by");
+    await page.screenshot({ path: `${SHOTS}/run-tree-child-${scheme}.png` });
+    await modal.getByTestId("run-tree").getByRole("button", { name: "release" }).first().click();
+    await expect(modal.getByRole("button", { name: /release-step/ }).first()).toBeVisible();
+  });
+}

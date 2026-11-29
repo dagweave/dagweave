@@ -1,0 +1,31 @@
+{
+  "workflowId": "w-advanced",
+  "name": "with-advanced",
+  "nodes": [
+    {
+      "id": "run",
+      "typeId": "run-container",
+      "config": { "image": "busybox:1.36" },
+      "advanced": {
+        "resources": {
+          "cpuRequest": "250m",
+          "cpuLimit": "500m",
+          "memoryRequest": "128Mi",
+          "memoryLimit": "256Mi"
+        },
+        "nodeSelector": { "disktype": "ssd" },
+        "env": [{ "name": "LOG_LEVEL", "value": "debug" }],
+        "envFrom": [{ "configMap": "app-config", "prefix": "APP_" }],
+        "retryLimit": 3,
+        "retryPolicy": "Always",
+        "retryBackoffDuration": "10s",
+        "activeDeadlineSeconds": 600,
+        "timeout": "30m",
+        "imagePullPolicy": "IfNotPresent",
+        "podSpecPatch": "priorityClassName: high"
+      },
+      "position": { "x": 0, "y": 0 }
+    }
+  ],
+  "edges": []
+}

@@ -1,0 +1,113 @@
+{
+  "workflowId": "ci-build-push-image",
+  "name": "Build and push a multi-arch image",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "repoUrl",
+      "value": "https://github.com/example/app.git",
+      "description": "Source repository holding the Dockerfile"
+    },
+    {
+      "name": "revision",
+      "value": "main",
+      "description": "Commit the push named. It is also one of the tags the image is pushed under."
+    },
+    {
+      "name": "tag",
+      "value": "",
+      "description": "Tag the push named, empty on a branch push. Only a tag moves :latest."
+    },
+    {
+      "name": "image",
+      "description": "Destination image repository, without a tag"
+    },
+    {
+      "name": "insecureRegistry",
+      "value": "",
+      "description": "host:port of a registry served over plain HTTP that the image is pushed to. Empty means every registry uses HTTPS."
+    },
+    {
+      "name": "platforms",
+      "value": "linux/amd64,linux/arm64",
+      "description": "Architectures the one build produces, pushed as a single manifest list"
+    }
+  ],
+  "settings": {
+    "podGC": {
+      "strategy": "OnWorkflowCompletion",
+      "deleteDelay": "1m"
+    },
+    "volumes": [
+      {
+        "name": "registry-auth",
+        "source": {
+          "secret": {
+            "secretName": "registry-push",
+            "items": [
+              {
+                "key": ".dockerconfigjson",
+                "path": "config.json"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "name": "Check out source",
+      "config": {
+        "repoUrl": "{{workflow.parameters.repoUrl}}",
+        "revision": "{{workflow.parameters.revision}}"
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "build",
+      "typeId": "run-container",
+      "name": "Build and push with rootless BuildKit",
+      "config": {
+        "image": "moby/buildkit:v0.32.2-rootless",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\n# The checkout arrives owned by root and this container is uid 1000, which git refuses to read until told the tree is not hostile.\ngit config --global --add safe.directory /work\nversion=$(git -C /work describe --tags --always --dirty \\\n  | sed -e 's/[^A-Za-z0-9._-]/-/g' -e 's/^[.-]/v&/' \\\n  | cut -c1-128)\nnames=\"$IMAGE:$version,$IMAGE:$REVISION\"\n# latest names the newest release rather than the tip of a branch, so it moves only on a tag.\nif [ -n \"$TAG\" ]; then\n  names=\"$names,$IMAGE:latest\"\nfi\n# A registry on plain HTTP, such as one inside the cluster, has to be named so buildkit will push to it.\nif [ -n \"$INSECURE_REGISTRY\" ]; then\n  mkdir -p \"$HOME/.config/buildkit\"\n  printf '[registry.\"%s\"]\\n  http = true\\n  insecure = true\\n' \"$INSECURE_REGISTRY\" > \"$HOME/.config/buildkit/buildkitd.toml\"\nfi\necho \"building $names\"\n# The daemonless script waits about two seconds for buildkitd; BUILDCTL_CONNECT_RETRIES_MAX is what gets a cold start there.\nbuildctl-daemonless.sh build \\\n  --frontend dockerfile.v0 \\\n  --local context=/work \\\n  --local dockerfile=/work \\\n  --opt platform=\"$PLATFORMS\" \\\n  --output \"type=image,\\\"name=$names\\\",push=true\" \\\n  --progress=plain\n"
+        ],
+        "workingDir": "/work",
+        "env": [
+          { "name": "IMAGE", "value": "{{workflow.parameters.image}}" },
+          { "name": "REVISION", "value": "{{workflow.parameters.revision}}" },
+          { "name": "TAG", "value": "{{workflow.parameters.tag}}" },
+          { "name": "PLATFORMS", "value": "{{workflow.parameters.platforms}}" },
+          { "name": "DOCKER_CONFIG", "value": "/home/user/.docker" },
+          { "name": "BUILDKITD_FLAGS", "value": "--oci-worker-no-process-sandbox" },
+          { "name": "BUILDCTL_CONNECT_RETRIES_MAX", "value": "60" },
+          { "name": "INSECURE_REGISTRY", "value": "{{workflow.parameters.insecureRegistry}}" }
+        ]
+      },
+      "advanced": {
+        "volumeMounts": [
+          {
+            "name": "registry-auth",
+            "mountPath": "/home/user/.docker",
+            "readOnly": true
+          }
+        ],
+        "podSpecPatch": "{\"containers\":[{\"name\":\"main\",\"securityContext\":{\"runAsUser\":1000,\"runAsGroup\":1000,\"seccompProfile\":{\"type\":\"Unconfined\"},\"appArmorProfile\":{\"type\":\"Unconfined\"}}}]}"
+      },
+      "position": { "x": 260, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "data",
+      "from": { "nodeId": "checkout", "port": "repo" },
+      "to": { "nodeId": "build", "port": "repo" }
+    }
+  ]
+}

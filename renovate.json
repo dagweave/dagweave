@@ -1,0 +1,123 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended"
+  ],
+  "dependencyDashboard": {
+    "enabled": true
+  },
+  "schedule": [
+    "before 5am"
+  ],
+  "timezone": "Etc/UTC",
+  "semanticCommits": "enabled",
+  "semanticCommitType": "chore",
+  "postUpdateOptions": [
+    "gomodTidy",
+    "gomodUpdateImportPaths"
+  ],
+  "prConcurrentLimit": 3,
+  "prHourlyLimit": 2,
+  "rebaseWhen": "conflicted",
+  "ignoreTests": false,
+  "packageRules": [
+    {
+      "description": "Every update merges itself once check.yml is green, and a red check leaves it unmerged. check.yml runs check, integration and e2e on a pull request and on a push to main or renovate/**. automergeType branch means no pull request and no email for an update that passes: Renovate fast-forwards main from the branch, and opens a pull request only when a check goes red. rebaseWhen is conflicted because main moves more often than check.yml takes to run, and rebasing every time a branch fell behind would restart the checks before they could answer.",
+      "matchPackageNames": [
+        "*"
+      ],
+      "automerge": true,
+      "automergeType": "branch"
+    },
+    {
+      "description": "A major still gets a pull request, so it is seen before it lands. It merges itself on a green gate as it always has.",
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "automergeType": "pr"
+    },
+    {
+      "description": "One PR for the routine bumps.",
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ],
+      "groupName": "non-major"
+    },
+    {
+      "description": "Renovate leaves the go directive alone unless asked, so ask. The dev shell sets no GOTOOLCHAIN, which leaves it on auto, so Go fetches a matching toolchain when go.mod names a version newer than the one in the flake.",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchDepNames": [
+        "go"
+      ],
+      "matchDepTypes": [
+        "golang"
+      ],
+      "rangeStrategy": "bump"
+    },
+    {
+      "description": "k8s.io/api, k8s.io/apimachinery and k8s.io/client-go are one release line and only work as a set. client-go is indirect, and Renovate leaves indirect Go modules alone unless told not to, so moving only the two direct ones to v0.37.0 would leave client-go on v0.36.4. client-go's kubernetes/scheme imports k8s.io/api/scheduling/v1alpha2, which v0.37.0 dropped, and go mod tidy cannot resolve it, which turns the gate red. The rule names these three instead of k8s.io/**, so klog, utils and kube-openapi keep their own release lines and stay off indirect updates.",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchPackageNames": [
+        "k8s.io/api",
+        "k8s.io/apimachinery",
+        "k8s.io/client-go"
+      ],
+      "matchDepTypes": [
+        "require",
+        "indirect"
+      ],
+      "enabled": true,
+      "groupName": "kubernetes"
+    },
+    {
+      "description": "The catalog pin gets a branch of its own, so a catalog commit that breaks a test holds back only itself instead of every other bump in the non-major group. It goes green without anyone touching it: catalog/bundle.json is not committed, and the gate writes it from the pin before anything builds.",
+      "matchDepNames": [
+        "https://github.com/dagweave/catalog"
+      ],
+      "groupName": "dagweave catalog"
+    },
+    {
+      "description": "connect v2 is a planned migration across this repo and the connector, not a bump. Both stay on v1 until it is scheduled.",
+      "matchPackageNames": [
+        "connectrpc.com/connect"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
+    }
+  ],
+  "customManagers": [
+    {
+      "description": "catalog/PINNED_SHA is a bare commit SHA in the dagweave/catalog repo, which no built-in manager reads, so this one opens the pull request. Moving the SHA is the whole of a bump, because catalog/bundle.json is written from it whenever the server is built and is never committed.",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^catalog/PINNED_SHA$/"
+      ],
+      "matchStrings": [
+        "^(?<currentDigest>[0-9a-f]{40})"
+      ],
+      "depNameTemplate": "https://github.com/dagweave/catalog",
+      "currentValueTemplate": "main",
+      "datasourceTemplate": "git-refs"
+    },
+    {
+      "description": "The stand-in images the Library run starts are pinned by digest in marketplace/argo-fixtures.json, and no manager reads a JSON file of images.",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^marketplace\\/argo-fixtures\\.json$/"
+      ],
+      "matchStrings": [
+        "\"(?<depName>[^\"@:]+):(?<currentValue>[^\"@:]+)@(?<currentDigest>sha256:[0-9a-f]{64})\""
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "workflowId": "http-trigger-pipeline",
+  "name": "Trigger an external CI pipeline",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "triggerUrl",
+      "description": "Pipeline trigger endpoint (repository dispatch / trigger token)"
+    },
+    {
+      "name": "triggerToken",
+      "description": "Trigger token accepted in the request body"
+    },
+    {
+      "name": "ref",
+      "value": "main",
+      "description": "Branch or tag to run the pipeline against"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "payload",
+      "typeId": "run-script",
+      "name": "Build trigger payload",
+      "config": {
+        "language": "bash",
+        "source": "printf 'token=%s&ref=%s' '{{workflow.parameters.triggerToken}}' '{{workflow.parameters.ref}}'"
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "trigger",
+      "typeId": "http-request",
+      "name": "Kick off pipeline",
+      "config": {
+        "url": "{{workflow.parameters.triggerUrl}}",
+        "method": "POST",
+        "body": "{{tasks.build-trigger-payload.outputs.result}}",
+        "timeoutSeconds": 20
+      },
+      "position": { "x": 260, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": { "nodeId": "payload", "port": "out" },
+      "to": { "nodeId": "trigger", "port": "in" }
+    }
+  ]
+}

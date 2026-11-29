@@ -1,0 +1,99 @@
+{
+  "workflowId": "ci-helm-chart-on-tag",
+  "name": "Publish a Helm chart on a tag",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "repoUrl",
+      "value": "https://github.com/example/app.git",
+      "description": "Repository holding the chart"
+    },
+    {
+      "name": "revision",
+      "value": "main",
+      "description": "Commit the push named"
+    },
+    {
+      "name": "tag",
+      "value": "",
+      "description": "Tag the push named, empty on a branch push. Nothing is published without one."
+    },
+    {
+      "name": "chartPath",
+      "value": "charts/app",
+      "description": "Directory holding Chart.yaml, relative to the repository root"
+    },
+    {
+      "name": "chartRepo",
+      "description": "OCI repository the packaged chart is pushed to, e.g. oci://ghcr.io/your-org/charts"
+    },
+    {
+      "name": "plainHttp",
+      "value": "false",
+      "description": "true pushes to a chart registry served over plain HTTP"
+    }
+  ],
+  "settings": {
+    "volumes": [
+      {
+        "name": "registry-auth",
+        "source": {
+          "secret": {
+            "secretName": "registry-push",
+            "items": [
+              { "key": ".dockerconfigjson", "path": "config.json" }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "nodes": [
+    {
+      "id": "checkout",
+      "typeId": "git-checkout",
+      "name": "Check out the tagged commit",
+      "config": {
+        "repoUrl": "{{workflow.parameters.repoUrl}}",
+        "revision": "{{workflow.parameters.revision}}"
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "chart",
+      "typeId": "run-container",
+      "name": "Package and push the chart",
+      "when": "'{{workflow.parameters.tag}}' != ''",
+      "config": {
+        "image": "alpine/helm:3.21.4",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nchart=$(sed -n 's/^version: *//p' \"/work/$CHART_PATH/Chart.yaml\" | head -1)\n# The tag and the chart version name one release, so a disagreement is a packaging mistake rather than a choice.\nif [ \"$TAG\" != \"$chart\" ] && [ \"$TAG\" != \"v$chart\" ]; then\n  echo \"tag $TAG and chart version $chart name the same release and disagree\"\n  exit 1\nfi\n# appVersion is the image the chart installs, so it is stamped from the tag rather than left at whatever the file says.\nhelm package \"/work/$CHART_PATH\" --app-version \"$TAG\" --destination /tmp/dist\nplain=\"\"\nif [ \"$PLAIN_HTTP\" = true ]; then plain=--plain-http; fi\nhelm push /tmp/dist/*.tgz \"$CHART_REPO\" $plain\n"
+        ],
+        "workingDir": "/work",
+        "env": [
+          { "name": "TAG", "value": "{{workflow.parameters.tag}}" },
+          { "name": "CHART_PATH", "value": "{{workflow.parameters.chartPath}}" },
+          { "name": "CHART_REPO", "value": "{{workflow.parameters.chartRepo}}" },
+          { "name": "PLAIN_HTTP", "value": "{{workflow.parameters.plainHttp}}" },
+          { "name": "DOCKER_CONFIG", "value": "/root/.docker" }
+        ]
+      },
+      "advanced": {
+        "volumeMounts": [
+          { "name": "registry-auth", "mountPath": "/root/.docker", "readOnly": true }
+        ]
+      },
+      "position": { "x": 260, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "data",
+      "from": { "nodeId": "checkout", "port": "repo" },
+      "to": { "nodeId": "chart", "port": "repo" }
+    }
+  ]
+}

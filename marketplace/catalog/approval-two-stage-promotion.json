@@ -1,0 +1,69 @@
+{
+  "workflowId": "approval-two-stage-promotion",
+  "name": "Two-stage promotion with a QA gate",
+  "kind": "WorkflowTemplate",
+  "nodes": [
+    {
+      "id": "staging",
+      "typeId": "k8s-resource",
+      "name": "Deploy to staging",
+      "config": {
+        "action": "apply",
+        "manifest": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n  namespace: {{workflow.parameters.stagingNamespace}}\nspec:\n  replicas: 2\n  selector:\n    matchLabels:\n      app: web\n  template:\n    metadata:\n      labels:\n        app: web\n    spec:\n      containers:\n        - name: web\n          image: {{workflow.parameters.repository}}:{{workflow.parameters.tag}}\n"
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "qa-gate",
+      "typeId": "approval",
+      "name": "Wait for QA sign-off",
+      "config": {},
+      "position": { "x": 260, "y": 0 }
+    },
+    {
+      "id": "production",
+      "typeId": "k8s-resource",
+      "name": "Deploy to production",
+      "config": {
+        "action": "apply",
+        "manifest": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n  namespace: {{workflow.parameters.productionNamespace}}\nspec:\n  replicas: 6\n  selector:\n    matchLabels:\n      app: web\n  template:\n    metadata:\n      labels:\n        app: web\n    spec:\n      containers:\n        - name: web\n          image: {{workflow.parameters.repository}}:{{workflow.parameters.tag}}\n"
+      },
+      "position": { "x": 520, "y": 0 }
+    }
+  ],
+  "params": [
+    {
+      "name": "tag",
+      "value": "v1.4.2",
+      "description": "Image tag to promote from staging to production"
+    },
+    {
+      "name": "stagingNamespace",
+      "value": "staging",
+      "description": "Namespace the staging Deployment is in"
+    },
+    {
+      "name": "productionNamespace",
+      "value": "production",
+      "description": "Namespace the production Deployment is in"
+    },
+    {
+      "name": "repository",
+      "description": "Image repository, without the tag"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": { "nodeId": "staging", "port": "out" },
+      "to": { "nodeId": "qa-gate", "port": "in" }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": { "nodeId": "qa-gate", "port": "out" },
+      "to": { "nodeId": "production", "port": "in" }
+    }
+  ]
+}

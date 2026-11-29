@@ -1,0 +1,46 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-standin
+data:
+  server.py: "file:argocd-standin.py"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: argocd-standin
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: argocd-standin}
+  template:
+    metadata:
+      labels: {app: argocd-standin}
+    spec:
+      containers:
+        - name: server
+          image: <python-image>
+          command: ["python", "-I", "/app/server.py", "8080"]
+          ports:
+            - containerPort: 8080
+          resources:
+            requests: {memory: 16Mi, cpu: 5m}
+            limits: {memory: 48Mi, cpu: 100m}
+          readinessProbe:
+            httpGet: {path: /, port: 8080}
+            periodSeconds: 2
+          volumeMounts:
+            - {name: app, mountPath: /app, readOnly: true}
+      volumes:
+        - name: app
+          configMap: {name: argocd-standin}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: argocd-standin
+spec:
+  selector: {app: argocd-standin}
+  ports:
+    - port: 8080
+      targetPort: 8080

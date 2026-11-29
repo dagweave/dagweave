@@ -1,0 +1,84 @@
+{
+  "workflowId": "http-healthcheck-endpoints",
+  "name": "Health-check endpoints in parallel",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "apiUrl",
+      "description": "API health endpoint"
+    },
+    {
+      "name": "webUrl",
+      "description": "Web frontend health endpoint"
+    },
+    {
+      "name": "cacheUrl",
+      "description": "Cache/backing-service health endpoint"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "api",
+      "typeId": "http-request",
+      "name": "Probe API",
+      "config": {
+        "url": "{{workflow.parameters.apiUrl}}",
+        "method": "GET",
+        "timeoutSeconds": 10
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "web",
+      "typeId": "http-request",
+      "name": "Probe web",
+      "config": {
+        "url": "{{workflow.parameters.webUrl}}",
+        "method": "GET",
+        "timeoutSeconds": 10
+      },
+      "position": { "x": 0, "y": 140 }
+    },
+    {
+      "id": "cache",
+      "typeId": "http-request",
+      "name": "Probe cache",
+      "config": {
+        "url": "{{workflow.parameters.cacheUrl}}",
+        "method": "GET",
+        "timeoutSeconds": 10
+      },
+      "position": { "x": 0, "y": 280 }
+    },
+    {
+      "id": "report",
+      "typeId": "run-script",
+      "name": "Report all healthy",
+      "config": {
+        "language": "bash",
+        "source": "echo \"all probed endpoints returned a response\""
+      },
+      "position": { "x": 280, "y": 140 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": { "nodeId": "api", "port": "out" },
+      "to": { "nodeId": "report", "port": "in" }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": { "nodeId": "web", "port": "out" },
+      "to": { "nodeId": "report", "port": "in" }
+    },
+    {
+      "id": "e3",
+      "kind": "control",
+      "from": { "nodeId": "cache", "port": "out" },
+      "to": { "nodeId": "report", "port": "in" }
+    }
+  ]
+}

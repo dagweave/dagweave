@@ -1,0 +1,41 @@
+{
+  "workflowId": "scheduled-scale-deployment",
+  "name": "Scheduled scale of a Deployment",
+  "kind": "CronWorkflow",
+  "cron": {
+    "schedule": "0 20 * * *",
+    "timezone": "Etc/UTC",
+    "concurrencyPolicy": "Forbid"
+  },
+  "params": [
+    {
+      "name": "deployment",
+      "value": "web",
+      "description": "Name of the Deployment to scale"
+    },
+    {
+      "name": "namespace",
+      "value": "default",
+      "description": "Namespace the Deployment lives in"
+    },
+    {
+      "name": "replicas",
+      "value": "0",
+      "description": "Replica count to set on the schedule (e.g. 0 to scale to zero overnight)"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "scale",
+      "typeId": "k8s-resource",
+      "name": "Patch replicas",
+      "config": {
+        "action": "patch",
+        "mergeStrategy": "strategic",
+        "manifest": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: {{workflow.parameters.deployment}}\n  namespace: {{workflow.parameters.namespace}}\nspec:\n  replicas: {{workflow.parameters.replicas}}\n"
+      },
+      "position": { "x": 0, "y": 0 }
+    }
+  ],
+  "edges": []
+}

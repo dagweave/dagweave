@@ -1,0 +1,108 @@
+{
+  "workflowId": "incident-collect-diagnostics",
+  "name": "Collect pod logs, events and state into a bundle before they are lost",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "namespace",
+      "description": "Namespace of the affected pods"
+    },
+    {
+      "name": "selector",
+      "description": "Label selector of the affected pods, e.g. app=checkout"
+    },
+    {
+      "name": "bucket",
+      "description": "Object-storage prefix the bundle is copied to, e.g. s3://incident-evidence"
+    },
+    {
+      "name": "sinceMinutes",
+      "value": "60",
+      "description": "How far back the logs go"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "collect",
+      "typeId": "run-container",
+      "name": "Collect the diagnostics",
+      "config": {
+        "image": "alpine/k8s:1.36.5",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -u\nd=/work/bundle\nmkdir -p \"$d/logs\"\nkubectl -n \"$NAMESPACE\" get all -l \"$SELECTOR\" -o wide > \"$d/resources.txt\"\nkubectl -n \"$NAMESPACE\" get pods -l \"$SELECTOR\" -o yaml > \"$d/pods.yaml\"\nkubectl -n \"$NAMESPACE\" describe pods -l \"$SELECTOR\" > \"$d/describe.txt\"\nkubectl -n \"$NAMESPACE\" get events --sort-by=.lastTimestamp > \"$d/events.txt\"\n# Metrics may not be installed, and the rest of the bundle is still worth keeping.\nkubectl -n \"$NAMESPACE\" top pods -l \"$SELECTOR\" --containers > \"$d/top.txt\" 2>&1 || true\nfor pod in $(kubectl -n \"$NAMESPACE\" get pods -l \"$SELECTOR\" -o jsonpath='{.items[*].metadata.name}'); do\n  for c in $(kubectl -n \"$NAMESPACE\" get pod \"$pod\" -o jsonpath='{.spec.containers[*].name}'); do\n    kubectl -n \"$NAMESPACE\" logs \"$pod\" -c \"$c\" --since=\"${SINCE}m\" --timestamps > \"$d/logs/$pod.$c.log\" 2>&1 || true\n    # The previous container is gone after a restart, so its log is the one that explains the crash.\n    kubectl -n \"$NAMESPACE\" logs \"$pod\" -c \"$c\" --previous --timestamps > \"$d/logs/$pod.$c.previous.log\" 2>/dev/null || rm -f \"$d/logs/$pod.$c.previous.log\"\n  done\ndone\ntar -czf /work/diagnostics.tar.gz -C /work bundle\nls -l /work/diagnostics.tar.gz\n"
+        ],
+        "env": [
+          {
+            "name": "NAMESPACE",
+            "value": "{{workflow.parameters.namespace}}"
+          },
+          {
+            "name": "SELECTOR",
+            "value": "{{workflow.parameters.selector}}"
+          },
+          {
+            "name": "SINCE",
+            "value": "{{workflow.parameters.sinceMinutes}}"
+          }
+        ]
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "upload",
+      "typeId": "run-container",
+      "name": "Copy the bundle to object storage",
+      "config": {
+        "image": "amazon/aws-cli:2.36.41",
+        "command": "aws",
+        "args": [
+          "s3",
+          "cp",
+          "/work/diagnostics.tar.gz",
+          "{{workflow.parameters.bucket}}/{{workflow.name}}.tar.gz"
+        ]
+      },
+      "advanced": {
+        "retryLimit": 3,
+        "retryPolicy": "Always",
+        "retryBackoffDuration": "10s",
+        "retryBackoffFactor": 2
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": {
+        "nodeId": "collect",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "upload",
+        "port": "in"
+      }
+    },
+    {
+      "id": "e2",
+      "kind": "data",
+      "from": {
+        "nodeId": "collect",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "upload",
+        "port": "repo"
+      }
+    }
+  ]
+}

@@ -1,0 +1,255 @@
+/* ============================================================
+   Inter, served from web/public so the pre-auth screens do not
+   ask a third party for their typeface. Four weights because
+   those are the four .auth-screen draws: 400 body and inputs,
+   500 the GitHub button, 600 the primary button and the active
+   tab (which asks for 550), 700 the wordmark (which asks 650).
+   Subset to latin; anything outside it falls through to the
+   rest of the stack.
+   ============================================================ */
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/Inter-Regular.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/Inter-Medium.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/Inter-SemiBold.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/Inter-Bold.woff2") format("woff2");
+}
+
+/* ============================================================
+   Design tokens
+   :root = light theme; [data-theme="dark"] = dark theme.
+   Type / space / radius scales are theme-independent.
+   ============================================================ */
+
+:root {
+  color-scheme: light;
+
+  /* Colour: light */
+  --bg: #f7f8fa;
+  --surface: #ffffff;
+  --surface-2: #ffffff;
+  --surface-3: #f0f2f5;
+  --border: #e4e7ec;
+  --border-strong: #d0d5dd;
+  --text: #1a1d23;
+  --text-muted: #5c636e;
+  --text-faint: #666c76;
+  --accent: #2b62eb;
+  --accent-hover: #1e5aff;
+  --accent-subtle: rgba(43, 98, 235, 0.1);
+  --success: #1a7f37;
+  --warn: #9a6700;
+  --danger: #cf222e;
+  --artifact: #7c3aed;
+  --parameter: #059669;
+  --control: #d97706;
+  --shadow: 0 1px 3px rgba(16, 24, 40, 0.1);
+  --shadow-node: 0 1px 2px rgba(16, 24, 40, 0.06), 0 4px 10px rgba(16, 24, 40, 0.08);
+  --shadow-node-hover: 0 2px 4px rgba(16, 24, 40, 0.08), 0 10px 22px rgba(16, 24, 40, 0.12);
+  --shadow-lg: 0 12px 30px rgba(16, 24, 40, 0.16), 0 2px 8px rgba(16, 24, 40, 0.08);
+  /* Canvas + graph */
+  --dot: #d3d9e3;
+  --edge-data: var(--accent);
+  --edge-control: var(--text-faint);
+  --minimap-mask: rgba(247, 248, 250, 0.62);
+  /* Theme-independent: text on an accent fill, and the modal overlay. */
+  --accent-fg: #ffffff;
+  --backdrop: rgba(17, 21, 28, 0.42);
+
+  /* Type */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Inter, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 13px;
+  --fs-lg: 14px;
+  --fs-xl: 16px;
+  --fs-2xl: 20px;
+  /* Headline metric only; mono at 24px carries the weight the sans 20px had. */
+  --fs-3xl: 24px;
+
+  /* Space */
+  --sp-1: 2px;
+  --sp-2: 4px;
+  --sp-3: 6px;
+  --sp-4: 8px;
+  --sp-5: 12px;
+  --sp-6: 16px;
+  --sp-7: 24px;
+
+  /* Structural rules: cell dividers and row rules, chart ticks. */
+  --hairline: var(--border);
+  --hairline-strong: var(--border-strong);
+
+  /* Radius */
+  --r-sm: 4px;
+  --r-md: 6px;
+  --r-lg: 8px;
+  --r-xl: 12px;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Colour: dark (hero). Neutrals carry a slight cool bias toward the accent. */
+  --bg: #0a0c11;
+  --surface: #14171e;
+  --surface-2: #1a1e27;
+  --surface-3: #232936;
+  --border: #262c39;
+  --border-strong: #38404f;
+  --text: #e7eaf0;
+  --text-muted: #99a1af;
+  --text-faint: #8690a5;
+  --accent: #4d8dff;
+  --accent-hover: #6ea3ff;
+  /* Dark text on the fills, because these four are lifted so they read as text
+     ON the dark background, which makes them too light to carry white. White
+     measured 3.20 on accent, 2.52 on accent-hover, 3.35 on danger and 2.54 on
+     success; this reads 6.12, 7.77, 5.84 and 7.70. */
+  --accent-fg: #0a0c11;
+  --accent-subtle: rgba(77, 141, 255, 0.16);
+  --success: #3fb950;
+  --warn: #d29922;
+  --danger: #f85149;
+  --artifact: #a78bfa;
+  --parameter: #34d399;
+  --control: #f59e0b;
+  --shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  --shadow-node: 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 16px rgba(0, 0, 0, 0.38);
+  --shadow-node-hover: 0 2px 4px rgba(0, 0, 0, 0.55), 0 12px 28px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.6), 0 2px 10px rgba(0, 0, 0, 0.5);
+  --dot: #222a38;
+  --minimap-mask: rgba(10, 12, 17, 0.6);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--fs-md);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* Read aloud, never drawn: the word behind a mark the row has no room to spell. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- Base controls ---- */
+button {
+  font: inherit;
+  font-size: var(--fs-md);
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: var(--r-md);
+  padding: 5px 11px;
+  line-height: 1.5;
+  transition:
+    background 0.12s ease,
+    border-color 0.12s ease,
+    color 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+button:hover:not(:disabled) {
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+
+button.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+a:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-subtle);
+}
+
+input,
+select,
+textarea {
+  font: inherit;
+  font-size: var(--fs-md);
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--text);
+  transition:
+    border-color 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-faint);
+}
+
+a {
+  color: var(--accent);
+}

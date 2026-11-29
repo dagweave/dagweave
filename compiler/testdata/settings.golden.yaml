@@ -1,0 +1,54 @@
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  annotations:
+    dagweave/step-types: '{"checkout":"git-checkout"}'
+  name: with-settings
+  namespace: ci
+spec:
+  entrypoint: main
+  parallelism: 3
+  serviceAccountName: argo-runner
+  synchronization:
+    mutexes:
+    - name: deploy-lock
+    semaphores:
+    - configMapKeyRef:
+        key: deploy
+        name: workflow-limits
+  templates:
+  - dag:
+      tasks:
+      - arguments:
+          parameters:
+          - name: repo-url
+            value: https://github.com/example/repo.git
+          - name: revision
+            value: main
+        name: checkout
+        template: checkout
+    name: main
+  - container:
+      args:
+      - git -C /work log --oneline -1 || true
+      command:
+      - sh
+      - -c
+      image: alpine/git:2.45.2
+    inputs:
+      artifacts:
+      - git:
+          repo: '{{inputs.parameters.repo-url}}'
+          revision: '{{inputs.parameters.revision}}'
+        name: source
+        path: /work
+      parameters:
+      - name: repo-url
+      - name: revision
+    name: checkout
+    outputs:
+      artifacts:
+      - name: repo
+        path: /work
+  ttlStrategy:
+    secondsAfterCompletion: 3600

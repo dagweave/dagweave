@@ -1,0 +1,160 @@
+{
+  "workflowId": "etl-s3-csv-to-postgres",
+  "name": "Load a CSV from S3 into a Postgres table",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "bucket",
+      "description": "S3 bucket holding the CSV"
+    },
+    {
+      "name": "key",
+      "description": "Object key of the CSV, with a header row whose names match the table's columns"
+    },
+    {
+      "name": "table",
+      "description": "Target table, e.g. public.orders"
+    },
+    {
+      "name": "keyColumn",
+      "description": "Column that identifies a row. Existing rows with the same key are replaced."
+    }
+  ],
+  "nodes": [
+    {
+      "id": "fetch",
+      "typeId": "run-container",
+      "name": "Download the file",
+      "config": {
+        "image": "amazon/aws-cli:2.36.41",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\nmkdir -p /work\naws s3 cp \"s3://$BUCKET/$KEY\" /work/data.csv\n"
+        ],
+        "workingDir": "/work",
+        "env": [
+          {
+            "name": "BUCKET",
+            "value": "{{workflow.parameters.bucket}}"
+          },
+          {
+            "name": "KEY",
+            "value": "{{workflow.parameters.key}}"
+          }
+        ]
+      },
+      "advanced": {
+        "retryLimit": 2,
+        "retryPolicy": "Always",
+        "retryBackoffDuration": "10s",
+        "retryBackoffFactor": 2,
+        "retryBackoffMaxDuration": "2m"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "load",
+      "typeId": "run-container",
+      "name": "Load the file into a staging table",
+      "config": {
+        "image": "postgres:18.6-alpine",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\ncase \"$TABLE\" in *[!A-Za-z0-9_.]*|\"\") echo \"$TABLE must be a plain table name\"; exit 1;; esac\ncase \"$KEY_COLUMN\" in *[!A-Za-z0-9_.]*|\"\") echo \"$KEY_COLUMN must be a plain table name\"; exit 1;; esac\n# The staging table is emptied first, so a retry never loads the file twice.\npsql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 <<SQL\nCREATE TABLE IF NOT EXISTS ${TABLE}_staging (LIKE ${TABLE} INCLUDING DEFAULTS);\nTRUNCATE ${TABLE}_staging;\nSQL\npsql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -c \"\\copy ${TABLE}_staging FROM STDIN WITH (FORMAT csv, HEADER true)\" < /work/data.csv\n"
+        ],
+        "env": [
+          {
+            "name": "TABLE",
+            "value": "{{workflow.parameters.table}}"
+          },
+          {
+            "name": "KEY_COLUMN",
+            "value": "{{workflow.parameters.keyColumn}}"
+          }
+        ],
+        "workingDir": "/work"
+      },
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "postgres-load-credentials"
+          }
+        ],
+        "retryLimit": 2,
+        "retryPolicy": "Always",
+        "retryBackoffDuration": "10s",
+        "retryBackoffFactor": 2,
+        "retryBackoffMaxDuration": "2m"
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "merge",
+      "typeId": "run-container",
+      "name": "Replace matching rows and drop the staging table",
+      "config": {
+        "image": "postgres:18.6-alpine",
+        "command": "sh",
+        "args": [
+          "-c",
+          "set -eu\ncase \"$TABLE\" in *[!A-Za-z0-9_.]*|\"\") echo \"$TABLE must be a plain table name\"; exit 1;; esac\ncase \"$KEY_COLUMN\" in *[!A-Za-z0-9_.]*|\"\") echo \"$KEY_COLUMN must be a plain table name\"; exit 1;; esac\npsql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 --single-transaction <<SQL\nDELETE FROM ${TABLE} t USING ${TABLE}_staging s WHERE t.${KEY_COLUMN} = s.${KEY_COLUMN};\nINSERT INTO ${TABLE} SELECT * FROM ${TABLE}_staging;\nDROP TABLE ${TABLE}_staging;\nSQL\n"
+        ],
+        "env": [
+          {
+            "name": "TABLE",
+            "value": "{{workflow.parameters.table}}"
+          },
+          {
+            "name": "KEY_COLUMN",
+            "value": "{{workflow.parameters.keyColumn}}"
+          }
+        ]
+      },
+      "advanced": {
+        "envFrom": [
+          {
+            "secret": "postgres-load-credentials"
+          }
+        ]
+      },
+      "position": {
+        "x": 520,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "data",
+      "from": {
+        "nodeId": "fetch",
+        "port": "repo"
+      },
+      "to": {
+        "nodeId": "load",
+        "port": "repo"
+      }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": {
+        "nodeId": "load",
+        "port": "out"
+      },
+      "to": {
+        "nodeId": "merge",
+        "port": "in"
+      }
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "name": "web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "overrides": {
+    "postcss": "$postcss",
+    "sharp": "$sharp"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "oxlint",
+    "e2e": "playwright test",
+    "e2e-authed": "playwright test -c playwright.authed.config.ts",
+    "e2e-verify": "playwright test -c playwright.verify.config.ts",
+    "e2e-closed": "playwright test -c playwright.closed.config.ts"
+  },
+  "dependencies": {
+    "@cfworker/json-schema": "^4.1.1",
+    "@codemirror/autocomplete": "^6.20.3",
+    "@codemirror/commands": "^6.10.4",
+    "@codemirror/lang-yaml": "^6.1.3",
+    "@codemirror/language": "^6.12.4",
+    "@codemirror/state": "^6.7.1",
+    "@codemirror/view": "^6.43.6",
+    "@lezer/highlight": "^1.2.3",
+    "@rjsf/core": "^6.8.0",
+    "@rjsf/utils": "^6.8.0",
+    "@rjsf/validator-ajv8": "^6.8.0",
+    "@xyflow/react": "^13.0.3",
+    "codemirror": "^6.0.2",
+    "next": "^16.0.0",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
+    "yaml": "^2.9.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.61.1",
+    "@types/node": "^26.0.0",
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3",
+    "oxlint": "^1.71.0",
+    "postcss": "^8.5.25",
+    "typescript": "~7.0.0"
+  },
+  "optionalDependencies": {
+    "sharp": "^0.35.0"
+  }
+}

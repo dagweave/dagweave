@@ -1,0 +1,49 @@
+{
+  "workflowId": "notify-daily-digest",
+  "name": "Daily digest: aggregate then deliver",
+  "kind": "CronWorkflow",
+  "cron": {
+    "schedule": "0 9 * * *",
+    "timezone": "Etc/UTC",
+    "concurrencyPolicy": "Replace"
+  },
+  "params": [
+    {
+      "name": "webhookUrl",
+      "value": "",
+      "description": "Destination webhook the digest is posted to"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "aggregate",
+      "typeId": "run-script",
+      "name": "Aggregate the day's activity",
+      "config": {
+        "language": "python",
+        "source": "# Replace with a real query against your data source.\nactivity = {'deploys': 4, 'incidents': 0, 'signups': 128}\nprint(', '.join(f'{k}: {v}' for k, v in activity.items()))"
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "deliver",
+      "typeId": "http-request",
+      "name": "Post the digest",
+      "config": {
+        "url": "{{workflow.parameters.webhookUrl}}",
+        "method": "POST",
+        "body": "{\"text\": \"Daily digest: {{tasks.aggregate-the-day-s-activity.outputs.result}}\"}",
+        "timeoutSeconds": 20
+      },
+      "position": { "x": 280, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": { "nodeId": "aggregate", "port": "out" },
+      "to": { "nodeId": "deliver", "port": "in" }
+    }
+  ]
+}

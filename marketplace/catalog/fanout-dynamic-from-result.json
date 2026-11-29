@@ -1,0 +1,61 @@
+{
+  "workflowId": "fanout-dynamic-from-result",
+  "name": "Dynamic fan-out from an upstream result",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "listUrl",
+      "description": "Endpoint returning a JSON array of items to process in parallel"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "list",
+      "typeId": "http-request",
+      "name": "Fetch work items",
+      "config": {
+        "url": "{{workflow.parameters.listUrl}}",
+        "method": "GET",
+        "timeoutSeconds": 20
+      },
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "process",
+      "typeId": "run-container",
+      "name": "Process item",
+      "config": {
+        "image": "python:3.12-slim",
+        "command": "python",
+        "args": ["-c", "import sys; print('processing', sys.argv[1])", "{{item}}"],
+        "workingDir": "/work"
+      },
+      "forEach": { "items": "{{tasks.fetch-work-items.outputs.result}}" },
+      "position": { "x": 260, "y": 0 }
+    },
+    {
+      "id": "reduce",
+      "typeId": "run-script",
+      "name": "Aggregate results",
+      "config": {
+        "language": "python",
+        "source": "print('combining per-item outputs into a final summary')"
+      },
+      "position": { "x": 520, "y": 0 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": { "nodeId": "list", "port": "out" },
+      "to": { "nodeId": "process", "port": "in" }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": { "nodeId": "process", "port": "out" },
+      "to": { "nodeId": "reduce", "port": "in" }
+    }
+  ]
+}

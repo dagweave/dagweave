@@ -1,0 +1,87 @@
+{
+  "workflowId": "notify-multi-channel-broadcast",
+  "name": "Broadcast an announcement to several channels",
+  "kind": "WorkflowTemplate",
+  "params": [
+    {
+      "name": "slackUrl",
+      "description": "Slack incoming-webhook URL"
+    },
+    {
+      "name": "discordUrl",
+      "description": "Discord webhook URL"
+    },
+    {
+      "name": "teamsUrl",
+      "description": "Microsoft Teams incoming-webhook URL"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "compose",
+      "typeId": "run-script",
+      "name": "Compose the message",
+      "config": {
+        "language": "bash",
+        "source": "echo \"Release 1.4.0 is live in production\""
+      },
+      "position": { "x": 0, "y": 140 }
+    },
+    {
+      "id": "slack",
+      "typeId": "http-request",
+      "name": "Post to Slack",
+      "config": {
+        "url": "{{workflow.parameters.slackUrl}}",
+        "method": "POST",
+        "body": "{\"text\": \"{{tasks.compose-the-message.outputs.result}}\"}",
+        "timeoutSeconds": 15
+      },
+      "position": { "x": 280, "y": 0 }
+    },
+    {
+      "id": "discord",
+      "typeId": "http-request",
+      "name": "Post to Discord",
+      "config": {
+        "url": "{{workflow.parameters.discordUrl}}",
+        "method": "POST",
+        "body": "{\"content\": \"{{tasks.compose-the-message.outputs.result}}\"}",
+        "timeoutSeconds": 15
+      },
+      "position": { "x": 280, "y": 140 }
+    },
+    {
+      "id": "teams",
+      "typeId": "http-request",
+      "name": "Post to Teams",
+      "config": {
+        "url": "{{workflow.parameters.teamsUrl}}",
+        "method": "POST",
+        "body": "{\"text\": \"{{tasks.compose-the-message.outputs.result}}\"}",
+        "timeoutSeconds": 15
+      },
+      "position": { "x": 280, "y": 280 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "kind": "control",
+      "from": { "nodeId": "compose", "port": "out" },
+      "to": { "nodeId": "slack", "port": "in" }
+    },
+    {
+      "id": "e2",
+      "kind": "control",
+      "from": { "nodeId": "compose", "port": "out" },
+      "to": { "nodeId": "discord", "port": "in" }
+    },
+    {
+      "id": "e3",
+      "kind": "control",
+      "from": { "nodeId": "compose", "port": "out" },
+      "to": { "nodeId": "teams", "port": "in" }
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+-- Every account in this table is unverified, and not one of them was ever asked.
+-- signup did not set email_verified, 0001 added the column DEFAULT false with no
+-- backfill, and nothing in deploy/ or compose.yaml has ever set
+-- EMAIL_VERIFICATION_ENABLED, so the flag has been off everywhere it runs and
+-- there has been no route to true. On the day it goes on for Hetzner that false
+-- stops meaning "was never asked" and starts meaning "asked and did not answer":
+-- password login refuses the account (ADR 0026), the GitHub button signs it in
+-- capped at one workflow, and the resend that would fix it sits behind a session
+-- the account can no longer get. Turning the flag on cannot be made retroactive,
+-- so the alternative to this UPDATE is locking out the existing user base.
+-- The cost is that it confirms addresses nobody proved, including any account
+-- squatting on someone else's, which is the same trade the flag being off has
+-- been making all along. It is one-shot on the rows that exist now: signup mints
+-- verified while the flag is off from this commit onwards, so there is no later
+-- cohort for a second migration to find. Empty on a fresh install, since there
+-- are no rows. See ADR 0079, and ADR 0009.
+UPDATE users SET email_verified = true WHERE email_verified = false;
