@@ -5,7 +5,8 @@ import { expect, test, type Page } from "@playwright/test";
 // with them, and opens in the run viewer with its graph. The server side is
 // api/ui_runs_test.go; here its answers are mocked, including the filtering.
 
-const SHOTS = "/home/tim/Documents/git/dagweave/dry-runs/2026-11-23-ui-runs";
+// RUN_SHOTS=<dir> saves each screen in light and dark for a person to look at.
+const SHOTS = process.env.RUN_SHOTS;
 const SINCE = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
 const ago = (s: number) => new Date(Date.now() - s * 1000).toISOString();
 
@@ -55,7 +56,7 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(rows).toHaveCount(3);
     await expect(page.locator(".archived-badge")).toHaveCount(2);
     expect(asked.some((q) => q.includes("archived=include"))).toBe(true);
-    await page.screenshot({ path: `${SHOTS}/runs-archived-list-${scheme}.png` });
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/runs-archived-list-${scheme}.png` });
 
     await page.getByLabel("Namespace").fill("data");
     await expect(rows).toHaveCount(1);
@@ -77,6 +78,6 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(modal.locator(".archived-badge")).toBeVisible();
     await expect(modal.getByRole("button", { name: /etl-nightly-x1/ }).first()).toBeVisible();
     await expect(modal.getByRole("button", { name: "Retry run" })).toHaveCount(0);
-    await page.screenshot({ path: `${SHOTS}/runs-archived-viewer-${scheme}.png` });
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/runs-archived-viewer-${scheme}.png` });
   });
 }

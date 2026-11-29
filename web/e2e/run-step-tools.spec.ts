@@ -4,7 +4,8 @@ import { expect, test } from "@playwright/test";
 // it failed, a Retry step button that asks for that one step. The server side is
 // api/ui_runs_test.go; here the API is mocked.
 
-const SHOTS = "/home/tim/Documents/git/dagweave/dry-runs/2026-11-23-ui-runs";
+// RUN_SHOTS=<dir> saves each screen in light and dark for a person to look at.
+const SHOTS = process.env.RUN_SHOTS;
 const RUN_ID = "steps-run";
 const NODES = [
   { id: "pod-a", name: "build", phase: "SUCCEEDED" },
@@ -45,7 +46,7 @@ for (const scheme of ["light", "dark"] as const) {
     const events = modal.getByTestId("step-events");
     await expect(events).toContainText("BackOff: Back-off restarting failed container (x3)");
     await expect(events).toContainText("Pulled");
-    await page.screenshot({ path: `${SHOTS}/run-step-tools-${scheme}.png` });
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/run-step-tools-${scheme}.png` });
 
     await modal.getByRole("button", { name: "Retry step" }).click();
     await expect.poll(() => retried).toEqual([`/api/runs/${RUN_ID}/nodes/pod-b/retry`]);

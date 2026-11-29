@@ -4,7 +4,8 @@ import { expect, test } from "@playwright/test";
 // viewer with its own graph, and links back to its parent. The server side is
 // api/ui_runs_test.go; here the API is mocked.
 
-const SHOTS = "/home/tim/Documents/git/dagweave/dry-runs/2026-11-23-ui-runs";
+// RUN_SHOTS=<dir> saves each screen in light and dark for a person to look at.
+const SHOTS = process.env.RUN_SHOTS;
 const ago = (s: number) => new Date(Date.now() - s * 1000).toISOString();
 const RUNS = [
   { id: "parent01", workflowId: "wf-p", workflowName: "release", connectorId: "c", phase: "RUNNING", createdAt: ago(300) },
@@ -31,13 +32,13 @@ for (const scheme of ["light", "dark"] as const) {
     const tree = modal.getByTestId("run-tree");
     await expect(tree.getByRole("button", { name: "build-image" })).toBeVisible();
     await expect(tree.getByRole("button", { name: "run-migrations" })).toBeVisible();
-    await page.screenshot({ path: `${SHOTS}/run-tree-parent-${scheme}.png` });
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/run-tree-parent-${scheme}.png` });
 
     // A child opens with its own graph, and names the run that started it.
     await tree.getByRole("button", { name: "build-image" }).click();
     await expect(modal.getByRole("button", { name: /build-image-step/ }).first()).toBeVisible();
     await expect(modal.getByTestId("run-tree")).toContainText("Started by");
-    await page.screenshot({ path: `${SHOTS}/run-tree-child-${scheme}.png` });
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/run-tree-child-${scheme}.png` });
     await modal.getByTestId("run-tree").getByRole("button", { name: "release" }).first().click();
     await expect(modal.getByRole("button", { name: /release-step/ }).first()).toBeVisible();
   });
