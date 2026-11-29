@@ -40,4 +40,9 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
       - run: nix develop --command bash -c 'cd web && npm ci'
+      # Playwright gives the API server 90s to answer, and `go run` on a cold runner
+      # spends longer than that compiling, so build it first.
+      - run: nix develop --command make e2e-api
       - run: nix develop --command make e2e
+        env:
+          E2E_API_CMD: ./.e2e-api
