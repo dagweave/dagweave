@@ -9,7 +9,7 @@
   <ol class="steps">
     <li>Create <code>catalog/&lt;item-id&gt;/</code> in the catalog repository. The directory name is the item id and the WorkflowTemplate's <code>metadata.name</code>.</li>
     <li>Write <code>template.yaml</code> with <code>apiVersion: argoproj.io/v1alpha1</code>, <code>kind: WorkflowTemplate</code>, an entrypoint, and the user-facing parameters as the entrypoint template's inputs.</li>
-    <li>Write <code>metadata.yaml</code> with id, title, description, category, a semver version, <code>imageRefs</code> and a changelog list, newest first, whose top entry is the current version.</li>
+    <li>Write <code>metadata.yaml</code> with id, title, description, category, a semver version, <code>imageRefs</code> and a changelog list, newest first, whose top entry is the current version. Optional <code>keywords</code> are other words people search with, such as <code>sleep</code> for a timed wait.</li>
     <li>Write <code>config.schema.json</code>, a JSON Schema whose property names are the template's parameter names. Give each a description, and an example for the required ones.</li>
     <li>Pin every image by digest and put the human tag in a comment on the line above, for example <code># curlimages/curl:8.23.0</code>.</li>
     <li>Open a pull request. CI checks the template and runs it on a throwaway cluster. Once merged, it appears on this site.</li>

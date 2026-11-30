@@ -21,7 +21,7 @@
   <p id="status" class="sr-only" role="status" aria-live="polite"></p>
   <h2 class="sr-only">Templates</h2>
   <ul class="grid" id="grid">
-    {{range $i, $p := .Items}}<li data-order="{{$i}}" data-cat="{{$p.Category}}" data-tags="{{range $p.Tags}} {{.}} {{end}}" data-name="{{$p.ID}}" data-title="{{lower $p.Title}}" data-desc="{{lower (plain $p.Description)}}" data-params="{{range $p.Params}}{{.Name}} {{end}}" data-images="{{range $p.Images}}{{.Ref}} {{.Tag}} {{end}}" data-search="{{$p.Search}}" data-squash="{{$p.Squash}}">
+    {{range $i, $p := .Items}}<li data-order="{{$i}}" data-cat="{{$p.Category}}" data-tags="{{range $p.Tags}} {{.}} {{end}}" data-keys="{{range $p.Keywords}}{{lower .}} {{end}}" data-name="{{$p.ID}}" data-title="{{lower $p.Title}}" data-desc="{{lower (plain $p.Description)}}" data-params="{{range $p.Params}}{{.Name}} {{end}}" data-images="{{range $p.Images}}{{.Ref}} {{.Tag}} {{end}}" data-search="{{$p.Search}}" data-squash="{{$p.Squash}}">
       <a class="card" href="items/{{$p.ID}}/">
         <h3>{{$p.Title}}</h3>
         <p>{{prose $p.Description}}</p>
@@ -32,6 +32,8 @@
   </ul>
   <div id="none" class="none" hidden>
     <p>No templates match. Try another word or clear the filters. <button type="button" class="link" id="clear">Clear filters</button></p>
+    <p id="none-cron" hidden>Any template runs on a schedule: point a <a href="https://argo-workflows.readthedocs.io/en/latest/cron-workflows/">CronWorkflow</a>'s <code>workflowTemplateRef</code> at it.</p>
+    <p>Missing a template? <a href="{{.CatalogRepo}}/issues/new">Ask for it on GitHub</a> or <a href="contribute.html">add it yourself</a>.</p>
   </div>
 </main>
 {{template "foot" (dict2 "Sha" .Sha "Root" "." "Repo" .CatalogRepo)}}

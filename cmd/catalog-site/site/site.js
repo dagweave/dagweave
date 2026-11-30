@@ -17,13 +17,14 @@
     const cats = [...filter.querySelectorAll("[data-cat]")];
     const status = document.getElementById("status");
     const none = document.getElementById("none");
+    const noneCron = document.getElementById("none-cron");
     const params = new URL(location.href).searchParams;
     let cat = params.get("cat") || "";
     const tags = new Set(params.getAll("tag"));
     q.value = params.get("q") || "";
 
     // Field weights: a hit in the name outranks one in the description.
-    const fields = [["name", 10], ["title", 8], ["cat", 8], ["tags", 5], ["params", 4], ["images", 3], ["desc", 1]];
+    const fields = [["name", 10], ["title", 8], ["cat", 8], ["keys", 6], ["tags", 5], ["params", 4], ["images", 3], ["desc", 1]];
     // Name, title, category and tags also match on a stem, so "notify" finds Notifications first.
     const stemmed = new Set(["name", "title", "cat", "tags"]);
     const squash = (s) => s.replace(/[^a-z0-9]/g, "");
@@ -93,6 +94,7 @@
       const active = words.length || cat || tags.size;
       announce(active ? (hits.length ? hits.length + " matching" : "No templates match") : "");
       none.hidden = hits.length > 0;
+      noneCron.hidden = !words.some((w) => /^(cron|schedul)/.test(w));
       const u = new URL(location.href);
       u.search = "";
       if (q.value) u.searchParams.set("q", q.value);

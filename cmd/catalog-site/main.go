@@ -36,7 +36,8 @@ type param struct {
 }
 
 // image is one image a template runs. Tag is the human readable tag the pinned digest was taken from.
-type image struct{ Ref, Repo, Tag, Digest string }
+// Software is what the image carries, such as "kubectl 1.37.3", for a tag with no version in it.
+type image struct{ Ref, Repo, Tag, Digest, Software string }
 
 // Short is the digest as sha256:, its first eight hex digits, an ellipsis and its last six.
 func (im image) Short() string {
@@ -142,7 +143,8 @@ func main() {
 	out := flag.String("out", "catalog-site", "directory to write the site to; it must not exist")
 	base := flag.String("base", "https://catalog.dagweave.com", "the URL the site is served from, for the install commands")
 	ns := flag.String("namespace", "argo", "the namespace the install commands use")
-	history := flag.String("history", "", "a checkout of the catalog repository, to make older versions installable from its history")
+	history := flag.String("history", "", "a checkout of the catalog repository, to make older versions installable from its history and archive/")
+	versions := flag.String("image-versions", "", "hack/image-versions.sh output, to show what each latest-style tag carries")
 	flag.Parse()
 	raw, err := os.ReadFile(*in)
 	if err != nil {
@@ -164,6 +166,11 @@ func main() {
 	}
 	if *history != "" {
 		if err := noLocalReasons(*history, &s); err != nil {
+			log.Fatal(err)
+		}
+	}
+	if *versions != "" {
+		if err := imageVersions(*versions, &s); err != nil {
 			log.Fatal(err)
 		}
 	}
@@ -219,6 +226,26 @@ func splitImage(ref string) (repo, digest string) {
 		repo = repo[:i]
 	}
 	return repo, digest
+}
+
+// imageVersions reads "REF<TAB>SOFTWARE" lines and sets Software on every image with that ref.
+func imageVersions(path string, s *site) error {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	sw := map[string]string{}
+	for _, line := range strings.Split(string(raw), "\n") {
+		if ref, v, ok := strings.Cut(line, "\t"); ok {
+			sw[ref] = strings.TrimSpace(v)
+		}
+	}
+	for i := range s.Items {
+		for j := range s.Items[i].Images {
+			s.Items[i].Images[j].Software = sw[s.Items[i].Images[j].Ref]
+		}
+	}
+	return nil
 }
 
 func major(v string) int {
@@ -396,6 +423,7 @@ func newPage(it item.CatalogItem, base, ns, sha string, old map[string]string) (
 	}
 	p.DAG = strings.Join(dag, "\n") + "\n"
 	words := []string{it.ID, it.Title, it.Description, it.Category}
+	words = append(words, it.Keywords...)
 	words = append(words, p.Tags...)
 	for _, q := range p.Params {
 		words = append(words, q.Name)

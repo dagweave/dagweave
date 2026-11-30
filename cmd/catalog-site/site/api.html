@@ -26,7 +26,7 @@
   <p>Within v1, fields are only added, never renamed or removed. A breaking change would go to /api/v2/, with v1 kept alongside it. A released version's template.yaml never changes. Each document records the catalog commit it was built from (<code>{{printf "%.12s" .Sha}}</code>) and carries no timestamps, so rebuilding the same commit gives the same files.</p>
 
   <h2>Versions</h2>
-  <p>Versions are the semver releases in each item's changelog. Every version has a document with its notes. Only an installable version also has a template.yaml, parameters and images. The latest version is always installable; an older one is installable when the catalog repository's history still holds its template, taken from the last commit that had that version. A version with <code>installable: false</code> has no template.yaml.</p>
+  <p>Versions are the semver releases in each item's changelog. Every version has a document with its notes. Only an installable version also has a template.yaml, parameters and images. The latest version is always installable; an older one is installable when the catalog repository holds its template: from the last commit in its history that had that version or, for a version older than the repository, from <code>archive/&lt;id&gt;/&lt;version&gt;.yaml</code>. A version with <code>installable: false</code> has no template.yaml.</p>
   </div>
 </main>
 {{template "foot" (dict2 "Sha" .Sha "Root" ".." "Repo" .CatalogRepo)}}

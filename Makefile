@@ -201,12 +201,15 @@ loadtest:
 	go run ./loadtest -base $(BASE) -duration $(DURATION) -concurrency $(CONCURRENCY)
 
 # The catalog website as static files in catalog-site/. Older template versions
-# are read from the history of the catalog clone.
+# are read from the history of the catalog clone. CATALOG_IMAGE_VERSIONS names the
+# output of the catalog's hack/image-versions.sh, which the item pages show beside
+# tags such as latest-dev.
 CATALOG_SITE_URL ?= https://catalog.dagweave.com
 catalog-site: catalog/bundle.json
 	rm -rf catalog-site
 	go run ./cmd/catalog-site -out catalog-site -base $(CATALOG_SITE_URL) \
-		-history "$${CATALOG_REPO:-$$(git rev-parse --path-format=absolute --git-common-dir)/catalog}"
+		-history "$${CATALOG_REPO:-$$(git rev-parse --path-format=absolute --git-common-dir)/catalog}" \
+		$(if $(CATALOG_IMAGE_VERSIONS),-image-versions $(CATALOG_IMAGE_VERSIONS))
 	cp catalog/LICENSE-templates catalog-site/LICENSE
 
 # The catalog as a Helm chart and a kustomize directory in catalog-pack/.

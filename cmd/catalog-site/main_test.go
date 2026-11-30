@@ -137,3 +137,17 @@ func TestProseShowsBacktickSpansAsCodeAndEscapesTheRest(t *testing.T) {
 		t.Fatalf("prose = %q, want %q", got, want)
 	}
 }
+
+func TestImageVersionsLabelsOnlyTheImagesListed(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "v.tsv")
+	if err := os.WriteFile(path, []byte("r/k@sha256:aa\tkubectl 1.37.3\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := site{Items: []page{{Images: []image{{Ref: "r/k@sha256:aa"}, {Ref: "r/p@sha256:bb"}}}}}
+	if err := imageVersions(path, &s); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Items[0].Images; got[0].Software != "kubectl 1.37.3" || got[1].Software != "" {
+		t.Fatalf("got %+v", got)
+	}
+}

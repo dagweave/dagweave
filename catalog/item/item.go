@@ -15,6 +15,7 @@ type CatalogItem struct {
 	Category     string           `json:"category"`
 	Version      string           `json:"version"`
 	Changelog    []ChangelogEntry `json:"changelog,omitempty"`
+	Keywords     []string         `json:"keywords,omitempty"` // other words people search with
 	WFT          string           `json:"wft"`
 	ConfigSchema json.RawMessage  `json:"configSchema"`
 }

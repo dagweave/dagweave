@@ -22,6 +22,7 @@ type apiImage struct {
 	Repository string `json:"repository"`
 	Tag        string `json:"tag,omitempty"`
 	Digest     string `json:"digest"`
+	Software   string `json:"software,omitempty"`
 }
 
 type apiParam struct {
@@ -150,7 +151,7 @@ func (p page) apiParams() []apiParam {
 func (p page) apiImages() []apiImage {
 	out := []apiImage{}
 	for _, im := range p.Images {
-		out = append(out, apiImage{Ref: im.Ref, Repository: im.Repo, Tag: im.Tag, Digest: im.Digest})
+		out = append(out, apiImage{Ref: im.Ref, Repository: im.Repo, Tag: im.Tag, Digest: im.Digest, Software: im.Software})
 	}
 	return out
 }

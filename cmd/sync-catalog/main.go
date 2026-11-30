@@ -111,6 +111,7 @@ type metadata struct {
 	Category    string                `json:"category"`
 	Version     string                `json:"version"`
 	Changelog   []item.ChangelogEntry `json:"changelog"`
+	Keywords    []string              `json:"keywords"`
 }
 
 func readItem(repo, sha, id string) (item.CatalogItem, error) {
@@ -154,6 +155,7 @@ func readItem(repo, sha, id string) (item.CatalogItem, error) {
 		Category:     meta.Category,
 		Version:      meta.Version,
 		Changelog:    meta.Changelog,
+		Keywords:     meta.Keywords,
 		WFT:          string(wft),
 		ConfigSchema: schema,
 	}, nil

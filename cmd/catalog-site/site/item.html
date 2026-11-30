@@ -20,6 +20,7 @@
           {{template "code" (dict "Label" "kubectl" "Lang" "shell" "Text" .P.Apply "Copy" "Copy kubectl command")}}
           {{template "code" (dict "Label" "Argo CLI" "Lang" "shell" "Text" .P.Create "Copy" "Copy Argo CLI command")}}
         </div>
+        <p class="note">To upgrade, run the kubectl command again from a newer version's page: it replaces the template in place. With the Argo CLI, use <code>argo template update</code>, since <code>create</code> fails when the template exists. Workflows already running keep the version they started with. Read the notes under Versions first, above all a Breaking one.</p>
       </section>
 
       <section id="parameters">
@@ -56,7 +57,7 @@
           <thead><tr><th scope="col">Image</th><th scope="col">Tag</th><th scope="col">Digest</th></tr></thead>
           <tbody>{{range .P.Images}}<tr>
             <td class="img"><code>{{.Repo}}</code></td>
-            <td data-label="Tag">{{with .Tag}}<code>{{.}}</code>{{else}}<span class="muted">none recorded</span>{{end}}</td>
+            <td data-label="Tag">{{with .Tag}}<code>{{.}}</code>{{else}}<span class="muted">none recorded</span>{{end}}{{with .Software}}<span class="sw">{{.}}</span>{{end}}</td>
             <td class="digest" data-label="Digest"><code aria-hidden="true">{{.Short}}</code><span class="sr-only">{{.Digest}}</span><button type="button" class="copy ghost" data-copy="{{.Digest}}" aria-label="Copy digest">Copy</button></td>
           </tr>{{end}}</tbody>
         </table>{{else}}<p class="muted">Runs no container image of its own.</p>{{end}}

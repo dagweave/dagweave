@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os/exec"
+	"path"
 	"strings"
 
 	"github.com/dagweave/dagweave/catalog/item"
@@ -43,6 +44,17 @@ func loadHistory(dir string, b item.Bundle) (map[string]map[string]string, error
 			}
 			if t, err := git("show", c+":"+tmpl); err == nil {
 				found[v.Version] = t
+			}
+		}
+		// Versions from before this repository's first commit are kept as archive/<id>/<version>.yaml.
+		files, _ := git("ls-tree", "--name-only", b.CatalogSha, "archive/"+it.ID+"/")
+		for _, f := range strings.Fields(files) {
+			v := strings.TrimSuffix(path.Base(f), ".yaml")
+			if _, ok := found[v]; ok || v == it.Version {
+				continue
+			}
+			if t, err := git("show", b.CatalogSha+":"+f); err == nil {
+				found[v] = t
 			}
 		}
 		if len(found) > 0 {

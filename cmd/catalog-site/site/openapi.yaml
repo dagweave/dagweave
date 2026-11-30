@@ -114,6 +114,7 @@ components:
         repository: { type: string }
         tag: { type: string, description: The tag the digest was taken from, when the template records it. }
         digest: { type: string, pattern: "^sha256:[0-9a-f]{64}$" }
+        software: { type: string, description: 'What the image carries, such as "kubectl 1.37.3", read from its package database when the tag has no version in it.' }
     Parameter:
       type: object
       required: [name, required]

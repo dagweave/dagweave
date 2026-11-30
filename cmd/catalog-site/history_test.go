@@ -37,6 +37,10 @@ func TestLoadHistoryTakesEachVersionsLastTemplate(t *testing.T) {
 	commit("1.0.0", "first")
 	commit("1.0.0", "digest bump")
 	commit("1.1.0", "second")
+	// The archive holds versions from before the first commit; history wins where both have one.
+	os.MkdirAll(filepath.Join(dir, "archive", "echo"), 0o755)
+	os.WriteFile(filepath.Join(dir, "archive", "echo", "0.9.0.yaml"), []byte("archived"), 0o644)
+	os.WriteFile(filepath.Join(dir, "archive", "echo", "1.1.0.yaml"), []byte("stale"), 0o644)
 	pinned := commit("2.0.0", "current")
 	commit("3.0.0", "after the pin")
 
@@ -44,7 +48,7 @@ func TestLoadHistoryTakesEachVersionsLastTemplate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"1.0.0": "digest bump", "1.1.0": "second"}
+	want := map[string]string{"0.9.0": "archived", "1.0.0": "digest bump", "1.1.0": "second"}
 	if len(old["echo"]) != len(want) {
 		t.Fatalf("got %v, want %v", old["echo"], want)
 	}

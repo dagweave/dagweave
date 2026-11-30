@@ -289,6 +289,7 @@ button.link:hover { color: var(--accent-hover); text-decoration: underline; }
 .page p { margin-top: var(--sp-3); }
 .page .lead { margin-top: var(--sp-3); }
 .page .code-block { margin-top: var(--sp-3); }
+.code-block + .note { margin-top: var(--sp-3); }
 .steps { list-style: none; margin: 0; padding: 0; counter-reset: step; }
 .steps li { position: relative; padding-left: 36px; margin-top: var(--sp-4); counter-increment: step; }
 .steps li::before { content: counter(step); position: absolute; left: 0; top: 1px; width: 24px; height: 24px; display: grid; place-items: center; border: 1px solid var(--border-strong); border-radius: 50%; font: 600 var(--fs-xs)/1 var(--font-sans); color: var(--text-muted); }
@@ -311,6 +312,7 @@ button.link:hover { color: var(--accent-hover); text-decoration: underline; }
 .endpoints .path { font: 400 13px/1.5 var(--font-mono); color: var(--text); overflow-wrap: anywhere; width: 46%; }
 .endpoints .path a { text-decoration: none; }
 .images .img code, .images .digest code { overflow-wrap: anywhere; }
+.images .sw { display: block; font-size: var(--fs-sm); }
 .digest { white-space: nowrap; }
 .digest .copy { margin-left: 8px; height: 24px; }
 @media (max-width: 640px) {
