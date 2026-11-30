@@ -38,11 +38,21 @@ type param struct {
 // image is one image a template runs. Tag is the human readable tag the pinned digest was taken from.
 type image struct{ Ref, Repo, Tag, Digest string }
 
+// Short is the digest as sha256:, its first eight hex digits, an ellipsis and its last six.
+func (im image) Short() string {
+	algo, hex, ok := strings.Cut(im.Digest, ":")
+	if !ok || len(hex) <= 14 {
+		return im.Digest
+	}
+	return algo + ":" + hex[:8] + "\u2026" + hex[len(hex)-6:]
+}
+
 // version is one released version of an item. The bundle holds the latest version's manifest.
 // An older version installs only when -history found its manifest, which Old then describes.
 type version struct {
 	Version, Date, Notes string
 	Latest, Installable  bool
+	Breaking             bool
 	URL, Apply, Create   string
 	Old                  *page
 }
@@ -55,9 +65,62 @@ type page struct {
 	Tags                      []string
 	Versions                  []version
 	Apply, Create, Submit     string
-	Workflow, StepRef         string
+	Workflow, DAG             string
 	Source, SHA256            string
-	Search                    string
+	Search, Squash            string
+	Needs                     []string
+	NoLocal                   string
+}
+
+// NodeInputs lists the required parameters the item page draws on its node, in file order
+// as far as the schema keeps it, at most five.
+func (p page) NodeInputs() []string {
+	var out []string
+	for _, q := range p.Params {
+		if q.Required && len(out) < 5 {
+			out = append(out, q.Name)
+		}
+	}
+	return out
+}
+
+// NodeMore is how many required parameters the node does not list.
+func (p page) NodeMore() int {
+	n := 0
+	for _, q := range p.Params {
+		if q.Required {
+			n++
+		}
+	}
+	if n > 5 {
+		return n - 5
+	}
+	return 0
+}
+
+// Recent is the versions always shown on the item page; Older goes behind a disclosure.
+func (p page) Recent() []version {
+	if len(p.Versions) > 3 {
+		return p.Versions[:3]
+	}
+	return p.Versions
+}
+
+func (p page) Older() []version {
+	if len(p.Versions) > 3 {
+		return p.Versions[3:]
+	}
+	return nil
+}
+
+// OlderInstallable reports whether any version other than the latest has an install command.
+func (p page) OlderInstallable() bool {
+	for _, v := range p.Versions {
+		if !v.Latest && v.Installable {
+			return true
+		}
+	}
+	return false
 }
 
 type count struct {
@@ -79,7 +142,7 @@ func main() {
 	out := flag.String("out", "catalog-site", "directory to write the site to; it must not exist")
 	base := flag.String("base", "https://catalog.dagweave.com", "the URL the site is served from, for the install commands")
 	ns := flag.String("namespace", "argo", "the namespace the install commands use")
-	history := flag.String("history", "", "a checkout of the catalogue repository, to make older versions installable from its history")
+	history := flag.String("history", "", "a checkout of the catalog repository, to make older versions installable from its history")
 	flag.Parse()
 	raw, err := os.ReadFile(*in)
 	if err != nil {
@@ -98,6 +161,11 @@ func main() {
 	s, err := build(b, strings.TrimRight(*base, "/"), *ns, old)
 	if err != nil {
 		log.Fatal(err)
+	}
+	if *history != "" {
+		if err := noLocalReasons(*history, &s); err != nil {
+			log.Fatal(err)
+		}
 	}
 	if err := s.write(*out); err != nil {
 		log.Fatal(err)
@@ -151,6 +219,36 @@ func splitImage(ref string) (repo, digest string) {
 		repo = repo[:i]
 	}
 	return repo, digest
+}
+
+func major(v string) int {
+	n, _, _ := strings.Cut(v, ".")
+	i, _ := strconv.Atoi(n)
+	return i
+}
+
+var (
+	secretRef  = regexp.MustCompile("(?m)^\\s*(?:secretKeyRef:\\s*\\n\\s*name|secretName):\\s*\"?([^\"\\s]+)\"?")
+	paramInRef = regexp.MustCompile("^\\{\\{\\s*inputs\\.parameters\\.([A-Za-z0-9_.-]+)\\s*\\}\\}$")
+)
+
+// secretNeeds describes each Kubernetes Secret the template reads, in order of first use:
+// by the parameter that names it when the name is a parameter, otherwise by its name.
+func secretNeeds(wft string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, m := range secretRef.FindAllStringSubmatch(wft, -1) {
+		if seen[m[1]] {
+			continue
+		}
+		seen[m[1]] = true
+		if pm := paramInRef.FindStringSubmatch(m[1]); pm != nil {
+			out = append(out, "A Kubernetes Secret named by the "+pm[1]+" parameter")
+		} else {
+			out = append(out, "A Kubernetes Secret named "+m[1])
+		}
+	}
+	return out
 }
 
 // semverLess orders two dotted numeric versions.
@@ -259,12 +357,14 @@ func newPage(it item.CatalogItem, base, ns, sha string, old map[string]string) (
 		if !q.Required {
 			continue
 		}
-		v := q.Example
-		if v == "" {
-			v = "..."
+		if q.Example == "" {
+			// No example to copy: leave the value empty and say so, as the dagweave CLI does.
+			sub = append(sub, fmt.Sprintf("  -p %s=\"\"", q.Name))
+			args = append(args, "      - name: "+q.Name, "        value: \"\"  # required: fill this in")
+			continue
 		}
-		sub = append(sub, fmt.Sprintf("  -p %s=%s", q.Name, shellQuote(v)))
-		args = append(args, "      - name: "+q.Name, "        value: "+yamlQuote(v))
+		sub = append(sub, fmt.Sprintf("  -p %s=%s", q.Name, shellQuote(q.Example)))
+		args = append(args, "      - name: "+q.Name, "        value: "+yamlQuote(q.Example))
 	}
 	p.Submit = strings.Join(sub, " \\\n")
 	if len(args) > 0 {
@@ -272,7 +372,29 @@ func newPage(it item.CatalogItem, base, ns, sha string, old map[string]string) (
 		wf = append(wf, args...)
 	}
 	p.Workflow = strings.Join(wf, "\n") + "\n"
-	p.StepRef = fmt.Sprintf("steps:\n  - - name: %s\n      templateRef:\n        name: %s\n        template: %s\n", it.ID, p.Name, p.Entrypoint)
+	dag := []string{
+		"apiVersion: argoproj.io/v1alpha1",
+		"kind: Workflow",
+		"metadata:",
+		"  generateName: " + p.Name + "-",
+		"spec:",
+		"  entrypoint: main",
+		"  templates:",
+		"    - name: main",
+		"      dag:",
+		"        tasks:",
+		"          - name: " + it.ID,
+		"            templateRef:",
+		"              name: " + p.Name,
+		"              template: " + p.Entrypoint,
+	}
+	if len(args) > 0 {
+		dag = append(dag, "            arguments:", "              parameters:")
+		for _, a := range args {
+			dag = append(dag, "          "+a)
+		}
+	}
+	p.DAG = strings.Join(dag, "\n") + "\n"
 	words := []string{it.ID, it.Title, it.Description, it.Category}
 	words = append(words, p.Tags...)
 	for _, q := range p.Params {
@@ -281,7 +403,14 @@ func newPage(it item.CatalogItem, base, ns, sha string, old map[string]string) (
 	for _, im := range p.Images {
 		words = append(words, im.Ref, im.Tag)
 	}
+	p.Needs = secretNeeds(it.WFT)
 	p.Search = strings.ToLower(strings.Join(words, " "))
+	p.Squash = strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, p.Search)
 	return p, nil
 }
 
@@ -300,6 +429,9 @@ func versionsOf(it item.CatalogItem, base, ns, sha string, old map[string]string
 	sort.SliceStable(out, func(i, j int) bool { return semverLess(out[j].Version, out[i].Version) })
 	for i := range out {
 		v := &out[i]
+		if i+1 < len(out) {
+			v.Breaking = major(v.Version) > major(out[i+1].Version)
+		}
 		v.Latest = v.Version == it.Version
 		v.Installable = v.Latest
 		if body, ok := old[v.Version]; ok && !v.Latest {
@@ -328,6 +460,15 @@ func dict2(kv ...string) map[string]string {
 	return m
 }
 
+// dict builds the maps the code block and version templates take.
+func dict(kv ...any) map[string]any {
+	m := map[string]any{}
+	for i := 0; i+1 < len(kv); i += 2 {
+		m[kv[i].(string)] = kv[i+1]
+	}
+	return m
+}
+
 func shellQuote(s string) string {
 	if regexp.MustCompile("^[A-Za-z0-9_./:@=+-]+$").MatchString(s) {
 		return s
@@ -344,7 +485,7 @@ func (s site) write(out string) error {
 	if _, err := os.Stat(out); err == nil {
 		return fmt.Errorf("%s already exists", out)
 	}
-	t, err := template.New("").Funcs(template.FuncMap{"lower": strings.ToLower, "dict2": dict2}).ParseFS(assets, "site/*.html")
+	t, err := template.New("").Funcs(template.FuncMap{"lower": strings.ToLower, "dict2": dict2, "dict": dict, "hl": highlight, "prose": prose, "plain": plain}).ParseFS(assets, "site/*.html")
 	if err != nil {
 		return err
 	}
@@ -384,9 +525,12 @@ func (s site) write(out string) error {
 	if err := s.writeAPI(out); err != nil {
 		return err
 	}
-	for _, f := range []string{"style.css", "site.js", "theme.js"} {
+	for _, f := range []string{"style.css", "site.js", "favicon.svg", "fonts/Inter-Regular.woff2", "fonts/Inter-Medium.woff2", "fonts/Inter-SemiBold.woff2", "fonts/Inter-Bold.woff2", "fonts/LICENSE.txt"} {
 		b, err := assets.ReadFile("site/" + f)
 		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(out, f)), 0o755); err != nil {
 			return err
 		}
 		if err := os.WriteFile(filepath.Join(out, f), b, 0o644); err != nil {

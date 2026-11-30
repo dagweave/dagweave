@@ -1,84 +1,111 @@
-{{template "head" (dict2 "Title" (printf "%s: Dagweave catalog" .P.Title) "Desc" .P.Description "Root" "../..")}}
-{{template "top" "../.."}}
-<main id="main" class="item">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">Catalog</a> / <a href="../../?cat={{.P.Category}}">{{.P.Category}}</a></nav>
-  <h1>{{.P.Title}}</h1>
-  <p class="meta"><code>{{.P.Name}}</code><span>v{{.P.Version}}</span>{{with .P.Updated}}<span>updated {{.}}</span>{{end}}<span>{{len .P.Versions}} {{if eq (len .P.Versions) 1}}version{{else}}versions{{end}}</span></p>
-  <p class="lede">{{.P.Description}}</p>
+{{template "head" (dict2 "Title" (printf "%s: Dagweave Catalog" .P.Title) "Desc" (plain .P.Description) "Root" "../..")}}
+{{template "top" (dict2 "Root" "../.." "Active" "templates" "Repo" .CatalogRepo)}}
+<main id="main" class="container">
+  <div class="item-grid">
+    <div class="item-main">
+      <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">Catalog</a><span aria-hidden="true">/</span><a href="../../?cat={{.P.Category}}">{{.P.Category}}</a></nav>
+      <h1>{{.P.Title}}</h1>
+      <p class="lead">{{prose .P.Description}}</p>
+      <p class="item-meta"><code>{{.P.Name}}</code><span>Version {{.P.Version}}</span>{{with .P.Updated}}<span>Updated {{.}}</span>{{end}}</p>
 
-  <div class="tabs" role="tablist" aria-label="Template sections">
-    <button type="button" role="tab" id="tab-overview" aria-controls="overview" aria-selected="true" data-tab="overview">Overview</button>
-    <button type="button" role="tab" id="tab-parameters" aria-controls="parameters" aria-selected="false" tabindex="-1" data-tab="parameters">Parameters <span class="badge">{{len .P.Params}}</span></button>
-    <button type="button" role="tab" id="tab-yaml" aria-controls="yaml" aria-selected="false" tabindex="-1" data-tab="yaml">YAML</button>
-    <button type="button" role="tab" id="tab-versions" aria-controls="versions" aria-selected="false" tabindex="-1" data-tab="versions">Versions <span class="badge">{{len .P.Versions}}</span></button>
-    <button type="button" role="tab" id="tab-usage" aria-controls="usage" aria-selected="false" tabindex="-1" data-tab="usage">Usage</button>
+      {{if or .P.Needs .P.NoLocal}}<section class="needs" aria-labelledby="needs-h">
+        <h2 id="needs-h">Needs</h2>
+        <ul>{{range .P.Needs}}<li>{{.}}</li>{{end}}{{with .P.NoLocal}}<li>Does not run on Dagweave Local. {{prose .}}</li>{{end}}</ul>
+      </section>{{end}}
+
+      <section id="overview">
+        <h2>Install</h2>
+        <p class="note">Adds the WorkflowTemplate to your Argo namespace. The URL is fixed to this version.</p>
+        <div class="stack">
+          {{template "code" (dict "Label" "kubectl" "Lang" "shell" "Text" .P.Apply "Copy" "Copy kubectl command")}}
+          {{template "code" (dict "Label" "Argo CLI" "Lang" "shell" "Text" .P.Create "Copy" "Copy Argo CLI command")}}
+        </div>
+      </section>
+
+      <section id="parameters">
+        <h2>Parameters</h2>
+        {{if .P.Params}}<table class="tbl params">
+          <caption class="sr-only">Parameters</caption>
+          <thead><tr><th scope="col" class="c-name">Name</th><th scope="col">Description</th><th scope="col" class="c-def">Default</th></tr></thead>
+          <tbody>{{range .P.Params}}<tr>
+            <td class="name"><code>{{.Name}}</code>{{if .Required}} <span class="req">required</span>{{end}}</td>
+            <td class="desc">{{prose .Description}}{{if .Enum}}<span class="sub">One of {{range $i, $e := .Enum}}{{if $i}}, {{end}}<code>{{$e}}</code>{{end}}</span>{{end}}{{with .Example}}<span class="sub">Example <code>{{.}}</code></span>{{end}}</td>
+            <td class="def" data-label="Default">{{if .HasDefault}}{{if .Default}}<code>{{.Default}}</code>{{else}}<span class="muted">empty</span>{{end}}{{else}}<span class="muted">none</span>{{end}}</td>
+          </tr>{{end}}</tbody>
+        </table>{{else}}<p class="muted">Takes no parameters.</p>{{end}}
+      </section>
+
+      <section id="usage">
+        <h2>Use it in a workflow</h2>
+        <h3>Use it in a DAG</h3>
+        <p class="note">Call the template from a task in your own workflow. Required parameters are filled from their examples.</p>
+        {{template "code" (dict "Label" "DAG task" "Lang" "yaml" "Text" .P.DAG "Copy" "Copy DAG task")}}
+        <h3>Run it once</h3>
+        <p class="note">With the Argo CLI, after installing.</p>
+        {{template "code" (dict "Label" "Submit directly" "Lang" "shell" "Text" .P.Submit "Copy" "Copy argo submit command")}}
+        <h3>Run it as a Workflow</h3>
+        <p class="note">A Workflow that runs the whole template.</p>
+        {{template "code" (dict "Label" "Workflow" "Lang" "yaml" "Text" .P.Workflow "Copy" "Copy Workflow")}}
+      </section>
+
+      <section id="provenance">
+        <h2 id="images">Images</h2>
+        {{if .P.Images}}<p class="note">Pinned by digest, so this version always runs the same image.</p>
+        <table class="tbl images">
+          <caption class="sr-only">Images</caption>
+          <thead><tr><th scope="col">Image</th><th scope="col">Tag</th><th scope="col">Digest</th></tr></thead>
+          <tbody>{{range .P.Images}}<tr>
+            <td class="img"><code>{{.Repo}}</code></td>
+            <td data-label="Tag">{{with .Tag}}<code>{{.}}</code>{{else}}<span class="muted">none recorded</span>{{end}}</td>
+            <td class="digest" data-label="Digest"><code aria-hidden="true">{{.Short}}</code><span class="sr-only">{{.Digest}}</span><button type="button" class="copy ghost" data-copy="{{.Digest}}" aria-label="Copy digest">Copy</button></td>
+          </tr>{{end}}</tbody>
+        </table>{{else}}<p class="muted">Runs no container image of its own.</p>{{end}}
+        <dl class="sha"><dt>Template SHA-256</dt><dd>{{.P.SHA256}}</dd></dl>
+      </section>
+
+      <section id="versions">
+        <h2>Versions</h2>
+        {{if .P.OlderInstallable}}<p class="note">An older version with a template.yaml link installs from its own URL.</p>{{end}}
+        <ol class="log">{{range .P.Recent}}{{template "ver" (dict "V" . "ID" $.P.ID)}}{{end}}</ol>
+        {{if .P.Older}}<details class="older"><summary>Older versions</summary>
+          <ol class="log">{{range .P.Older}}{{template "ver" (dict "V" . "ID" $.P.ID)}}{{end}}</ol>
+        </details>{{end}}
+      </section>
+
+      <section id="yaml">
+        <h2>Template YAML</h2>
+        {{template "code" (dict "Label" "template.yaml" "Lang" "yaml" "Text" .P.WFT "Copy" "Copy template.yaml" "Tall" true "Download" (printf "../../api/v1/items/%s/%s/template.yaml" .P.ID .P.Version) "DownloadAs" (printf "%s.yaml" .P.ID))}}
+      </section>
+    </div>
+
+    <aside class="item-rail" aria-label="About this template">
+      <figure class="node" aria-hidden="true">
+        <span class="node-port node-port--in"></span>
+        <div class="node-head">
+          <span class="node-icon">{{template "logo" "18"}}</span>
+          <div><div class="node-title">{{.P.ID}}</div><div class="node-sub">{{.P.Entrypoint}}</div></div>
+        </div>
+        {{with .P.NodeInputs}}<ul class="node-inputs">{{range .}}<li>{{.}}</li>{{end}}{{if $.P.NodeMore}}<li class="more">and {{$.P.NodeMore}} more</li>{{end}}</ul>{{end}}
+        <span class="node-port node-port--out"></span>
+      </figure>
+      <dl class="details">
+        <dt>Category</dt><dd><a href="../../?cat={{.P.Category}}">{{.P.Category}}</a></dd>
+        <dt>Tags</dt><dd class="tags">{{range $i, $t := .P.Tags}}{{if $i}}, {{end}}<a href="../../?tag={{$t}}">{{$t}}</a>{{end}}</dd>
+        <dt>Entrypoint</dt><dd><code>{{.P.Entrypoint}}</code></dd>
+        <dt>Source</dt><dd><a href="{{.P.Source}}">{{.P.ID}} on GitHub</a></dd>
+        <dt>Licence</dt><dd>Apache-2.0</dd>
+        <dt>Problems</dt><dd><a href="{{.CatalogRepo}}/issues/new?title={{.P.ID}}%3A%20">Report a problem</a></dd>
+        <dt>API</dt><dd><a href="../../api/v1/items/{{.P.ID}}.json">JSON</a><br><a href="../../api/v1/items/{{.P.ID}}/latest/template.yaml">template.yaml</a></dd>
+      </dl>
+    </aside>
   </div>
-
-  <section id="overview" role="tabpanel" aria-labelledby="tab-overview" data-panel="overview" tabindex="0">
-    <h2>Install v{{.P.Version}}</h2>
-    <p class="dim">Installs the template into your Argo namespace. The URL is pinned to this version.</p>
-    <pre class="copy"><code>{{.P.Apply}}</code></pre>
-    <p class="dim">Or with the Argo CLI:</p>
-    <pre class="copy"><code>{{.P.Create}}</code></pre>
-
-    <h2>Facts</h2>
-    <dl class="facts">
-      <dt>Category</dt><dd><a href="../../?cat={{.P.Category}}">{{.P.Category}}</a></dd>
-      <dt>Tags</dt><dd>{{range .P.Tags}}<a class="chip" href="../../?tag={{.}}">{{.}}</a> {{end}}</dd>
-      <dt>Entrypoint</dt><dd><code>{{.P.Entrypoint}}</code></dd>
-      <dt>Template SHA-256</dt><dd><code class="wrap">{{.P.SHA256}}</code></dd>
-      <dt>Source</dt><dd><a href="{{.P.Source}}">{{.P.ID}} at catalog commit {{printf "%.7s" .Sha}}</a></dd>
-      <dt>API</dt><dd><a href="../../api/v1/items/{{.P.ID}}.json">item document</a>, <a href="../../api/v1/items/{{.P.ID}}/latest/template.yaml">latest template.yaml</a></dd>
-    </dl>
-
-    <h2>Images and provenance</h2>
-    {{if .P.Images}}<p class="dim">Every image is pinned by digest, so a rebuilt tag can never change what this version runs.</p>
-    <div class="scroll"><table class="params">
-      <thead><tr><th scope="col">Repository</th><th scope="col">Tag</th><th scope="col">Digest</th></tr></thead>
-      <tbody>{{range .P.Images}}<tr><td><code class="wrap">{{.Repo}}</code></td><td>{{with .Tag}}<code>{{.}}</code>{{else}}<span class="dim">none recorded</span>{{end}}</td><td><code class="wrap">{{.Digest}}</code></td></tr>{{end}}</tbody>
-    </table></div>{{else}}<p class="dim">This template runs no container images of its own.</p>{{end}}
-  </section>
-
-  <section id="parameters" role="tabpanel" aria-labelledby="tab-parameters" data-panel="parameters" tabindex="0">
-    <h2>Parameters</h2>
-    {{if .P.Params}}<div class="scroll"><table class="params">
-      <thead><tr><th scope="col">Name</th><th scope="col">Description</th><th scope="col">Default</th></tr></thead>
-      <tbody>{{range .P.Params}}<tr>
-        <td><code>{{.Name}}</code>{{if .Required}} <span class="req">required</span>{{end}}</td>
-        <td>{{.Description}}{{if .Enum}}<br><span class="dim">One of {{range $i, $e := .Enum}}{{if $i}}, {{end}}<code>{{$e}}</code>{{end}}</span>{{end}}{{with .Example}}<br><span class="dim">Example <code>{{.}}</code></span>{{end}}</td>
-        <td>{{if .HasDefault}}{{if .Default}}<code>{{.Default}}</code>{{else}}<span class="dim">empty</span>{{end}}{{else}}<span class="dim">none</span>{{end}}</td>
-      </tr>{{end}}</tbody>
-    </table></div>{{else}}<p class="dim">This template takes no parameters.</p>{{end}}
-  </section>
-
-  <section id="yaml" role="tabpanel" aria-labelledby="tab-yaml" data-panel="yaml" tabindex="0">
-    <h2>WorkflowTemplate</h2>
-    <p><a href="../../api/v1/items/{{.P.ID}}/{{.P.Version}}/template.yaml" download="{{.P.ID}}.yaml">Download template.yaml</a></p>
-    <pre class="copy yaml"><code>{{.P.WFT}}</code></pre>
-  </section>
-
-  <section id="versions" role="tabpanel" aria-labelledby="tab-versions" data-panel="versions" tabindex="0">
-    <h2>Version history</h2>
-    <p class="dim">Read from the item's changelog. Each version has its own JSON document; the pinned catalogue vendors the manifest of the latest one, so that is the version that installs.</p>
-    <ol class="log">{{range .P.Versions}}<li id="v{{.Version}}">
-      <h3>{{.Version}} {{if .Latest}}<span class="badge on">latest</span>{{end}} <span class="dim">{{.Date}}</span></h3>
-      <p>{{.Notes}}</p>
-      {{if .Installable}}<pre class="copy"><code>{{.Apply}}</code></pre><pre class="copy"><code>{{.Create}}</code></pre>
-      <p class="dim"><a href="../../api/v1/items/{{$.P.ID}}/{{.Version}}.json">version document</a>, <a href="../../api/v1/items/{{$.P.ID}}/{{.Version}}/template.yaml">template.yaml</a></p>
-      {{else}}<p class="dim">This release is documented, but its manifest is not vendored here, so it has no install command. <a href="../../api/v1/items/{{$.P.ID}}/{{.Version}}.json">Version document</a></p>{{end}}
-    </li>{{end}}</ol>
-  </section>
-
-  <section id="usage" role="tabpanel" aria-labelledby="tab-usage" data-panel="usage" tabindex="0">
-    <h2>Run it once</h2>
-    <p class="dim">After installing, from the command line.</p>
-    <pre class="copy"><code>{{.P.Submit}}</code></pre>
-    <h2>Workflow that references it</h2>
-    <p class="dim">A Workflow with the required parameters filled from the examples.</p>
-    <pre class="copy"><code>{{.P.Workflow}}</code></pre>
-    <h2>As a step of a larger workflow</h2>
-    <pre class="copy"><code>{{.P.StepRef}}</code></pre>
-  </section>
 </main>
-{{template "foot" (dict2 "Sha" .Sha "Root" "../..")}}
-</html>
+{{template "foot" (dict2 "Sha" .Sha "Root" "../.." "Repo" .CatalogRepo)}}
+{{define "ver"}}<li id="v{{.V.Version}}">
+  <div class="ver-head">
+    <span class="ver-num">{{.V.Version}}</span>{{if .V.Latest}}<span class="latest">latest</span>{{end}}{{if .V.Breaking}}<span class="latest">Breaking</span>{{end}}{{with .V.Date}}<span class="ver-date">{{.}}</span>{{end}}
+    <span class="ver-actions">{{if .V.Installable}}<button type="button" class="copy ghost link" data-copy="{{.V.Apply}}" aria-label="Copy install command for {{.V.Version}}">Copy install command</button><a href="../../api/v1/items/{{.ID}}/{{.V.Version}}/template.yaml">template.yaml</a><a href="../../api/v1/items/{{.ID}}/{{.V.Version}}.json">JSON</a>{{end}}</span>
+  </div>
+  {{with .V.Notes}}<p class="ver-notes">{{prose .}}</p>{{end}}
+  {{if not .V.Installable}}<p class="ver-none">This version is in the changelog, but its template is not in the catalog's history, so it cannot be installed. <a href="../../api/v1/items/{{.ID}}/{{.V.Version}}.json">Version JSON</a></p>{{end}}
+</li>{{end}}

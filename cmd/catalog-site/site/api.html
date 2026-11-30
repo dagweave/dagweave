@@ -1,39 +1,32 @@
-{{template "head" (dict2 "Title" "API: Dagweave catalog" "Desc" "A public, static, versioned JSON API for the Dagweave template catalogue." "Root" "..")}}
-{{template "top" ".."}}
-<main id="main" class="item prose">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="../">Catalog</a> / API</nav>
-  <h1>Catalogue API</h1>
-  <p class="lede">Everything on this site is also static JSON and YAML under <code>{{.Base}}/api/v1/</code>. No key, no rate limit, no server: fetch it, mirror it or put your own front end on it. The contract is the <a href="v1/openapi.yaml">OpenAPI 3.1 description</a>.</p>
+{{template "head" (dict2 "Title" "Catalog API: Dagweave Catalog" "Desc" "A public, static, versioned JSON API for the Dagweave template catalog." "Root" "..")}}
+{{template "top" (dict2 "Root" ".." "Active" "api" "Repo" .CatalogRepo)}}
+<main id="main" class="container">
+  <div class="page">
+  <h1 class="page-title">Catalog API</h1>
+  <p class="lead">The catalog is also published as static JSON and YAML under <code>{{.Base}}/api/v1/</code>. You need no API key. The <a href="v1/openapi.yaml">OpenAPI 3.1 file</a> describes every document.</p>
 
   <h2>Endpoints</h2>
-  <div class="scroll"><table class="params">
+  <table class="tbl endpoints">
+    <caption class="sr-only">Endpoints</caption>
     <thead><tr><th scope="col">Path</th><th scope="col">Returns</th></tr></thead>
     <tbody>
-      <tr><td><a href="v1/index.json"><code>/api/v1/index.json</code></a></td><td>Every item: name, title, description, category, tags, latest version, versions, parameter names, images.</td></tr>
-      <tr><td><a href="v1/search-index.json"><code>/api/v1/search-index.json</code></a></td><td>A flat file for client-side search, one lower-cased text blob per item.</td></tr>
-      <tr><td><code>/api/v1/items/&lt;name&gt;.json</code></td><td>One item: parameters with defaults and enums, images with digests, every version.</td></tr>
-      <tr><td><code>/api/v1/items/&lt;name&gt;/&lt;version&gt;.json</code></td><td>One version: metadata, changelog notes, install commands and the WorkflowTemplate YAML. <code>latest</code> works in place of a version.</td></tr>
-      <tr><td><code>/api/v1/items/&lt;name&gt;/&lt;version&gt;/template.yaml</code></td><td>The raw WorkflowTemplate, byte for byte what the catalogue pins. <code>latest</code> works here too.</td></tr>
-      <tr><td><a href="v1/openapi.yaml"><code>/api/v1/openapi.yaml</code></a></td><td>This API as OpenAPI 3.1.</td></tr>
+      <tr><td class="path"><a href="v1/index.json">/api/v1/index.json</a></td><td>Every item: name, title, description, category, tags, latest version, versions, parameter names, images.</td></tr>
+      <tr><td class="path"><a href="v1/search-index.json">/api/v1/search-index.json</a></td><td>A flat file for client-side search, one lower-cased text blob per item.</td></tr>
+      <tr><td class="path">/api/v1/items/&lt;name&gt;.json</td><td>One item: parameters with defaults and enums, images with digests, every version.</td></tr>
+      <tr><td class="path">/api/v1/items/&lt;name&gt;/&lt;version&gt;.json</td><td>One version: metadata, changelog notes, install commands and the WorkflowTemplate YAML. <code>latest</code> works in place of a version.</td></tr>
+      <tr><td class="path">/api/v1/items/&lt;name&gt;/&lt;version&gt;/template.yaml</td><td>The WorkflowTemplate exactly as released. latest works here too.</td></tr>
+      <tr><td class="path"><a href="v1/openapi.yaml">/api/v1/openapi.yaml</a></td><td>This API as OpenAPI 3.1.</td></tr>
     </tbody>
-  </table></div>
+  </table>
 
   <h2>Examples</h2>
-  {{with index .Items 0}}<pre class="copy"><code># every item
-curl -s {{$.Base}}/api/v1/index.json | jq '.items[].name'
-
-# one item, then one version of it
-curl -s {{$.Base}}/api/v1/items/{{.ID}}.json | jq '.parameterDetails'
-curl -s {{$.Base}}/api/v1/items/{{.ID}}/{{.Version}}.json | jq '.install'
-
-# install straight from the raw URL
-kubectl apply -n argo -f {{$.Base}}/api/v1/items/{{.ID}}/latest/template.yaml</code></pre>{{end}}
+  {{with index .Items 0}}{{template "code" (dict "Label" "shell" "Lang" "shell" "Copy" "Copy examples" "Text" (printf "# every item\ncurl -s %s/api/v1/index.json | jq '.items[].name'\n\n# one item, then one version of it\ncurl -s %s/api/v1/items/%s.json | jq '.parameterDetails'\ncurl -s %s/api/v1/items/%s/%s.json | jq '.install'\n\n# install straight from the raw URL\nkubectl apply -n argo -f %s/api/v1/items/%s/latest/template.yaml\n" $.Base $.Base .ID $.Base .ID .Version $.Base .ID))}}{{end}}
 
   <h2>Stability</h2>
-  <p>The path prefix <code>v1</code> is the contract. Fields are added, never renamed or removed within <code>v1</code>. A breaking change gets <code>/api/v2/</code>, and <code>v1</code> stays up beside it. A version's <code>template.yaml</code> never changes after release. The documents carry the catalogue commit they were built from (<code>{{printf "%.12s" .Sha}}</code>) and no timestamps, so a rebuild from the same commit is byte-identical.</p>
+  <p>Within v1, fields are only added, never renamed or removed. A breaking change would go to /api/v2/, with v1 kept alongside it. A released version's template.yaml never changes. Each document records the catalog commit it was built from (<code>{{printf "%.12s" .Sha}}</code>) and carries no timestamps, so rebuilding the same commit gives the same files.</p>
 
   <h2>Versions</h2>
-  <p>Versions are the semver releases in each item's changelog. Each one has its own <code>template.yaml</code>, parameters and images. They come from the last commit of the catalogue repository that had that version. A version with <code>installable: false</code> has a document with its notes and no <code>template.yaml</code>.</p>
+  <p>Versions are the semver releases in each item's changelog. Every version has a document with its notes. Only an installable version also has a template.yaml, parameters and images. The latest version is always installable; an older one is installable when the catalog repository's history still holds its template, taken from the last commit that had that version. A version with <code>installable: false</code> has no template.yaml.</p>
+  </div>
 </main>
-{{template "foot" (dict2 "Sha" .Sha "Root" "..")}}
-</html>
+{{template "foot" (dict2 "Sha" .Sha "Root" ".." "Repo" .CatalogRepo)}}

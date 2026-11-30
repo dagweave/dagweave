@@ -51,3 +51,25 @@ func loadHistory(dir string, b item.Bundle) (map[string]map[string]string, error
 	}
 	return all, nil
 }
+
+// noLocalReasons sets NoLocal on each item whose metadata.yaml at the pinned commit says it
+// is unsupported on Dagweave Local; the bundle does not carry that field.
+func noLocalReasons(dir string, s *site) error {
+	for i := range s.Items {
+		p := &s.Items[i]
+		out, err := exec.Command("git", "-C", dir, "show", s.Sha+":catalog/"+p.ID+"/metadata.yaml").Output()
+		if err != nil {
+			return fmt.Errorf("history: %s metadata: %w", p.ID, err)
+		}
+		var m struct {
+			LocalSupport struct{ Status, Reason string } `json:"localSupport"`
+		}
+		if err := yaml.Unmarshal(out, &m); err != nil {
+			return fmt.Errorf("history: %s metadata: %w", p.ID, err)
+		}
+		if m.LocalSupport.Status == "unsupported" {
+			p.NoLocal = strings.Join(strings.Fields(m.LocalSupport.Reason), " ")
+		}
+	}
+	return nil
+}

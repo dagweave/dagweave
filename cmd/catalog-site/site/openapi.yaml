@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
-  title: Dagweave template catalogue
+  title: Dagweave template catalog
   version: "1"
-  summary: Static, read-only JSON and YAML for the Dagweave Argo WorkflowTemplate catalogue.
+  summary: Static, read-only JSON and YAML for the Dagweave Argo WorkflowTemplate catalog.
   description: |
     Every document is a static file, so any static host serves this API. Fields are
     added but never renamed or removed within v1. A version's template.yaml never
@@ -16,7 +16,7 @@ paths:
   /index.json:
     get:
       operationId: getIndex
-      summary: Every item in the catalogue
+      summary: Every item in the catalog
       responses:
         "200":
           description: The index.

@@ -5,24 +5,88 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}}</title>
 <meta name="description" content="{{.Desc}}">
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/svg+xml" href="{{.Root}}/favicon.svg">
+<link rel="preload" href="{{.Root}}/fonts/Inter-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{{.Root}}/fonts/Inter-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{.Root}}/style.css">
-<script src="{{.Root}}/theme.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 {{end}}
-{{define "top"}}<header class="top">
-  <a class="brand" href="{{.}}/"><span class="mark" aria-hidden="true"></span>Dagweave catalog</a>
-  <nav aria-label="Site">
-    <a href="{{.}}/">Templates</a>
-    <a href="{{.}}/api/">API</a>
-    <a href="{{.}}/contribute/">Contribute</a>
-    <a href="https://dagweave.com">Dagweave</a>
-    <button type="button" id="theme" class="themebtn" aria-label="Switch colour theme">Theme</button>
-  </nav>
+{{define "logo"}}<svg viewBox="0 0 32 32" fill="none" aria-hidden="true" width="{{.}}" height="{{.}}"><g stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16 L16 6"></path><path d="M6 16 L16 26"></path><path d="M16 6 L26 16"></path><path d="M16 26 L26 16"></path></g><g fill="currentColor"><circle cx="6" cy="16" r="3.4"></circle><circle cx="16" cy="6" r="3.4"></circle><circle cx="16" cy="26" r="3.4"></circle><circle cx="26" cy="16" r="3.4"></circle></g></svg>{{end}}
+{{define "wordmark"}}<a class="wordmark" href="https://dagweave.com" aria-label="Dagweave home"><span class="wordmark-mark">{{template "logo" "22"}}</span><span class="wordmark-text">dagweave</span></a>{{end}}
+{{define "top"}}<header class="site-header">
+  <div class="container header-inner">
+    {{template "wordmark"}}
+    <span class="header-divider" aria-hidden="true"></span>
+    <a class="site-name" href="{{.Root}}/">Catalog</a>
+    <nav class="nav" aria-label="Primary">
+      <a class="nav-link" href="{{.Root}}/" aria-current="{{if eq .Active "templates"}}page{{else}}false{{end}}">Templates</a>
+      <a class="nav-link" href="{{.Root}}/api/" aria-current="{{if eq .Active "api"}}page{{else}}false{{end}}">API</a>
+      <a class="nav-link" href="{{.Root}}/contribute/" aria-current="{{if eq .Active "contribute"}}page{{else}}false{{end}}">Contribute</a>
+    </nav>
+    <div class="header-cta">
+      <a class="nav-link" href="https://dagweave.com" rel="noopener">dagweave.com</a>
+      <a class="nav-link" href="https://docs.dagweave.com" rel="noopener">Docs</a>
+      <a class="nav-link" href="{{.Repo}}" rel="noopener">GitHub</a>
+    </div>
+    <button type="button" class="menu-toggle" id="menu-toggle" aria-label="Toggle menu" aria-expanded="false" aria-controls="mobile-nav"><span></span><span></span><span></span></button>
+  </div>
+  <div class="mobile-nav" id="mobile-nav" hidden>
+    <a class="mobile-link" href="{{.Root}}/">Templates</a>
+    <a class="mobile-link" href="{{.Root}}/api/">API</a>
+    <a class="mobile-link" href="{{.Root}}/contribute/">Contribute</a>
+    <a class="mobile-link" href="https://dagweave.com" rel="noopener">dagweave.com</a>
+    <a class="mobile-link" href="https://docs.dagweave.com" rel="noopener">Docs</a>
+    <a class="mobile-link" href="{{.Repo}}" rel="noopener">GitHub</a>
+  </div>
 </header>{{end}}
-{{define "foot"}}<footer class="foot">Built from catalog commit <code>{{.Sha}}</code>. Every template is an Argo Workflows WorkflowTemplate with its images pinned by digest. No trackers, no external requests.</footer>
+{{define "code"}}<div class="code-block">
+  <div class="code-label"><span>{{.Label}}</span><span class="code-actions">{{with .Download}}<a class="code-download" href="{{.}}" download="{{$.DownloadAs}}">Download</a>{{end}}<button type="button" class="copy" data-copy-pre aria-label="{{.Copy}}">Copy</button></span></div>
+  <pre tabindex="0" role="region" aria-label="{{.Label}}"{{if .Tall}} class="tall"{{end}}>{{hl .Lang .Text}}</pre>
+</div>{{end}}
+{{define "foot"}}<footer class="site-footer">
+  <div class="container">
+    <div class="footer-inner">
+      <div>
+        {{template "wordmark"}}
+        <p class="footer-tag">The visual editor for Argo Workflows.</p>
+      </div>
+      <div class="footer-cols">
+        <div class="footer-col">
+          <h2 class="footer-col-title">Catalog</h2>
+          <ul>
+            <li><a href="{{.Root}}/">Templates</a></li>
+            <li><a href="{{.Root}}/api/">API</a></li>
+            <li><a href="{{.Root}}/api/v1/openapi.yaml">OpenAPI description</a></li>
+            <li><a href="{{.Root}}/contribute/">Contribute</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h2 class="footer-col-title">Dagweave</h2>
+          <ul>
+            <li><a href="https://dagweave.com" rel="noopener">dagweave.com</a></li>
+            <li><a href="https://dagweave.com/visual-editor" rel="noopener">Visual editor</a></li>
+            <li><a href="https://dagweave.com/local" rel="noopener">Dagweave Local</a></li>
+            <li><a href="https://docs.dagweave.com" rel="noopener">Docs</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h2 class="footer-col-title">Source</h2>
+          <ul>
+            <li><a href="{{.Repo}}" rel="noopener">Catalog repository</a></li>
+            <li><a href="https://argoproj.github.io/workflows/" rel="noopener" target="_blank">Argo Workflows</a></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>&copy; Dagweave</span>
+      <span class="footer-note">Templates are Apache-2.0 licensed. Built from catalog commit <a href="{{.Repo}}/commit/{{.Sha}}"><code>{{printf "%.7s" .Sha}}</code></a>. Not affiliated with the Argo project.</span>
+    </div>
+  </div>
+</footer>
+<p class="sr-only" role="status" id="copy-status"></p>
 <script src="{{.Root}}/site.js"></script>
 </body>
 </html>{{end}}
