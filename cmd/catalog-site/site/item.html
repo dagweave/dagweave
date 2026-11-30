@@ -20,7 +20,7 @@
           {{template "code" (dict "Label" "kubectl" "Lang" "shell" "Text" .P.Apply "Copy" "Copy kubectl command")}}
           {{template "code" (dict "Label" "Argo CLI" "Lang" "shell" "Text" .P.Create "Copy" "Copy Argo CLI command")}}
         </div>
-        <p class="note">To upgrade, run the kubectl command again from a newer version's page: it replaces the template in place. With the Argo CLI, use <code>argo template update</code>, since <code>create</code> fails when the template exists. Workflows already running keep the version they started with. Read the notes under Versions first, above all a Breaking one.</p>
+        <p class="note">To upgrade, run the kubectl command from the newer version's page; it replaces the template in place. With the Argo CLI, use <code>argo template update</code>, because <code>create</code> fails when the template exists. Running workflows keep the version they started with. Check the notes for versions marked Breaking before you upgrade.</p>
       </section>
 
       <section id="parameters">
@@ -104,7 +104,7 @@
 {{template "foot" (dict2 "Sha" .Sha "Root" "../.." "Repo" .CatalogRepo)}}
 {{define "ver"}}<li id="v{{.V.Version}}">
   <div class="ver-head">
-    <span class="ver-num">{{.V.Version}}</span>{{if .V.Latest}}<span class="latest">latest</span>{{end}}{{if .V.Breaking}}<span class="latest">Breaking</span>{{end}}{{with .V.Date}}<span class="ver-date">{{.}}</span>{{end}}
+    <span class="ver-num">{{.V.Version}}</span>{{if .V.Latest}}<span class="latest">latest</span>{{end}}{{if .V.Breaking}}<span class="breaking">Breaking</span>{{end}}{{with .V.Date}}<span class="ver-date">{{.}}</span>{{end}}
     <span class="ver-actions">{{if .V.Installable}}<button type="button" class="copy ghost link" data-copy="{{.V.Apply}}" aria-label="Copy install command for {{.V.Version}}">Copy install command</button><a href="../../api/v1/items/{{.ID}}/{{.V.Version}}/template.yaml">template.yaml</a><a href="../../api/v1/items/{{.ID}}/{{.V.Version}}.json">JSON</a>{{end}}</span>
   </div>
   {{with .V.Notes}}<p class="ver-notes">{{prose .}}</p>{{end}}
