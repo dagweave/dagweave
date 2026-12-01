@@ -81,7 +81,7 @@ sources:
 keywords: [argo, argo-workflows, workflowtemplate]
 annotations:
   artifacthub.io/category: integration-delivery
-  artifacthub.io/license: Apache-2.0
+  artifacthub.io/license: AGPL-3.0-only
   artifacthub.io/links: |
     - name: Catalogue
       url: %s

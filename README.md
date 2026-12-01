@@ -82,9 +82,7 @@ Only GitHub is supported as a git provider.
 
 ## Licence
 
-The server and the web app in this repo are licensed under the GNU Affero General Public License, version 3. The full text is in `LICENSE`. The connector lives in its own repo and keeps the Apache License 2.0.
-
-The catalogue templates are under the Apache License 2.0, the same as in the catalogue repo. That covers `catalog/bundle.json` and the website and Helm chart built from it. The text is in `catalog/LICENSE-templates`. People copy these templates into their own workflows, and AGPL terms would follow them there.
+Everything in this repo is licensed under the GNU Affero General Public License, version 3, including the catalogue templates in `catalog/bundle.json` and the website and Helm chart built from them. The full text is in `LICENSE`. The connector and catalogue repos use the same licence.
 
 ## Contributing
 
