@@ -8,8 +8,8 @@ info:
     added but never renamed or removed within v1. A version's template.yaml never
     changes after release, and documents carry no timestamps.
   license:
-    name: Apache License 2.0
-    identifier: Apache-2.0
+    name: GNU Affero General Public License v3.0 only
+    identifier: AGPL-3.0-only
 servers:
   - url: __BASE__/api/v1
 paths:

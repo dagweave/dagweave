@@ -210,15 +210,15 @@ catalog-site: catalog/bundle.json
 	go run ./cmd/catalog-site -out catalog-site -base $(CATALOG_SITE_URL) \
 		-history "$${CATALOG_REPO:-$$(git rev-parse --path-format=absolute --git-common-dir)/catalog}" \
 		$(if $(CATALOG_IMAGE_VERSIONS),-image-versions $(CATALOG_IMAGE_VERSIONS))
-	cp catalog/LICENSE-templates catalog-site/LICENSE
+	cp LICENSE catalog-site/LICENSE
 
 # The catalog as a Helm chart and a kustomize directory in catalog-pack/.
 CATALOG_PACK_VERSION ?= 0.1.0
 catalog-pack: catalog/bundle.json
 	rm -rf catalog-pack
 	go run ./cmd/catalog-pack -out catalog-pack -version $(CATALOG_PACK_VERSION) -home $(CATALOG_SITE_URL)
-	cp catalog/LICENSE-templates catalog-pack/LICENSE
-	cp catalog/LICENSE-templates catalog-pack/helm/dagweave-catalog/LICENSE
+	cp LICENSE catalog-pack/LICENSE
+	cp LICENSE catalog-pack/helm/dagweave-catalog/LICENSE
 
 # catalog/bundle.json is built from the dagweave/catalog commit in
 # catalog/PINNED_SHA and is not committed, so a catalog bump only edits the pin.

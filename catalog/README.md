@@ -83,4 +83,4 @@ history does not have gets a document with its notes and `installable: false`, a
 
 ## Licence
 
-The templates in `bundle.json` are under the Apache License 2.0, with the text in `LICENSE-templates`. `make catalog-site` and `make catalog-pack` copy it into what they write, so the website and the Helm chart carry it too. The Go code in this directory is AGPL-3.0, like the rest of the repo.
+The templates in `bundle.json` and the Go code in this directory are AGPL-3.0, like the rest of the repo. `make catalog-site` and `make catalog-pack` copy `LICENSE` into what they write, so the website and the Helm chart carry it too.

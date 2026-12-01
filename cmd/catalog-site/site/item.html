@@ -94,7 +94,7 @@
         <dt>Tags</dt><dd class="tags">{{range $i, $t := .P.Tags}}{{if $i}}, {{end}}<a href="../../?tag={{$t}}">{{$t}}</a>{{end}}</dd>
         <dt>Entrypoint</dt><dd><code>{{.P.Entrypoint}}</code></dd>
         <dt>Source</dt><dd><a href="{{.P.Source}}">{{.P.ID}} on GitHub</a></dd>
-        <dt>Licence</dt><dd>Apache-2.0</dd>
+        <dt>Licence</dt><dd>AGPL-3.0</dd>
         <dt>Problems</dt><dd><a href="{{.CatalogRepo}}/issues/new?title={{.P.ID}}%3A%20">Report a problem</a></dd>
         <dt>API</dt><dd><a href="../../api/v1/items/{{.P.ID}}.json">JSON</a><br><a href="../../api/v1/items/{{.P.ID}}/latest/template.yaml">template.yaml</a></dd>
       </dl>
