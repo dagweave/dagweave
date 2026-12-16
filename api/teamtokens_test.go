@@ -213,7 +213,7 @@ func TestTeamTokenNeedsAName(t *testing.T) {
 }
 
 // A team token is an Admin of its own team, so the Team settings tools work with
-// it as they do for a person who is one. Light's 16 December report: every one of
+// it as they do for a person who is one. Before this, every one of
 // these answered "team not found" because the token has no membership row.
 func TestTeamTokenManagesItsTeamOverMCP(t *testing.T) {
 	f := newTeamTokenFixture(t)
