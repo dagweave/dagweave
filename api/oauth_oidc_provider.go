@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -79,10 +80,42 @@ func discoverOIDC(ctx context.Context, rawIssuer string) (oidcDiscovery, error) 
 		return oidcDiscovery{}, fmt.Errorf("oidc: discovery at %s: %w", issuer, err)
 	}
 	// The spec requires an exact match, and it is what every ID token is checked against.
-	if strings.TrimSuffix(d.Issuer, "/") != issuer || d.AuthorizationEndpoint == "" || d.TokenEndpoint == "" {
-		return oidcDiscovery{}, fmt.Errorf("oidc: discovery at %s names issuer %q and endpoints %q, %q", issuer, d.Issuer, d.AuthorizationEndpoint, d.TokenEndpoint)
+	if (strings.TrimSuffix(d.Issuer, "/") != issuer && !entraIssuerMatches(issuer, d.Issuer)) || d.AuthorizationEndpoint == "" || d.TokenEndpoint == "" {
+		return oidcDiscovery{}, fmt.Errorf("oidc: discovery at %s names issuer %q and endpoints %q, %q%s", issuer, d.Issuer, d.AuthorizationEndpoint, d.TokenEndpoint, entraHint(issuer, d.Issuer))
 	}
 	return d, nil
+}
+
+const entraLoginHost = "https://login.microsoftonline.com/"
+
+var entraTenantID = regexp.MustCompile("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+// entraTenantOf reads the tenant segment of a v2.0 issuer on Microsoft's login host.
+func entraTenantOf(issuer string) (string, bool) {
+	rest, ok := strings.CutPrefix(strings.TrimSuffix(issuer, "/"), entraLoginHost)
+	tenant, v2, found := strings.Cut(rest, "/")
+	return tenant, ok && found && v2 == "v2.0"
+}
+
+// entraIssuerMatches lets an admin name their Entra tenant by domain: the document and every token name the
+// tenant by id, so the id the document gives is the issuer to check tokens against.
+func entraIssuerMatches(configured, discovered string) bool {
+	if _, ok := entraTenantOf(configured); !ok {
+		return false
+	}
+	id, ok := entraTenantOf(discovered)
+	return ok && entraTenantID.MatchString(id)
+}
+
+// entraHint says what to enter instead when Microsoft's discovery names an issuer that cannot match.
+func entraHint(configured, discovered string) string {
+	if strings.HasPrefix(discovered, "https://sts.windows.net/") {
+		return "; that is the Entra v1 endpoint, so enter " + strings.TrimSuffix(configured, "/") + "/v2.0"
+	}
+	if id, ok := entraTenantOf(discovered); ok && id == "{tenantid}" {
+		return "; the common, organizations and consumers endpoints name no single tenant, so enter " + entraLoginHost + "<tenant id>/v2.0"
+	}
+	return ""
 }
 
 // NewOIDC reads the issuer's discovery document and builds the provider. Both
@@ -216,8 +249,16 @@ func parseIDToken(raw, issuer, clientID, groupsClaim string, now time.Time) (oid
 		return oidcClaims{}, errors.New("oidc: the id_token has no subject")
 	}
 	// Entra sends no email_verified at all, so only an explicit false withholds the address.
+	// Entra's xms_edov says whether the tenant owns the address's domain; an address from a domain it does not is not proof.
+	if edov, ok := m["xms_edov"].(bool); ok && !edov {
+		m["email"] = nil
+	}
 	if verified, ok := m["email_verified"].(bool); !ok || verified {
 		c.Email, _ = m["email"].(string)
+	}
+	// Past 200 groups Entra drops the claim and points at Graph instead. No groups would strip the person's roles, so refuse.
+	if names, _ := m["_claim_names"].(map[string]any); names[groupsClaim] != nil {
+		return oidcClaims{}, errors.New("oidc: this person is in more than 200 groups, so Entra sent no groups claim; limit the claim to groups assigned to the application in the app registration")
 	}
 	switch g := m[groupsClaim].(type) {
 	case string:
