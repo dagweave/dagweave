@@ -19,6 +19,9 @@ function loadVocabulary(): Promise<ExpressionVocabulary | null> {
 
 const DEPENDS_RESULTS = ["Succeeded", "Failed", "Errored", "Skipped", "Omitted", "Daemoned"];
 
+// What a field needs besides its text, the same for every field on a step.
+export type ExpressionFieldContext = Pick<Props, "scope" | "dark" | "defaults" | "loadPastRun" | "onRunAfter">;
+
 type Props = {
   kind: ExpressionKind;
   value: string;
@@ -34,12 +37,21 @@ type Props = {
   children?: ReactNode;
   // Draws the edge that makes a named step run first, when a problem names one.
   onRunAfter?: (step: string) => void;
+  // One entry per line, as withItems takes them: a text area, and a list in "Argo gets".
+  multiline?: boolean;
+  // The field's name in "Argo gets", when it is not the kind, such as count.
+  argoKey?: string;
+  // False where the step's scope is not known, so a reference can't be judged.
+  check?: boolean;
+  // For the plain box only: an id a form label points at, and a class a stylesheet or test finds it by.
+  inputId?: string;
+  inputClass?: string;
 };
 
 // One expression field on a step: the plain box and a sentence when it won't
 // parse. The builder adds suggestions, snippets, the Argo text and Try it.
 export function ExpressionField(props: Props) {
-  const { kind, value, onChange, scope, label, placeholder, dark, children, onRunAfter } = props;
+  const { kind, value, onChange, scope, label, placeholder, dark, children, onRunAfter, multiline, check = true, inputId, inputClass } = props;
   const [open, setOpen] = useState(false);
   const [checked, setProblem] = useState<ExpressionProblem | null>(null);
   const problem = value.trim() ? checked : null;
@@ -48,7 +60,7 @@ export function ExpressionField(props: Props) {
 
   // Checked a moment after typing stops, so each keystroke doesn't make a request.
   useEffect(() => {
-    if (!value.trim()) return;
+    if (!check || !value.trim()) return;
     const abort = new AbortController();
     const t = window.setTimeout(() => {
       api
@@ -60,7 +72,7 @@ export function ExpressionField(props: Props) {
       window.clearTimeout(t);
       abort.abort();
     };
-  }, [kind, value, scopeKey]);
+  }, [check, kind, value, scopeKey]);
 
   useEffect(() => {
     if (open) void loadVocabulary().then(setVocab);
@@ -82,10 +94,23 @@ export function ExpressionField(props: Props) {
             dark={dark}
             placeholder={placeholder}
             label={label}
+            multiline={multiline}
+          />
+        ) : multiline ? (
+          <textarea
+            id={inputId}
+            className={`foreach-items ${inputClass ?? ""}`.trim()}
+            rows={4}
+            aria-label={label}
+            value={value}
+            placeholder={placeholder}
+            aria-invalid={problem ? true : undefined}
+            onChange={(e) => onChange(e.target.value)}
           />
         ) : (
           <input
-            className="foreach-items"
+            id={inputId}
+            className={`foreach-items ${inputClass ?? ""}`.trim()}
             aria-label={label}
             value={value}
             placeholder={placeholder}
@@ -124,6 +149,8 @@ export function ExpressionField(props: Props) {
 
 function BuilderPanel({
   kind,
+  multiline,
+  argoKey,
   value,
   onChange,
   scope,
@@ -133,8 +160,9 @@ function BuilderPanel({
 }: Props & { vocab: ExpressionVocabulary | null }) {
   const argo = useMemo(() => {
     const text = kind === "depends" && !value.trim() ? [...scope.wired].sort().join(" && ") : value.trim();
-    return text ? stringifyYaml({ [kind]: text }).trimEnd() : `# No ${kind} set.`;
-  }, [kind, value, scope.wired]);
+    const key = argoKey ?? kind;
+    return text ? stringifyYaml({ [key]: multiline ? value.split("\n") : text }).trimEnd() : `# No ${key} set.`;
+  }, [kind, argoKey, multiline, value, scope.wired]);
 
   return (
     <div className="expr-builder">

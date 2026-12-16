@@ -17,6 +17,8 @@ type Props = {
   dark: boolean;
   placeholder: string;
   label: string;
+  // One entry per line, as withItems takes them. Otherwise Argo reads one line.
+  multiline?: boolean;
 };
 
 const setProblem = StateEffect.define<ExpressionProblem | null>();
@@ -41,7 +43,7 @@ const problemField = StateField.define<DecorationSet>({
 });
 
 // A one-line CodeMirror for an Argo expression, with the step's names offered as you type.
-export function ExpressionEditorImpl({ value, onChange, complete, problem, dark, placeholder, label }: Props) {
+export function ExpressionEditorImpl({ value, onChange, complete, problem, dark, placeholder, label, multiline }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
@@ -65,10 +67,10 @@ export function ExpressionEditorImpl({ value, onChange, complete, problem, dark,
           autocompletion({ override: [source], activateOnTyping: true, icons: false }),
           // Each row carries its description, so an uncapped list fills the window and its info panel lands on top of it.
           EditorView.theme({ ".cm-tooltip.cm-tooltip-autocomplete > ul": { maxWidth: "min(440px, 60vw)" } }),
-          keymap.of([...completionKeymap, ...historyKeymap, ...defaultKeymap.filter((k) => k.key !== "Enter")]),
+          keymap.of([...completionKeymap, ...historyKeymap, ...defaultKeymap.filter((k) => multiline || k.key !== "Enter")]),
           // Argo reads these as one line, so a pasted newline becomes a space.
           EditorState.transactionFilter.of((tr) => {
-            if (!tr.docChanged || !tr.newDoc.toString().includes("\n")) return tr;
+            if (multiline || !tr.docChanged || !tr.newDoc.toString().includes("\n")) return tr;
             const text = tr.newDoc.toString().replace(/\n/g, " ");
             return [tr, { changes: { from: 0, to: tr.newDoc.length, insert: text }, sequential: true }];
           }),

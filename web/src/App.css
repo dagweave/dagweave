@@ -6452,6 +6452,13 @@ button.import-result-open {
   flex: 0 0 34%;
   font-family: var(--font-mono);
 }
+.raw-child-row > .expr-field {
+  flex: 0 0 34%;
+  min-width: 0;
+}
+.expr-field-row > .raw-child-when {
+  flex: 1;
+}
 
 /* The Inputs overlay reuses this row, but 34% clips its longer placeholder. */
 .raw-input-row {
