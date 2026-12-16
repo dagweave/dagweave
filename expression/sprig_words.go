@@ -826,12 +826,12 @@ var sprigWords = map[string]funcInfo{
 	"urlParse": {
 		Detail:    "Breaks a URL down into a dict of its parts.",
 		Signature: "sprig.urlParse(url text) dict",
-		Example:   "sprig.urlParse('https://example.com/path?q=1')['host'] == 'example.com'",
+		Example:   "sprig.urlParse('https://dagweave.com/path?q=1')['host'] == 'dagweave.com'",
 	},
 	"urlJoin": {
 		Detail:    "Builds a URL out of a dict of parts.",
 		Signature: "sprig.urlJoin(dict) text",
-		Example:   "sprig.urlJoin(sprig.dict('scheme', 'https', 'host', 'example.com', 'path', '/x')) == 'https://example.com/x'",
+		Example:   "sprig.urlJoin(sprig.dict('scheme', 'https', 'host', 'dagweave.com', 'path', '/x')) == 'https://dagweave.com/x'",
 	},
 
 	// SemVer
@@ -1016,7 +1016,7 @@ var sprigWords = map[string]funcInfo{
 	"derivePassword": {
 		Detail:    "Derives a Master Password style password for a site, the same way every time for the same inputs. Its counter argument needs a Go uint32, and no Sprig or expr function can produce one, so Argo can't actually call this from an expression.",
 		Signature: "sprig.derivePassword(counter number, kind text, password text, user text, site text) text",
-		Example:   "len(sprig.derivePassword(1, 'long', 'password', 'user', 'example.com')) == 14",
+		Example:   "len(sprig.derivePassword(1, 'long', 'password', 'user', 'dagweave.com')) == 14",
 	},
 	"genPrivateKey": {
 		Detail:    "Generates a new PEM-encoded private key, of a kind such as rsa, dsa, ecdsa or ed25519.",
@@ -1041,22 +1041,22 @@ var sprigWords = map[string]funcInfo{
 	"genSelfSignedCert": {
 		Detail:    "Generates a self-signed certificate.",
 		Signature: "sprig.genSelfSignedCert(commonName text, ips list, dnsNames list, daysValid number) cert",
-		Example:   "sprig.genSelfSignedCert('example.com', [], [], 1).Cert != ''",
+		Example:   "sprig.genSelfSignedCert('dagweave.com', [], [], 1).Cert != ''",
 	},
 	"genSelfSignedCertWithKey": {
 		Detail:    "Generates a self-signed certificate using a private key you already have.",
 		Signature: "sprig.genSelfSignedCertWithKey(commonName text, ips list, dnsNames list, daysValid number, privateKey text) cert",
-		Example:   "sprig.genSelfSignedCertWithKey('example.com', [], [], 1, sprig.genPrivateKey('ecdsa')).Cert != ''",
+		Example:   "sprig.genSelfSignedCertWithKey('dagweave.com', [], [], 1, sprig.genPrivateKey('ecdsa')).Cert != ''",
 	},
 	"genSignedCert": {
 		Detail:    "Generates a certificate signed by a certificate authority.",
 		Signature: "sprig.genSignedCert(commonName text, ips list, dnsNames list, daysValid number, ca cert) cert",
-		Example:   "sprig.genSignedCert('example.com', [], [], 1, sprig.genCA('ci', 1)).Cert != ''",
+		Example:   "sprig.genSignedCert('dagweave.com', [], [], 1, sprig.genCA('ci', 1)).Cert != ''",
 	},
 	"genSignedCertWithKey": {
 		Detail:    "Generates a certificate signed by a certificate authority, using a private key you already have.",
 		Signature: "sprig.genSignedCertWithKey(commonName text, ips list, dnsNames list, daysValid number, ca cert, privateKey text) cert",
-		Example:   "sprig.genSignedCertWithKey('example.com', [], [], 1, sprig.genCA('ci', 1), sprig.genPrivateKey('ecdsa')).Cert != ''",
+		Example:   "sprig.genSignedCertWithKey('dagweave.com', [], [], 1, sprig.genCA('ci', 1), sprig.genPrivateKey('ecdsa')).Cert != ''",
 	},
 	"encryptAES": {
 		Detail:    "Encrypts text with AES, using a password as the key.",
@@ -1078,6 +1078,6 @@ var sprigWords = map[string]funcInfo{
 	"getHostByName": {
 		Detail:    "Looks up one IP address for a hostname.",
 		Signature: "sprig.getHostByName(host text) text",
-		Example:   "sprig.getHostByName('example.com') != ''",
+		Example:   "sprig.getHostByName('dagweave.com') != ''",
 	},
 }

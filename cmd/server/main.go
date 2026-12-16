@@ -307,7 +307,7 @@ func main() {
 	// To enable auth in production an operator sets, all at once:
 	//   AUTH_ENABLED=true
 	//   DATABASE_URL=postgres://...            (session + user storage; required)
-	//   ALLOWED_ORIGINS=https://dagweave.example.com   (credentialed-CORS allowlist)
+	//   ALLOWED_ORIGINS=https://your-server.dagweave.com   (credentialed-CORS allowlist)
 	//   COOKIE_SECURE=true                     (default; only lower for http dev)
 	// No signing secret is needed: session tokens are opaque 256-bit random
 	// values, stored only as SHA-256 hashes, and passwords are argon2id with a
@@ -399,7 +399,7 @@ func main() {
 				srv.Auth.Issuer = os.Getenv("MFA_ISSUER")
 				log.Print("app-based mfa enabled")
 				// Passkeys / WebAuthn, a second factor reusing the same step-up. The Relying Party
-				// needs a registrable domain (WEBAUTHN_RP_ID, e.g. example.com) and its permitted
+				// needs a registrable domain (WEBAUTHN_RP_ID, e.g. dagweave.com) and its permitted
 				// origins (WEBAUTHN_RP_ORIGINS). When unset, defaults are derived from the existing
 				// base-URL / CORS wiring so dev works with no extra config. If nothing can be
 				// derived the passkey routes stay disabled (a 404) and we warn; TOTP still works.

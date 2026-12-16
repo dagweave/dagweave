@@ -184,8 +184,8 @@ func (m *ResendMailer) SendPasswordReset(ctx context.Context, email, link string
 }
 
 // inviteWhere is how the invite names the team. A personal team is called after its
-// owner's address until somebody renames it, and "ana@acme.example.com invited you to join
-// ana@acme.example.com" reads as a mistake, so an address-shaped name says "their team".
+// owner's address until somebody renames it, and "ana@acme.dagweave.com invited you to join
+// ana@acme.dagweave.com" reads as a mistake, so an address-shaped name says "their team".
 func inviteWhere(teamName string) string {
 	if addr, err := mail.ParseAddress(teamName); teamName == "" || (err == nil && addr.Address == teamName) {
 		return "their team"
