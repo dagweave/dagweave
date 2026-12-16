@@ -17,7 +17,7 @@ import (
 
 // Default chart ref for the enrollment helm command when the env-derived Server
 // field is unset.
-const defaultConnectorChart = "oci://ghcr.io/dagweave/charts/connector"
+const defaultConnectorChart = "oci://ghcr.io/dagweave/oss/connector"
 
 // connectorOfflineThreshold is how long a connector may go without a heartbeat
 // before it is reported OFFLINE and not online. Derived at read time from
