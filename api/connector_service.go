@@ -707,7 +707,7 @@ func statusUpdateToPatch(msg *connectorv1.StatusUpdate) store.RunStatusUpdate {
 			rn := runNode{
 				ID:      n.GetId(),
 				Name:    n.GetName(),
-				Phase:   phaseString(n.GetPhase()),
+				Phase:   settledNodePhase(phaseString(n.GetPhase()), u.Phase),
 				Message: n.GetMessage(),
 			}
 			if ts := n.GetStartedAt(); ts != nil {
@@ -874,6 +874,16 @@ func nodeWaitToJSON(w *connectorv1.NodeWait) *runNodeWait {
 		return nil
 	}
 	return &runNodeWait{Kind: kind, Lock: w.GetLock(), Holder: w.GetHolder()}
+}
+
+// settledNodePhase is a node's phase once the run's is known. Argo can leave a
+// node, a Suspend above all, RUNNING or PENDING when a run is terminated, and a
+// failed run has nothing live left in it, so such a node reads FAILED.
+func settledNodePhase(node, run string) string {
+	if (run == "FAILED" || run == "ERROR") && (node == "RUNNING" || node == "PENDING") {
+		return "FAILED"
+	}
+	return node
 }
 
 // phaseString maps the wire WorkflowPhase enum onto the short status string the
