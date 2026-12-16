@@ -107,7 +107,7 @@
   --maxw: 1120px;
 }
 
-/* Light. Every token here is one the dark block above declares, so a page cannot
+/* The light scheme. Every token here is one the dark block above declares, so a page cannot
    half-switch. Text and faint text are pinned to clear 4.5:1 on the surface they
    land on, which contrast.mjs checks in this scheme too. */
 @media (prefers-color-scheme: light) {
