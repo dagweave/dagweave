@@ -14,7 +14,7 @@
 //
 // and only a real Postgres shows that. body is TEXT.
 //
-// This test stands up a real postgres:18 (the version compose.yaml pins), opens
+// This test stands up a real Postgres (the version compose.yaml pins), opens
 // the store so the embedded migrations are applied exactly
 // as in production, and asserts the YAML-body round-trip succeeds. A sub-test recreates
 // a JSONB body column on the (still empty) table and shows the same ResolveOrMint call

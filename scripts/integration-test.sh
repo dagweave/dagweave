@@ -139,8 +139,13 @@ TAGS="pg_integration,fga_integration"
 # ./db/ holds the upgrade-path suites: an old database with rows in it, migrated. Same rule.
 # ./internal/pgtest/ is where the two addresses are read, so its own tests run under this gate too.
 PKGS=(./api/ ./auth/ ./db/ ./store/ ./internal/pgtest/)
-# Pinned in api/fga_integration_test.go and internal/pgtest/pgtest.go.
-IMAGES=(postgres:18 openfga/openfga:v1.18.1)
+# The two images this gate starts. api/fga_integration_test.go and internal/pgtest/pgtest.go
+# pin their own copies for a run with no script, and internal/renovatecfg checks all three agree.
+# renovate: datasource=docker depName=postgres
+POSTGRES_IMAGE=postgres:18
+# renovate: datasource=docker depName=openfga/openfga
+OPENFGA_IMAGE=openfga/openfga:v1.18.1
+IMAGES=("$POSTGRES_IMAGE" "$OPENFGA_IMAGE")
 
 if [ -n "${DAGWEAVE_TEST_POSTGRES:-}" ] && [ -n "${DAGWEAVE_TEST_OPENFGA:-}" ]; then
   echo "== both services were given to this run, so nothing here needs a daemon =="
@@ -182,7 +187,7 @@ else
   cid="$(docker run -d --rm -p 127.0.0.1::5432 \
     --label "dagweave-itest=$DAGWEAVE_ITEST_RUN" \
     -e POSTGRES_USER=dagweave -e POSTGRES_PASSWORD=dagweave -e POSTGRES_DB=dagweave \
-    postgres:18)" || {
+    "$POSTGRES_IMAGE")" || {
     echo "integration-test: FAIL. Could not start postgres." >&2
     df -h / >&2
     exit 1
@@ -209,7 +214,7 @@ else
   echo "== openfga =="
   fgacid="$(docker run -d --rm -p 127.0.0.1::8080 \
     --label "dagweave-itest=$DAGWEAVE_ITEST_RUN" \
-    openfga/openfga:v1.18.1 run)" || {
+    "$OPENFGA_IMAGE" run)" || {
     echo "integration-test: FAIL. Could not start openfga." >&2
     df -h / >&2
     exit 1

@@ -7,7 +7,7 @@
 // server, bootstraps the real model (authz.ModelDSL, transformed as the app does on boot
 // in BuildFGAChecker), and asserts the decision OpenFGA returns.
 //
-// It requires docker and network access to pull openfga/openfga:v1.18.1, so it is
+// It requires docker and network access to pull the OpenFGA image, so it is
 // gated behind the fga_integration build tag. Run it with:
 //
 //	go test -tags fga_integration ./api/ -run TestFGAIntegration -v
@@ -61,6 +61,12 @@ func dockerStdout(args ...string) (string, error) {
 // still gives every test a model of its own.
 const envOpenFGA = "DAGWEAVE_TEST_OPENFGA"
 
+// openFGAImage is the server startOpenFGA runs. internal/renovatecfg checks it agrees with
+// scripts/integration-test.sh.
+//
+// renovate: datasource=docker depName=openfga/openfga
+const openFGAImage = "openfga/openfga:v1.18.1"
+
 // startOpenFGA returns the HTTP API URL of a healthy OpenFGA: the one envOpenFGA names, or
 // an ephemeral container removed with t.Cleanup. It never skips: a run with the
 // fga_integration tag must not report ok without reaching a server.
@@ -76,20 +82,20 @@ func startOpenFGA(t *testing.T) string {
 	cid, err := dockerStdout("run", "-d", "--rm",
 		// scripts/integration-test.sh sweeps this label when a panic or timeout skips the cleanup below.
 		"--label", "dagweave-itest="+os.Getenv("DAGWEAVE_ITEST_RUN"),
-		"-p", "127.0.0.1::8080", "openfga/openfga:v1.18.1", "run")
+		"-p", "127.0.0.1::8080", openFGAImage, "run")
 	if err != nil {
-		t.Fatalf("start openfga/openfga:v1.18.1: %v", err)
+		t.Fatalf("start %s: %v", openFGAImage, err)
 	}
 	// -v as well as -f: this rm beats the --rm reaper, and the anonymous volume goes with it.
 	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", "-v", cid).Run() })
 
 	published, err := dockerStdout("port", cid, "8080")
 	if err != nil {
-		t.Fatalf("read the published port of openfga/openfga:v1.18.1: %v", err)
+		t.Fatalf("read the published port of %s: %v", openFGAImage, err)
 	}
 	addr, _, _ := strings.Cut(published, "\n")
 	if addr == "" {
-		t.Fatal("docker published no host port for openfga/openfga:v1.18.1")
+		t.Fatalf("docker published no host port for %s", openFGAImage)
 	}
 	return waitHealthy(t, "http://"+addr, cid)
 }
