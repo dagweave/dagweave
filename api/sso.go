@@ -69,6 +69,9 @@ func (s *Server) ssoProviders() []ssoProviderView {
 		}
 		out = append(out, v)
 	}
+	if s.githubOrgOn() {
+		out = append(out, ssoProviderView{ID: auth.ProviderGitHub, Name: "GitHub organisation"})
+	}
 	if p := s.Auth.saml(); p != nil {
 		v := ssoProviderView{ID: auth.ProviderSAML, Name: s.samlName()}
 		if p, ok := p.(interface{ issuerURL() string }); ok {
@@ -158,12 +161,21 @@ func (s *Server) putSSOConnection(w http.ResponseWriter, r *http.Request) {
 	if provider == "" {
 		provider = auth.ProviderGoogle
 	}
-	// Google stays saveable without a client, as before; OIDC needs the operator's client to sign in through.
-	if provider != auth.ProviderGoogle && (!carriesGroups(provider) || s.oauthProvider(provider) == nil) {
+	// Google stays saveable without a client, as before; OIDC needs the operator's client to sign in through, and GitHub one that can read an org.
+	githubOrg := provider == auth.ProviderGitHub
+	if provider != auth.ProviderGoogle && (!(carriesGroups(provider) || githubOrg) || s.oauthProvider(provider) == nil || (githubOrg && !s.githubOrgOn())) {
 		writeError(w, http.StatusBadRequest, errSSOProviderOff)
 		return
 	}
+	if githubOrg && !githubOrgPattern.MatchString(domain) {
+		writeError(w, http.StatusBadRequest, errSSOOrgInvalid)
+		return
+	}
 	subject := strings.ToLower(strings.TrimSpace(body.AdminSubject))
+	if githubOrg && subject != "" {
+		writeError(w, http.StatusBadRequest, errSSOSubjectGitHub)
+		return
+	}
 	// The directory read is Google's; an OIDC or SAML provider sends its groups on the sign-in.
 	if carriesGroups(provider) && subject != "" {
 		writeError(w, http.StatusBadRequest, errSSOSubjectOIDC)
@@ -277,6 +289,8 @@ func (s *Server) ssoEnforcedError(c auth.SSOConnection) error {
 		name = s.oidcName()
 	case auth.ProviderSAML:
 		name = s.samlName()
+	case auth.ProviderGitHub:
+		return fmt.Errorf("Your team signs in through its %s GitHub organisation. Open /api/auth/github?org=%s instead.", c.HDDomain, c.HDDomain)
 	default:
 		return errSSOEnforced
 	}
@@ -345,6 +359,16 @@ func (s *Server) ssoEnforcedFor(ctx context.Context, u auth.User) (auth.SSOConne
 		if c.Enforced && inSSODomain(u.Email, c) {
 			return c, true, nil
 		}
+		// A GitHub org has no address domain to bind by, so it binds the people its own teams put in the team.
+		if c.Enforced {
+			bound, err := s.githubTeamBinds(ctx, u, c)
+			if err != nil {
+				return auth.SSOConnection{}, true, err
+			}
+			if bound {
+				return c, true, nil
+			}
+		}
 	}
 	return auth.SSOConnection{}, false, nil
 }
@@ -395,8 +419,8 @@ func (s *Server) discoverLoginMethod(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, signInUnavailable("discover: reading the domain's connection", err))
 		return
 	}
-	// Only an enforced connection changes the way in; a configured one still takes a password.
-	if err != nil || !c.Enforced {
+	// Only an enforced connection changes the way in; a configured one still takes a password. A GitHub org is no address domain.
+	if err != nil || !c.Enforced || c.Provider == auth.ProviderGitHub {
 		writeJSON(w, http.StatusOK, password)
 		return
 	}

@@ -160,8 +160,9 @@ export function TeamSettingsModal({ onClose, onSwitched, pane, onPane }: Props) 
   const [ssoProvider, setSsoProvider] = useState("");
   const ssoProviders = sso?.providers ?? [];
   const ssoProviderId = ssoProvider || ssoProviders[0]?.id || "google";
-  // SAML runs the same four steps as OIDC: its groups also arrive with the sign-in.
-  const ssoOIDC = ssoProviderId === "oidc" || ssoProviderId === "saml";
+  // SAML and a GitHub org run the same four steps as OIDC: their groups also arrive with the sign-in.
+  const ssoGitHub = ssoProviderId === "github";
+  const ssoOIDC = ssoProviderId === "oidc" || ssoProviderId === "saml" || ssoGitHub;
   const ssoProviderView = ssoProviders.find((p) => p.id === ssoProviderId);
   const ssoName = ssoOIDC ? ssoProviderView?.name ?? "your identity provider" : "Google";
   const ssoIssuer = ssoProviderView?.issuer;
@@ -2374,7 +2375,7 @@ export function TeamSettingsModal({ onClose, onSwitched, pane, onPane }: Props) 
                   <ol className="sso-steps">
                     <li className={sso?.domain ? "sso-step done" : "sso-step"}>
                       <SsoStepHead n={1} done={!!sso?.domain}>
-                        {ssoOIDC ? "Enter the email domain your team signs in from." : "Enter your Workspace domain."}
+                        {ssoGitHub ? "Enter the name of your GitHub organisation." : ssoOIDC ? "Enter the email domain your team signs in from." : "Enter your Workspace domain."}
                       </SsoStepHead>
                       {ssoProviders.length > 1 && (
                         <label className="notif-toggle">
@@ -2409,8 +2410,8 @@ export function TeamSettingsModal({ onClose, onSwitched, pane, onPane }: Props) 
                         <input
                           className="team-form-grow"
                           type="text"
-                          aria-label={ssoOIDC ? "Email domain" : "Workspace domain"}
-                          placeholder="acme.co.uk"
+                          aria-label={ssoGitHub ? "GitHub organisation" : ssoOIDC ? "Email domain" : "Workspace domain"}
+                          placeholder={ssoGitHub ? "acme" : "acme.co.uk"}
                           value={ssoDomain}
                           onChange={(e) => setSsoDomain(e.target.value)}
                         />

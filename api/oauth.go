@@ -120,6 +120,18 @@ func (s *Server) oauthLogin(provider string) http.HandlerFunc {
 		http.SetCookie(w, invite)
 		http.SetCookie(w, s.oauthDeviceCookieFor(normalizeUserCode(r.URL.Query().Get("device"))))
 		http.SetCookie(w, s.oauthNextCookieFor(sameOriginPath(r.URL.Query().Get("next"))))
+		// A team's GitHub org asks GitHub to read membership; a personal sign-in never does.
+		if org := auth.NormalizeDomain(r.URL.Query().Get("org")); provider == auth.ProviderGitHub && org != "" {
+			op, isOrg := p.(githubOrgProvider)
+			if !isOrg || !githubOrgPattern.MatchString(org) {
+				writeSignInError(w, r, http.StatusBadRequest, errSSOOrgInvalid)
+				return
+			}
+			http.SetCookie(w, s.oauthOrgCookieFor(org))
+			http.Redirect(w, r, op.OrgAuthCodeURL(state), http.StatusFound)
+			return
+		}
+		http.SetCookie(w, s.oauthOrgCookieFor(""))
 		http.Redirect(w, r, p.AuthCodeURL(state), http.StatusFound)
 	}
 }
@@ -232,11 +244,33 @@ func (s *Server) oauthCallback(provider string) http.HandlerFunc {
 			afterSignIn = sameOriginPath(afterSignIn)
 			http.SetCookie(w, s.oauthNextCookieFor(""))
 		}
+		githubOrg := ""
+		if c, err := r.Cookie(s.oauthOrgCookieName()); err == nil && provider == auth.ProviderGitHub {
+			githubOrg = c.Value
+			http.SetCookie(w, s.oauthOrgCookieFor(""))
+		}
 		var providerUserID, email string
-		// Only an OpenID Connect or SAML provider carries groups on the sign-in itself.
+		// Only an OpenID Connect or SAML provider carries groups on the sign-in itself, and so does a GitHub org's teams.
 		var groups []string
 		var refreshToken string
-		if cp, ok := p.(oidcClaimer); ok {
+		var orgConn *auth.SSOConnection
+		if githubOrg != "" {
+			var oc githubOrgClaims
+			var conn auth.SSOConnection
+			var status int
+			oc, conn, status, err = s.githubOrgSignIn(r.Context(), p, code, githubOrg)
+			if err != nil {
+				writeSignInError(w, r, status, err)
+				return
+			}
+			if !oc.Member {
+				s.auditEvent(r, store.GlobalOwner, "", auth.NormalizeEmail(oc.Email), auditActionOAuth(provider),
+					store.AuditOutcomeFailure, "", "", map[string]string{"reason": "not_org_member"})
+				writeSignInError(w, r, http.StatusForbidden, errNotOrgMember(githubOrg))
+				return
+			}
+			providerUserID, email, groups, orgConn = oc.Sub, oc.Email, oc.Teams, &conn
+		} else if cp, ok := p.(oidcClaimer); ok {
 			var c oidcClaims
 			c, err = cp.loginClaims(r.Context(), code)
 			providerUserID, email, groups, refreshToken = c.Sub, c.Email, c.Groups, c.RefreshToken
@@ -256,6 +290,13 @@ func (s *Server) oauthCallback(provider string) http.HandlerFunc {
 		if err != nil {
 			writeSignInError(w, r, http.StatusServiceUnavailable, signInUnavailable("oauth: reading the team's group mapping", err))
 			return
+		}
+		// The team lets in whoever sits in a team it mapped, as it does for an OpenID Connect group.
+		if orgConn != nil && !admitted && orgConn.Enforced {
+			if admitted, err = s.mappedGroupHit(r.Context(), orgConn.TeamID, groups); err != nil {
+				writeSignInError(w, r, http.StatusServiceUnavailable, signInUnavailable("oauth: reading the team's group mapping", err))
+				return
+			}
 		}
 		var u auth.User
 		var created bool
@@ -301,7 +342,8 @@ func (s *Server) oauthCallback(provider string) http.HandlerFunc {
 			writeSignInError(w, r, http.StatusServiceUnavailable, signInUnavailable("oauth: reading the team's sign-in rule", err))
 			return
 		}
-		if on && conn.Provider != provider {
+		// A GitHub org's people have one way in too: through the org, which is the only sign-in that checked.
+		if on && (conn.Provider != provider || (conn.Provider == auth.ProviderGitHub && (orgConn == nil || orgConn.TeamID != conn.TeamID))) {
 			s.auditEvent(r, u.ID, u.ID, u.Email, auditActionOAuth(provider),
 				store.AuditOutcomeFailure, "", "", map[string]string{"reason": "sso_enforced"})
 			writeSignInError(w, r, http.StatusForbidden, s.ssoEnforcedError(conn))
@@ -309,6 +351,9 @@ func (s *Server) oauthCallback(provider string) http.HandlerFunc {
 		}
 		if carriesGroups(provider) {
 			s.syncOIDCGroups(r.Context(), u, groups)
+		}
+		if orgConn != nil && orgConn.Enforced {
+			s.syncGitHubOrgTeams(r.Context(), u, *orgConn, groups)
 		}
 		s.auditEvent(r, u.ID, u.ID, u.Email, auditActionOAuth(provider), store.AuditOutcomeSuccess, "", "", nil)
 		// A social login issues a session directly and does not step up to TOTP,

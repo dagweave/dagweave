@@ -60,11 +60,16 @@ func (s *Server) ssoAdmits(ctx context.Context, provider, email string, groups [
 	if err != nil || !ok || conn.Provider != provider {
 		return false, err
 	}
+	return s.mappedGroupHit(ctx, conn.TeamID, groups)
+}
+
+// mappedGroupHit reports whether any of groups is one the team has mapped to a dagweave group.
+func (s *Server) mappedGroupHit(ctx context.Context, teamID string, groups []string) (bool, error) {
 	sync, ok := s.Auth.Store.(auth.SyncStore)
 	if !ok {
 		return false, nil
 	}
-	mapped, err := sync.ListGroups(ctx, conn.TeamID)
+	mapped, err := sync.ListGroups(ctx, teamID)
 	if err != nil {
 		return false, err
 	}
