@@ -526,6 +526,11 @@ func (s *Server) sessionRequest(r *http.Request) (*http.Request, error) {
 // team's rows until the session expires. The /api/v1 token path checks the same
 // thing in stillMember.
 func (s *Server) activeTeamID(r *http.Request, u auth.User) (string, error) {
+	// A token has no session. Its team is the one authenticateAPIToken pinned, membership already checked.
+	if _, ok := apiTokenFromContext(r.Context()); ok {
+		team, _ := activeTeamFromContext(r.Context())
+		return team, nil
+	}
 	c, err := r.Cookie(s.sessionCookieName())
 	if err != nil || c.Value == "" {
 		return "", nil

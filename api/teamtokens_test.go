@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/dagweave/dagweave/auth"
@@ -210,3 +211,53 @@ func TestTeamTokenNeedsAName(t *testing.T) {
 		t.Fatalf("apitoken.create events = %+v, want one denial", ev)
 	}
 }
+
+// A team token is an Admin of its own team, so the Team settings tools work with
+// it as they do for a person who is one. Light's 16 December report: every one of
+// these answered "team not found" because the token has no membership row.
+func TestTeamTokenManagesItsTeamOverMCP(t *testing.T) {
+	f := newTeamTokenFixture(t)
+	tok := f.mintTeam(t, f.ownerSess, "provisioner", scopeTeamRead, scopeTeamWrite)
+	seedUser(t, f.auth, "joiner@acme.test", "correct-horse")
+
+	text, isErr := toolText(t, second(f.callTool(t, tok.Token, "dagweave_list_teams", nil)))
+	if isErr || !strings.Contains(text, `"id":"`+testTeam+`"`) || !strings.Contains(text, `"activeTeamId":"`+testTeam+`"`) {
+		t.Fatalf("list teams = %s, want its own team, active", text)
+	}
+	for _, tool := range []string{"dagweave_list_members", "dagweave_list_invites", "dagweave_list_groups"} {
+		if text, isErr := toolText(t, second(f.callTool(t, tok.Token, tool, map[string]any{"teamId": testTeam}))); isErr {
+			t.Errorf("%s = %s", tool, text)
+		}
+	}
+	if text, isErr := toolText(t, second(f.callTool(t, tok.Token, "dagweave_add_member", map[string]any{
+		"teamId": testTeam, "email": "joiner@acme.test", "role": "editor", mcpIdempotencyArg: "m-1"}))); isErr {
+		t.Fatalf("add member = %s", text)
+	}
+
+	// Another team is still nobody's business.
+	if err := f.auth.CreateTeam(context.Background(), auth.Team{ID: "team-other", Name: "Other"}); err != nil {
+		t.Fatalf("create team: %v", err)
+	}
+	if text, isErr := toolText(t, second(f.callTool(t, tok.Token, "dagweave_list_members", map[string]any{"teamId": "team-other"}))); !isErr {
+		t.Fatalf("members of another team = %s, want team not found", text)
+	}
+}
+
+// With no mailer the link is the only way the invite reaches anyone, so the reply
+// carries it, as the app's does. The replay record keeps the reply without it.
+func TestV1InviteHandsOverTheLinkWhenNobodyWasEmailed(t *testing.T) {
+	f := newTeamTokenFixture(t)
+	tok := f.mintTeam(t, f.ownerSess, "provisioner", scopeTeamWrite)
+	body := `{"email":"new@acme.test","role":"editor"}`
+
+	w := f.post("/api/v1/teams/"+testTeam+"/invites", tok.Token, "i-1", body)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "/invite?token=") || !strings.Contains(w.Body.String(), `"mail":"off"`) {
+		t.Fatalf("invite = %d %s, want the link with mail off", w.Code, w.Body.String())
+	}
+	again := f.post("/api/v1/teams/"+testTeam+"/invites", tok.Token, "i-1", body)
+	if again.Header().Get(idempotencyReplayed) != "true" || strings.Contains(again.Body.String(), "token=") || !strings.Contains(again.Body.String(), `"note"`) {
+		t.Fatalf("replay = %s, want the reply without the link and with the note", again.Body.String())
+	}
+}
+
+func second[A, B any](_ A, b B) B { return b }

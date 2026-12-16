@@ -1175,8 +1175,8 @@ var mcpToolset = []mcpTool{
 	},
 	{
 		name: "dagweave_invite_member",
-		desc: "Invite someone to a team by email. The link goes by email only. If mail says it wasn't sent, " +
-			"revoke the invite and make it in the app.",
+		desc: "Invite someone to a team by email. If mail says it wasn't sent, the reply carries the link, " +
+			"shown once, for you to pass on.",
 		method:   http.MethodPost,
 		route:    "/api/v1/teams/{id}/invites",
 		pathArgs: []mcpPathArg{argTeamID},
