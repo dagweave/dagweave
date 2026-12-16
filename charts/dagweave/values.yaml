@@ -3,7 +3,7 @@
 appUrl: ""
 # Where artifact bytes are served from. It must be a different host from appUrl, or an
 # artifact's HTML would run as the app. A subdomain of your own domain is fine, such as
-# content.example.com next to dagweave.example.com. The chart refuses the same host for both.
+# your-content.dagweave.com next to your-server.dagweave.com. The chart refuses the same host for both.
 artifactUrl: ""
 
 # The released images are public. To pull from a mirror that needs credentials, name a

@@ -200,7 +200,7 @@ function SignInTab() {
           <input
             className="team-form-grow"
             aria-label="Issuer URL"
-            placeholder={preset?.issuer ?? "https://idp.example.com"}
+            placeholder={preset?.issuer ?? "https://idp.dagweave.com"}
             value={issuer}
             onChange={(e) => {
               setIssuer(e.target.value);

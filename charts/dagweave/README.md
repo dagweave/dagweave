@@ -25,7 +25,7 @@ Installs the dagweave server and the web app. The server runs the connector in i
 - A Postgres database dagweave can own.
 - Loki, if run logs should outlive their pods. The server writes each team's logs under its own `X-Scope-OrgID` tenant.
 - An S3-compatible bucket for artifacts.
-- An ingress controller, and TLS for two hostnames: `appUrl` and `artifactUrl`. They must be different hosts, and the chart refuses one host for both. A subdomain of your own domain is fine, such as `content.example.com` next to `example.com`. Artifacts can be untrusted HTML. On a host of their own, their scripts cannot act as the app.
+- An ingress controller, and TLS for two hostnames: `appUrl` and `artifactUrl`. They must be different hosts, and the chart refuses one host for both. A subdomain of your own domain is fine, such as `your-content.dagweave.com` next to `dagweave.com`. Artifacts can be untrusted HTML. On a host of their own, their scripts cannot act as the app.
 - A sibling host is still the same site, so an artifact page can send the app requests with its cookies and can set cookies on the parent domain. The app covers both. Every request that changes something needs the `X-Requested-With` header. A page on another host can only send it after a CORS preflight, and only `appUrl` passes that. The sign-in and session cookies carry the `__Host-` prefix, so no other host can set or replace them.
 - helm test reaches the server through `appUrl` over TLS, so that hostname has to resolve inside the cluster too. If a certificate comes from a private CA, put the CA in a Secret with key `ca.crt` and name it in `connector.dagweaveCA.secretName`. The server and helm test trust it on top of the public roots.
 - To run the connector as its own Deployment, set `connector.deployment.enabled` to true. That connector reaches the server through `appUrl` too, and trusts the same CA. It streams status over HTTP/2, through its own Ingress. On Traefik the default `server.serviceAnnotations` handles that. Traefik v3 also ends each request after the websecure entrypoint readTimeout, so the status stream drops about every 80 seconds and the connector reconnects. Pass `--entryPoints.websecure.transport.respondingTimeouts.readTimeout=0` to Traefik; on k3s that goes in `additionalArguments` of a HelmChartConfig named traefik in kube-system. On ingress-nginx, set the four `ingress.connectorAnnotations` that `values.yaml` lists. Leave out `service-upstream` and some browser requests fail at random. Other controllers need their own setting for an h2c backend. The Kubernetes project has retired ingress-nginx, so it gets no more releases or security fixes. The chart supports it for clusters that still run it. A new cluster should pick another controller.
@@ -51,10 +51,10 @@ On AWS the Secret can leave out the two keys and set `useSDKCreds` to `true`. Th
 ## Values
 
 ```yaml
-appUrl: https://dagweave.example.com
-artifactUrl: https://content.example.com
+appUrl: https://your-server.dagweave.com
+artifactUrl: https://your-content.dagweave.com
 server:
-  admin: {email: admin@example.com}
+  admin: {email: admin@dagweave.com}
   lokiUrl: http://loki-gateway.monitoring
 ingress:
   className: traefik
@@ -62,7 +62,7 @@ ingress:
   artifactTlsSecretName: dagweave-content-tls
 connector:
   connectorConfig:
-    dagweaveEndpoint: https://dagweave.example.com
+    dagweaveEndpoint: https://your-server.dagweave.com
   argoConnection:
     namespaces: [argo]
     extraSpec:
@@ -144,7 +144,7 @@ kubectl create secret generic dagweave-oidc --from-literal=client-secret='<clien
 ```yaml
 server:
   oidc:
-    issuer: https://login.example.com
+    issuer: https://login.dagweave.com
     clientId: <client id>
     name: Okta
     scopes: "openid email profile groups offline_access"
@@ -166,7 +166,7 @@ kubectl create secret tls dagweave-saml --cert=sp.crt --key=sp.key
 ```yaml
 server:
   saml:
-    metadataUrl: https://login.example.com/saml/metadata
+    metadataUrl: https://login.dagweave.com/saml/metadata
     name: Entra ID
 ```
 

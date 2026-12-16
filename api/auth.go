@@ -135,7 +135,7 @@ type Auth struct {
 	// mailer (logs the link) so dev works with no provider.
 	Mailer mailer.Mailer
 	// BaseURL is the app origin used to build the emailed links, e.g.
-	// https://dagweave.example.com. Empty falls back to the request's own origin.
+	// https://your-server.dagweave.com. Empty falls back to the request's own origin.
 	BaseURL string
 	// AdminEmails is the set of superadmin emails (normalised, lowercased) read at
 	// startup from ADMIN_EMAILS. A logged-in user whose verified email is in this

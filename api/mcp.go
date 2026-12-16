@@ -359,7 +359,7 @@ var mcpToolset = []mcpTool{
 			{"params", "object", "Values for the workflow's parameters, name to string value, such as {\"env\": \"staging\"}. " +
 				"A parameter you leave out keeps the value saved in the workflow."},
 			{"annotations", "object", "Your own Kubernetes annotations for this run's Workflow, key to string value, " +
-				"such as {\"example.com/env\": \"pr-123\"}. At most 20, each value at most 1024 bytes. Keys under " +
+				"such as {\"dagweave.com/env\": \"pr-123\"}. At most 20, each value at most 1024 bytes. Keys under " +
 				"dagweave.com/, dagweave.io/, kubernetes.io/, k8s.io/ and argoproj.io/ are refused: dagweave stamps " +
 				"dagweave.com/triggered-by and the rest itself, and no caller can set them."},
 			{"inputArtifacts", "object", "Small files for the workflow's input artifacts, artifact name to base64 content."},
