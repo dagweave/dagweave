@@ -530,7 +530,7 @@ func (s *Server) browserMux() *http.ServeMux {
 		// Run-failure notification settings (backlog item 6 fast-follow). Owner/admin
 		// gated inside the handlers. Reads stay open of impersonation; the write is
 		// wrapped so an impersonator cannot change the victim's alert routing.
-		if s.Auth.Google != nil || s.Auth.oidcFromEnv() || s.Auth.oidc() != nil || s.Auth.InstanceOIDC != nil || s.Auth.samlWanted() {
+		if s.Auth.Google != nil || s.githubOrgOn() || s.Auth.oidcFromEnv() || s.Auth.oidc() != nil || s.Auth.InstanceOIDC != nil || s.Auth.samlWanted() {
 			mux.HandleFunc("GET /api/teams/{id}/sso", s.requireAuth(s.getSSOConnection))
 			mux.HandleFunc("PUT /api/teams/{id}/sso", s.requireAuth(s.requireNotImpersonating(s.putSSOConnection)))
 			mux.HandleFunc("PUT /api/teams/{id}/sso/enforced", s.requireAuth(s.requireNotImpersonating(s.putSSOEnforced)))
@@ -539,6 +539,7 @@ func (s *Server) browserMux() *http.ServeMux {
 			mux.HandleFunc("GET /api/auth/sso/verify/callback", s.requireAuth(s.requireNotImpersonating(s.finishSSOVerify)))
 			mux.HandleFunc("GET /api/auth/oidc/verify/callback", s.requireAuth(s.requireNotImpersonating(s.finishSSOVerify)))
 			mux.HandleFunc("GET /api/auth/saml/verify/callback", s.requireAuth(s.requireNotImpersonating(s.finishSSOVerify)))
+			mux.HandleFunc("GET /api/auth/github/callback/verify", s.requireAuth(s.requireNotImpersonating(s.finishSSOVerify)))
 		}
 		if _, ok := s.orgStore(); ok {
 			mux.HandleFunc("GET /api/organisation", s.requireAuth(s.getOrganisation))

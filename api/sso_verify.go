@@ -38,8 +38,15 @@ type oidcVerifier interface {
 }
 
 // ssoProof exchanges the verification code for the domain it proves and any groups it carried.
-func ssoProof(ctx context.Context, p OAuthProvider, code string) (string, []string, error) {
+func ssoProof(ctx context.Context, p OAuthProvider, code, org string) (string, []string, error) {
 	switch vp := p.(type) {
+	case githubOrgProvider:
+		// The org stands in for the domain: an active member proves the name, anybody else proves nothing.
+		c, err := vp.orgClaims(ctx, code, org, true)
+		if err != nil || !c.Member {
+			return "", nil, err
+		}
+		return org, c.Teams, nil
 	case oidcVerifier:
 		c, err := vp.verifyClaims(ctx, code)
 		if err != nil {
@@ -155,7 +162,7 @@ func (s *Server) finishSSOVerify(w http.ResponseWriter, r *http.Request) {
 		writeSignInError(w, r, http.StatusNotFound, errSSOProviderOff)
 		return
 	}
-	domain, groups, err := ssoProof(r.Context(), p, code)
+	domain, groups, err := ssoProof(r.Context(), p, code, conn.HDDomain)
 	if err != nil {
 		writeSignInError(w, r, http.StatusBadGateway, err)
 		return
