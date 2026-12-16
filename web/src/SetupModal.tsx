@@ -61,6 +61,28 @@ export function SetupModal({ onClose }: Props) {
   );
 }
 
+// What each provider needs filled in differently; the admin can still change every field after picking one.
+const PRESETS = [
+  {
+    id: "okta",
+    label: "Okta",
+    name: "Okta",
+    issuer: "https://your-org.okta.com",
+    scopes: "openid email profile groups offline_access",
+    groupsClaim: "groups",
+    note: "Use the org URL, or https://your-org.okta.com/oauth2/default for a custom authorization server, which needs a groups claim added under Claims. On the org server, set the groups claim filter on the app's Sign On tab.",
+  },
+  {
+    id: "entra",
+    label: "Microsoft Entra ID",
+    name: "Microsoft Entra ID",
+    issuer: "https://login.microsoftonline.com/<tenant id>/v2.0",
+    scopes: "openid email profile offline_access",
+    groupsClaim: "groups",
+    note: "Name your own tenant, not common. Add the groups claim under Token configuration, limited to groups assigned to the application, and the email optional claim. Groups arrive as object ids.",
+  },
+] as const;
+
 function SignInTab() {
   const [state, setState] = useState<SetupState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -72,6 +94,7 @@ function SignInTab() {
   const [scopes, setScopes] = useState("openid email profile");
   const [groupsClaim, setGroupsClaim] = useState("groups");
   const [found, setFound] = useState<SetupDiscovery | null>(null);
+  const [preset, setPreset] = useState<(typeof PRESETS)[number] | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -150,11 +173,34 @@ function SignInTab() {
 
       <section className="admin-section">
         <h3>1. Provider</h3>
+        <div className="team-form team-form-wrap" role="group" aria-label="Provider presets">
+          {PRESETS.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              aria-pressed={preset?.id === p.id}
+              onClick={() => {
+                setPreset(p);
+                setName(p.name);
+                setScopes(p.scopes);
+                setGroupsClaim(p.groupsClaim);
+                setFound(null);
+              }}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+        {preset && (
+          <p className="sso-step-note" data-testid="setup-preset-note">
+            {preset.note}
+          </p>
+        )}
         <div className="team-form team-form-wrap">
           <input
             className="team-form-grow"
             aria-label="Issuer URL"
-            placeholder="https://idp.example.com"
+            placeholder={preset?.issuer ?? "https://idp.example.com"}
             value={issuer}
             onChange={(e) => {
               setIssuer(e.target.value);
