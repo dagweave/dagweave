@@ -1,8 +1,8 @@
 // The Team settings screens over the public API: members, invites, groups,
 // alerts, SSO, sharing, dispatch scopes and run identities. Each route hands the
 // request to the UI's own handler, so the Owner and Admin checks and the feature
-// gates are that handler's. Two things stay in the app: an invite's link, which
-// is a one-time secret, and anything that mints a credential.
+// gates are that handler's. Anything that mints a credential stays in the app, and
+// so does an invite's link once it has been emailed.
 
 package api
 
@@ -87,11 +87,15 @@ type v1AskRequest struct {
 	Capability string `json:"capability"`
 }
 
-const inviteLinkNote = "Nobody was emailed, so revoke this invite and invite them from the app, where you'll see the link once."
+const (
+	inviteLinkNote   = "Nobody was emailed. Send them this link yourself. It is shown once."
+	inviteReplayNote = "Nobody was emailed, and the link was shown once. Revoke this invite and invite them again for a new one."
+)
 
-// v1CreateInvite is Invite. The reply leaves out the link, which lets anyone who
-// holds it join, because the replay guard would keep it for a day. The invite is
-// emailed, and when it wasn't the reply says what to do.
+// v1CreateInvite is Invite. When the invite was emailed the reply leaves out the
+// link, which lets anyone who holds it join. When nobody was emailed the link is
+// the only way the invite reaches anyone, so the reply carries it, as the app's
+// does, and the replay guard keeps the reply without it.
 func (s *Server) v1CreateInvite(w http.ResponseWriter, r *http.Request) {
 	rec := &capturedResponse{header: http.Header{}}
 	s.createInvite(rec, r)
@@ -104,10 +108,14 @@ func (s *Server) v1CreateInvite(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	delete(out, "link")
-	if out["mail"] != inviteMailSent {
-		out["note"] = inviteLinkNote
+	if out["mail"] == inviteMailSent {
+		delete(out, "link")
+		writeJSON(w, http.StatusOK, out)
+		return
 	}
+	held := map[string]string{"id": out["id"], "email": out["email"], "role": out["role"], "mail": out["mail"], "note": inviteReplayNote}
+	holdReplyInstead(r, held)
+	out["note"] = inviteLinkNote
 	writeJSON(w, http.StatusOK, out)
 }
 

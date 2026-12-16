@@ -33,11 +33,8 @@ func TestV1TeamSettings(t *testing.T) {
 	}
 
 	w := f.post(team+"/invites", tok.Token, "t-3", `{"email":"new@dagweave.com","role":"editor"}`)
-	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), `"link":`) || strings.Contains(w.Body.String(), "token=") {
-		t.Fatalf("invite = %d %s, want it without the link", w.Code, w.Body.String())
-	}
-	if !strings.Contains(w.Body.String(), `"note"`) {
-		t.Fatalf("invite nobody emailed = %s, want the note saying what to do", w.Body.String())
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "token=") || !strings.Contains(w.Body.String(), `"note"`) {
+		t.Fatalf("invite nobody emailed = %d %s, want the link and the note", w.Code, w.Body.String())
 	}
 
 	assertReadsMatchTheUI(t, f, reader.Token, sess, []v1ReadCase{

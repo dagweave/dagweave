@@ -7,12 +7,14 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/dagweave/dagweave/auth"
+	"github.com/dagweave/dagweave/authz"
 	"github.com/dagweave/dagweave/store"
 )
 
@@ -44,6 +46,53 @@ func (s *Server) teamTokenIdentity(r *http.Request, tok auth.APIToken) (apiToken
 	ctx := contextWithActiveTeam(contextWithAPIToken(contextWithUser(r.Context(), u), tok), tok.TeamID)
 	id := apiTokenIdentity{token: tok, ctx: ctx, userID: u.ID, owner: tok.TeamID}
 	return id, 0, nil
+}
+
+// tokenMemberships is the team store as the handlers that read membership
+// themselves need to see it: a team-owned token's stand-in user is an Admin of its
+// own team, the role membershipAdapter gives the checker, and in no other team.
+// Without it those handlers found no row for the token and answered "team not found".
+type tokenMemberships struct{ auth.TeamStore }
+
+func (t tokenMemberships) GetMembership(ctx context.Context, teamID, userID string) (auth.TeamMember, error) {
+	tokenID, ok := auth.TokenIDFromPrincipal(userID)
+	if !ok {
+		return t.TeamStore.GetMembership(ctx, teamID, userID)
+	}
+	role, err := membershipAdapter{teams: t.TeamStore}.tokenRole(ctx, teamID, tokenID)
+	if err != nil {
+		return auth.TeamMember{}, err
+	}
+	if role == authz.RoleNone {
+		return auth.TeamMember{}, auth.ErrMemberNotFound
+	}
+	return auth.TeamMember{TeamID: teamID, UserID: userID, Role: role}, nil
+}
+
+func (t tokenMemberships) ListTeamsForUser(ctx context.Context, userID string) ([]auth.Team, error) {
+	tokenID, ok := auth.TokenIDFromPrincipal(userID)
+	if !ok {
+		return t.TeamStore.ListTeamsForUser(ctx, userID)
+	}
+	tokens, ok := t.TeamStore.(auth.APITokenStore)
+	if !ok {
+		return nil, nil
+	}
+	tok, err := tokens.APITokenByID(ctx, tokenID)
+	if errors.Is(err, auth.ErrAPITokenNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !tok.TeamOwned() {
+		return nil, nil
+	}
+	team, err := t.GetTeam(ctx, tok.TeamID)
+	if err != nil {
+		return nil, err
+	}
+	return []auth.Team{team}, nil
 }
 
 // teamCredentialAdmin answers the active team when the caller may manage the

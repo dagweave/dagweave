@@ -25,7 +25,10 @@ func (s *Server) teamStore() (auth.TeamStore, bool) {
 		return nil, false
 	}
 	ts, ok := s.Auth.Store.(auth.TeamStore)
-	return ts, ok
+	if !ok {
+		return nil, false
+	}
+	return tokenMemberships{ts}, true
 }
 
 // callerTeamIDs returns the ids of teams the authenticated caller belongs to, used
