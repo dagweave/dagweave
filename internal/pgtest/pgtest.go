@@ -2,7 +2,7 @@
 //
 // DAGWEAVE_TEST_POSTGRES names a Postgres that is already running, and
 // each caller gets a freshly created database on it. Unset, every caller starts a
-// postgres:18 container of its own, as a laptop does. The address form lets the same
+// Postgres container of its own, as a laptop does. The address form lets the same
 // suites run in a pod beside an Argo sidecar with no docker daemon.
 package pgtest
 
@@ -147,7 +147,13 @@ func waitReady(t *testing.T, dsn string) string {
 	}
 }
 
-// startContainer runs an ephemeral postgres:18 and returns a DSN for it,
+// postgresImage is the image startContainer runs. internal/renovatecfg checks it agrees with
+// scripts/integration-test.sh and compose.yaml.
+//
+// renovate: datasource=docker depName=postgres
+const postgresImage = "postgres:18"
+
+// startContainer runs an ephemeral Postgres and returns a DSN for it,
 // registering teardown with t.Cleanup.
 func startContainer(t *testing.T) string {
 	t.Helper()
@@ -162,20 +168,20 @@ func startContainer(t *testing.T) string {
 		"-e", "POSTGRES_USER=dagweave",
 		"-e", "POSTGRES_PASSWORD=dagweave",
 		"-e", "POSTGRES_DB=dagweave",
-		"postgres:18")
+		postgresImage)
 	if err != nil {
-		t.Fatalf("start postgres:18: %v", err)
+		t.Fatalf("start %s: %v", postgresImage, err)
 	}
 	// -v as well as -f: this beats the --rm reaper, and the anonymous volume goes with it.
 	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", "-v", cid).Run() })
 
 	published, err := dockerStdout("port", cid, "5432")
 	if err != nil {
-		t.Fatalf("read the published port of postgres:18: %v", err)
+		t.Fatalf("read the published port of %s: %v", postgresImage, err)
 	}
 	addr, _, _ := strings.Cut(published, "\n")
 	if addr == "" {
-		t.Fatal("docker published no host port for postgres:18")
+		t.Fatalf("docker published no host port for %s", postgresImage)
 	}
 
 	dsn := "postgres://dagweave:dagweave@" + addr + "/dagweave?sslmode=disable"

@@ -1,0 +1,33 @@
+name: catalog-drift
+
+# Says whether catalog/PINNED_SHA is behind dagweave/catalog. Behind is the normal
+# state and prints a listing. Only a commit in the gap that changed an item and names
+# an advisory turns this red, because a security repin is then sitting unvendored.
+# A nightly job rather than part of check: the catalog moves on its own schedule, so
+# no pull request here ever shows it.
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  catalog-drift:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Full history, because the script counts the commits between the pin and main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: dagweave/catalog
+          path: .catalog-clone
+          fetch-depth: 0
+          persist-credentials: false
+      - run: ./scripts/catalog-drift.sh
+        env:
+          CATALOG_REPO: .catalog-clone

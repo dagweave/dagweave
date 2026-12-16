@@ -109,6 +109,18 @@
       "datasourceTemplate": "git-refs"
     },
     {
+      "description": "The images the integration suites start are one constant each in scripts/integration-test.sh, internal/pgtest/pgtest.go and api/fga_integration_test.go, under a renovate comment that names the image. No built-in manager reads a shell or Go assignment. internal/renovatecfg checks that each file carries the pin once and that the files agree with each other and with compose.yaml.",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^scripts\\/integration-test\\.sh$/",
+        "/^internal\\/pgtest\\/pgtest\\.go$/",
+        "/^api\\/fga_integration_test\\.go$/"
+      ],
+      "matchStrings": [
+        "(?:#|//) renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)\\n\\s*(?:const\\s+)?\\w+\\s*=\\s*\"?[^:\"\\s]+:(?<currentValue>[^\"\\s]+)\"?"
+      ]
+    },
+    {
       "description": "The stand-in images the Library run starts are pinned by digest in marketplace/argo-fixtures.json, and no manager reads a JSON file of images.",
       "customType": "regex",
       "managerFilePatterns": [

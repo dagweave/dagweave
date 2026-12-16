@@ -3,7 +3,7 @@
 // Real-Postgres round-trip for the source registry. The memory store keeps a Source
 // struct in a map and never exercises the real columns or the schema migration, so a
 // column-type or bind mistake would pass `make check`. This test opens the store
-// against a real postgres:18 (migrated exactly as in production) and asserts a
+// against a real Postgres (migrated exactly as in production) and asserts a
 // source round-trips through the sources table, that owner-scoping holds, and that the
 // unscoped by-id read works.
 //

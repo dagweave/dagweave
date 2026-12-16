@@ -19,9 +19,9 @@ endif
 .PHONY: check check-shell check-go check-web all preflight test integration-test build tidy fmt fmt-check vet \
 	shellcheck flake-check editor-split web-build lint e2e e2e-authed e2e-verify e2e-closed e2e-api e2e-dev e2e-pdf \
 	scale loadtest security security-go security-web smoke proto-drift recipe-drift straight-quotes \
-	space-before-comma prose-dash failopen failopen-baseline catalog-site catalog-pack sync-catalog catalog/bundle.json
+	space-before-comma prose-dash failopen failopen-baseline script-tests catalog-drift catalog-site catalog-pack sync-catalog catalog/bundle.json
 
-CHECK_SHELL = shellcheck
+CHECK_SHELL = shellcheck script-tests
 CHECK_GO = fmt-check vet failopen straight-quotes space-before-comma prose-dash test
 CHECK_WEB = web-build lint
 
@@ -125,6 +125,17 @@ failopen-baseline: catalog/bundle.json
 
 shellcheck:
 	shellcheck $$(git ls-files '*.sh')
+
+# The self-tests for scripts that decide something. Each builds stub repos and drives its script through every branch.
+script-tests:
+	@./scripts/catalog-drift-test.sh
+
+# Not in check, because what it watches for happens in the catalog repo on its own
+# schedule and no per-commit gate can see it. Behind is the normal state and prints
+# a listing; only an unvendored security repin exits non-zero. The nightly workflow
+# runs it. CATALOG_REPO=<clone> names the catalog clone, ../catalog by default.
+catalog-drift:
+	@./scripts/catalog-drift.sh
 
 flake-check:
 	@./scripts/flake-check.sh
