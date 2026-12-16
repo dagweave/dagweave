@@ -36,6 +36,27 @@ spec:
         command: [echo, hi]
 `;
 
+const RECURSIVE = `apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: loop-
+spec:
+  entrypoint: loop
+  templates:
+    - name: loop
+      steps:
+        - - name: flip
+            template: flip
+        - - name: again
+            template: loop
+            when: "{{steps.flip.outputs.result}} == tails"
+    - name: flip
+      script:
+        image: python:alpine3.6
+        command: [python]
+        source: print("heads")
+`;
+
 const WHEN = "This step runs only if";
 
 async function open(page: Page) {
@@ -170,4 +191,57 @@ test("the plain box still says when a field won't parse", async ({ page }) => {
   await expect(page.locator(".expr-error")).toHaveText(
     "The step 'fetch' has no output called 'rows'. Its outputs are: count.",
   );
+});
+
+test("the builder reads the items typed for a loop, one per line", async ({ page }) => {
+  await open(page);
+  await page.locator("#sec-loop select").selectOption("withItems");
+  const editor = await openBuilder(page, "Items");
+  await typeInto(page, editor, "{{workflow.parameters.env}}");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("staging");
+  await expect(page.getByTestId("expr-argo")).toContainText("withItems:");
+  await expect(page.getByTestId("expr-argo")).toContainText("- staging");
+  await expect(page.locator(".expr-error")).toHaveCount(0);
+  await typeInto(page, editor, "{{workflow.parameters.nope}}");
+  await expect(page.locator(".expr-error")).toContainText("There's no workflow parameter called 'nope'.");
+});
+
+test("the builder reads a range's count, start and end", async ({ page }) => {
+  await open(page);
+  await page.locator("#sec-loop select").selectOption("withSequence");
+  const editor = await openBuilder(page, "Count");
+  await typeInto(page, editor, "{{workflow.parameters.nope}}");
+  await expect(page.locator(".expr-error")).toContainText("There's no workflow parameter called 'nope'.");
+  await typeInto(page, editor, "3");
+  await expect(page.locator(".expr-error")).toHaveCount(0);
+  await expect(page.getByTestId("expr-argo")).toContainText("count:");
+  await page.getByRole("button", { name: "Open the builder for Start" }).click();
+  await page.getByRole("button", { name: "Open the builder for End" }).click();
+});
+
+test("a string setting on a step has the builder too", async ({ page }) => {
+  await open(page);
+  const editor = await openBuilder(page, "Image");
+  await typeInto(page, editor, "{{workflow.parameters.nope}}");
+  await expect(page.locator(".expr-error")).toContainText("There's no workflow parameter called 'nope'.");
+});
+
+test("each step of an imported sub-workflow has the builder on its when", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("dagweave:onboarded:v1", "1");
+    localStorage.removeItem("dagweave:draft:v1");
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Workflow menu" }).click();
+  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Import", exact: true }).click();
+  const modal = page.locator(".modal.code");
+  await modal.locator(".import-input").fill(RECURSIVE);
+  await modal.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(modal).toHaveCount(0);
+  await page.locator(".wf-node").filter({ hasText: "loop" }).first().click();
+  const editor = await openBuilder(page, "When again runs");
+  await typeInto(page, editor, "{{steps.flip.outputs.result}} == heads");
+  await expect(page.locator(".expr-error")).toHaveCount(0);
+  await expect(page.getByTestId("expr-argo")).toContainText("when:");
 });

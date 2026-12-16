@@ -53,6 +53,7 @@ import { CodeEditor } from "./CodeEditor";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { copyText, downloadYaml, lifecycleTemplateYaml, yamlFilename } from "./yamlActions";
 import { ExpressionField } from "./ExpressionField";
+import { ExpressionTextWidget } from "./ExpressionTextWidget";
 import {
   argoArgs,
   mapFromParams,
@@ -137,6 +138,7 @@ type Props = {
 };
 
 const widgets = { code: CodeEditorWidget };
+const configWidgets = { ...widgets, TextWidget: ExpressionTextWidget };
 const fields = { keyvalue: KeyValueField };
 const sectionTemplate = makeSectionTemplate();
 const templates = { ...rjsfTemplates, ObjectFieldTemplate: sectionTemplate };
@@ -1620,6 +1622,12 @@ export function Inspector(props: Props) {
     defaults: Object.fromEntries(params.map((p) => [`workflow.parameters.${p.name}`, p.value ?? ""])),
     onRunAfter: selectedNode && onRunAfter ? (step: string) => onRunAfter(selectedNode.id, step) : undefined,
   };
+  const configFormCtx = useMemo(
+    () => ({ ...configCtx, expr: exprProps }),
+    // exprProps is rebuilt each render, so key it on what it is made of.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [configCtx, exprScope, dark, loadPastRun, params, selectedNode?.id, onRunAfter],
+  );
   const loopType: LoopType = forEach
     ? "withParam"
     : withItems
@@ -1799,9 +1807,9 @@ export function Inspector(props: Props) {
             schema={selectedSchema}
             validator={validator}
             uiSchema={configUi}
-            widgets={widgets}
+            widgets={configWidgets}
             templates={templates}
-            formContext={configCtx}
+            formContext={configFormCtx}
             formData={formData}
             liveValidate
             onChange={(e: IChangeEvent) => {
@@ -1970,16 +1978,19 @@ export function Inspector(props: Props) {
           {loopType === "withItems" && (
             <>
               <label className="foreach-field-label">Items (one per line)</label>
-              <textarea
-                className="foreach-items"
-                rows={4}
+              <ExpressionField
+                kind="value"
+                label="Items"
+                multiline
+                argoKey="withItems"
                 value={(withItems ?? []).join("\n")}
                 placeholder={"dev\nstaging\nprod"}
-                onChange={(e) =>
+                onChange={(v) =>
                   onNodeLoopChange(selectedNode.id, {
-                    withItems: e.target.value.split("\n"),
+                    withItems: v.split("\n"),
                   })
                 }
+                {...exprProps}
               />
               <p className="foreach-hint">
                 Each line gets its own run, and you can use it as <code>{"{{item}}"}</code>.
@@ -1990,39 +2001,48 @@ export function Inspector(props: Props) {
           {loopType === "withSequence" && (
             <>
               <label className="foreach-field-label">Count</label>
-              <input
-                className="foreach-items"
+              <ExpressionField
+                kind="value"
+                label="Count"
+                argoKey="count"
                 value={withSequence?.count ?? ""}
                 placeholder="e.g. 5"
-                onChange={(e) =>
+                onChange={(v) =>
                   onNodeLoopChange(selectedNode.id, {
-                    withSequence: { ...withSequence, count: e.target.value },
+                    withSequence: { ...withSequence, count: v },
                   })
                 }
+                {...exprProps}
               />
               <label className="foreach-field-label">
                 Start / End (optional, instead of count)
               </label>
               <div className="foreach-seq-row">
-                <input
-                  className="foreach-items"
+                <ExpressionField
+                  kind="value"
+                  label="Start"
+                  argoKey="start"
                   value={withSequence?.start ?? ""}
                   placeholder="start"
-                  onChange={(e) =>
+                  onChange={(v) =>
                     onNodeLoopChange(selectedNode.id, {
-                      withSequence: { ...withSequence, start: e.target.value },
+                      withSequence: { ...withSequence, start: v },
                     })
                   }
+                  {...exprProps}
                 />
-                <input
-                  className="foreach-items"
+                <ExpressionField
+                  kind="value"
+                  label="End"
+                  argoKey="end"
                   value={withSequence?.end ?? ""}
                   placeholder="end"
-                  onChange={(e) =>
+                  onChange={(v) =>
                     onNodeLoopChange(selectedNode.id, {
-                      withSequence: { ...withSequence, end: e.target.value },
+                      withSequence: { ...withSequence, end: v },
                     })
                   }
+                  {...exprProps}
                 />
               </div>
               <label className="foreach-field-label">Format (optional)</label>
@@ -3515,11 +3535,16 @@ export function Inspector(props: Props) {
                       <span className="raw-child-dep"> after {c.depends}</span>
                     )}
                   </span>
-                  <input
-                    className="raw-child-when"
+                  {/* The sibling steps aren't on the canvas, so a reference can't be judged here. */}
+                  <ExpressionField
+                    kind="when"
+                    label={`When ${c.name || "this step"} runs`}
+                    check={false}
+                    inputClass="raw-child-when"
                     value={c.when}
                     placeholder="when: (always)"
-                    onChange={(e) => patchWhen(c.path, e.target.value)}
+                    onChange={(v) => patchWhen(c.path, v)}
+                    {...exprProps}
                   />
                   <label
                     className="raw-child-continue"
