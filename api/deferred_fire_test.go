@@ -211,10 +211,16 @@ func TestAnotherTeamsHeldRunIsNeitherDroppedNorHeldBack(t *testing.T) {
 	ir, _ := os.ReadFile("../compiler/testdata/hello-world.ir.json")
 	otherWf, _ := w.st.Create(ir, "hello-world", "", "team-b")
 	// Team B holds a run for the very same repo and branch, on a connector that is up.
-	otherID, err := w.st.CreateRun(store.Run{OwnerID: "team-b", ConnectorID: otherConn, WorkflowID: otherWf, TriggerID: "trig-b",
+	held := store.Run{OwnerID: "team-b", ConnectorID: otherConn, WorkflowID: otherWf, TriggerID: "trig-b",
 		Source: runSourceGitHub, Phase: store.PhaseQueued, ArgoNamespace: "argo", ArgoInstanceID: "inst-1",
 		Params:    []byte(`{"githubRepo":"acme/widget","githubEvent":"push","githubBranch":"main","githubSha":"bbbbbb"}`),
-		CreatedAt: time.Now().Add(-time.Hour)})
+		CreatedAt: time.Now().Add(-time.Hour)}
+	// Release holds a run to the fingerprint it was queued with.
+	var err error
+	if held.StartFingerprint, err = w.srv.startFingerprint(held, ir); err != nil {
+		t.Fatal(err)
+	}
+	otherID, err := w.st.CreateRun(held)
 	if err != nil {
 		t.Fatal(err)
 	}

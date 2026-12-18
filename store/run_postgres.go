@@ -31,14 +31,14 @@ func (p *Postgres) CreateRun(r Run) (string, error) {
 		`INSERT INTO runs (`+runColumns+`)
 		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,
 		         $20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,
-		         COALESCE(NULLIF($35, ''), `+localOwnerOf("$3")+`), $36, $37, $38, $39, $40, $41, $42, $43)`,
+		         COALESCE(NULLIF($35, ''), `+localOwnerOf("$3")+`), $36, $37, $38, $39, $40, $41, $42, $43, $44)`,
 		r.ID, r.OwnerID, r.ConnectorID, r.WorkflowID, r.TriggerID, r.CommandID,
 		r.ArgoNamespace, r.ArgoName, r.ArgoUID, r.ArgoInstanceID, r.Phase, r.Message,
 		r.Progress, r.Nodes, r.Artifacts, r.Logs, r.StartedAt, r.FinishedAt, r.CreatedAt,
 		r.Source, r.ActorID, r.Resources, r.RootCauseNode, r.RootCauseMessage, r.Params, r.Test,
 		r.Manifest, r.Adopted, r.IRHash, r.TeamIDs, r.DispatchedAt, r.Placement,
 		r.InputArtifacts, r.UploadArtifacts, r.LocalOwnerUserID, r.SharedAt, r.TraceID,
-		r.TriggeredBy, r.Annotations, r.Outputs, r.GitSource, r.Archived, r.ParentRunID)
+		r.TriggeredBy, r.Annotations, r.Outputs, r.GitSource, r.Archived, r.ParentRunID, r.StartFingerprint)
 	if err != nil {
 		return "", err
 	}

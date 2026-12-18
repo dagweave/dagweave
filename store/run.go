@@ -112,6 +112,13 @@ type Run struct {
 	// ParentRunID is the run whose step started this one. Empty for a run no step started.
 	ParentRunID string
 
+	// StartFingerprint is the sha256 of what the run would have submitted, taken when
+	// it was queued: the workflow graph and settings, any registry template it
+	// references and its Git link. Release compares it with the same reading and
+	// refuses the run if the workflow changed while it waited. Empty on a run that was
+	// never queued and on one queued before this existed, which release refuses.
+	StartFingerprint string
+
 	// JustFailed is a transient signal, not a persisted column. UpdateRunStatus sets
 	// it true on the returned run only when this patch was the first transition into
 	// a terminal FAILED/ERROR phase (prior phase was non-terminal-failure). It lets

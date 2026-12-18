@@ -69,6 +69,7 @@ func runRunNodeLogs(t *testing.T, s RunStore) {
 		Adopted:          true,
 		Archived:         true,
 		ParentRunID:      "run-parent",
+		StartFingerprint: "fp-1",
 		IRHash:           "sha256:6b86b273",
 		TeamIDs:          []string{"team-1"},
 		DispatchedAt:     &dispatchedAt,

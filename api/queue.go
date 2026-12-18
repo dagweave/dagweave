@@ -112,6 +112,10 @@ func (q *RunQueue) now() time.Time {
 // cancelled since the sweep read it, returns ErrNotFound here and is not
 // dispatched.
 //
+// A run goes out only as the workflow was when it was queued: dispatchToCluster is
+// handed the fingerprint taken then and refuses a run whose workflow has changed
+// since, or that has none (queue_pin.go).
+//
 // A dispatch that fails after the claim is failed through the same status path a
 // connector report takes, so it fires the failure notifier once and reaches any
 // live viewer instead of sitting at PENDING until the stuck-run reaper notices.
@@ -160,6 +164,8 @@ func (s *Server) releaseQueuedRun(run store.Run) (bool, error) {
 			SetArgoNamespace: r.ArgoNamespace,
 		})
 		return err
+	}, func(ir []byte) error {
+		return s.checkStartFingerprint(claimed, ir)
 	}); err != nil {
 		s.failReleasedRun(claimed, err)
 		return true, err

@@ -69,6 +69,7 @@ var runFields = []runField{
 	{"git_source", func(r *Run) any { return &r.GitSource }, offList},
 	{"archived", func(r *Run) any { return &r.Archived }, onList},
 	{"parent_run_id", func(r *Run) any { return &r.ParentRunID }, onList},
+	{"start_fingerprint", func(r *Run) any { return &r.StartFingerprint }, onList},
 }
 
 // The two columns that hold a list with one entry per run node, and the key each
