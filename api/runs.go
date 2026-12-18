@@ -595,7 +595,7 @@ func (s *Server) dispatchRunFrom(origin runOrigin, owner, workflowID, connectorI
 
 	// Parked at QUEUED like a run over its ceiling; releaseQueuedRun waits for the connector.
 	if deferred {
-		return runID, s.Queue.park(run)
+		return runID, s.waitForRankedCluster(run)
 	}
 
 	// Where the ranking is actually honoured on the path that does not queue.
@@ -616,7 +616,7 @@ func (s *Server) dispatchRunFrom(origin runOrigin, owner, workflowID, connectorI
 	if err := s.dispatchToCluster(run, func(r store.Run) error {
 		_, err := s.Runs.CreateRun(r)
 		return err
-	}); err != nil {
+	}, nil); err != nil {
 		return "", err
 	}
 	return runID, nil
@@ -667,6 +667,14 @@ func (s *Server) waitForRankedCluster(run store.Run) error {
 	if s.Queue == nil {
 		return errNoRankedCluster
 	}
+	// Taken now, so release can tell whether the workflow moved while the run waited.
+	ir, err := s.Store.Get(run.WorkflowID, run.OwnerID)
+	if err != nil {
+		return err
+	}
+	if run.StartFingerprint, err = s.startFingerprint(run, ir); err != nil {
+		return err
+	}
 	return s.Queue.park(run)
 }
 
@@ -681,18 +689,24 @@ func (s *Server) waitForRankedCluster(run store.Run) error {
 // compile, so a workflow that will not compile still leaves no run behind. A run
 // released from the queue already has a row, claimed at PENDING before this was
 // called, and records only what release changed.
-func (s *Server) dispatchToCluster(run store.Run, record func(store.Run) error) error {
+func (s *Server) dispatchToCluster(run store.Run, record func(store.Run) error, pinned func(ir []byte) error) error {
 	owner, connectorID, argoInstanceID := run.OwnerID, run.ConnectorID, run.ArgoInstanceID
+	ir, err := s.Store.Get(run.WorkflowID, owner)
+	if err != nil {
+		return err
+	}
+	// Asked of the bytes about to be compiled, before anything is created on the cluster
+	// for them. Nil for a run that never waited, which has no earlier reading to hold to.
+	if pinned != nil {
+		if err := pinned(ir); err != nil {
+			return err
+		}
+	}
 	namespace, err := s.ephemeralNamespaceFor(owner, connectorID, argoInstanceID, run.ArgoNamespace, run.ActorID, run.ID)
 	if err != nil {
 		return err
 	}
 	run.ArgoNamespace = namespace
-
-	ir, err := s.Store.Get(run.WorkflowID, owner)
-	if err != nil {
-		return err
-	}
 
 	// A run must submit a bare Argo Workflow so the connector actually executes it;
 	// the compiler otherwise defaults a kindless IR to WorkflowTemplate, which only
