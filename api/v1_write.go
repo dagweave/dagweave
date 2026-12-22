@@ -22,11 +22,14 @@ import (
 // reasonable affordance behind a browser session and a way to hide cluster work
 // behind a token that lives for two years.
 type v1RunRequest struct {
-	ConnectorID    string            `json:"connectorId"`
-	Namespace      string            `json:"namespace"`
-	ArgoInstanceID string            `json:"argoInstanceId"`
-	Params         map[string]string `json:"params"`
-	Annotations    map[string]string `json:"annotations"`
+	ConnectorID    string `json:"connectorId"`
+	Namespace      string `json:"namespace"`
+	ArgoInstanceID string `json:"argoInstanceId"`
+	// Clusters is the caller's ordered preference, validated by runWorkflow like
+	// the UI's: the run goes to the first one that can take it.
+	Clusters    []store.RunTarget `json:"clusters"`
+	Params      map[string]string `json:"params"`
+	Annotations map[string]string `json:"annotations"`
 	// Attached files, inline or by the handle POST /api/v1/workflows/{id}/inputs returned.
 	InputArtifacts map[string]runFile `json:"inputArtifacts"`
 	InputHandles   map[string]string  `json:"inputHandles"`
