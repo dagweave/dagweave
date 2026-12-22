@@ -2,9 +2,9 @@
 
 This covers the licence agreement, the dev setup, what CI runs on a pull request, and the rules a review holds a change to.
 
-## Sign the CLA first
+## Accept the CLA
 
-Every pull request needs its author to have signed [CLA.md](CLA.md). To sign, add your GitHub login on a line of its own to `.github/cla-signers.txt` in your first pull request. The `cla` check fails until the login is there. It skips the repository's own members and bots.
+Every pull request needs its author to accept [CLA.md](CLA.md). Tick the box in the pull request description, which means you accept the agreement for that contribution and every later one. The `cla` status stays pending until the box is ticked. It skips the repository's own members and bots.
 
 The code is AGPL-3.0 (see [LICENSE](LICENSE)). The AGPL makes anyone who runs a changed dagweave as a service publish their changes, or buy an exception from the maintainer. The CLA exists so the maintainer holds the rights to offer that exception for code that includes contributions.
 
