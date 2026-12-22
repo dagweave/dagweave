@@ -129,6 +129,7 @@ shellcheck:
 # The self-tests for scripts that decide something. Each builds stub repos and drives its script through every branch.
 script-tests:
 	@./scripts/catalog-drift-test.sh
+	@./scripts/cla-decide-test.sh
 
 # Not in check, because what it watches for happens in the catalog repo on its own
 # schedule and no per-commit gate can see it. Behind is the normal state and prints
