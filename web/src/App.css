@@ -98,7 +98,7 @@
   flex-shrink: 0;
 }
 .tb-runs-group:has(.tb-runs-badge) .tb-runs {
-  padding-right: 34px;
+  padding-right: 44px;
 }
 /* The button is only the pill's hit area, so a phone can make it a full-size target. */
 button.tb-runs-badge {
