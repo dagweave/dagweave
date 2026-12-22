@@ -323,7 +323,7 @@ test("a workflow can be started from a phone, required parameters first", async 
   await page.getByLabel("region").fill("us-east-1");
   await page.getByRole("button", { name: "Run now" }).click();
   await expect(page).toHaveURL(/\/runs\/run-ok$/);
-  expect(calls.find((c) => c.path === "/api/triggers/t1/fire")?.body).toEqual({ params: { region: "us-east-1" } });
+  expect(calls.find((c) => c.path === "/api/triggers/t1/fire")?.body).toEqual({ params: { region: "us-east-1", limit: "100" } });
 });
 
 test("the editor on a phone is one line and a way to the runs", async ({ page }) => {
