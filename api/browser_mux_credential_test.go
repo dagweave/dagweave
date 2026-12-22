@@ -49,6 +49,7 @@ var openBrowserRoutes = map[string]string{
 	"POST /api/invites/lookup":              "the invite page has to know who a link is for before anybody is signed in; it answers only a token holder",
 	"POST /api/v1/tokens":                   "does nothing but say that tokens are made in the app, to anyone who asks",
 	"POST /api/v1/connectors":               "does nothing but say that connectors are added in the app, to anyone who asks",
+	"POST /api/v1/machine/token":            "a machine that dagweave login signed in has no Dagweave token yet; the signed connector assertion in the Authorization header is the credential, checked as the connector wire checks it, and throttled per IP",
 	"POST /api/v1/oidc/github/token":        "a GitHub Actions job has no Dagweave credential yet; the signed GitHub ID token in the body is the credential, checked against GitHub's keys and a team's trust rules, and throttled per IP",
 }
 

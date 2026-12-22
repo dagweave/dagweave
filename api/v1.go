@@ -413,6 +413,11 @@ func (s *Server) mountTokenAPI(mux *http.ServeMux) {
 		mux.HandleFunc("POST /api/v1/oidc/github/token", s.exchangeGitHubToken)
 	}
 
+	// No bearer token or cookie here. The machine's own assertion is the credential.
+	if _, ok := s.apiTokenStore(); ok && s.Connectors != nil {
+		mux.HandleFunc("POST /api/v1/machine/token", s.exchangeMachineToken)
+	}
+
 	// Each of these answers once with a secret, so they stay in the app.
 	mux.HandleFunc("POST /api/v1/tokens", pointToApp(errTokenOverAPI))
 	if s.Connectors != nil {
