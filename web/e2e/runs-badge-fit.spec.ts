@@ -5,7 +5,11 @@ import { test, expect } from "@playwright/test";
 
 const SINCE = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
 
+// 640 is the last width of the phone layout (max-width: 640px), 768 the tablet.
 const SIZES = [
+  { width: 390, height: 844 },
+  { width: 640, height: 800 },
+  { width: 768, height: 1024 },
   { width: 1024, height: 800 },
   { width: 1440, height: 900 },
 ];
@@ -56,7 +60,8 @@ for (const size of SIZES) {
         localStorage.removeItem("dagweave:draft:v1");
       });
       await page.goto("/");
-      await expect(page.locator(".name-input")).toBeVisible();
+      // The phone layout hides the name input, so wait on the bar's own Runs button.
+      await expect(page.locator(".tb-runs")).toBeVisible();
       const pill = page.locator(".tb-runs-badge-pill");
       await expect(pill).toHaveText(count > 99 ? "99+" : String(count));
 
