@@ -35,6 +35,7 @@ import {
   type PromptRequest,
 } from "./ConfirmDialog";
 import { AttachInputsDialog } from "./AttachInputsDialog";
+import { launchFields } from "./launchParams";
 import { ReferenceEdge } from "./ReferenceEdge";
 import { referenceEdges, REFERENCE_EDGE_TYPE } from "./referenceEdges";
 import { ClusterRunWarning } from "./ClusterRunWarning";
@@ -2564,6 +2565,8 @@ export function FlowEditor({
     () => (carried.artifacts ?? []).map((a) => a.name).filter(Boolean),
     [carried.artifacts],
   );
+  // Every workflow parameter, prefilled with its default, for the dialog Run opens.
+  const runFields = useMemo(() => launchFields(params, settings.annotations), [params, settings.annotations]);
   const [attachingInputs, setAttachingInputs] = useState(false);
   // The machine the files being attached are for, or null for a cluster.
   const [attachMachine, setAttachMachine] = useState<string | null>(null);
@@ -2627,6 +2630,7 @@ export function FlowEditor({
       inputArtifacts?: Record<string, RunInputArtifact>,
       storeFiles?: Record<string, File>,
       machineId?: string,
+      runParams?: Record<string, string>,
     ) => {
       if (machineId) {
         if (storeFiles && Object.keys(storeFiles).length > 0) {
@@ -2638,6 +2642,7 @@ export function FlowEditor({
         if (inputArtifacts && Object.keys(inputArtifacts).length > 0) {
           target.inputArtifacts = inputArtifacts;
         }
+        if (runParams) target.params = runParams;
         const runId = await onRunWorkflow(target);
         overlayStore.publish(EMPTY_OVERLAY);
         setCanvasRun({ runId, source: "manual", machine: machines.find((m) => m.id === machineId)?.name });
@@ -2667,6 +2672,7 @@ export function FlowEditor({
       if (storeFiles && Object.keys(storeFiles).length > 0) {
         await uploadRunFiles(target, storeFiles);
       }
+      if (runParams) target.params = runParams;
       const runId = await onRunWorkflow(target);
       overlayStore.publish(EMPTY_OVERLAY);
       setCanvasRun({ runId, source: "manual" });
@@ -2692,8 +2698,8 @@ export function FlowEditor({
       setRunErrorFromValidity(true);
       return;
     }
-    // A workflow that wants a file asks for it before any cluster is looked up.
-    if (runArtifactNames.length > 0) {
+    // A workflow that wants a file or has parameters asks before any cluster is looked up, in one dialog.
+    if (runArtifactNames.length > 0 || runFields.length > 0) {
       setAttachMachine(machineId ?? null);
       setAttachingInputs(true);
       return;
@@ -2707,7 +2713,7 @@ export function FlowEditor({
       setRunError(e instanceof Error ? e.message : String(e));
       setRunErrorFromValidity(false);
     }
-  }, [dispatchCanvasRun, runArtifactNames, validityError]);
+  }, [dispatchCanvasRun, runArtifactNames, runFields, validityError]);
 
   // The run-error banner that shows a validity message must not outlive the fix.
   // runError is set imperatively on Run-click (or on the validity pill), so
@@ -2783,6 +2789,20 @@ export function FlowEditor({
   );
 
   // Where Run, and so a test run, goes first: shown in the test panel before it fires.
+  // The cluster Run goes to first, for the top bar and the launch form.
+  const runWhere = useMemo(() => {
+    const first = clusterRanking?.[0];
+    const online = clusters.find((c) => c.status === "online");
+    const t = first ?? (online ? { connectorId: online.id, namespace: "argo" } : null);
+    if (!t) return "Choose a cluster";
+    const cluster = clusters.find((c) => c.id === t.connectorId)?.name ?? "your cluster";
+    return t.namespace && t.namespace !== "argo" ? `${cluster} · ${t.namespace}` : cluster;
+  }, [clusterRanking, clusters]);
+  useEffect(() => {
+    if (workflowId) void runRanking();
+    // Only a different workflow needs its ranking fetched; runRanking changes with the ranking itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workflowId]);
   const testTarget = useMemo(() => {
     const first = clusterRanking?.[0];
     const online = clusters.find((c) => c.status === "online");
@@ -3119,6 +3139,7 @@ export function FlowEditor({
         onSyncToGit={() => setShowPublish(true)}
         onRun={() => void startCanvasRun()}
         onRankClusters={() => setShowClusterRank(true)}
+        runWhere={runWhere}
         machines={machines.map((m) => ({ id: m.id, name: m.name, online: m.status === "online" }))}
         onRunOnMachine={(id) => void startCanvasRun(id)}
         machineRunBlockedReason={machineRunBlockedReason}
@@ -4069,6 +4090,7 @@ export function FlowEditor({
             />
           }
         >
+        <div className={attachingInputs ? "above-dialog" : undefined}>
         <ClusterRankModal
           workflowId={workflowId}
           onSave={setClusterRanking}
@@ -4081,6 +4103,7 @@ export function FlowEditor({
             openClusters();
           }}
         />
+        </div>
         </ErrorBoundary>
       )}
 
@@ -4411,15 +4434,18 @@ export function FlowEditor({
         >
         <AttachInputsDialog
           names={runArtifactNames}
+          fields={pendingTest ? undefined : runFields}
+          where={pendingTest ? undefined : runWhere}
+          onChangeWhere={() => setShowClusterRank(true)}
           uploadsRefused={uploadsRefused}
           uploadRoute={runUploadRoute}
           onClose={() => {
             setAttachingInputs(false);
             setPendingTest(null);
           }}
-          onRun={async (inputArtifacts, storeFiles) => {
+          onRun={async (inputArtifacts, storeFiles, runParams) => {
             if (pendingTest) await dispatchTestRun(pendingTest, inputArtifacts, storeFiles);
-            else await dispatchCanvasRun(inputArtifacts, storeFiles, attachMachine ?? undefined);
+            else await dispatchCanvasRun(inputArtifacts, storeFiles, attachMachine ?? undefined, runParams);
             setAttachingInputs(false);
             setPendingTest(null);
           }}

@@ -5592,6 +5592,35 @@ button.audit-when {
 .attach-dialog {
   width: 520px;
 }
+.attach-dialog .launch-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.attach-dialog .launch-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  font-size: var(--fs-sm);
+}
+/* The cluster picker opened from the launch form has to sit over the form. */
+.above-dialog > .modal-backdrop {
+  z-index: 80;
+}
+.tb-where {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attach-where {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: baseline;
+  font-size: var(--fs-sm);
+}
 .attach-rows {
   display: flex;
   flex-direction: column;
@@ -8902,6 +8931,7 @@ button.workspace-meta {
   .tb-wf-menu,
   .tb-name,
   .tb-test,
+  .tb-where,
   .tb-cta,
   .theme-toggle,
   .user-email {

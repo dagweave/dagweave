@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import { useDialog } from "./useDialog";
-import { launchDefaults, launchError, launchFields, selectedOptions, type LaunchField } from "./launchParams";
+import { LaunchFieldList } from "./LaunchFieldList";
+import { launchDefaults, launchError, launchFields, launchValues, type LaunchField } from "./launchParams";
 import type { Connector, RunWorkflowRequest, Trigger, WorkflowSummary } from "./types";
 
 type Props = {
@@ -17,7 +18,7 @@ type Props = {
 
 type Picked = {
   wf: WorkflowSummary;
-  required: LaunchField[];
+  fields: LaunchField[];
   needsFile: boolean;
   triggers: Trigger[];
 };
@@ -57,14 +58,14 @@ export function StartRun({ clusters, blockedReason, onStarted, onClose }: Props)
         api.getWorkflow(wf.id),
         api.listWorkflowTriggers(wf.id).catch(() => [] as Trigger[]),
       ]);
-      // A parameter with no value and nothing to read one from is what Argo refuses to submit;
-      // one with a list of choices or a pattern is asked about too, so a bad value stops here.
-      const required = launchFields(ir.params ?? [], ir.settings?.annotations);
-      setValues(launchDefaults(required));
+      // Every parameter is listed with its default; one Argo would refuse to submit, or that a
+      // pattern or list of choices limits, stops here when its value is bad.
+      const fields = launchFields(ir.params ?? [], ir.settings?.annotations);
+      setValues(launchDefaults(fields));
       setTouched(false);
       setPicked({
         wf,
-        required,
+        fields,
         needsFile: (ir.artifacts ?? []).some((a) => a.name),
         triggers: triggers.filter((t) => t.type === "manual" && t.enabled),
       });
@@ -88,9 +89,7 @@ export function StartRun({ clusters, blockedReason, onStarted, onClose }: Props)
   };
 
   const filled = () =>
-    picked && picked.required.length > 0
-      ? Object.fromEntries(picked.required.map((f) => [f.param.name, values[f.param.name] ?? ""]))
-      : undefined;
+    picked && picked.fields.length > 0 ? launchValues(picked.fields, values) : undefined;
 
   const run = async () => {
     if (!picked) return;
@@ -126,7 +125,7 @@ export function StartRun({ clusters, blockedReason, onStarted, onClose }: Props)
 
   const clusterName = (id: string) => clusters.find((c) => c.id === id)?.name ?? "a cluster";
   const errors = (f: LaunchField) => launchError(f, values[f.param.name] ?? "");
-  const missing = picked?.required.some((f) => errors(f) !== null) ?? false;
+  const missing = picked?.fields.some((f) => errors(f) !== null) ?? false;
 
   return (
     <div className="modal-backdrop" {...dialog.backdrop}>
@@ -179,52 +178,15 @@ export function StartRun({ clusters, blockedReason, onStarted, onClose }: Props)
             <button className="link-button start-run-back" onClick={() => setPicked(null)} disabled={busy}>
               ‹ All workflows
             </button>
-            {picked.required.map((f) => {
-              const name = f.param.name;
-              const value = values[name] ?? "";
-              const set = (next: string) => {
+            <LaunchFieldList
+              fields={picked.fields}
+              values={values}
+              touched={touched}
+              onChange={(name, next) => {
                 setTouched(true);
                 setValues((v) => ({ ...v, [name]: next }));
-              };
-              const err = touched || value !== "" ? errors(f) : null;
-              return (
-                <label key={name} className={err ? "launch-field invalid" : "launch-field"}>
-                  {name}
-                  {f.kind === "enum" ? (
-                    <select value={value} aria-invalid={!!err} onChange={(e) => set(e.target.value)}>
-                      {(f.required || value === "") && <option value="">Choose…</option>}
-                      {f.options.map((o) => (
-                        <option key={o} value={o}>
-                          {o}
-                        </option>
-                      ))}
-                    </select>
-                  ) : f.kind === "array" ? (
-                    <select
-                      multiple
-                      size={Math.min(f.options.length, 6)}
-                      value={selectedOptions(value)}
-                      aria-invalid={!!err}
-                      onChange={(e) => set(JSON.stringify(Array.from(e.target.selectedOptions, (o) => o.value)))}
-                    >
-                      {f.options.map((o) => (
-                        <option key={o} value={o}>
-                          {o}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input value={value} aria-invalid={!!err} onChange={(e) => set(e.target.value)} />
-                  )}
-                  {f.param.description && <span className="modal-hint">{f.param.description}</span>}
-                  {err && (
-                    <span className="modal-error" role="alert">
-                      {err}
-                    </span>
-                  )}
-                </label>
-              );
-            })}
+              }}
+            />
             {picked.needsFile ? (
               <p className="modal-hint">This workflow takes a file, so start it from a computer.</p>
             ) : blockedReason ? (

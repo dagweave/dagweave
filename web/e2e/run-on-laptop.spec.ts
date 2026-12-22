@@ -103,9 +103,8 @@ test("the Run caret offers my laptop above the clusters, and sends the run there
   await expect(offline).toBeDisabled();
   await expect(menu).toContainText("Run dagweave listen on a machine to bring it online.");
 
-  // Above the clusters: the laptop entries come before the ranking picker.
-  const labels = await items.allTextContents();
-  expect(labels.indexOf("On alice-mbp")).toBeLessThan(labels.indexOf("Where this runs"));
+  // The cluster picker has its own button beside Run, not a caret entry.
+  expect(await items.allTextContents()).not.toContain("Where this runs");
 
   await items.first().click();
   await expect.poll(() => sent.length).toBe(1);
