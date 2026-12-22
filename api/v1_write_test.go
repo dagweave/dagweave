@@ -389,3 +389,46 @@ func TestMCPRunWorkflowNeedsAnIdempotencyKey(t *testing.T) {
 		t.Fatalf("a keyless tool call dispatched: %d runs", len(runs))
 	}
 }
+
+// A ranking sent over the public API is the UI's ranking: the first choice that
+// cannot take the run is passed over for the next.
+func TestV1RunWorkflowSpillsOverARankedCluster(t *testing.T) {
+	f := newV1Fixture(t)
+	uid, sess := f.user(t, "owner@test")
+	wfID, first := f.runnable(t, uid)
+	second, _, err := f.store.CreateConnector(uid, "second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, _, _ := ed25519.GenerateKey(rand.Reader)
+	if err := f.store.BindEnrollment(second, pub, "cluster-2", "v1"); err != nil {
+		t.Fatal(err)
+	}
+	for id, healthy := range map[string]bool{first: false, second: true} {
+		if err := f.store.TouchHeartbeat(id, "v1", []store.ServedInstance{{ArgoInstanceID: "inst-1", Namespace: "argo", Healthy: healthy}}, nil, store.ConnectorStatusOnline); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tok := f.mint(t, sess, scopeRunsWrite)
+
+	body := `{"clusters":[{"connectorId":"` + first + `","argoInstanceId":"inst-1","namespace":"argo"},{"connectorId":"` + second + `","argoInstanceId":"inst-1","namespace":"argo"}]}`
+	w := f.post("/api/v1/workflows/"+wfID+"/run", tok.Token, "k-rank", body)
+	if w.Code != http.StatusOK {
+		t.Fatalf("POST ranked run = %d, body %s", w.Code, w.Body.String())
+	}
+	runs := f.runsFor(t, uid)
+	if len(runs) != 1 || runs[0].ConnectorID != second {
+		t.Fatalf("runs = %+v, want one run on the second ranked cluster %s", runs, second)
+	}
+
+	// Without a ranking nothing changes: the named connector takes the run.
+	w = f.post("/api/v1/workflows/"+wfID+"/run", tok.Token, "k-single", runBody(first))
+	if w.Code != http.StatusOK {
+		t.Fatalf("POST single run = %d, body %s", w.Code, w.Body.String())
+	}
+	// A ranking the app refuses is refused here too.
+	w = f.post("/api/v1/workflows/"+wfID+"/run", tok.Token, "k-bad", `{"clusters":[{"connectorId":"x"}]}`)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("POST bad ranking = %d, want 400", w.Code)
+	}
+}
