@@ -73,4 +73,10 @@ jobs:
           echo "$TOKEN" | helm registry login ghcr.io --username "$ACTOR" --password-stdin
           helm dependency build charts/dagweave
           helm package charts/dagweave --version "${TAG#v}" --app-version "$TAG" --destination dist
-          helm push "dist/dagweave-${TAG#v}.tgz" "oci://ghcr.io/$OWNER/oss"
+          # GHCR sometimes answers "not found" for the manifest it has just stored, which fails helm's
+          # tag step after the push. The push is idempotent, so retry it.
+          for attempt in 1 2 3 4 5; do
+            helm push "dist/dagweave-${TAG#v}.tgz" "oci://ghcr.io/$OWNER/oss" && exit 0
+            sleep $((attempt * 5))
+          done
+          exit 1
