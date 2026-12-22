@@ -13,7 +13,7 @@ export type SaveState = "idle" | "saving" | "saved" | "error" | "blocked";
 // The contextual actions the primary CTA + its caret offer. Which one is primary
 // depends on the canvas kind (Deploy schedule for a CronWorkflow, else Run); the
 // rest live under the caret so nothing is lost.
-type ActionKey = "yaml" | "git" | "run" | "deploy" | "clusters";
+type ActionKey = "yaml" | "git" | "run" | "deploy";
 
 type Props = {
   name: string;
@@ -41,6 +41,8 @@ type Props = {
   onRun: () => void;
   // Opens the ranked cluster picker: first choice, second, third.
   onRankClusters: () => void;
+  // Where Run goes first, beside Run itself: a cluster name, or "Choose a cluster".
+  runWhere: string;
   // The caller's own machines running Dagweave Local. One that isn't listening
   // is listed and can't be picked.
   machines: { id: string; name: string; online: boolean }[];
@@ -111,7 +113,6 @@ const ACTION_LABEL: Record<ActionKey, string> = {
   git: "Push to Git",
   run: "Run",
   deploy: "Deploy schedule",
-  clusters: "Where this runs",
 };
 
 export function TopBar({
@@ -130,6 +131,7 @@ export function TopBar({
   onSyncToGit,
   onRun,
   onRankClusters,
+  runWhere,
   machines,
   onRunOnMachine,
   machineRunBlockedReason,
@@ -207,7 +209,6 @@ export function TopBar({
     },
     run: { fire: onRun, disabled: !canRun, reason: runBlockedReason },
     deploy: { fire: onDeploySchedule, disabled: !canRun, reason: runBlockedReason },
-    clusters: { fire: onRankClusters, disabled: false, reason: null },
   };
   // Run is the app's core verb, so it is normally the visible primary action.
   // A CronWorkflow canvas has no one-shot run: its verb is Deploy schedule, which
@@ -217,7 +218,7 @@ export function TopBar({
   const primary: ActionKey = isCron ? "deploy" : "run";
   // deploy is a CronWorkflow-only action; it never appears on a non-cron canvas.
   // Run stays available either way (primary when non-cron, caret item when cron).
-  const rest = (["clusters", "yaml", "git", "run", "deploy"] as ActionKey[]).filter(
+  const rest = (["yaml", "git", "run", "deploy"] as ActionKey[]).filter(
     (a) => a !== primary && (a !== "deploy" || isCron),
   );
 
@@ -386,6 +387,11 @@ export function TopBar({
           Test
         </button>
       )}
+
+      {/* Where Run goes, in plain sight. */}
+      <button className="tb-where" title="Where this runs" onClick={onRankClusters}>
+        {runWhere}
+      </button>
 
       {/* One contextual primary CTA + caret with the alternatives. */}
       <div className="tb-cta tb-menu">

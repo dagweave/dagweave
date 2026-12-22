@@ -22,8 +22,8 @@ function arrayDefault(p: WorkflowParam): boolean {
   }
 }
 
-// The parameters the launch form asks about: what Argo needs a value for, and
-// anything that limits what the value may be.
+// Every parameter the launch form shows, each starting at its default. `required` marks
+// the ones Argo cannot submit without a value; the rest can be left as they are.
 export function launchFields(params: WorkflowParam[], annotations?: Record<string, string>): LaunchField[] {
   const out: LaunchField[] = [];
   for (const p of params) {
@@ -31,7 +31,6 @@ export function launchFields(params: WorkflowParam[], annotations?: Record<strin
     const pattern = annotations?.[PATTERN_ANNOTATION + p.name] || undefined;
     const options = p.enum ?? [];
     const kind = arrayDefault(p) ? "array" : options.length > 0 ? "enum" : "text";
-    if (!required && kind === "text" && !pattern) continue;
     out.push({ param: p, kind, required, options, pattern });
   }
   return out;
@@ -40,6 +39,17 @@ export function launchFields(params: WorkflowParam[], annotations?: Record<strin
 // What the form starts each field at: the workflow's own default.
 export function launchDefaults(fields: LaunchField[]): Record<string, string> {
   return Object.fromEntries(fields.map((f) => [f.param.name, f.param.value ?? ""]));
+}
+
+// The params a run carries: what the form holds, minus a field with no default left empty,
+// which would otherwise override a ConfigMap the parameter reads its value from.
+export function launchValues(fields: LaunchField[], values: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const f of fields) {
+    const v = values[f.param.name] ?? "";
+    if (v !== "" || f.param.value !== undefined) out[f.param.name] = v;
+  }
+  return out;
 }
 
 export function selectedOptions(value: string): string[] {

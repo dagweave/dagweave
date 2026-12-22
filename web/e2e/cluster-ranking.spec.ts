@@ -247,11 +247,7 @@ async function saveAs(page: Page, name: string) {
 }
 
 async function openPicker(page: Page) {
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: "Where this runs", exact: true })
-    .click();
+  await page.locator(".tb-where").click();
   await expect(page.locator(".modal.cluster-rank")).toBeVisible();
 }
 

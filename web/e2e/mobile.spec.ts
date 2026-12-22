@@ -301,8 +301,8 @@ test("a workflow can be started from a phone, required parameters first", async 
   await sheet.getByRole("button", { name: /customer-export/ }).click();
   const region = sheet.getByLabel("region");
   await expect(region).toBeVisible();
-  // A parameter with a default is not asked for.
-  await expect(sheet.getByLabel("limit")).toHaveCount(0);
+  // A parameter with a default is listed too, at that default.
+  await expect(sheet.getByLabel("limit")).toHaveValue("100");
   const go = sheet.getByRole("button", { name: "Run", exact: true });
   await expect(go).toBeDisabled();
   await region.fill("eu-west-1");
@@ -314,7 +314,7 @@ test("a workflow can be started from a phone, required parameters first", async 
   await go.click();
   await expect(page).toHaveURL(/\/runs\/run-ok$/);
   const sent = calls.find((c) => c.path === "/api/workflows/wf-export/run");
-  expect(sent?.body).toMatchObject({ connectorId: "c1", namespace: "argo", params: { region: "eu-west-1" } });
+  expect(sent?.body).toMatchObject({ connectorId: "c1", namespace: "argo", params: { region: "eu-west-1", limit: "100" } });
 
   // A manual trigger's Run now goes out the same way.
   await page.goto("/runs");
@@ -323,7 +323,7 @@ test("a workflow can be started from a phone, required parameters first", async 
   await page.getByLabel("region").fill("us-east-1");
   await page.getByRole("button", { name: "Run now" }).click();
   await expect(page).toHaveURL(/\/runs\/run-ok$/);
-  expect(calls.find((c) => c.path === "/api/triggers/t1/fire")?.body).toEqual({ params: { region: "us-east-1" } });
+  expect(calls.find((c) => c.path === "/api/triggers/t1/fire")?.body).toEqual({ params: { region: "us-east-1", limit: "100" } });
 });
 
 test("the editor on a phone is one line and a way to the runs", async ({ page }) => {

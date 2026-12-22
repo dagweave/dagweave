@@ -7,6 +7,8 @@
 
 import { useState } from "react";
 import { useDialog } from "./useDialog";
+import { LaunchFieldList } from "./LaunchFieldList";
+import { launchDefaults, launchError, launchValues, type LaunchField } from "./launchParams";
 import type { RunInputArtifact } from "./types";
 
 // api/run_input_artifacts.go holds the real limit (maxUploadArtifactBytes); this
@@ -60,12 +62,20 @@ function human(bytes: number): string {
 
 export function AttachInputsDialog({
   names,
+  fields = [],
+  where,
+  onChangeWhere,
   uploadsRefused,
   uploadRoute,
   onClose,
   onRun,
 }: {
   names: string[];
+  // The workflow's parameters, when the run is asked about them in the same dialog.
+  fields?: LaunchField[];
+  // Where the run goes, with a way to change it, when this dialog is the run's one stop.
+  where?: string;
+  onChangeWhere?: () => void;
   uploadsRefused: boolean;
   // Whether this install has the route that lets a file weigh itself; without it
   // everything still rides the run request and the 512 KiB is still the ceiling.
@@ -74,8 +84,12 @@ export function AttachInputsDialog({
   onRun: (
     inputArtifacts: Record<string, RunInputArtifact>,
     storeFiles: Record<string, File>,
+    params?: Record<string, string>,
   ) => Promise<void>;
 }) {
+  const [values, setValues] = useState(() => launchDefaults(fields));
+  const [touched, setTouched] = useState(false);
+  const badParam = fields.some((f) => launchError(f, values[f.param.name] ?? "") !== null);
   const [attached, setAttached] = useState<Record<string, Attached>>({});
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
@@ -127,7 +141,7 @@ export function AttachInputsDialog({
         : { content: a.base64 };
     }
     try {
-      await onRun(uploads, storeFiles);
+      await onRun(uploads, storeFiles, fields.length > 0 ? launchValues(fields, values) : undefined);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setRunning(false);
@@ -147,16 +161,48 @@ export function AttachInputsDialog({
         className="confirm-dialog attach-dialog"
         role="dialog"
         aria-modal="true"
-        aria-label="Attach input files"
+        aria-label={names.length > 0 ? "Attach input files" : "Run parameters"}
         ref={dialog.panel}
         tabIndex={-1}
       >
-        <h3 className="confirm-title">Attach input files</h3>
+        {where && onChangeWhere && (
+          <p className="attach-where">
+            <span>
+              Runs on <strong>{where}</strong>
+            </span>
+            <button type="button" className="link-button" onClick={onChangeWhere}>
+              Change
+            </button>
+          </p>
+        )}
+        {fields.length > 0 && (
+          <>
+            <h3 className="confirm-title">{names.length > 0 ? "Run settings" : "Run parameters"}</h3>
+            <p className="confirm-body">Each parameter starts at the workflow's default. Change any for this run.</p>
+            <div className="launch-fields">
+              <LaunchFieldList
+                fields={fields}
+                values={values}
+                touched={touched}
+                onChange={(name, next) => {
+                  setTouched(true);
+                  setValues((v) => ({ ...v, [name]: next }));
+                }}
+              />
+            </div>
+          </>
+        )}
+        {names.length > 0 && (
+          <h3 className="confirm-title">Attach input files</h3>
+        )}
+        {names.length > 0 && (
         <p className="confirm-body">
           This workflow takes {names.length === 1 ? "an input file" : "input files"}. Attach up to{" "}
           {uploadRoute ? `${human(MAX_HANDLE_UPLOAD_BYTES)} each` : `${human(MAX_UPLOAD_ARTIFACT_BYTES)} in total`},
           or leave one empty to use the source the workflow already sets.
         </p>
+        )}
+        {names.length > 0 && (
         <div className="attach-rows">
           {names.map((name) => (
             <label className="attach-row" key={name}>
@@ -171,6 +217,7 @@ export function AttachInputsDialog({
             </label>
           ))}
         </div>
+        )}
         {toStore && uploadsRefused && (
           <p className="attach-note attach-note-warn">
             None of your clusters accept file uploads yet, so this run would fail. Ask
@@ -218,7 +265,7 @@ export function AttachInputsDialog({
             className="primary"
             type="button"
             onClick={() => void go()}
-            disabled={running || overCap || (toStore && uploadsRefused)}
+            disabled={running || overCap || badParam || (toStore && uploadsRefused)}
           >
             Run
           </button>

@@ -73,8 +73,8 @@ test("an enum is a dropdown and an array of choices is a multi-select", async ({
   const regions = sheet.getByLabel("regions");
   await expect(regions).toHaveJSProperty("multiple", true);
   await expect(regions.locator("option")).toHaveText(["eu", "us", "apac"]);
-  // A plain parameter with a default is still not asked for.
-  await expect(sheet.getByLabel("limit")).toHaveCount(0);
+  // A plain parameter with a default is listed too, at that default.
+  await expect(sheet.getByLabel("limit")).toHaveValue("100");
   await shot(page, "launch-form");
 });
 
@@ -97,5 +97,5 @@ test("a required or pattern-bound value is refused before submit", async ({ page
   await sheet.getByLabel("regions").selectOption(["eu", "apac"]);
   await go.click();
   await expect(page).toHaveURL(/\/runs\/run-1$/);
-  expect(runBodies[0]?.params).toEqual({ env: "prod", regions: '["eu","apac"]', ticket: "OPS-42" });
+  expect(runBodies[0]?.params).toEqual({ env: "prod", regions: '["eu","apac"]', ticket: "OPS-42", limit: "100" });
 });
