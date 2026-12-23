@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useReactFlow } from "@xyflow/react";
 import { api } from "./api";
 import type { RunEvent, RunNode, RunPhase, RunQueueWait } from "./types";
@@ -315,10 +316,9 @@ export function CanvasRun({
 
         {stopError && <div className="crr-degraded">{stopError}</div>}
       </div>
-      {/* Outside the rail, whose transform would pin a fixed backdrop to it. */}
-      {confirming && (
-        <ConfirmDialog confirmation={confirming} onClose={() => setConfirming(null)} />
-      )}
+      {/* On the body: the banner column is its own stacking layer and ignores the pointer, which would trap the backdrop. */}
+      {confirming &&
+        createPortal(<ConfirmDialog confirmation={confirming} onClose={() => setConfirming(null)} />, document.body)}
     </>
   );
 }

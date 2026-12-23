@@ -732,6 +732,116 @@ button.tb-runs-badge {
   color: var(--text-muted);
 }
 
+/* The top middle of the canvas: drill-in crumbs, the validity marker, the draft, Git, conflict
+   and run-error banners and the live run rail all used to be absolutely placed on the same
+   spot and painted over each other. They stack here instead. The column ignores the pointer
+   so the canvas under its gaps stays draggable. */
+.canvas-banners {
+  position: absolute;
+  /* Under the top bar (z-index 10), whose menus hang over the canvas: they were being painted over. */
+  z-index: 9;
+  top: var(--sp-3);
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  pointer-events: none;
+}
+.canvas-banners > .drill-crumbs,
+.canvas-banners > .canvas-validity,
+.canvas-banners > .draft-error-banner,
+.canvas-banners > .git-link-banner,
+.canvas-banners > .git-link-chip,
+.canvas-banners > .run-error-banner,
+.canvas-banners > .canvas-run-rail {
+  position: static;
+  top: auto;
+  left: auto;
+  transform: none;
+  pointer-events: auto;
+}
+/* The cards share one width, corner and shadow so the stack reads as one column. The crumbs
+   and the validity marker are chips and keep their own size. */
+.canvas-banners {
+  padding: 2px var(--sp-4) 6px;
+  margin-top: -2px;
+  /* A tall stack never covers more than the top of the canvas: it scrolls inside itself, by wheel or keyboard (the column ignores the pointer, so its bar can't be dragged). */
+  max-height: 60%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.canvas-banners > * {
+  flex: none;
+}
+/* The close button sits on the card's right edge, in line with the Git banner's. */
+.canvas-banners .draft-error-body,
+.canvas-banners .run-error-body {
+  flex: 1;
+  min-width: 0;
+}
+.canvas-banners > .draft-error-banner,
+.canvas-banners > .git-link-banner,
+.canvas-banners > .run-error-banner,
+.canvas-banners > .canvas-run-rail {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 600px;
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow);
+}
+/* Alone, the rail still sits where it always did. */
+.canvas-banners > .canvas-run-rail:first-child {
+  margin-top: calc(var(--sp-5) - var(--sp-3));
+}
+
+.git-link-where {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+.git-link-dismiss {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: -2px -6px 0 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: var(--r-sm);
+  color: var(--text-muted);
+  font-size: var(--fs-md);
+  line-height: 1;
+  cursor: pointer;
+}
+.git-link-dismiss:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+/* A file that went missing or can't be read: the author has to act, so no close button and a
+   warning tint instead of the calm Git blue. */
+.git-link-banner[data-attention] {
+  background: color-mix(in srgb, var(--warn) 12%, var(--surface-2));
+  border-color: color-mix(in srgb, var(--warn) 40%, transparent);
+}
+/* What a dismissed Git banner leaves behind, so Unlink and the Git notes are one click away. */
+.git-link-chip {
+  min-height: 24px;
+  padding: 0 var(--sp-3);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface-2));
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+.git-link-chip:hover {
+  color: var(--text);
+}
+
 .library-listing-actions {
   display: flex;
   flex-wrap: wrap;
