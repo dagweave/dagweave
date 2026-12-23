@@ -243,6 +243,8 @@ test("the ring is the accent in the dark theme", async ({ page }) => {
   await firstRun(page, VIEWPORTS[0]);
   await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
   await page.locator(TOUR).getByRole("button", { name: "Next" }).click();
+  // The ring appears on the render after the click, so wait for it before reading it.
+  await expect(page.locator('[data-tour-target="true"]')).toHaveCount(1);
   const r = await page.evaluate(() => {
     const t = document.querySelector('[data-tour-target="true"]')!;
     const p = document.createElement("span");

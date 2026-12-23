@@ -119,6 +119,9 @@ test.describe("blocked Run and Test", () => {
         await expect.poll(() => contrastOf(b), { message: `${theme} contrast` }).toBeGreaterThanOrEqual(4.5);
       }
       await expect(page.getByRole("button", { name: "Runs" })).toHaveCSS("border-top-style", "solid");
+      // The contrast poll can pass while the theme transition is still running, so let every
+      // transition finish before the faces are sampled.
+      for (const b of [run(page), test_(page)]) await b.evaluate((n) => Promise.all(n.getAnimations().map((a) => a.finished)));
       const before = await run(page).evaluate((n) => getComputedStyle(n).backgroundColor);
       await run(page).hover({ force: true });
       await page.waitForTimeout(250);
