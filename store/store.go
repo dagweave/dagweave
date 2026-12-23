@@ -66,6 +66,12 @@ type Summary struct {
 	Folder    string   `json:"folder,omitempty"`
 	Namespace string   `json:"namespace,omitempty"`
 	Labels    []string `json:"labels,omitempty"`
+	// UpdatedAt is the last write to the workflow row; nil for a row that predates
+	// the column. NodeCount and Kind come from the IR at read time, like Namespace;
+	// an empty Kind stays empty.
+	UpdatedAt *time.Time `json:"updatedAt,omitempty"`
+	NodeCount int        `json:"nodeCount,omitempty"`
+	Kind      string     `json:"kind,omitempty"`
 	// Git is where a linked workflow's file lives. Set by the API, not the store.
 	Git *SummaryGit `json:"git,omitempty"`
 }
@@ -99,6 +105,18 @@ type record struct {
 	ir     json.RawMessage
 	owner  string
 	labels []string
+	// updatedAt is the last write; zero means never written (listed without it).
+	updatedAt time.Time
+}
+
+// nodeCountAndKindFromIR reads the node count and manifest kind, tolerating malformed input.
+func nodeCountAndKindFromIR(raw json.RawMessage) (int, string) {
+	var v struct {
+		Nodes []json.RawMessage `json:"nodes"`
+		Kind  string            `json:"kind"`
+	}
+	_ = json.Unmarshal(raw, &v)
+	return len(v.Nodes), v.Kind
 }
 
 // namespaceFromIR pulls the target Kubernetes namespace out of a workflow's IR
@@ -481,13 +499,21 @@ func (m *Memory) List(ownerID string) []Summary {
 	out := make([]Summary, 0, len(m.data))
 	for id, r := range m.data {
 		if r.owner == ownerID {
-			out = append(out, Summary{
+			n, kind := nodeCountAndKindFromIR(r.ir)
+			s := Summary{
 				ID:        id,
 				Name:      listName(r.name, generateNameFromIR(r.ir)),
 				Folder:    r.folder,
 				Namespace: namespaceFromIR(r.ir),
 				Labels:    append([]string(nil), r.labels...),
-			})
+				NodeCount: n,
+				Kind:      kind,
+			}
+			if !r.updatedAt.IsZero() {
+				t := r.updatedAt
+				s.UpdatedAt = &t
+			}
+			out = append(out, s)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
@@ -516,7 +542,7 @@ func (m *Memory) Create(ir json.RawMessage, name, folder, ownerID string) (strin
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.data[id] = record{name: name, folder: folder, ir: ir, owner: ownerID}
+	m.data[id] = record{name: name, folder: folder, ir: ir, owner: ownerID, updatedAt: time.Now()}
 	return id, nil
 }
 
@@ -539,7 +565,7 @@ func (m *Memory) Update(id, ownerID string, ir json.RawMessage, name, folder str
 	}
 	// Labels are metadata managed separately from the IR (SetLabels), so an IR
 	// update preserves them rather than clobbering them.
-	m.data[id] = record{name: name, folder: folder, ir: ir, owner: r.owner, labels: r.labels}
+	m.data[id] = record{name: name, folder: folder, ir: ir, owner: r.owner, labels: r.labels, updatedAt: time.Now()}
 	return nil
 }
 
@@ -552,6 +578,7 @@ func (m *Memory) SetLabels(id, ownerID string, labels []string) error {
 		return ErrNotFound
 	}
 	r.labels = normalizeLabels(labels)
+	r.updatedAt = time.Now()
 	m.data[id] = r
 	return nil
 }

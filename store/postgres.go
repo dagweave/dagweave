@@ -69,7 +69,9 @@ func (p *Postgres) List(ownerID string) []Summary {
 	// stored column), matching Memory's namespaceFromIR. labels defaults to '{}'.
 	rows, err := p.pool.Query(context.Background(),
 		`SELECT id, name, folder, COALESCE(ir->'settings'->>'namespace', ''), labels,
-		        COALESCE(ir->>'generateName', '')
+		        COALESCE(ir->>'generateName', ''), updated_at,
+		        CASE WHEN jsonb_typeof(ir->'nodes') = 'array' THEN jsonb_array_length(ir->'nodes') ELSE 0 END,
+		        COALESCE(ir->>'kind', '')
 		 FROM workflows WHERE owner_id = $1 ORDER BY id`, ownerID)
 	if err != nil {
 		return []Summary{}
@@ -79,7 +81,7 @@ func (p *Postgres) List(ownerID string) []Summary {
 	for rows.Next() {
 		var s Summary
 		var generateName string
-		if err := rows.Scan(&s.ID, &s.Name, &s.Folder, &s.Namespace, &s.Labels, &generateName); err != nil {
+		if err := rows.Scan(&s.ID, &s.Name, &s.Folder, &s.Namespace, &s.Labels, &generateName, &s.UpdatedAt, &s.NodeCount, &s.Kind); err != nil {
 			return out
 		}
 		s.Name = listName(s.Name, generateName)
@@ -95,7 +97,7 @@ func (p *Postgres) List(ownerID string) []Summary {
 // owner match: globals (examples) are read-only to logged-in users.
 func (p *Postgres) SetLabels(id, ownerID string, labels []string) error {
 	tag, err := p.pool.Exec(context.Background(),
-		`UPDATE workflows SET labels = $3 WHERE id = $1 AND owner_id = $2`,
+		`UPDATE workflows SET labels = $3, updated_at = now() WHERE id = $1 AND owner_id = $2`,
 		id, ownerID, normalizeLabels(labels))
 	if err != nil {
 		return err
@@ -130,7 +132,7 @@ func (p *Postgres) Create(ir json.RawMessage, name, folder, ownerID string) (str
 		return "", err
 	}
 	_, err = p.pool.Exec(context.Background(),
-		`INSERT INTO workflows (id, name, folder, ir, owner_id) VALUES ($1, $2, $3, $4, $5)`,
+		`INSERT INTO workflows (id, name, folder, ir, owner_id, updated_at) VALUES ($1, $2, $3, $4, $5, now())`,
 		id, name, folder, ir, ownerID)
 	if err != nil {
 		return "", err
@@ -141,7 +143,7 @@ func (p *Postgres) Create(ir json.RawMessage, name, folder, ownerID string) (str
 func (p *Postgres) Update(id, ownerID string, ir json.RawMessage, name, folder string) error {
 	// Exact-owner match: globals (examples) are read-only to logged-in users.
 	tag, err := p.pool.Exec(context.Background(),
-		`UPDATE workflows SET name = $3, folder = $4, ir = $5 WHERE id = $1 AND owner_id = $2`,
+		`UPDATE workflows SET name = $3, folder = $4, ir = $5, updated_at = now() WHERE id = $1 AND owner_id = $2`,
 		id, ownerID, name, folder, ir)
 	if err != nil {
 		return err
