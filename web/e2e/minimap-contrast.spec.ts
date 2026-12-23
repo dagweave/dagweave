@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { gridDraft } from "./support/canvas-draft";
 import { THEMES, VIEWPORTS, contrast, openEditor, prepare } from "./a11y-helpers";
 
 // The minimap is a graphic that carries information (where the cards are), so a card in
@@ -18,10 +19,10 @@ for (const theme of THEMES) {
   for (const vp of VIEWPORTS) {
     test(`minimap cards stay readable (${theme} ${vp.width}x${vp.height})`, async ({ page }) => {
       await prepare(page, theme, vp);
+      // The map shows past the cull threshold at any width (and from twelve cards in a wide pane).
+      await page.addInitScript((d) => localStorage.setItem("dagweave:draft:v1", d), JSON.stringify(gridDraft(151)));
       await openEditor(page);
-      await page.locator(".canvas-empty").getByRole("button", { name: "Add a trigger" }).click();
-      await page.locator(".node-picker-item").first().click();
-      await expect(page.locator(".react-flow__minimap-node")).toHaveCount(1);
+      await expect(page.locator(".react-flow__minimap-node").first()).toBeVisible();
       const c = await page.evaluate(() => {
         const get = (sel: string, prop: string) => getComputedStyle(document.querySelector(sel)!).getPropertyValue(prop);
         return {

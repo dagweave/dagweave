@@ -151,7 +151,7 @@ for (const theme of ["light", "dark"]) {
           maskStroke: ms.stroke,
           accent: resolve("--accent"),
           surface: resolve("--surface"),
-          neutral: resolve("--border-strong"),
+          neutral: resolve("--text-faint"),
         };
       },
       [MAP, Object.values(STATE)] as const,
@@ -164,7 +164,8 @@ for (const theme of ["light", "dark"]) {
     expect(parse(got.maskFill).a).toBeLessThanOrEqual(0.3);
     expect(got.maskStroke).toBe(got.accent);
     const surface = lum(parse(got.surface));
-    for (const c of want) {
+    // The idle colour is --text-faint, not --border-strong, which is 1.5:1 on the card.
+    for (const c of [...want, got.neutral]) {
       const l = lum(parse(c));
       expect((Math.max(l, surface) + 0.05) / (Math.min(l, surface) + 0.05)).toBeGreaterThanOrEqual(3);
     }

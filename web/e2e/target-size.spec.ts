@@ -160,7 +160,7 @@ test("(d) the run view's step list and its filters", async ({ page }) => {
 
 test.describe("hover-only controls", () => {
   for (const vp of VIEWPORTS) {
-    test(`delete is 24x24, add 28x28, and both still work at ${vp.width}`, async ({ page }) => {
+    test(`delete is 24x24, add 32x32, and both still work at ${vp.width}`, async ({ page }) => {
       await prepare(page, "light", vp);
       await openEditor(page);
       await addSuspend(page);
@@ -172,8 +172,8 @@ test.describe("hover-only controls", () => {
           const cs = getComputedStyle(el);
           return [parseFloat(cs.width), parseFloat(cs.height)];
         });
-        // Add is 28 so a fit-view zoom of 0.86 or more still leaves it 24 on screen.
-        expect(css, sel).toEqual(sel === ".wf-node-add" ? [28, 28] : [24, 24]);
+        // Add is 32 so a fit-view zoom of 0.75 or more still leaves it 24 on screen.
+        expect(css, sel).toEqual(sel === ".wf-node-add" ? [32, 32] : [24, 24]);
       }
       const add = (await node.locator(".wf-node-add").boundingBox())!;
       await page.mouse.click(add.x + add.width / 2, add.y + add.height / 2);
@@ -218,9 +218,13 @@ test("the checklist's close button is at least 24px", async ({ page }) => {
   });
   await page.reload();
   await page.getByRole("button", { name: "Skip" }).click();
-  const close = page.locator(".onboarding-checklist-close");
-  await expect(close).toBeVisible();
-  const box = await close.boundingBox();
-  expect(box?.width ?? 0).toBeGreaterThanOrEqual(24 - 0.01);
-  expect(box?.height ?? 0).toBeGreaterThanOrEqual(24 - 0.01);
+  // Two buttons: collapse to the pill, and dismiss.
+  const closes = page.locator(".onboarding-checklist-close");
+  await expect(closes).toHaveCount(2);
+  for (const close of await closes.all()) {
+    await expect(close).toBeVisible();
+    const box = await close.boundingBox();
+    expect(box?.width ?? 0).toBeGreaterThanOrEqual(24 - 0.01);
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(24 - 0.01);
+  }
 });

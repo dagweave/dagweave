@@ -7987,12 +7987,12 @@ button.workspace-meta {
 .wf-node-add {
   position: absolute;
   left: 50%;
-  bottom: -17px;
+  bottom: -19px;
   transform: translateX(-50%);
-  /* Fit-view shrinks a long run to about 0.95 on screen, and a 24px button came out at
-     22.8px there; 28px stays 24 or more down to a zoom of 0.86. */
-  width: 28px;
-  height: 28px;
+  /* Fit-view frames a long run inside the overlays, about 0.83 at 1072 wide, where a 28px
+     button came out at 23.3px; 32px stays 24 or more down to a zoom of 0.75. */
+  width: 32px;
+  height: 32px;
   padding: 0;
   display: none;
   align-items: center;

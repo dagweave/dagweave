@@ -188,6 +188,12 @@ const CANVAS_DELETE_KEYS = ["Backspace", "Delete"];
 
 // Past this many nodes the canvas draws only the cards on screen.
 const CULL_ABOVE_NODES = 150;
+// The map earns its place on a graph past a dozen cards in a pane with room, or past the cull
+// threshold, where it is the only map there is.
+const miniMapShown = (count: number, paneWidth: number, maximized: boolean) =>
+  (count >= 12 && paneWidth >= 1000 && !maximized) || count > CULL_ABOVE_NODES;
+// Its 110px, the 16px it sits above the pane edge and 8px of air: Fit View keeps cards out of it.
+const MINIMAP_ROW = 134;
 
 // Breathing room left between a revealed card and the edge it was pulled past.
 const REVEAL_MARGIN = 24;
@@ -3226,7 +3232,8 @@ export function FlowEditor({
     (duration: number) => {
       const ns = getNodes();
       if (ns.length === 0 || insets.width === 0) return;
-      const padding = { top: insets.top + 24, right: 24, bottom: 24 + insets.bottom, left: 56 };
+      const map = miniMapShown(ns.length, insets.width, inspectorMaximized) ? MINIMAP_ROW : 0;
+      const padding = { top: insets.top + 24, right: 24, bottom: 24 + Math.max(insets.bottom, map), left: 56 };
       if (ns.length > CULL_ABOVE_NODES || ns.some((n) => !n.measured)) {
         void fitView({ padding, minZoom: 0.1, maxZoom: 1, duration });
         return;
@@ -3239,7 +3246,7 @@ export function FlowEditor({
         duration > 0 ? { duration } : undefined,
       );
     },
-    [getNodes, fitView, setViewport, insets.top, insets.bottom, insets.width, insets.height],
+    [getNodes, fitView, setViewport, insets.top, insets.bottom, insets.width, insets.height, inspectorMaximized],
   );
   // A new workflow starts fitted, and the fit waits for its cards to be measured.
   useEffect(() => {
@@ -3258,10 +3265,7 @@ export function FlowEditor({
     fitFrameRef.current = requestAnimationFrame(() => fitPadded(0));
     return () => cancelAnimationFrame(fitFrameRef.current);
   }, [fitPadded]);
-  // The map earns its place on a graph past a dozen cards in a pane with room, or past the cull
-  // threshold, where it is the only map there is.
-  const showMiniMap =
-    (nodes.length >= 12 && insets.width >= 1000 && !inspectorMaximized) || nodes.length > CULL_ABOVE_NODES;
+  const showMiniMap = miniMapShown(nodes.length, insets.width, inspectorMaximized);
 
   return (
     <div className="app">

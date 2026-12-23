@@ -28,7 +28,7 @@ export function CanvasMiniMap() {
       className="canvas-main-minimap"
       style={{ width: 160, height: 110 }}
       ariaLabel="Graph overview"
-      nodeColor={(n: Node) => PHASE_COLOR[phaseById[n.id]?.phase ?? ""] ?? "var(--border-strong)"}
+      nodeColor={(n: Node) => PHASE_COLOR[phaseById[n.id]?.phase ?? ""] ?? "var(--text-faint)"}
       maskColor="var(--minimap-mask-main)"
       maskStrokeColor="var(--accent)"
       maskStrokeWidth={2}

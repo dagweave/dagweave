@@ -245,6 +245,22 @@ for (const size of VIEWPORTS) {
   });
 }
 
+// The map covers the pane's bottom-right corner, so Fit View keeps every card out of it, at the
+// width that first shows it and past the cull threshold at the narrow one, where it always shows.
+for (const [n, size] of [[48, VIEWPORTS[0]], [151, VIEWPORTS[1]]] as const) {
+  test(`no card sits under the minimap after a fit of ${n} nodes at ${size.width}x${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await openGrid(page, n);
+    const map = await box(page, ".react-flow__minimap");
+    const nodes = await nodeBoxes(page);
+    expect(nodes.length).toBeGreaterThan(0);
+    for (const b of nodes) expect(intersects(b, map), JSON.stringify({ b, map })).toBe(false);
+    await clickFit(page);
+    await settled(page);
+    for (const b of await nodeBoxes(page)) expect(intersects(b, map), JSON.stringify({ b, map })).toBe(false);
+  });
+}
+
 test("a graph past the cull threshold fits within the zoom floor", async ({ page }) => {
   await page.setViewportSize(VIEWPORTS[1]);
   await openGrid(page, 151);
