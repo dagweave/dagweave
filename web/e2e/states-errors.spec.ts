@@ -8,7 +8,7 @@ test.beforeEach(() => test.setTimeout(45_000));
 async function openRuns(page: Page) {
   await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
   await page.goto("/runs");
-  await expect(page.getByRole("heading", { name: "Runs" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Runs", exact: true })).toBeVisible();
 }
 
 const alerts = (page: Page) => page.locator("[role=alert]:not(next-route-announcer *)").filter({ hasText: /./ });
@@ -53,7 +53,7 @@ test("runs list: a 500 names Dagweave's side, and Try again recovers", async ({ 
   await block.getByRole("button", { name: "Try again" }).click();
   await expect(page.locator(".error-state")).toHaveCount(0);
   // The result lands under the page heading, which takes focus (not body).
-  await expect(page.getByRole("heading", { name: "Runs" })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Runs", exact: true })).toBeFocused();
 });
 
 test("runs list: a 403 shows the cause and no retry", async ({ page }) => {
@@ -107,7 +107,7 @@ for (const vp of VIEWPORTS) {
     await page.unroute("**/api/metrics/workflows*", fail);
     await card.getByRole("button", { name: "Try again" }).click();
     await expect(page.locator(".error-state")).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "Runs" })).toBeFocused();
+    await expect(page.getByRole("heading", { name: "Runs", exact: true })).toBeFocused();
     await noHorizontalScroll(page);
   });
 }

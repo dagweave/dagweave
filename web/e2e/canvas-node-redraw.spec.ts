@@ -262,6 +262,10 @@ test("cards and edges culled by a pan come back drawn, wired and still tinted", 
   page,
 }) => {
   const [a, b] = await bigWorkflow(page);
+  // A new graph opens fitted, which at this size puts every card on screen. Zoom in to a
+  // working size first, the way a user would, so most of the grid is off screen.
+  const zoomIn = page.getByRole("button", { name: "Zoom In" });
+  for (let i = 0; i < 20 && (await page.locator(".wf-node").count()) > 60; i++) await zoomIn.click();
   await startRun(page, a, b);
 
   // The failure pulls the canvas onto b, and a sits beside it.

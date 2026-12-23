@@ -2725,7 +2725,7 @@ test("a run paints live node phases onto the canvas from a mocked events stream"
   await expect(page.locator(".wf-node-run-dur").first()).toContainText("s");
 
   // Frame the whole flow so the tinted nodes are visible in the review shot.
-  await page.locator(".react-flow__controls-fitview").click();
+  await page.getByRole("button", { name: "Fit View" }).click();
   await page.waitForTimeout(400);
   await page.screenshot({ path: "../scratch-ui/phaseD-b-canvas-midrun.png" });
 
@@ -2804,7 +2804,7 @@ test("a failed run highlights the failing node on the canvas with its message", 
   await expect(rail.locator(".crr-cause")).toContainText("OOMKilled");
 
   // Frame the whole flow so the red, focused failing node reads in the shot.
-  await page.locator(".react-flow__controls-fitview").click();
+  await page.getByRole("button", { name: "Fit View" }).click();
   await page.waitForTimeout(400);
   await page.screenshot({ path: "../scratch-ui/phaseD-c-canvas-failed.png" });
 });
