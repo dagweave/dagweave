@@ -67,7 +67,7 @@ behind auth, teams or RBAC.
 
 To run dagweave on your own Kubernetes cluster, install `charts/dagweave`. Its README lists what the cluster needs, the Secrets to create and the values.
 
-A `v*` tag on the public repo runs `.github/workflows/release.yml`. It builds the api and web images and pushes them to `ghcr.io/dagweave/oss/api` and `ghcr.io/dagweave/oss/web`, tagged with the version. It signs each image with cosign keyless, then pushes the chart to `oci://ghcr.io/dagweave/oss/dagweave` under that same tag, as both its version and its appVersion.
+A `v*` tag on the public repo runs `.github/workflows/release.yml`. It builds the api and web images and pushes them to `ghcr.io/dagweave/oss/api` and `ghcr.io/dagweave/oss/web`, tagged with the version. It signs each image with cosign keyless, then pushes the chart to `oci://ghcr.io/dagweave/oss/dagweave` under that same tag, as both its version and its appVersion. `docs/releasing.md` has the flow.
 
 The only path a deployment has to expose beyond the app is `/api/webhooks/github`, which its
 handler HMAC-verifies.
