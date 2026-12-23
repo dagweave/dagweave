@@ -1,4 +1,8 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { test, expect, type Page } from "@playwright/test";
+
+const UPSTREAM = fileURLToPath(new URL("../../corpus/upstream/", import.meta.url));
 
 // A section the inspector scrolls to must not land flush against the search row. The
 // scripted jumps (the maximized section nav, and scrollIntoView on a section) put the
@@ -80,6 +84,32 @@ for (const vp of VIEWPORTS) {
         document.querySelector("#sec-identity")!.scrollIntoView({ behavior: "smooth", block: "start" }),
       );
       expect(Math.abs((await gapAfterSettle(page, "#sec-identity")) - space)).toBeLessThanOrEqual(1);
+    });
+
+    test("Edit in Workflow settings jumps to Advanced with the same air", async ({ page }) => {
+      page.on("dialog", (d) => d.accept());
+      await page.addInitScript(() => {
+        localStorage.setItem("dagweave:onboarded:v1", "1");
+        localStorage.removeItem("dagweave:draft:v1");
+      });
+      await page.goto("/");
+      await expect(page.locator(".name-input")).toBeVisible();
+      await page.getByRole("button", { name: "Workflow menu" }).click();
+      await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Import", exact: true }).click();
+      const modal = page.locator(".modal.code");
+      await modal
+        .locator(".import-input")
+        .fill(readFileSync(UPSTREAM + "cluster-workflow-template-workflow-template-ref-with-entrypoint-arg-passing.yaml", "utf8"));
+      await modal.getByRole("button", { name: "Import", exact: true }).click();
+      await expect(modal).toHaveCount(0);
+      await page.locator(".react-flow__node").first().click();
+      const space = parseFloat(await token(page));
+      await page.getByRole("button", { name: "Edit in Workflow settings" }).click();
+      await expect(page.locator("#sec-wf-raw")).toBeVisible();
+      const body = page.locator(".insp-content .tab-body");
+      const gap = await gapAfterSettle(page, "#sec-wf-raw");
+      const atMax = await body.evaluate((e) => e.scrollTop + e.clientHeight >= e.scrollHeight - 1);
+      expect(atMax || Math.abs(gap - space) <= 1, `gap ${gap}`).toBe(true);
     });
 
     test("the maximized section nav lands each section with the same air", async ({ page }) => {
