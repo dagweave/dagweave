@@ -180,10 +180,10 @@ The server reads the identity provider's metadata when it starts and will not st
 helm install dagweave ./charts/dagweave --namespace dagweave -f my-values.yaml
 ```
 
-A release publishes the chart to `oci://ghcr.io/dagweave/oss/dagweave`, with the git tag minus its `v` as the chart version. To install it from there, for tag `v0.1.0`:
+A release publishes the chart to `oci://ghcr.io/dagweave/oss/dagweave`, with the git tag as the chart version, `v` included, so the chart and the api and web images share one tag. To install it from there, for tag `v0.1.0`:
 
 ```sh
-helm install dagweave oci://ghcr.io/dagweave/oss/dagweave --version 0.1.0 --namespace dagweave -f my-values.yaml
+helm install dagweave oci://ghcr.io/dagweave/oss/dagweave --version v0.1.0 --namespace dagweave -f my-values.yaml
 ```
 
 The chart's default api and web image tag is the tag it was released from, so the images and the chart move together.

@@ -62,7 +62,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The chart takes the tag as its version, and the image tag as its appVersion.
+      # The chart version, the chart appVersion and the image tag are all the git tag, so the chart installs the images released with it.
+      # scripts/release-chart.sh packages it, fails if the tag, the version or a rendered image tag disagree, and pushes it.
       - name: Package and push the chart
         env:
           TAG: ${{ github.ref_name }}
@@ -71,12 +72,4 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "$TOKEN" | helm registry login ghcr.io --username "$ACTOR" --password-stdin
-          helm dependency build charts/dagweave
-          helm package charts/dagweave --version "${TAG#v}" --app-version "$TAG" --destination dist
-          # GHCR sometimes answers "not found" for the manifest it has just stored, which fails helm's
-          # tag step after the push. The push is idempotent, so retry it.
-          for attempt in 1 2 3 4 5; do
-            helm push "dist/dagweave-${TAG#v}.tgz" "oci://ghcr.io/$OWNER/oss" && exit 0
-            sleep $((attempt * 5))
-          done
-          exit 1
+          scripts/release-chart.sh release "$TAG" "oci://ghcr.io/$OWNER/oss"

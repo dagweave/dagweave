@@ -20,6 +20,8 @@
             pkgs.gnumake
             pkgs.git
             pkgs.shellcheck
+            # The release chart script and its test package and render the chart.
+            pkgs.kubernetes-helm
             pkgs.buf
             pkgs.protoc-gen-go
             pkgs.protoc-gen-connect-go

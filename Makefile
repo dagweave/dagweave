@@ -130,6 +130,7 @@ shellcheck:
 script-tests:
 	@./scripts/catalog-drift-test.sh
 	@./scripts/cla-decide-test.sh
+	@./scripts/release-chart-test.sh
 
 # Not in check, because what it watches for happens in the catalog repo on its own
 # schedule and no per-commit gate can see it. Behind is the normal state and prints
