@@ -112,13 +112,18 @@ for (const vp of VIEWPORTS) {
       expect(lines).toBeLessThanOrEqual(3);
     });
 
-    test("a cluster is connected: no connect button and nothing to press", async ({ page }) => {
+    test("a cluster is connected: no connect button, and Start a run is the one primary action", async ({ page }) => {
       await openRuns(page, { connector: true });
       const screen = page.locator(".exec-fullscreen");
-      await expect(page.locator(".exec-no-runs")).toBeVisible();
+      const empty = page.locator(".exec-no-runs");
+      await expect(empty).toBeVisible();
       await expect(screen.getByRole("button", { name: "Connect a cluster" })).toHaveCount(0);
-      await expect(screen.locator("button.primary:visible")).toHaveCount(0);
-      await expect(page.locator(".exec-no-runs").getByRole("button")).toHaveCount(0);
+      const start = empty.getByRole("button", { name: "Start a run", exact: true });
+      await expect(start).toBeVisible();
+      await expect(start).toHaveClass(/primary/);
+      await expect(screen.locator("button.primary:visible")).toHaveCount(1);
+      await start.click();
+      await expect(page.getByRole("dialog", { name: "Start a run" })).toBeVisible();
     });
 
     test("the topbar offers no Run or Test while the page is open", async ({ page }) => {
@@ -223,6 +228,16 @@ test("Clear filters also drops the cluster filter that arrived in the URL", asyn
       return !!q && !q.has("connectorId");
     })
     .toBe(true);
+});
+
+test("on a phone, with a cluster, Start a run shows once, in the header", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await openRuns(page, { connector: true });
+  const screen = page.locator(".exec-fullscreen");
+  await expect(page.locator(".exec-no-runs")).toBeVisible();
+  await expect(screen.getByRole("button", { name: "Start a run", exact: true })).toHaveCount(1);
+  await expect(page.locator(".exec-no-runs").getByRole("button", { name: "Start a run" })).toHaveCount(0);
+  await expect(page.locator(".exec-no-runs .exec-start-empty")).toBeHidden();
 });
 
 test("on a phone, with no cluster, the header's Start a run steps back for Connect a cluster", async ({ page }) => {

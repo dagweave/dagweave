@@ -4712,6 +4712,12 @@ button.exec-stat-link[aria-pressed="true"] .exec-stat-label {
     max-width: min(480px, 100% - 2 * var(--sp-6));
   }
 }
+/* On a phone the header carries Start a run, so the empty state does not repeat it. */
+@media (max-width: 640px) {
+  .exec-start-empty {
+    display: none;
+  }
+}
 
 /* The Workflow column (global mode only) + colored trigger-source badges so a
    webhook/cron/api run reads as distinct from a manual one at a glance. */

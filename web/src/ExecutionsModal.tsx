@@ -414,6 +414,7 @@ function GlobalExecutions({
             onOpenRun={onOpenRun}
             hasConnector={hasConnector}
             onConnectCluster={onConnectCluster}
+            onStartRun={onStartRun}
             onClearFilters={() => {
               setNamespace("");
               setNamePrefix("");
@@ -486,9 +487,11 @@ function EmptyRuns({
 function NoRunsYet({
   hasConnector,
   onConnectCluster,
+  onStartRun,
 }: {
   hasConnector?: boolean;
   onConnectCluster?: () => void;
+  onStartRun?: () => void;
 }) {
   const needsCluster = !hasConnector && !!onConnectCluster;
   return needsCluster ? (
@@ -503,7 +506,17 @@ function NoRunsYet({
       Runs show up here once this team connects an Argo cluster and a workflow runs.
     </EmptyRuns>
   ) : (
-    <EmptyRuns heading="No runs yet">
+    <EmptyRuns
+      heading="No runs yet"
+      action={
+        // The topbar has no Run or Test on this page, so this is the way in. On a phone the header carries it.
+        onStartRun && (
+          <button className="primary exec-start-empty" onClick={onStartRun}>
+            Start a run
+          </button>
+        )
+      }
+    >
       Runs land here when you press Run or Test in the editor, or when a trigger fires.
     </EmptyRuns>
   );
@@ -521,6 +534,7 @@ function RecentRuns({
   onOpenRun,
   hasConnector,
   onConnectCluster,
+  onStartRun,
   onClearFilters,
 }: {
   // The window in days, or undefined when there is no window to name.
@@ -529,6 +543,7 @@ function RecentRuns({
   onOpenRun: (runId: string) => void;
   hasConnector?: boolean;
   onConnectCluster?: () => void;
+  onStartRun?: () => void;
   // Drops every filter but the time window.
   onClearFilters?: () => void;
 }) {
@@ -595,7 +610,7 @@ function RecentRuns({
           Change or clear the filters above.
         </EmptyRuns>
       ) : runs.length === 0 && !loading && !error ? (
-        <NoRunsYet hasConnector={hasConnector} onConnectCluster={onConnectCluster} />
+        <NoRunsYet hasConnector={hasConnector} onConnectCluster={onConnectCluster} onStartRun={onStartRun} />
       ) : (
         <>
           <p className="modal-hint">
