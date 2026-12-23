@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import {
   ConfirmDialog,
   PromptDialog,
@@ -8,6 +8,7 @@ import {
   type PromptRequest,
 } from "./ConfirmDialog";
 import { ShareModal } from "./ShareModal";
+import { useDialog } from "./useDialog";
 import type { WorkflowSummary } from "./types";
 import { unreadNotice } from "./unreadNotice";
 
@@ -30,6 +31,58 @@ type Props = {
 
 // The distinct sorted values of a facet across the workflow set, backing the
 // left-rail nav (folders, namespaces) and the label filter.
+// One place for what Argo kind a stored workflow is, in the words the rest of the app uses.
+// An unknown kind names nothing, so its row carries no kind part.
+function kindLabel(kind: string | undefined): string | null {
+  switch (kind ?? "") {
+    case "":
+    case "WorkflowTemplate":
+      return "Template";
+    case "Workflow":
+      return "Workflow";
+    case "ClusterWorkflowTemplate":
+      return "Cluster template";
+    case "CronWorkflow":
+      return "Cron workflow";
+    default:
+      return null;
+  }
+}
+
+function editedAgo(iso: string): string | null {
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return null;
+  const min = Math.floor((Date.now() - t) / 60_000);
+  const n = (v: number, unit: string) => `edited ${v} ${unit}${v === 1 ? "" : "s"} ago`;
+  if (min < 1) return "edited just now";
+  if (min < 60) return n(min, "minute");
+  if (min < 24 * 60) return n(Math.floor(min / 60), "hour");
+  return n(Math.floor(min / (24 * 60)), "day");
+}
+
+// What tells same-named workflows apart: a short id, when it was last edited, how big it is
+// and what kind it is. A part the server did not send is left out, never shown empty.
+function baseMeta(w: WorkflowSummary): { key: string; node: ReactNode }[] {
+  const parts: { key: string; node: ReactNode }[] = [];
+  const short = w.id.slice(-6);
+  parts.push({
+    key: "id",
+    node: (
+      <span className="ws-item-id" title={w.id} aria-label={`ID ${short}`}>
+        #{short}
+      </span>
+    ),
+  });
+  const edited = w.updatedAt ? editedAgo(w.updatedAt) : null;
+  if (edited)
+    parts.push({ key: "edited", node: <span title={new Date(w.updatedAt!).toLocaleString()}>{edited}</span> });
+  if (w.nodeCount !== undefined)
+    parts.push({ key: "size", node: <span>{w.nodeCount === 1 ? "1 step" : `${w.nodeCount} steps`}</span> });
+  const kind = kindLabel(w.kind);
+  if (kind) parts.push({ key: "kind", node: <span>{kind}</span> });
+  return parts;
+}
+
 function distinct(values: (string | undefined)[]): string[] {
   return [...new Set(values.filter((v): v is string => !!v))].sort((a, b) =>
     a.localeCompare(b),
@@ -86,6 +139,7 @@ export function WorkflowsModal({
   onSetLabels,
   onExecutions,
 }: Props) {
+  const dialog = useDialog(onClose);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
@@ -127,12 +181,16 @@ export function WorkflowsModal({
       if (namespace && w.namespace !== namespace) return false;
       if (activeLabels.length && !activeLabels.every((l) => (w.labels ?? []).includes(l)))
         return false;
-      if (q && !(w.name || w.id).toLowerCase().includes(q)) return false;
+      if (q && !(w.name || w.id).toLowerCase().includes(q) && !w.id.toLowerCase().includes(q.replace(/^#/, "")))
+        return false;
       return true;
     });
     const dir = sort === "name-desc" ? -1 : 1;
+    // Same name: newest edit first, those with no edit time last, then by id so the order never wobbles.
+    const at = (w: WorkflowSummary) => (w.updatedAt ? Date.parse(w.updatedAt) || 0 : 0);
     return rows.sort(
-      (a, b) => dir * (a.name || a.id).localeCompare(b.name || b.id),
+      (a, b) =>
+        dir * (a.name || a.id).localeCompare(b.name || b.id) || at(b) - at(a) || a.id.localeCompare(b.id),
     );
   }, [workflows, search, folder, namespace, activeLabels, sort]);
 
@@ -195,10 +253,17 @@ export function WorkflowsModal({
 
   return (
     <>
-    <div className="ws-overlay" onClick={onClose}>
-      <div className="ws-panel" onClick={(e) => e.stopPropagation()}>
+    <div className="ws-overlay" {...dialog.backdrop}>
+      <div
+        className="ws-panel"
+        ref={dialog.panel}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ws-title"
+      >
         <header className="ws-head">
-          <h2>Workflows</h2>
+          <h2 id="ws-title">Workflows</h2>
           <div className="ws-head-actions">
             <button className="primary" onClick={newWorkflow}>
               New workflow
@@ -360,6 +425,12 @@ export function WorkflowsModal({
                           >
                             <span className="ws-item-name">{w.name || w.id}</span>
                             <span className="ws-item-meta">
+                              {baseMeta(w).map((p, i) => (
+                                <Fragment key={p.key}>
+                                  {i > 0 && <span aria-hidden="true">·</span>}
+                                  {p.node}
+                                </Fragment>
+                              ))}
                               {w.folder && (
                                 <span className="ws-item-tag">{w.folder}</span>
                               )}

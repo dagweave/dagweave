@@ -28,6 +28,7 @@ async function gear(page: Page, label: string) {
 }
 
 const MODALS = [
+  { name: "Workflows", open: (p: Page) => wfMenu(p, "Workflows"), backdrop: ".ws-overlay" },
   { name: "Import", open: (p: Page) => wfMenu(p, "Import") },
   { name: "Library", open: (p: Page) => wfMenu(p, "Library") },
   { name: "Clusters", open: (p: Page) => gear(p, "Clusters") },
@@ -38,7 +39,7 @@ for (const m of MODALS) {
   test(`${m.name} closes on Escape`, async ({ page }) => {
     await openBlank(page);
     await m.open(page);
-    const backdrop = page.locator(".modal-backdrop");
+    const backdrop = page.locator(m.backdrop ?? ".modal-backdrop");
     await expect(backdrop).toBeVisible();
 
     await page.keyboard.press("Escape");

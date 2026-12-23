@@ -529,12 +529,16 @@ test("a disabled Run says why it's off, then enables once the workflow saves", a
   // On an empty canvas the reason is the step, not the save: autosave refuses a
   // root with no nodes, so "save first" would name something the reader cannot do.
   const run = page.locator(".tb-cta-main");
-  await expect(run).toBeDisabled();
-  await expect(run).toHaveAttribute("title", "Add a step to run this");
+  // The reason is a visible line tied to the button with aria-describedby (a title
+  // never shows on touch or keyboard), so it is read off that line on focus.
+  await expect(run).toHaveAttribute("aria-disabled", "true");
+  await run.focus();
+  await expect(page.locator("#run-gate-reason")).toHaveText("Add a step to run this");
   // Test shares the same gate and the same reason.
   const testBtn = page.locator(".tb-test");
-  await expect(testBtn).toBeDisabled();
-  await expect(testBtn).toHaveAttribute("title", "Add a step to run this");
+  await expect(testBtn).toHaveAttribute("aria-disabled", "true");
+  await testBtn.focus();
+  await expect(page.locator("#run-gate-reason")).toHaveText("Add a step to run this");
 
   // Build + name a workflow; once autosave mints an id both enable and drop the
   // explanation (nothing is blocking the run any more).
@@ -542,7 +546,7 @@ test("a disabled Run says why it's off, then enables once the workflow saves", a
   await page.locator(".name-input").fill(`fix1-${Date.now()}`);
   await waitSaved(page);
   await expect(run).toBeEnabled();
-  expect(await run.getAttribute("title")).toBeNull();
+  expect(await run.getAttribute("aria-describedby")).toBeNull();
   await expect(testBtn).toBeEnabled();
 });
 
@@ -2007,8 +2011,9 @@ test("the empty Runs screen names what makes a run and offers the missing cluste
   await page.locator(".tb-runs").click();
 
   const empty = page.locator(".exec-no-runs");
-  await expect(empty).toContainText("Runs land here when you hit Run or Test");
-  await expect(empty).toContainText("until this team connects an Argo cluster");
+  await expect(empty.getByRole("heading", { name: "No runs yet" })).toBeVisible();
+  // The one next step is the only primary button on the page.
+  await expect(page.locator(".exec-fullscreen button.primary:visible")).toHaveCount(1);
 
   // The button is the real connect flow, back on the editor where Run lives.
   await empty.getByRole("button", { name: "Connect a cluster" }).click();
@@ -2720,7 +2725,7 @@ test("a run paints live node phases onto the canvas from a mocked events stream"
   await expect(page.locator(".wf-node-run-dur").first()).toContainText("s");
 
   // Frame the whole flow so the tinted nodes are visible in the review shot.
-  await page.locator(".react-flow__controls-fitview").click();
+  await page.getByRole("button", { name: "Fit View" }).click();
   await page.waitForTimeout(400);
   await page.screenshot({ path: "../scratch-ui/phaseD-b-canvas-midrun.png" });
 
@@ -2799,7 +2804,7 @@ test("a failed run highlights the failing node on the canvas with its message", 
   await expect(rail.locator(".crr-cause")).toContainText("OOMKilled");
 
   // Frame the whole flow so the red, focused failing node reads in the shot.
-  await page.locator(".react-flow__controls-fitview").click();
+  await page.getByRole("button", { name: "Fit View" }).click();
   await page.waitForTimeout(400);
   await page.screenshot({ path: "../scratch-ui/phaseD-c-canvas-failed.png" });
 });

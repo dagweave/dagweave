@@ -661,7 +661,7 @@ func (s *Server) browserMux() *http.ServeMux {
 	// connector and read back run status. Mounted only when the run store and the
 	// command dispatcher are configured (both set together in main).
 	if s.Runs != nil && s.Dispatcher != nil {
-		mux.HandleFunc("POST /api/workflows/{id}/run", protect(s.runWorkflow))
+		mux.HandleFunc("POST /api/workflows/{id}/run", protect(s.idempotentWhenKeyed(s.runWorkflow)))
 
 		// No secret to sign a handle with leaves this unmounted and the inline path.
 		if s.RunUploadSecret != "" {

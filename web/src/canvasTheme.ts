@@ -13,7 +13,10 @@ export const canvasBackgroundProps = {
 export const canvasMiniMapProps = {
   pannable: true,
   zoomable: true,
-  nodeColor: "var(--border-strong)",
+  // Not --border-strong: that is the colour of a card's outline, 1.5:1 against the map's
+  // surface in light and 1.7:1 in dark, so the map read as a washed-out blank. --text-faint
+  // is the quietest token that still clears the 3:1 a graphic needs.
+  nodeColor: "var(--text-faint)",
   nodeStrokeColor: "transparent",
   maskColor: "var(--minimap-mask)",
 };

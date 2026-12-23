@@ -5,6 +5,7 @@ import { api, ApiError, type LogUsage } from "./api";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { LogStorageCard } from "./LogStorageCard";
 import { OrganisationPane } from "./OrganisationPane";
+import { useDialog } from "./useDialog";
 import type {
   Connector,
   ConnectorMenu,
@@ -139,6 +140,7 @@ const IDENTITY_OFF =
 // not-yet-accepted invites read as one list. Add/role/remove controls only render
 // for an owner or admin; otherwise the roster is read-only.
 export function TeamSettingsModal({ onClose, onSwitched, pane, onPane }: Props) {
+  const dialog = useDialog(onClose);
   const [teams, setTeams] = useState<Team[]>([]);
   const [activeTeamId, setActiveTeamId] = useState("");
   // Which team's members are shown. Defaults to the active team once loaded.
@@ -1083,13 +1085,14 @@ export function TeamSettingsModal({ onClose, onSwitched, pane, onPane }: Props) 
   const shown = navSections.some((s) => s.id === section) ? section : "people";
 
   return (
-    <div className="team-overlay" onClick={onClose}>
+    <div className="team-overlay" {...dialog.backdrop}>
       <div
         className="team-panel"
+        ref={dialog.panel}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Team settings"
-        onClick={(e) => e.stopPropagation()}
       >
         <header className="team-head">
           <h2>Team settings</h2>

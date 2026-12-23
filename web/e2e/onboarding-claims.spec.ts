@@ -24,7 +24,7 @@ test("the tour only names controls that exist", async ({ page }) => {
   await tour.getByRole("button", { name: "Start from scratch" }).click();
   await expect(tour).toBeHidden();
 
-  // "Click Add a step to put your first step on the canvas."
+  // "Click Add a step to put your first step on the canvas, or Add a trigger to start from an event."
   await expect(page.getByRole("button", { name: "Add a trigger" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add a step" })).toBeVisible();
 
@@ -35,9 +35,7 @@ test("the tour only names controls that exist", async ({ page }) => {
   // Get YAML is not on the bar as a button either.
   await expect(page.getByRole("button", { name: "Get YAML" })).toHaveCount(0);
   await expect(page.getByRole("menuitem", { name: "Get YAML" })).toHaveCount(0);
-  // The backdrop has to be gone before the caret is clickable, so wait for it
-  // instead of racing the dismissal.
-  await expect(page.locator(".onboarding-backdrop")).toHaveCount(0);
+  await expect(tour).toHaveCount(0);
   await page.getByRole("button", { name: "More actions" }).click();
   await expect(page.getByRole("menuitem", { name: "Get YAML" })).toBeVisible();
 });

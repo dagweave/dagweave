@@ -16,6 +16,8 @@ export type SaveState = "idle" | "saving" | "saved" | "error" | "blocked";
 type ActionKey = "yaml" | "git" | "run" | "deploy";
 
 type Props = {
+  // The first-run tour is pointing at the Run caret.
+  tourRing?: boolean;
   name: string;
   onNameChange: (name: string) => void;
   // Autosave replaces the old Save button; this drives the "Saving… / Saved"
@@ -39,6 +41,8 @@ type Props = {
   onGetYaml: () => void;
   onSyncToGit: () => void;
   onRun: () => void;
+  // The screen shows a not-found card: no workflow to run or test, so neither is offered.
+  hideRun?: boolean;
   // Opens the ranked cluster picker: first choice, second, third.
   onRankClusters: () => void;
   // Where Run goes first, beside Run itself: a cluster name, or "Choose a cluster".
@@ -79,6 +83,8 @@ type Props = {
   onGitIntegrationClick: () => void;
   onAnalysisClick: () => void;
   onRunsClick: () => void;
+  // The Runs page is open: Run and Test, which act on the editor underneath, step aside.
+  onRunsPage?: boolean;
   // Opens Runs on its Failed filter: the list the badge counted.
   onFailedRunsClick: () => void;
   runsFailedCount: number;
@@ -98,6 +104,8 @@ type Props = {
 
   status: string | null;
   onDismissStatus: () => void;
+  // The whole message when `status` shows a shortened one.
+  statusTitle?: string | null;
   themeMode: ThemeMode;
   onThemeChange: (mode: ThemeMode) => void;
   // Present only when auth is enabled and signed in; null when auth is off.
@@ -116,6 +124,7 @@ const ACTION_LABEL: Record<ActionKey, string> = {
 };
 
 export function TopBar({
+  tourRing,
   name,
   onNameChange,
   saveState,
@@ -130,6 +139,7 @@ export function TopBar({
   onGetYaml,
   onSyncToGit,
   onRun,
+  hideRun,
   onRankClusters,
   runWhere,
   machines,
@@ -151,6 +161,7 @@ export function TopBar({
   onGitIntegrationClick,
   onAnalysisClick,
   onRunsClick,
+  onRunsPage,
   onFailedRunsClick,
   runsFailedCount,
   onWorkflowRunsClick,
@@ -165,6 +176,7 @@ export function TopBar({
   onHelpClick,
   status,
   onDismissStatus,
+  statusTitle,
   themeMode,
   onThemeChange,
   user,
@@ -175,6 +187,83 @@ export function TopBar({
   const barRef = useRef<HTMLElement>(null);
 
   const close = useCallback(() => setOpen(null), []);
+
+  // Run and Test (or Deploy schedule) stay focusable while blocked and say why in a
+  // popover, so a keyboard or a finger gets the reason a title only gave a mouse.
+  const gated = !canRun;
+  const gateReason = gated ? runBlockedReason : null;
+  const [overGate, setOverGate] = useState(false);
+  const [overPop, setOverPop] = useState(false);
+  const [focusGate, setFocusGate] = useState(false);
+  const [tapped, setTapped] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const [announce, setAnnounce] = useState("");
+  const leaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const gateShown = !!gateReason && !dismissed && (overGate || overPop || focusGate || tapped);
+  const gateEnter = () => {
+    clearTimeout(leaveTimer.current);
+    setDismissed(false);
+    setOverGate(true);
+  };
+  // A short grace so the pointer can cross the gap between the button and the popover.
+  const gateLeave = () => {
+    clearTimeout(leaveTimer.current);
+    leaveTimer.current = setTimeout(() => {
+      setOverGate(false);
+      setOverPop(false);
+    }, 200);
+  };
+  const gateFocus = () => {
+    setDismissed(false);
+    setFocusGate(true);
+  };
+  const gateActivate = () => {
+    if (!gateReason) return;
+    setDismissed(false);
+    setTapped(true);
+    // Cleared first so a repeat press is announced again.
+    setAnnounce("");
+    setTimeout(() => setAnnounce(gateReason), 50);
+  };
+  const gateProps = (fire: () => void) =>
+    gated
+      ? {
+          "aria-disabled": true as const,
+          "aria-describedby": gateReason ? "run-gate-reason" : undefined,
+          onClick: gateActivate,
+          onPointerEnter: gateEnter,
+          onPointerLeave: gateLeave,
+          onFocus: gateFocus,
+          onBlur: () => setFocusGate(false),
+        }
+      : { onClick: fire };
+
+  // Escape and a tap elsewhere dismiss it; a menu opening takes its place.
+  useEffect(() => {
+    if (!gateShown) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setDismissed(true);
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      if (t?.closest(".tb-test, .tb-cta-main, #run-gate-reason")) return;
+      setDismissed(true);
+      setTapped(false);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+    };
+  }, [gateShown]);
+  useEffect(() => {
+    if (open) setDismissed(true);
+  }, [open]);
+  useEffect(() => {
+    if (!gated) {
+      setTapped(false);
+      setAnnounce("");
+    }
+  }, [gated]);
 
   // Close any open dropdown on an outside click or Escape.
   useEffect(() => {
@@ -302,8 +391,12 @@ export function TopBar({
             className="tb-close"
             onClick={onCloseWorkflow}
             title="Close workflow"
+            aria-label="Close workflow"
           >
-            Close
+            <span className="tb-close-text">Close workflow</span>
+            <span className="tb-close-glyph" aria-hidden="true">
+              ×
+            </span>
           </button>
         )}
         {saveLabel && (
@@ -330,7 +423,7 @@ export function TopBar({
       <span className="topbar-spacer" />
       {status && (
         <span className="status" role="status">
-          <span className="status-text" title={status}>
+          <span className="status-text" title={statusTitle ?? status}>
             {status}
           </span>
           <button
@@ -349,6 +442,7 @@ export function TopBar({
       <span className="tb-runs-group">
         <button
           className="tb-runs"
+          aria-current={onRunsPage ? "page" : undefined}
           onClick={onRunsClick}
           title={
             runsFailedCount > 0
@@ -375,109 +469,110 @@ export function TopBar({
       {/* Test with sample data: a secondary action beside Run on
           a one-shot workflow. A CronWorkflow's verb is Deploy schedule, not a sample
           test, so it is hidden there. */}
-      {!isCron && (
-        <button
-          className="tb-test"
-          onClick={onTest}
-          disabled={!canRun}
-          // Surface WHY it's off as a tooltip + accessible description (the
-          // button keeps "Test" as its accessible name).
-          title={!canRun && runBlockedReason ? runBlockedReason : undefined}
-        >
+      {!isCron && !onRunsPage && !hideRun && (
+        <button className="tb-test" {...gateProps(onTest)}>
           Test
         </button>
       )}
 
+      {!hideRun && (
+      <>
       {/* Where Run goes, in plain sight. */}
-      <button className="tb-where" title="Where this runs" onClick={onRankClusters}>
+      <button
+        className="tb-where"
+        title="Where this runs"
+        onClick={() => {
+          setDismissed(true);
+          onRankClusters();
+        }}
+      >
         {runWhere}
       </button>
 
       {/* One contextual primary CTA + caret with the alternatives. */}
-      <div className="tb-cta tb-menu">
-        <button
-          className={
-            "tb-cta-main primary" +
-            // An invalid (but not gate-disabled) workflow keeps Run clickable (the
-            // click surfaces the "what's broken" banner) but drops the confident
-            // accent fill so the CTA doesn't read as "ready" when it isn't.
-            (runInvalidReason && !action[primary].disabled ? " invalid" : "")
-          }
-          onClick={() => run(action[primary].fire)}
-          disabled={action[primary].disabled}
-          // A disabled Run/Deploy must say why: tooltip + accessible description,
-          // while the button keeps its label ("Run") as its accessible name so it
-          // stays findable and unmistakable. An invalid-but-enabled
-          // Run explains itself on hover the same way.
-          title={
-            action[primary].disabled && action[primary].reason
-              ? action[primary].reason
-              : (runInvalidReason ?? undefined)
-          }
-        >
-          {ACTION_LABEL[primary]}
-        </button>
-        <button
-          className="tb-cta-caret primary"
-          aria-label="More actions"
-          aria-haspopup="menu"
-          aria-expanded={open === "cta"}
-          onClick={() => setOpen(open === "cta" ? null : "cta")}
-        >
-          <CaretGlyph />
-        </button>
-        {open === "cta" && (
-          <div className="tb-dropdown tb-dropdown-right" role="menu">
-            {isCron && deployedTo && (
-              <>
-                <p className="tb-dropdown-why tb-deployed">Deployed to {deployedTo}</p>
-                <button role="menuitem" onClick={() => run(onRemoveSchedule)}>
-                  Remove schedule
-                </button>
-                <div className="tb-dropdown-sep" />
-              </>
-            )}
-            {/* A schedule needs a cluster that is always on, so a CronWorkflow offers no laptop. */}
-            {!isCron && machines.length > 0 && (
-              <>
-                {machines.map((m) => (
-                  <button
-                    key={m.id}
-                    role="menuitem"
-                    onClick={() => run(() => onRunOnMachine(m.id))}
-                    disabled={!m.online || machineRunBlockedReason !== null}
-                  >
-                    On {m.name}
-                    {!m.online && <span className="tb-machine-offline"> offline</span>}
+      {!onRunsPage && (
+        <div className="tb-cta tb-menu">
+          <button
+            className={
+              "tb-cta-main primary" +
+              // An invalid (but not gate-disabled) workflow keeps Run clickable (the
+              // click surfaces the "what's broken" banner) but drops the confident
+              // accent fill so the CTA doesn't read as "ready" when it isn't.
+              (runInvalidReason && !action[primary].disabled ? " invalid" : "")
+            }
+            {...gateProps(() => run(action[primary].fire))}
+            // A blocked Run/Deploy says why in the popover. An invalid-but-enabled
+            // Run explains itself on hover.
+            title={action[primary].disabled ? undefined : (runInvalidReason ?? undefined)}
+          >
+            {ACTION_LABEL[primary]}
+          </button>
+          <button
+            className="tb-cta-caret primary"
+            aria-label="More actions"
+            data-tour-target={tourRing ? "true" : undefined}
+            aria-haspopup="menu"
+            aria-expanded={open === "cta"}
+            onClick={() => setOpen(open === "cta" ? null : "cta")}
+          >
+            <CaretGlyph />
+          </button>
+          {open === "cta" && (
+            <div className="tb-dropdown tb-dropdown-right" role="menu">
+              {isCron && deployedTo && (
+                <>
+                  <p className="tb-dropdown-why tb-deployed">Deployed to {deployedTo}</p>
+                  <button role="menuitem" onClick={() => run(onRemoveSchedule)}>
+                    Remove schedule
                   </button>
-                ))}
-                {machineRunBlockedReason ? (
-                  <p className="tb-dropdown-why">{machineRunBlockedReason}</p>
-                ) : (
-                  machines.some((m) => !m.online) && (
-                    <p className="tb-dropdown-why">Run dagweave listen on a machine to bring it online.</p>
-                  )
-                )}
-                <div className="tb-dropdown-sep" />
-              </>
-            )}
-            {rest.map((a) => (
-              <Fragment key={a}>
-                <button
-                  role="menuitem"
-                  onClick={() => run(action[a].fire)}
-                  disabled={action[a].disabled}
-                >
-                  {ACTION_LABEL[a]}
-                </button>
-                {action[a].disabled && action[a].reason && (
-                  <p className="tb-dropdown-why">{action[a].reason}</p>
-                )}
-              </Fragment>
-            ))}
-          </div>
-        )}
-      </div>
+                  <div className="tb-dropdown-sep" />
+                </>
+              )}
+              {/* A schedule needs a cluster that is always on, so a CronWorkflow offers no laptop. */}
+              {!isCron && machines.length > 0 && (
+                <>
+                  {machines.map((m) => (
+                    <button
+                      key={m.id}
+                      role="menuitem"
+                      onClick={() => run(() => onRunOnMachine(m.id))}
+                      disabled={!m.online || machineRunBlockedReason !== null}
+                    >
+                      On {m.name}
+                      {!m.online && <span className="tb-machine-offline"> offline</span>}
+                    </button>
+                  ))}
+                  {machineRunBlockedReason ? (
+                    <p className="tb-dropdown-why">{machineRunBlockedReason}</p>
+                  ) : (
+                    machines.some((m) => !m.online) && (
+                      <p className="tb-dropdown-why">Run dagweave listen on a machine to bring it online.</p>
+                    )
+                  )}
+                  <div className="tb-dropdown-sep" />
+                </>
+              )}
+              {rest.map((a) => (
+                <Fragment key={a}>
+                  <button
+                    role="menuitem"
+                    onClick={() => run(action[a].fire)}
+                    disabled={action[a].disabled}
+                  >
+                    {ACTION_LABEL[a]}
+                  </button>
+                  {action[a].disabled && action[a].reason && (
+                    <p className="tb-dropdown-why">{action[a].reason}</p>
+                  )}
+                </Fragment>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      </>
+      )}
 
       {/* Settings gear. */}
       <div className="tb-menu">
@@ -576,6 +671,24 @@ export function TopBar({
           <button onClick={onLogout}>Sign out</button>
         </span>
       )}
+      {gateReason && (
+        <>
+          <div
+            id="run-gate-reason"
+            className={"run-gate-reason" + (gateShown ? " shown" : "")}
+            onPointerEnter={() => {
+              clearTimeout(leaveTimer.current);
+              setOverPop(true);
+            }}
+            onPointerLeave={gateLeave}
+          >
+            {gateReason}
+          </div>
+          <span id="run-gate-live" className="sr-only" aria-live="polite">
+            {announce}
+          </span>
+        </>
+      )}
     </header>
   );
 }
@@ -609,11 +722,11 @@ function CaretGlyph() {
 
 // A clock face with a counter-clockwise arrow, the conventional "history" mark,
 // for the Runs button.
-function HistoryGlyph() {
+export function HistoryGlyph({ size = 15 }: { size?: number }) {
   return (
     <svg
-      width="15"
-      height="15"
+      width={size}
+      height={size}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
+import { ErrorState } from "./ErrorState";
 import { useDialog } from "./useDialog";
 import { LaunchFieldList } from "./LaunchFieldList";
 import { launchDefaults, launchError, launchFields, launchValues, type LaunchField } from "./launchParams";
@@ -33,6 +34,10 @@ export function StartRun({ clusters, blockedReason, onStarted, onClose }: Props)
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A failed start, kept as the error itself so the block can say what kind it was.
+  const [startFailed, setStartFailed] = useState<unknown>(null);
+  // One key per pick: pressing Try again after a dropped answer replays the first run instead of starting a second.
+  const startKey = useRef("");
 
   useEffect(() => {
     api
@@ -53,6 +58,8 @@ export function StartRun({ clusters, blockedReason, onStarted, onClose }: Props)
   const pick = async (wf: WorkflowSummary) => {
     setBusy(true);
     setError(null);
+    setStartFailed(null);
+    startKey.current = crypto.randomUUID();
     try {
       const [ir, triggers] = await Promise.all([
         api.getWorkflow(wf.id),
@@ -91,20 +98,23 @@ export function StartRun({ clusters, blockedReason, onStarted, onClose }: Props)
   const filled = () =>
     picked && picked.fields.length > 0 ? launchValues(picked.fields, values) : undefined;
 
-  const run = async () => {
-    if (!picked) return;
+  const run = async (): Promise<boolean> => {
+    if (!picked) return false;
     setBusy(true);
     setError(null);
+    setStartFailed(null);
     try {
       const t = await target(picked.wf.id);
       if (!t) {
         setError("No cluster is online, so there's nowhere to run this.");
-        return;
+        return false;
       }
-      const { runId } = await api.runWorkflow(picked.wf.id, { ...t, params: filled() });
+      const { runId } = await api.runWorkflow(picked.wf.id, { ...t, params: filled() }, startKey.current);
       onStarted(runId);
+      return true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setStartFailed(e);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -218,6 +228,9 @@ export function StartRun({ clusters, blockedReason, onStarted, onClose }: Props)
         )}
 
         {error && <p className="modal-error">{error}</p>}
+        {startFailed != null && (
+          <ErrorState title="Couldn't start the run" error={startFailed} onRetry={run} />
+        )}
       </div>
     </div>
   );

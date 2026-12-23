@@ -22,7 +22,8 @@ test("an empty canvas is told to add a step, not to save nothing", async ({ page
   await openBlank(page);
   const run = page.locator(".tb-cta-main");
   await expect(run).toBeDisabled();
-  await expect(run).toHaveAttribute("title", "Add a step to run this");
+  await run.focus();
+  await expect(page.locator("#run-gate-reason")).toHaveText("Add a step to run this");
 });
 
 test("a canvas with a step in it goes back to naming the save", async ({ page }) => {
@@ -40,5 +41,35 @@ test("a canvas with a step in it goes back to naming the save", async ({ page })
   await expect(page.locator(".react-flow__node")).toHaveCount(1);
 
   const run = page.locator(".tb-cta-main");
-  await expect(run).toHaveAttribute("title", "Save your workflow first");
+  await expect(run).toHaveAttribute("aria-disabled", "true");
+  await run.focus();
+  await expect(page.locator("#run-gate-reason")).toHaveText("Save your workflow first");
+});
+
+// The Run/caret pair is one split control, so when Run is blocked the caret takes the same
+// face. Checked both ways: a runnable workflow keeps the accent on both halves.
+const face = (page: Page, sel: string) =>
+  page.locator(sel).evaluate((e) => {
+    const s = getComputedStyle(e);
+    return { bg: s.backgroundColor, color: s.color, style: s.borderTopStyle };
+  });
+
+test("a blocked Run and its caret share one neutral face", async ({ page }) => {
+  await openBlank(page);
+  await expect(page.locator(".tb-cta-main")).toHaveAttribute("aria-disabled", "true");
+  const main = await face(page, ".tb-cta-main");
+  const caret = await face(page, ".tb-cta-caret");
+  expect(caret).toEqual(main);
+  expect(caret.style).toBe("dashed");
+});
+
+test("a runnable Run and its caret both keep the accent", async ({ page }) => {
+  await openBlank(page);
+  await page.locator(".canvas-empty").getByRole("button", { name: "Add a step" }).click();
+  await page.locator(".node-picker-name").filter({ hasText: /^Suspend$/ }).click();
+  await expect(page.locator(".tb-cta-main")).not.toHaveAttribute("aria-disabled", "true");
+  const main = await face(page, ".tb-cta-main");
+  const caret = await face(page, ".tb-cta-caret");
+  expect(caret.bg).toBe(main.bg);
+  expect(caret.style).not.toBe("dashed");
 });

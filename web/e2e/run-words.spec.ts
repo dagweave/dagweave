@@ -11,10 +11,20 @@ test("phases read in sentence case, with Argo's own word kept on hover", () => {
 });
 
 test("a run says who or what started it, never a raw source token", () => {
-  expect(startedBy("manual", "tim@example.com")).toBe("Started by tim@example.com");
-  expect(startedBy("manual")).toBe("Started by hand");
-  expect(startedBy("cron")).toBe("Started by a schedule");
-  expect(startedBy("test", "tim@example.com")).toBe("Test run started by tim@example.com");
+  const off = { status: "disabled" } as const;
+  const tim = { status: "authed", email: "Tim@Example.com" } as const;
+  // Auth off: nobody to compare with, so an unnamed manual run is the viewer's own.
+  expect(startedBy("manual", undefined, off)).toBe("Started by you");
+  expect(startedBy("manual", "ann@example.com", off)).toBe("Started by ann@example.com");
+  // Signed in: the viewer's own address, in any case, is "you"; another is named; none is "manually".
+  expect(startedBy("manual", "tim@example.com", tim)).toBe("Started by you");
+  expect(startedBy("manual", "ann@example.com", tim)).toBe("Started by ann@example.com");
+  expect(startedBy("manual", undefined, tim)).toBe("Started manually");
+  expect(startedBy("test", undefined, tim)).toBe("Test run");
+  expect(startedBy("test", "tim@example.com", tim)).toBe("Test run started by you");
+  expect(startedBy("test", "ann@example.com", tim)).toBe("Test run started by ann@example.com");
+  expect(startedBy("cron", undefined, tim)).toBe("Started by a schedule");
+  expect(startedBy("cron", undefined, off)).toBe("Started by a schedule");
   expect(sourceWord("cron")).toBe("Schedule");
   expect(sourceWord("")).toBe("Unknown");
 });

@@ -12,11 +12,14 @@ import {
   addEdge,
   Background,
   Controls,
-  MiniMap,
   ReactFlow,
   useEdgesState,
   useNodesState,
   useReactFlow,
+  useNodesInitialized,
+  getNodesBounds,
+  getViewportForBounds,
+  ControlButton,
   type Connection,
   type OnConnect,
   type OnConnectStart,
@@ -121,11 +124,14 @@ import { TriggerNode } from "./TriggerNode";
 import { NodePicker, type PickerItem, type PickerSource } from "./NodePicker";
 import { TriggerPanel } from "./TriggerPanel";
 import { CanvasActionsContext } from "./canvasActions";
-import { canvasBackgroundProps, canvasMiniMapProps } from "./canvasTheme";
+import { canvasBackgroundProps } from "./canvasTheme";
+import { CanvasMiniMap } from "./CanvasMiniMap";
+import { useCanvasInsets } from "./useCanvasInsets";
 import { NodeIcon } from "./nodeIcons";
 import { TRIGGER_TYPES, rankSteps } from "./triggerMeta";
 import { Inspector } from "./Inspector";
 import { clusterReport, uploadsRefused as clusterUploadsRefused } from "./clusterCapability";
+import type { Viewer } from "./runWords";
 import { TopBar, type SaveState } from "./TopBar";
 import { YamlDrawer } from "./YamlDrawer";
 import { VerifyBanner } from "./VerifyBanner";
@@ -155,6 +161,7 @@ import {
   type RunOverlay,
 } from "./runOverlay";
 import { ExecutionsModal, RUNS_WINDOW_DAYS, windowLabel } from "./ExecutionsModal";
+import { ErrorState } from "./ErrorState";
 import { failureCount } from "./workflowHealth";
 import { TriggersModal } from "./TriggersModal";
 import { AnalysisPage } from "./AnalysisPage";
@@ -181,6 +188,12 @@ const CANVAS_DELETE_KEYS = ["Backspace", "Delete"];
 
 // Past this many nodes the canvas draws only the cards on screen.
 const CULL_ABOVE_NODES = 150;
+// The map earns its place on a graph past a dozen cards in a pane with room, or past the cull
+// threshold, where it is the only map there is.
+const miniMapShown = (count: number, paneWidth: number, maximized: boolean) =>
+  (count >= 12 && paneWidth >= 1000 && !maximized) || count > CULL_ABOVE_NODES;
+// Its 110px, the 16px it sits above the pane edge and 8px of air: Fit View keeps cards out of it.
+const MINIMAP_ROW = 134;
 
 // Breathing room left between a revealed card and the edge it was pulled past.
 const REVEAL_MARGIN = 24;
@@ -231,6 +244,19 @@ function baseOfWftName(name: string): string {
 }
 
 // "prod (argo)", or "prod (argo) and staging (argo)", for the places a schedule is deployed.
+// A flash that names its workflow. A long name is cut in the text and whole in the title.
+const FLASH_NAME_MAX = 32;
+function subjectFlash(verb: string, name: string | undefined): [string, boolean, string | undefined] {
+  const n = (name ?? "").trim() || "workflow";
+  const cut = n.length > FLASH_NAME_MAX ? `${n.slice(0, FLASH_NAME_MAX - 1)}…` : n;
+  return [`${verb} ${cut}`, false, cut === n ? undefined : `${verb} ${n}`];
+}
+
+function closedFlash(name: string): [string, string | undefined] {
+  const [msg, , full] = subjectFlash("Closed", name);
+  return [msg, full];
+}
+
 function deploymentsLabel(ds: ScheduleDeployment[]): string {
   const each = ds.map((d) => `${d.connectorName || "a removed cluster"} (${d.namespace})`);
   return each.length > 1 ? `${each.slice(0, -1).join(", ")} and ${each[each.length - 1]}` : (each[0] ?? "");
@@ -291,7 +317,7 @@ export function FlowEditor({
   // the password. Off (the default) leaves it the password alone.
   mfaEnabled?: boolean;
 }) {
-  const { screenToFlowPosition, getViewport, setViewport, fitView } = useReactFlow();
+  const { screenToFlowPosition, getViewport, setViewport, fitView, getNodes } = useReactFlow();
   const { mode: themeMode, resolved: theme, setMode: setThemeMode } = useTheme();
 
   const [nodeTypeList, setNodeTypeList] = useState<NodeType[]>([]);
@@ -328,7 +354,7 @@ export function FlowEditor({
   );
   // The NodeAdvanced form schema, derived from the served IR JSON Schema.
   const [advancedSchema, setAdvancedSchema] = useState<RJSFSchema | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
 
   const [nodes, setNodes, onNodesChange] = useNodesState<RFNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<RFEdge>([]);
@@ -397,6 +423,8 @@ export function FlowEditor({
   const [showWorkflows, setShowWorkflows] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const [tourStep, setTourStep] = useState(0);
+  const [inspectorMaximized, setInspectorMaximized] = useState(false);
   // Connector / run integration.
   const [connectors, setConnectors] = useState<Connector[]>([]);
   // The caller's own machines, for On my laptop. A server without the route has none.
@@ -689,6 +717,20 @@ export function FlowEditor({
   // The document the last pull request carried, so the banner knows the canvas is already in it.
   const gitPushedRef = useRef<string | null>(null);
   const [gitPushed, setGitPushed] = useState(false);
+  // The id in the URL (or a stale link) names a workflow the API has no row for.
+  const [workflowMissing, setWorkflowMissing] = useState(false);
+  // The open call failed for a reason other than "no such workflow".
+  const [openFailure, setOpenFailure] = useState<{ id: string; error: unknown } | null>(null);
+  // A run id in the URL that the API has no row for.
+  const [missingRun, setMissingRun] = useState<string | null>(null);
+  const missingRunHeadingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (missingRun) missingRunHeadingRef.current?.focus();
+  }, [missingRun]);
+  const missingHeadingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (workflowMissing) missingHeadingRef.current?.focus();
+  }, [workflowMissing]);
   const linked = gitLink && workflowId && gitLink.workflowId === workflowId ? gitLink : null;
   const gitLinkedRef = useRef(false);
   useEffect(() => {
@@ -705,6 +747,8 @@ export function FlowEditor({
   // --- Load node types + saved workflows on mount ------------------------
   // The link in an ask's email: /admin?team=<id> opens the admin screen on that team.
   const superadmin = auth.mode === "authed" && !!auth.user?.isSuperadmin;
+  const me: Viewer =
+    auth.mode === "authed" && auth.user?.email ? { status: "authed", email: auth.user.email } : { status: "disabled" };
   useEffect(() => {
     const team = new URLSearchParams(window.location.search).get("team");
     if (!superadmin || !team || !/^\/admin\/?$/.test(window.location.pathname)) return;
@@ -808,7 +852,7 @@ export function FlowEditor({
         setCatalogItems(cat);
         hydrate(map, catMap);
         hydratedRef.current = true;
-        setLoadError(e instanceof Error ? e.message : String(e));
+        setLoadError(e);
       });
     // The IR schema drives the NodeAdvanced form. On failure the advanced
     // section just stays hidden (the rest of the Inspector is unaffected).
@@ -1015,9 +1059,11 @@ export function FlowEditor({
   // Flash a transient one-line status message in the top bar.
   // A sticky message (a failure) stays until dismissed or replaced; the timer of an earlier flash must not clear it.
   const statusTimerRef = useRef<number | undefined>(undefined);
-  const flashStatus = useCallback((msg: string, sticky = false) => {
+  const [statusTitle, setStatusTitle] = useState<string | null>(null);
+  const flashStatus = useCallback((msg: string, sticky = false, full?: string) => {
     window.clearTimeout(statusTimerRef.current);
     setStatus(msg);
+    setStatusTitle(full ?? null);
     if (!sticky) statusTimerRef.current = window.setTimeout(() => setStatus(null), 4000);
   }, []);
 
@@ -1888,7 +1934,7 @@ export function FlowEditor({
   // --- Save / Load -------------------------------------------------------
   // Start a blank, untitled workflow. Autosave means the canvas otherwise always
   // restores the last draft on load, so this is the only way to get a clean slate.
-  const clearCanvas = useCallback((said = "New workflow.") => {
+  const clearCanvas = useCallback((said = "New workflow.", full?: string) => {
     setNodes([]);
     setEdges([]);
     setDrillStack([]);
@@ -1911,7 +1957,7 @@ export function FlowEditor({
     } catch {
       /* storage unavailable: not fatal */
     }
-    flashStatus(said);
+    flashStatus(said, false, full);
   }, [setNodes, setEdges, flashStatus, noteServerCopy]);
 
   const onNew = useCallback(() => {
@@ -1935,14 +1981,14 @@ export function FlowEditor({
     );
     const unsaved = root.nodes.length > 0 && doc !== lastSavedRef.current;
     if (!unsaved) {
-      clearCanvas("Closed.");
+      clearCanvas(...closedFlash(name));
       return;
     }
     setConfirming({
       title: "Close without saving?",
       body: "Your latest changes aren't saved yet. Closing drops them.",
       action: "Close",
-      run: async () => clearCanvas("Closed."),
+      run: async () => clearCanvas(...closedFlash(name)),
     });
   }, [navigate, name, root, params, settings, kind, cron, generateName, carried, clearCanvas]);
 
@@ -2052,12 +2098,15 @@ export function FlowEditor({
     // the visible `nodes` may be a smaller inner graph, or momentarily empty)
     // still autosaves the whole workflow.
     if (root.nodes.length === 0) return;
+    // An unknown-workflow card means nothing on the canvas is the user's to save.
+    if (workflowMissing) return;
     const handle = window.setTimeout(() => void autosave(), 1000);
     return () => window.clearTimeout(handle);
-  }, [root, name, params, settings, kind, cron, generateName, carried, autosave]);
+  }, [root, name, params, settings, kind, cron, generateName, carried, autosave, workflowMissing]);
 
   const onLoad = useCallback(
     async (id: string) => {
+      setWorkflowMissing(false);
       try {
         // A linked workflow is re-read from Git first, so it opens what the branch holds.
         let link = await api.workflowGitLink(id).catch(() => null);
@@ -2087,7 +2136,7 @@ export function FlowEditor({
           noteServerCopy(null);
           setWorkflowId("");
           setSaveState("idle");
-          flashStatus("Opened a copy.");
+          flashStatus(...subjectFlash("Opened a copy of", ir.name));
           return;
         }
         // The id it was fetched under is the one that exists; the body's workflowId is whatever the IR was carrying when it arrived.
@@ -2097,12 +2146,17 @@ export function FlowEditor({
         skipAutosaveRef.current = true;
         setCanvasGen((g) => g + 1);
         setSaveState("saved");
-        flashStatus("Loaded.");
+        setOpenFailure(null);
+        flashStatus(...subjectFlash("Opened", ir.name));
+        return true;
       } catch (e) {
-        flashStatus(
-          `Couldn't open it. ${e instanceof Error ? e.message : String(e)}`,
-          true,
-        );
+        if (e instanceof ApiError && e.status === 404) {
+          setOpenFailure(null);
+          setWorkflowMissing(true);
+          return false;
+        }
+        setOpenFailure({ id, error: e });
+        return false;
       }
     },
     [typesMap, catalogMap, setNodes, setEdges, flashStatus, noteServerCopy],
@@ -2197,7 +2251,7 @@ export function FlowEditor({
       setSelectedNodeId(null);
       // A fresh import is unsaved; let autosave persist it as a new workflow.
       setSaveState("idle");
-      flashStatus("Imported.");
+      flashStatus(...subjectFlash("Imported", ir.name || "Imported workflow"));
     },
     [typesMap, catalogMap, setNodes, setEdges, flashStatus, resetHistory],
   );
@@ -3121,9 +3175,102 @@ export function FlowEditor({
   const overlayOpen = otherOverlayOpen || showOnboarding;
   undoKeysRef.current = view === "editor" && !overlayOpen;
 
+  // --- Retrying the node-type load from the empty card ------------------------
+  // The first load is the mount effect, which also hydrates the draft, so Retry is its own
+  // small call: it only refills the step lists and clears the error. ErrorState owns the button.
+  const retryingRef = useRef(false);
+  const addStepRef = useRef<HTMLButtonElement>(null);
+  const focusAddStepRef = useRef(false);
+  const retryLoad = useCallback(async (): Promise<boolean> => {
+    if (retryingRef.current) return false;
+    retryingRef.current = true;
+    try {
+      const [types, cat] = await Promise.all([
+        api.getNodeTypes(),
+        api.catalog().catch(() => [] as NodeType[]),
+      ]);
+      setNodeTypeList(types);
+      setTypesMap(indexNodeTypes(types));
+      setCatalogItems(cat);
+      focusAddStepRef.current = true;
+      setLoadError(null);
+      return true;
+    } catch (e) {
+      setLoadError(e);
+      return false;
+    } finally {
+      retryingRef.current = false;
+    }
+  }, []);
+  useEffect(() => {
+    if (loadError === null && focusAddStepRef.current) {
+      focusAddStepRef.current = false;
+      addStepRef.current?.focus();
+    }
+  }, [loadError]);
+
+  // --- Fit View and the pane's insets --------------------------------------
+  // The banner column, the tour and the checklist all sit over the pane, so Fit View pads
+  // around them (useCanvasInsets) and refits when they move, until the user takes the
+  // viewport themselves by panning, zooming or pressing a zoom button. Fit View, a new
+  // workflow or a drill in or out hands it back.
+  const [paneEl, setPaneEl] = useState<HTMLDivElement | null>(null);
+  const [tourEl, setTourEl] = useState<HTMLDivElement | null>(null);
+  const tourOpen = showOnboarding && !otherOverlayOpen;
+  const insets = useCanvasInsets(paneEl, tourOpen ? tourEl : null, showChecklist);
+  const autoFitRef = useRef(true);
+  const needFitRef = useRef(true);
+  const fitFrameRef = useRef(0);
+  const nodesInitialized = useNodesInitialized();
+  const fitDuration = () =>
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 200;
+  // React Flow's fitView centres the graph in the whole pane and only nudges it back when the
+  // padding is crossed, so a small graph would sit under the overlays. This frames the graph in
+  // the box the overlays leave, at most natural size and at least 0.1. Past the cull threshold
+  // most cards have no measured size yet, so React Flow's own fit does it.
+  const fitPadded = useCallback(
+    (duration: number) => {
+      const ns = getNodes();
+      if (ns.length === 0 || insets.width === 0) return;
+      const map = miniMapShown(ns.length, insets.width, inspectorMaximized) ? MINIMAP_ROW : 0;
+      const padding = { top: insets.top + 24, right: 24, bottom: 24 + Math.max(insets.bottom, map), left: 56 };
+      if (ns.length > CULL_ABOVE_NODES || ns.some((n) => !n.measured)) {
+        void fitView({ padding, minZoom: 0.1, maxZoom: 1, duration });
+        return;
+      }
+      const w = Math.max(1, insets.width - padding.left - padding.right);
+      const h = Math.max(1, insets.height - padding.top - padding.bottom);
+      const vp = getViewportForBounds(getNodesBounds(ns), w, h, 0.1, 1, 0);
+      void setViewport(
+        { x: vp.x + padding.left, y: vp.y + padding.top, zoom: vp.zoom },
+        duration > 0 ? { duration } : undefined,
+      );
+    },
+    [getNodes, fitView, setViewport, insets.top, insets.bottom, insets.width, insets.height, inspectorMaximized],
+  );
+  // A new workflow starts fitted, and the fit waits for its cards to be measured.
+  useEffect(() => {
+    autoFitRef.current = true;
+    needFitRef.current = true;
+  }, [canvasGen]);
+  useEffect(() => {
+    if (!needFitRef.current || !nodesInitialized || insets.width === 0) return;
+    needFitRef.current = false;
+    fitPadded(0);
+  }, [nodesInitialized, insets.width, fitPadded]);
+  // The overlays or the pane moved: keep the graph framed, unless the user has taken over.
+  useEffect(() => {
+    if (!autoFitRef.current || needFitRef.current) return;
+    cancelAnimationFrame(fitFrameRef.current);
+    fitFrameRef.current = requestAnimationFrame(() => fitPadded(0));
+    return () => cancelAnimationFrame(fitFrameRef.current);
+  }, [fitPadded]);
+  const showMiniMap = miniMapShown(nodes.length, insets.width, inspectorMaximized);
+
   return (
     <div className="app">
       <TopBar
+        tourRing={showOnboarding && tourStep === 3}
         name={name}
         onNameChange={setName}
         saveState={saveState}
@@ -3138,6 +3285,7 @@ export function FlowEditor({
         onGetYaml={() => setShowYaml(true)}
         onSyncToGit={() => setShowPublish(true)}
         onRun={() => void startCanvasRun()}
+        hideRun={workflowMissing || (viewingRunId !== null && missingRun === viewingRunId)}
         onRankClusters={() => setShowClusterRank(true)}
         runWhere={runWhere}
         machines={machines.map((m) => ({ id: m.id, name: m.name, online: m.status === "online" }))}
@@ -3172,6 +3320,8 @@ export function FlowEditor({
         onApiTokensClick={() => setShowApiTokens(true)}
         onHelpClick={() => setShowOnboarding(true)}
         status={status}
+        statusTitle={statusTitle}
+        onRunsPage={route.page === "runs"}
         onDismissStatus={() => setStatus(null)}
         themeMode={themeMode}
         onThemeChange={setThemeMode}
@@ -3259,6 +3409,7 @@ export function FlowEditor({
          <RunOverlayContext.Provider value={overlayStore}>
           <RunBlockContext.Provider value={blockedNodes}>
           <div
+            ref={setPaneEl}
             className={`canvas-wrap${runActive ? " canvas-running" : ""}`}
           >
             {/* Nothing closes the canvas, so its fallback hands the workflow back and has no Close. */}
@@ -3325,22 +3476,49 @@ export function FlowEditor({
               // React Flow listens on `document`, so a modal cannot shield the canvas.
               deleteKeyCode={overlayOpen ? null : CANVAS_DELETE_KEYS}
               onlyRenderVisibleElements={nodes.length > CULL_ABOVE_NODES}
-              fitView
+              minZoom={0.1}
+              // A user's own pan or zoom ends auto-fit; the Fit button gives it back. A fit the app
+              // runs itself has no event.
+              onMoveStart={(e) => {
+                if (e) autoFitRef.current = false;
+              }}
             >
               <Background {...canvasBackgroundProps} />
-              <Controls showInteractive={false} />
+              <Controls
+                showInteractive={false}
+                showFitView={false}
+                onZoomIn={() => {
+                  autoFitRef.current = false;
+                }}
+                onZoomOut={() => {
+                  autoFitRef.current = false;
+                }}
+              >
+                <ControlButton
+                  title="Fit View"
+                  aria-label="Fit View"
+                  onClick={() => {
+                    autoFitRef.current = true;
+                    fitPadded(fitDuration());
+                  }}
+                >
+                  <svg viewBox="0 0 32 30" aria-hidden="true">
+                    <path d="M3.692 4.63c0-.53.4-.938.939-.938h5.215V0H4.708C2.13 0 0 2.054 0 4.63v5.216h3.692V4.631zM27.354 0h-5.2v3.692h5.17c.53 0 .984.4.984.939v5.215H32V4.631A4.624 4.624 0 0027.354 0zm.954 24.83c0 .532-.4.94-.939.94h-5.215v3.768h5.215c2.577 0 4.631-2.13 4.631-4.707v-5.139h-3.692v5.139zm-23.677.94c-.531 0-.939-.4-.939-.94v-5.138H0v5.139c0 2.577 2.13 4.707 4.708 4.707h5.138V25.77H4.631z" />
+                  </svg>
+                </ControlButton>
+              </Controls>
               {/* Never culled: past the threshold it is the only map of the graph.
                   Hidden while the canvas is empty, because a map of nothing is a
                   blank panel on a new user's first screen, next to an empty state
                   inviting them to add their first step. */}
-              {nodes.length > 0 && <MiniMap {...canvasMiniMapProps} />}
+              {showMiniMap && <CanvasMiniMap />}
             </ReactFlow>
             </ErrorBoundary>
 
             {/* Empty state: no palette wall. Offer both paths: a trigger is
                 optional, so a flow can start straight from a step. Inside a
                 subflow drill-in there is no trigger, only steps. */}
-            {nodes.length === 0 && (
+            {nodes.length === 0 && !(viewingRunId && missingRun === viewingRunId) && (
               <div className="canvas-empty">
                 <div className="canvas-empty-card">
                   {drillStack.length > 0 ? (
@@ -3349,6 +3527,7 @@ export function FlowEditor({
                       <p>Add the first step of the nested workflow.</p>
                       <div className="canvas-empty-actions">
                         <button
+                          ref={addStepRef}
                           className="primary canvas-empty-btn"
                           onClick={() => setPicker({ mode: "first" })}
                         >
@@ -3359,10 +3538,7 @@ export function FlowEditor({
                   ) : (
                     <>
                       <h2>Start your workflow</h2>
-                      <p>
-                        Add a trigger to fire it automatically, or jump straight
-                        to your first step.
-                      </p>
+                      <p>Start with a trigger, or go straight to a step.</p>
                       <div className="canvas-empty-actions">
                         <button
                           className="primary canvas-empty-btn"
@@ -3371,33 +3547,81 @@ export function FlowEditor({
                           Add a trigger
                         </button>
                         <button
+                          ref={addStepRef}
                           className="canvas-empty-btn"
+                          data-tour-target={showOnboarding && tourStep === 1 ? "true" : undefined}
                           onClick={() => setPicker({ mode: "first" })}
                         >
                           Add a step
                         </button>
                       </div>
-                      <p className="canvas-empty-alt">
-                        Already have Argo YAML?{" "}
+                      <div className="canvas-empty-tertiary">
                         <button className="link-button" onClick={() => setShowImport(true)}>
-                          Import it
+                          Import YAML
                         </button>
-                        , or{" "}
                         <button className="link-button" onClick={() => setShowLibrary(true)}>
-                          start from an example
+                          Start from an example
                         </button>
-                        .
-                      </p>
+                      </div>
                     </>
                   )}
-                  {loadError && (
-                    <p className="canvas-empty-note" title={loadError}>
-                      Can&apos;t reach Dagweave, so only built-in steps are available.
-                    </p>
+                  {loadError != null && (
+                    <ErrorState
+                      compact
+                      title="Steps didn't load"
+                      error={loadError}
+                      note="Only built-in steps are available until it loads."
+                      onRetry={retryLoad}
+                    />
                   )}
                 </div>
               </div>
             )}
+
+      {tourOpen && (
+        <ErrorBoundary
+          fallback={
+            <PanelFallback
+              title="Welcome"
+              what="The welcome panel"
+              onClose={dismissOnboarding}
+            />
+          }
+        >
+        <OnboardingModal
+          onClose={dismissOnboarding}
+          onOpenLibrary={() => setShowLibrary(true)}
+          onStep={setTourStep}
+          rootRef={setTourEl}
+        />
+        </ErrorBoundary>
+      )}
+
+      {showChecklist && (
+        <ErrorBoundary
+          fallback={
+            <PanelFallback
+              title="Getting started"
+              what="The getting-started checklist"
+              onClose={finishOnboarding}
+            />
+          }
+        >
+        <OnboardingChecklist
+          nodeCount={nodes.length}
+          edgeCount={edges.length}
+          yamlOpen={showYaml}
+          yamlCopied={yamlCopied}
+          onDismiss={finishOnboarding}
+          onConnect={() => {
+            finishOnboarding();
+            setConnectIntent(true);
+            setShowConnectors(true);
+          }}
+        />
+        </ErrorBoundary>
+      )}
+
 
             {reject && (
               <div
@@ -3413,6 +3637,46 @@ export function FlowEditor({
                 each other. Each keeps its own look; the column only places them. Top to bottom:
                 where you are (crumbs), what blocks your work (conflict, draft, validity, run
                 error), the live run, then where the file comes from (Git). */}
+            {workflowMissing && (
+              <div className="state-overlay">
+                <div className="state-card">
+                  <h1 ref={missingHeadingRef} tabIndex={-1}>
+                    We couldn&apos;t find that workflow
+                  </h1>
+                  <p>It may have been deleted, or you may not have access to it.</p>
+                  <div className="state-actions">
+                    <button className="primary" onClick={() => setWorkflowMissing(false)}>
+                      Back to editor
+                    </button>
+                    <button
+                      onClick={() => {
+                        setWorkflowMissing(false);
+                        setShowWorkflows(true);
+                      }}
+                    >
+                      Open workflows
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {openFailure && (
+              <div className="state-overlay">
+                <div className="state-card">
+                  <ErrorState
+                    title="Couldn't open that workflow"
+                    error={openFailure.error}
+                    onRetry={() => onLoad(openFailure.id)}
+                    recoverFocus=".name-input"
+                  />
+                  <div className="state-actions">
+                    <button onClick={() => setOpenFailure(null)}>Back to editor</button>
+                  </div>
+                </div>
+              </div>
+            )}
+
             <div className="canvas-banners">
             {drillStack.length > 0 && (
               <nav className="drill-crumbs" aria-label="Subflow breadcrumb">
@@ -3573,6 +3837,7 @@ export function FlowEditor({
                 runId={canvasRun.runId}
                 source={canvasRun.source}
                 machine={canvasRun.machine}
+                me={me}
                 nodes={nodes}
                 onOverlay={onRunOverlay}
                 onClose={closeCanvasRun}
@@ -3664,6 +3929,7 @@ export function FlowEditor({
         {/* The one pane nothing closes, so Close means drop the selection that fed it
             and mount a fresh one. A fallback here is a dead pane rather than a dead
             app, and the canvas beside it goes on working. */}
+        {!workflowMissing && (
         <ErrorBoundary
           key={inspectorAttempt}
           fallback={
@@ -3695,6 +3961,7 @@ export function FlowEditor({
           />
         ) : (
         <Inspector
+          onMaximizedChange={setInspectorMaximized}
           selectedNode={selectedStepNode}
           selectedType={selectedType}
           selectedSchema={selectedSchema}
@@ -3746,6 +4013,7 @@ export function FlowEditor({
         />
         )}
         </ErrorBoundary>
+        )}
         </>
         )}
       </div>
@@ -4298,8 +4566,26 @@ export function FlowEditor({
             />
           }
         >
+          {missingRun === viewingRunId ? (
+            <div className="state-overlay fixed">
+              <div className="state-card">
+                <h1 ref={missingRunHeadingRef} tabIndex={-1}>
+                  We couldn&apos;t find that run
+                </h1>
+                <p>It may have been deleted, or you may not have access to it.</p>
+                <div className="state-actions">
+                  <button className="primary" onClick={() => navigate({ page: "runs" }, true)}>
+                    Back to runs
+                  </button>
+                  <button onClick={() => navigate({ page: "editor" }, true)}>Back to editor</button>
+                </div>
+              </div>
+            </div>
+          ) : (
           <RunViewer
+            onMissing={() => setMissingRun(viewingRunId)}
             runId={viewingRunId}
+            me={me}
             // The editor under a run is only a notice on a phone, so closing goes to the runs.
             onClose={() => leave(narrow && under.page === "editor" ? { page: "runs" } : under)}
             onRerun={(newRunId) => {
@@ -4322,48 +4608,7 @@ export function FlowEditor({
             onOpenClusters={openClusters}
             onOpenQueued={() => navigate({ page: "runs", phase: "queued" })}
           />
-        </ErrorBoundary>
-      )}
-
-      {showOnboarding && !otherOverlayOpen && (
-        <ErrorBoundary
-          fallback={
-            <PanelFallback
-              title="Welcome"
-              what="The welcome panel"
-              onClose={dismissOnboarding}
-            />
-          }
-        >
-        <OnboardingModal
-          onClose={dismissOnboarding}
-          onOpenLibrary={() => setShowLibrary(true)}
-        />
-        </ErrorBoundary>
-      )}
-
-      {showChecklist && (
-        <ErrorBoundary
-          fallback={
-            <PanelFallback
-              title="Getting started"
-              what="The getting-started checklist"
-              onClose={finishOnboarding}
-            />
-          }
-        >
-        <OnboardingChecklist
-          nodeCount={nodes.length}
-          edgeCount={edges.length}
-          yamlOpen={showYaml}
-          yamlCopied={yamlCopied}
-          onDismiss={finishOnboarding}
-          onConnect={() => {
-            finishOnboarding();
-            setConnectIntent(true);
-            setShowConnectors(true);
-          }}
-        />
+          )}
         </ErrorBoundary>
       )}
 

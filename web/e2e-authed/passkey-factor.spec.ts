@@ -118,8 +118,16 @@ async function addPasskeyThroughPanel(
   await openSecurity(page);
   const form = page.locator(".mfa-passkeys .workflow-rename");
   await form.locator("input").fill("This laptop");
+  // The panel answers a saved passkey with window.location.reload() (App.tsx onChanged).
+  // A page.reload() issued while that navigation is under way is cancelled with
+  // net::ERR_ABORTED, which is the flake at four workers: the server holds the
+  // credential a moment before the page reloads itself. The marker lives in the old
+  // document only, so its absence says the reload happened, and load says it finished.
+  await page.evaluate(() => ((window as unknown as { __beforeReload?: boolean }).__beforeReload = true));
   await form.getByRole("button", { name: "Add a passkey" }).click();
   await expect.poll(() => passkeyCount(request)).toBeGreaterThan(0);
+  await page.waitForFunction(() => !(window as unknown as { __beforeReload?: boolean }).__beforeReload);
+  await page.waitForLoadState("load");
 }
 
 async function openSecurity(page: Page) {

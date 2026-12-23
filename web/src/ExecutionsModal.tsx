@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, AuthError, type RunListFilter } from "./api";
 import { elapsedSpan, fmtDuration as fmtSpan } from "./runOverlay";
 import { useDialog } from "./useDialog";
+import { ErrorState } from "./ErrorState";
 import {
   excludedNote,
   failureCount,
@@ -19,6 +20,7 @@ import {
 } from "./workflowHealth";
 import type { Strip, StripState } from "./workflowHealth";
 import { LocalMachine, LocalTag } from "./localRun";
+import { HistoryGlyph } from "./TopBar";
 import { fmtAt, phaseTitle, phaseWord, sourceWord } from "./runWords";
 import type {
   RunDayBucket,
@@ -77,6 +79,9 @@ const STALE_AFTER = 3;
 function errorText(e: unknown): string | null {
   if (e instanceof AuthError) return null;
   return e instanceof Error ? e.message : String(e);
+}
+function listFailure(e: unknown): unknown {
+  return e instanceof AuthError ? null : e;
 }
 
 // The ?phase= value each tab requests. "all" sends no filter; "failed" is the
@@ -185,6 +190,9 @@ function GlobalExecutions({
 }) {
   const [health, setHealth] = useState<WorkflowsHealth | null>(null);
   const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<unknown>(null);
+  // The runs list failing too: one alert is enough for a server that is down.
+  const [listFailed, setListFailed] = useState(false);
   const [stale, setStale] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [view, setView] = useState<GlobalView>("runs");
@@ -209,6 +217,19 @@ function GlobalExecutions({
   // The window's start, taken once per window and not off each poll's clock.
   const [windowSince, setWindowSince] = useState<string | undefined>();
 
+  const retryHealth = async () => {
+    try {
+      const h = await api.workflowsHealth(days);
+      setHealth({ ...h, workflows: rankWorkflows(h.workflows) });
+      setWindowSince((s) => s ?? h.since);
+      setFailed(false);
+      return true;
+    } catch (e) {
+      setFailure(e);
+      return false;
+    }
+  };
+
   useEffect(() => {
     let live = true;
     let misses = 0;
@@ -227,6 +248,7 @@ function GlobalExecutions({
           if (!live) return;
           if (e instanceof AuthError) return;
           setHealth(null);
+          setFailure(e);
           setFailed(true);
         });
     };
@@ -283,7 +305,7 @@ function GlobalExecutions({
         <h2>Runs</h2>
         <div className="code-actions">
           {onStartRun && (
-            <button className="primary exec-start" onClick={onStartRun}>
+            <button className={(hasConnector || !onConnectCluster ? "primary " : "") + "exec-start"} onClick={onStartRun}>
               Start a run
             </button>
           )}
@@ -297,7 +319,7 @@ function GlobalExecutions({
           <WindowSelector days={days} onDays={setDays} />
         </div>
         {!health ? (
-          <MetricsPlaceholder failed={failed} />
+          <MetricsPlaceholder failed={failed} error={failure} quiet={listFailed} onRetry={retryHealth} />
         ) : (
           <WorkspaceTotals
             rows={rows}
@@ -413,6 +435,13 @@ function GlobalExecutions({
             onOpenRun={onOpenRun}
             hasConnector={hasConnector}
             onConnectCluster={onConnectCluster}
+            onStartRun={onStartRun}
+            onClearFilters={() => {
+              setNamespace("");
+              setNamePrefix("");
+              onFilter({});
+            }}
+            onFailed={setListFailed}
           />
           <AdoptedRuns filter={{ ...listFilter, includeTest: undefined }} onOpenRun={onOpenRun} />
         </>
@@ -453,34 +482,65 @@ function GlobalExecutions({
   );
 }
 
-// "Fire one and it lands here" named nothing that fires one, which is the whole
-// question on a workspace that has never run anything. So this says where a run
-// comes from, and offers the cluster when that is the piece the workspace lacks.
+// What a run is, where it comes from, and the one next step when the workspace lacks the
+// cluster every run needs. With a cluster there is nothing to press here: runs come from
+// the editor or a trigger, so the screen says so and offers no button.
+function EmptyRuns({
+  heading,
+  children,
+  action,
+}: {
+  heading: string;
+  children: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <div className="exec-no-runs">
+      <span className="exec-no-runs-icon">
+        <HistoryGlyph size={32} />
+      </span>
+      <h2>{heading}</h2>
+      <p className="modal-hint">{children}</p>
+      {action}
+    </div>
+  );
+}
+
 function NoRunsYet({
   hasConnector,
   onConnectCluster,
+  onStartRun,
 }: {
   hasConnector?: boolean;
   onConnectCluster?: () => void;
+  onStartRun?: () => void;
 }) {
   const needsCluster = !hasConnector && !!onConnectCluster;
-  return (
-    <div className="exec-no-runs">
-      <p className="modal-hint">
-        Nothing has run yet. Runs land here when you hit Run or Test in the editor,
-        or when a trigger fires.
-      </p>
-      {needsCluster && (
-        <>
-          <p className="modal-hint">
-            None of those can start until this team connects an Argo cluster.
-          </p>
-          <button className="primary" onClick={onConnectCluster}>
-            Connect a cluster
+  return needsCluster ? (
+    <EmptyRuns
+      heading="No runs yet"
+      action={
+        <button className="primary" onClick={onConnectCluster}>
+          Connect a cluster
+        </button>
+      }
+    >
+      Runs show up here once this team connects an Argo cluster and a workflow runs.
+    </EmptyRuns>
+  ) : (
+    <EmptyRuns
+      heading="No runs yet"
+      action={
+        // The topbar has no Run or Test on this page, so this is the way in. On a phone the header carries it.
+        onStartRun && (
+          <button className="primary exec-start-empty" onClick={onStartRun}>
+            Start a run
           </button>
-        </>
-      )}
-    </div>
+        )
+      }
+    >
+      Runs land here when you press Run or Test in the editor, or when a trigger fires.
+    </EmptyRuns>
   );
 }
 
@@ -496,6 +556,9 @@ function RecentRuns({
   onOpenRun,
   hasConnector,
   onConnectCluster,
+  onStartRun,
+  onClearFilters,
+  onFailed,
 }: {
   // The window in days, or undefined when there is no window to name.
   days?: number;
@@ -503,11 +566,18 @@ function RecentRuns({
   onOpenRun: (runId: string) => void;
   hasConnector?: boolean;
   onConnectCluster?: () => void;
+  onStartRun?: () => void;
+  // Drops every filter but the time window.
+  onClearFilters?: () => void;
+  onFailed?: (failed: boolean) => void;
 }) {
   const [runs, setRuns] = useState<RunSummary[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  useEffect(() => {
+    onFailed?.(error != null);
+  }, [error, onFailed]);
 
   const { phase, connectorId, since, includeTest, namespace, namePrefix, archived } = filter;
   const filtered = !!(phase || connectorId || namespace || namePrefix);
@@ -520,14 +590,21 @@ function RecentRuns({
         setRuns((prev) => (offset === 0 ? page : [...prev, ...page]));
         setHasMore(page.length === PAGE);
         setError(null);
+        return true;
       } catch (e) {
-        if (!poll) setError(errorText(e));
+        if (!poll) setError(listFailure(e));
+        return false;
       } finally {
         if (!poll) setLoading(false);
       }
     },
     [phase, connectorId, since, includeTest, namespace, namePrefix, archived],
   );
+
+  // Try again reloads the first page and says whether it came back.
+  const retryList = async () => {
+    return load(0);
+  };
 
   // Archived runs are pulled in once as the list opens. A connector that can't read the archive answers 501, and the list is then the live runs alone.
   const [archiveSynced, setArchiveSynced] = useState(false);
@@ -552,14 +629,23 @@ function RecentRuns({
 
   return (
     <>
-      {error && <p className="modal-error">{error}</p>}
+      {error != null && <ErrorState title="Runs didn't load" error={error} onRetry={retryList} recoverFocus=".code-header h2" />}
       {runs.length === 0 && !loading && !error && filtered ? (
-        <p className="modal-hint">
-          No {phase ? `${phase} ` : ""}runs{days ? ` in the last ${windowLabel(days)}` : ""}.
-        </p>
+        <EmptyRuns
+          heading="No runs match"
+          action={
+            onClearFilters && (
+              <button type="button" onClick={onClearFilters}>
+                Clear filters
+              </button>
+            )
+          }
+        >
+          Change or clear the filters above.
+        </EmptyRuns>
       ) : runs.length === 0 && !loading && !error ? (
-        <NoRunsYet hasConnector={hasConnector} onConnectCluster={onConnectCluster} />
-      ) : (
+        <NoRunsYet hasConnector={hasConnector} onConnectCluster={onConnectCluster} onStartRun={onStartRun} />
+      ) : error != null && runs.length === 0 ? null : (
         <>
           <p className="modal-hint">
             {days ? `Every run in the last ${windowLabel(days)}, newest first.` : "Every run, newest first."}
@@ -957,6 +1043,7 @@ function WorkflowExecutions({
   const [metrics, setMetrics] = useState<RunMetrics | null>(null);
   // Null metrics alone cannot say whether the fetch is running or gave up.
   const [metricsFailed, setMetricsFailed] = useState(false);
+  const [metricsError, setMetricsError] = useState<unknown>(null);
   const [runs, setRuns] = useState<RunSummary[]>([]);
   const [filter, setFilter] = useState<Filter>("all");
   // Asks for the test runs the server holds back; excluding them stays the default.
@@ -1009,6 +1096,20 @@ function WorkflowExecutions({
     finished.current = new Set();
   }, [workflowId, days]);
 
+  const retryMetrics = async () => {
+    try {
+      const m = await api.workflowMetrics(workflowId, days);
+      setMetrics(m);
+      setSince((s) => s ?? m.since);
+      setMetricsFailed(false);
+      setMetricsError(null);
+      return true;
+    } catch (e) {
+      setMetricsError(e);
+      return false;
+    }
+  };
+
   // Health/trend metrics over the window, and again once a run below has finished.
   useEffect(() => {
     setMetricsFailed(false);
@@ -1023,6 +1124,7 @@ function WorkflowExecutions({
       .catch((e: unknown) => {
         if (e instanceof AuthError) return;
         setMetrics(null);
+        setMetricsError(e);
         setMetricsFailed(true);
       });
   }, [workflowId, days, metricsEpoch]);
@@ -1134,6 +1236,8 @@ function WorkflowExecutions({
         <HealthHeader
           metrics={metrics}
           failed={metricsFailed}
+          error={metricsError}
+          onRetry={retryMetrics}
           days={days}
           onDays={setDays}
         />
@@ -1218,11 +1322,15 @@ function WorkflowExecutions({
 function HealthHeader({
   metrics,
   failed,
+  error,
+  onRetry,
   days,
   onDays,
 }: {
   metrics: RunMetrics | null;
   failed: boolean;
+  error?: unknown;
+  onRetry?: () => Promise<boolean>;
   days: number;
   onDays: (d: number) => void;
 }) {
@@ -1233,7 +1341,7 @@ function HealthHeader({
         <WindowSelector days={days} onDays={onDays} />
       </div>
       {!metrics ? (
-        <MetricsPlaceholder failed={failed} />
+        <MetricsPlaceholder failed={failed} error={error} onRetry={onRetry} />
       ) : (
         <>
           <div className="exec-stats">
@@ -1280,13 +1388,26 @@ function P95Stat({ metrics }: { metrics: RunMetrics }) {
 
 // Why the stat tiles are missing. A failed fetch must not leave "Loading metrics…"
 // on screen forever.
-function MetricsPlaceholder({ failed }: { failed: boolean }) {
+function MetricsPlaceholder({
+  failed,
+  error,
+  quiet,
+  onRetry,
+}: {
+  failed: boolean;
+  error?: unknown;
+  quiet?: boolean;
+  onRetry?: () => Promise<boolean>;
+}) {
   if (!failed) return <p className="modal-hint">Loading metrics…</p>;
-  return (
-    <p className="modal-error">
-      Couldn&apos;t load run metrics. Reload to try again. The runs below aren&apos;t affected.
-    </p>
-  );
+  if (quiet) return null;
+  return <ErrorState
+      compact
+      title="Run metrics didn't load"
+      error={error ?? new Error("")}
+      onRetry={onRetry}
+      recoverFocus=".code-header h2"
+    />;
 }
 
 // The metrics time-window selector (24h / 7d / 30d). Re-requests metrics with the

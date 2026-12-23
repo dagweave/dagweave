@@ -61,6 +61,12 @@
   --text-faint: #666c76;
   --accent: #2b62eb;
   --accent-hover: #1e5aff;
+  --focus-ring: var(--accent-hover);
+  --target-min: var(--sp-7);
+  --danger-text: #b91c26;
+  --warn-text: #805800;
+  --success-text: #17692f;
+  --accent-text: #2150c8;
   --accent-subtle: rgba(43, 98, 235, 0.1);
   --success: #1a7f37;
   --warn: #9a6700;
@@ -76,7 +82,12 @@
   --dot: #d3d9e3;
   --edge-data: var(--accent);
   --edge-control: var(--text-faint);
-  --minimap-mask: rgba(247, 248, 250, 0.62);
+  /* Dims the part of the graph outside the view. It was a near-white wash at 62%, which
+     faded the nodes it covers into the map's own white (1.2:1); a light-dark tint keeps
+     them at 3:1 or more. */
+  --minimap-mask: rgba(26, 29, 35, 0.1);
+  /* The main canvas map paints run state on the nodes, so its mask only frames the view. */
+  --minimap-mask-main: rgba(247, 248, 250, 0.22);
   /* Theme-independent: text on an accent fill, and the modal overlay. */
   --accent-fg: #ffffff;
   --backdrop: rgba(17, 21, 28, 0.42);
@@ -128,6 +139,11 @@
   --text-faint: #8690a5;
   --accent: #4d8dff;
   --accent-hover: #6ea3ff;
+  --focus-ring: var(--accent-hover);
+  --danger-text: #ff7b72;
+  --warn-text: #d29922;
+  --success-text: #56d364;
+  --accent-text: #6ea3ff;
   /* Dark text on the fills, because these four are lifted so they read as text
      ON the dark background, which makes them too light to carry white. White
      measured 3.20 on accent, 2.52 on accent-hover, 3.35 on danger and 2.54 on
@@ -145,7 +161,8 @@
   --shadow-node-hover: 0 2px 4px rgba(0, 0, 0, 0.55), 0 12px 28px rgba(0, 0, 0, 0.5);
   --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.6), 0 2px 10px rgba(0, 0, 0, 0.5);
   --dot: #222a38;
-  --minimap-mask: rgba(10, 12, 17, 0.6);
+  --minimap-mask: rgba(10, 12, 17, 0.3);
+  --minimap-mask-main: rgba(10, 12, 17, 0.22);
 }
 
 * {
@@ -199,7 +216,7 @@ button {
     box-shadow 0.12s ease;
 }
 
-button:hover:not(:disabled) {
+button:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--surface-3);
   border-color: var(--border-strong);
 }
@@ -210,7 +227,7 @@ button.primary {
   color: var(--accent-fg);
 }
 
-button.primary:hover:not(:disabled) {
+button.primary:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
 }
@@ -220,14 +237,25 @@ button:disabled {
   cursor: not-allowed;
 }
 
-button:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible,
-a:focus-visible {
+:where(button, input, select, textarea, a, summary, [role="button"], [tabindex]):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+/* Programmatic focus targets (a dialog's panel, the inspector) take focus without a ring. */
+:where([tabindex="-1"]):focus-visible {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-subtle);
+}
+
+/* WCAG 2.5.8: a control is at least 24px each way, unless it is inline text. */
+:where(button, [role="button"], .link-button) {
+  min-height: var(--target-min);
+  min-width: var(--target-min);
+}
+.link-button {
+  display: inline-flex;
+  align-items: center;
 }
 
 input,

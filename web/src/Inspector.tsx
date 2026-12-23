@@ -74,6 +74,8 @@ type Tab = "config" | "info" | "yaml";
 type LoopType = "none" | "withParam" | "withItems" | "withSequence";
 
 type Props = {
+  // Told when the panel is maximised, because the canvas pane under it is then not on screen.
+  onMaximizedChange?: (maximized: boolean) => void;
   selectedNode: RFNode | null;
   selectedType: NodeType | null;
   selectedSchema: RJSFSchema | null;
@@ -1503,6 +1505,10 @@ export function Inspector(props: Props) {
   const [copied, setCopied] = useState(false);
   const [filter, setFilter] = useState("");
   const [maximized, setMaximized] = useState(false);
+  const { onMaximizedChange } = props;
+  useEffect(() => {
+    onMaximizedChange?.(maximized);
+  }, [maximized, onMaximizedChange]);
   const [width, setWidth] = useState<number>(() => {
     const raw = Number(localStorage.getItem(WIDTH_KEY));
     return raw >= MIN_WIDTH && raw <= MAX_WIDTH ? raw : 340;
@@ -3806,7 +3812,7 @@ export function Inspector(props: Props) {
           ) : (
             <div className="params-rows">
               {params.map((p, i) => (
-                <div className="params-row" key={i}>
+                <div className="params-row params-row--param" key={i}>
                   <input
                     className="params-name params-name-wide"
                     value={p.name}
@@ -3819,6 +3825,23 @@ export function Inspector(props: Props) {
                       )
                     }
                   />
+                  <button
+                    className="params-remove"
+                    title="Remove parameter"
+                    aria-label="Remove parameter"
+                    onClick={(e) => {
+                      // The button unmounts with its row, so focus goes to the row
+                      // that takes its place, or to Add parameter after the last.
+                      const section = e.currentTarget.closest(".params-rows")?.parentElement;
+                      onParamsChange(params.filter((_, idx) => idx !== i));
+                      requestAnimationFrame(() => {
+                        const next = section?.querySelectorAll<HTMLElement>(".params-row--param .params-name")[i];
+                        (next ?? section?.querySelector<HTMLElement>(".insp-add-param"))?.focus();
+                      });
+                    }}
+                  >
+                    ×
+                  </button>
                   <input
                     className="params-value"
                     value={p.value ?? ""}
@@ -3860,16 +3883,7 @@ export function Inspector(props: Props) {
                       )
                     }
                   />
-                  <button
-                    className="params-remove"
-                    title="Remove parameter"
-                    onClick={() =>
-                      onParamsChange(params.filter((_, idx) => idx !== i))
-                    }
-                  >
-                    ×
-                  </button>
-                </div>
+</div>
               ))}
             </div>
           )}
