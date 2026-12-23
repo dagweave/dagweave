@@ -24,6 +24,12 @@ pkg 0.1.4 v0.1.4 bare
 expect fail "chart version without the v" scripts/release-chart.sh check "$tmp/bare/dagweave-0.1.4.tgz" v0.1.4
 pkg v0.1.4 v0.1.3 app
 expect fail "appVersion, and so the images, differ" scripts/release-chart.sh check "$tmp/app/dagweave-v0.1.4.tgz" v0.1.4
+# A chart that does not lint or render must not publish, even when its tag, version and images agree.
+cp -r charts/dagweave "$tmp/broken"
+printf 'kind: [\n' >> "$tmp/broken/templates/web.yaml"
+helm package "$tmp/broken" --version v0.1.4 --app-version v0.1.4 --destination "$tmp/bad" >/dev/null
+expect fail "chart with broken YAML" scripts/release-chart.sh check "$tmp/bad/dagweave-v0.1.4.tgz" v0.1.4
+expect pass "working tree chart packages and checks" scripts/release-chart.sh ci
 expect fail "tag with no v" env DIST="$tmp/d" scripts/release-chart.sh release 0.1.4
 expect fail "branch name as tag" env DIST="$tmp/d" scripts/release-chart.sh release main
 

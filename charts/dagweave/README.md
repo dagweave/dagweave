@@ -247,7 +247,7 @@ Send it as `Authorization: Bearer <token>`. The REST API is under `/api/v1`, for
 ## Upgrading
 
 1. Back up the database and the Secrets, as under Backups and restarts. The server applies new migrations when it starts, and they only go forward.
-2. Run the upgrade with the new chart version:
+2. Run the upgrade with the new chart version. From v0.1.5 the chart version is the release tag with its `v`, so pass `--version v0.1.5`, not `0.1.5`. Charts up to 0.1.4 have no `v`:
 
    ```sh
    helm upgrade dagweave oci://ghcr.io/dagweave/oss/dagweave --version <new chart version> \
