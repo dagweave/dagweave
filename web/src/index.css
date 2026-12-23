@@ -61,6 +61,12 @@
   --text-faint: #666c76;
   --accent: #2b62eb;
   --accent-hover: #1e5aff;
+  --focus-ring: var(--accent-hover);
+  --target-min: var(--sp-7);
+  --danger-text: #b91c26;
+  --warn-text: #805800;
+  --success-text: #17692f;
+  --accent-text: #2150c8;
   --accent-subtle: rgba(43, 98, 235, 0.1);
   --success: #1a7f37;
   --warn: #9a6700;
@@ -130,6 +136,11 @@
   --text-faint: #8690a5;
   --accent: #4d8dff;
   --accent-hover: #6ea3ff;
+  --focus-ring: var(--accent-hover);
+  --danger-text: #ff7b72;
+  --warn-text: #d29922;
+  --success-text: #56d364;
+  --accent-text: #6ea3ff;
   /* Dark text on the fills, because these four are lifted so they read as text
      ON the dark background, which makes them too light to carry white. White
      measured 3.20 on accent, 2.52 on accent-hover, 3.35 on danger and 2.54 on
@@ -223,14 +234,25 @@ button:disabled {
   cursor: not-allowed;
 }
 
-button:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible,
-a:focus-visible {
+:where(button, input, select, textarea, a, summary, [role="button"], [tabindex]):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+/* Programmatic focus targets (a dialog's panel, the inspector) take focus without a ring. */
+:where([tabindex="-1"]):focus-visible {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-subtle);
+}
+
+/* WCAG 2.5.8: a control is at least 24px each way, unless it is inline text. */
+:where(button, [role="button"], .link-button) {
+  min-height: var(--target-min);
+  min-width: var(--target-min);
+}
+.link-button {
+  display: inline-flex;
+  align-items: center;
 }
 
 input,

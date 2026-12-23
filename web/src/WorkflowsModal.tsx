@@ -8,6 +8,7 @@ import {
   type PromptRequest,
 } from "./ConfirmDialog";
 import { ShareModal } from "./ShareModal";
+import { useDialog } from "./useDialog";
 import type { WorkflowSummary } from "./types";
 import { unreadNotice } from "./unreadNotice";
 
@@ -138,6 +139,7 @@ export function WorkflowsModal({
   onSetLabels,
   onExecutions,
 }: Props) {
+  const dialog = useDialog(onClose);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
@@ -251,10 +253,17 @@ export function WorkflowsModal({
 
   return (
     <>
-    <div className="ws-overlay" onClick={onClose}>
-      <div className="ws-panel" onClick={(e) => e.stopPropagation()}>
+    <div className="ws-overlay" {...dialog.backdrop}>
+      <div
+        className="ws-panel"
+        ref={dialog.panel}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ws-title"
+      >
         <header className="ws-head">
-          <h2>Workflows</h2>
+          <h2 id="ws-title">Workflows</h2>
           <div className="ws-head-actions">
             <button className="primary" onClick={newWorkflow}>
               New workflow

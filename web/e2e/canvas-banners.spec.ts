@@ -167,7 +167,7 @@ test("dismissing the Git banner hides it across a reload until Git or the canvas
   await page.keyboard.press("Tab");
   await close.focus();
   // A keyboard user can see where focus is.
-  expect(await close.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe("none");
+  expect(await close.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none");
   await page.screenshot({ path: "../scratch-ui/canvas-banners-dismiss-focus.png", clip: { x: 0, y: 50, width: 940, height: 90 } });
   await page.keyboard.press("Enter");
   await expect(banner).toHaveCount(0);

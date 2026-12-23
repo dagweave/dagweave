@@ -7,6 +7,7 @@ import type { RJSFSchema, UiSchema } from "@rjsf/utils";
 import { validator } from "./rjsfValidator";
 import { rjsfTemplates } from "./rjsfTemplateSet";
 import type { NodeType } from "./types";
+import { useDialog } from "./useDialog";
 
 const uiSchema: UiSchema = {
   "ui:submitButtonOptions": { norender: true },
@@ -22,13 +23,14 @@ type Props = {
 // required fields before the node is committed to the canvas, so a workflow
 // never contains an unconfigured node that breaks compilation.
 export function NodeConfigDialog({ type, onCancel, onConfirm }: Props) {
+  const dialog = useDialog(onCancel);
   const schema = type.configSchema as RJSFSchema;
   const [formData, setFormData] = useState<Record<string, unknown>>({});
   const valid = validator.validateFormData(formData, schema).errors.length === 0;
 
   return (
-    <div className="modal-backdrop" onClick={onCancel}>
-      <div className="modal node-config" onClick={(e) => e.stopPropagation()}>
+    <div className="modal-backdrop" {...dialog.backdrop}>
+      <div className="modal node-config" ref={dialog.panel} tabIndex={-1} role="dialog" aria-modal="true">
         <h2>Configure {type.label}</h2>
         <p className="params-hint">
           Fill in the required fields to add this step.

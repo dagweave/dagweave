@@ -1,0 +1,108 @@
+import { test, expect, type Locator, type Page } from "@playwright/test";
+import { VIEWPORTS, openEditor, prepare } from "./a11y-helpers";
+
+// F14: a workflow parameter's row is two fixed lines (name, value, remove / Required,
+// description), and Required is a 24px target whose box and word share a centre line.
+
+async function oneParam(page: Page): Promise<Locator> {
+  await openEditor(page);
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Workflow settings", exact: true }).click();
+  const section = page
+    .locator(".insp-section")
+    .filter({ has: page.locator(".insp-section-title", { hasText: /^Parameters$/ }) });
+  await section.getByRole("button", { name: "Add parameter", exact: true }).click();
+  const row = section.locator(".params-row").first();
+  await expect(row.locator(".params-required")).toBeVisible();
+  return row;
+}
+
+const rect = (l: Locator) =>
+  l.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { x: r.x, y: r.y, w: r.width, h: r.height, right: r.right };
+  });
+
+for (const vp of VIEWPORTS) {
+  test.describe(`${vp.width}x${vp.height}`, () => {
+    test.beforeEach(async ({ page }) => {
+      await prepare(page, "light", vp);
+    });
+
+    test("sizes: inputs 31 high, checkbox 16, label and remove 24", async ({ page }) => {
+      const row = await oneParam(page);
+      for (const sel of [".params-name", ".params-desc"]) {
+        expect((await rect(row.locator(sel))).h, sel).toBeCloseTo(31, 0);
+      }
+      expect((await rect(row.locator("input").nth(1))).h).toBeCloseTo(31, 0);
+      const box = await rect(row.getByRole("checkbox", { name: "Required" }));
+      expect([box.w, box.h]).toEqual([16, 16]);
+      expect((await rect(row.locator(".params-required"))).h).toBeGreaterThanOrEqual(24);
+      const rm = await rect(row.getByRole("button", { name: "Remove parameter" }));
+      expect([rm.w, rm.h]).toEqual([24, 24]);
+      const text = await row.locator(".params-required").evaluate((label) => {
+        const walker = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
+        const n = walker.nextNode();
+        const range = document.createRange();
+        range.selectNodeContents(n!);
+        const r = range.getBoundingClientRect();
+        return r.top + r.height / 2;
+      });
+      expect(Math.abs(box.y + box.h / 2 - text), JSON.stringify({ box, text, label: await rect(row.locator(".params-required")), cs: await row.locator(".params-required").evaluate((l) => { const c = getComputedStyle(l); return [c.display, c.alignItems, c.lineHeight, c.paddingTop, c.height]; }) })).toBeLessThanOrEqual(1);
+    });
+
+    test("layout: two lines, aligned, no overflow even with a long name", async ({ page }) => {
+      const row = await oneParam(page);
+      await row.locator(".params-name").fill("n".repeat(60));
+      const name = await rect(row.locator(".params-name"));
+      const value = await rect(row.locator("input").nth(1));
+      const req = await rect(row.locator(".params-required"));
+      const desc = await rect(row.locator(".params-desc"));
+      expect(name.y).toBe(value.y);
+      expect(Math.abs(req.y + req.h / 2 - (desc.y + desc.h / 2)), JSON.stringify({ req, desc })).toBeLessThanOrEqual(1);
+      // The description spans the value and remove columns, so it ends where Remove ends.
+      const rm = await rect(row.getByRole("button", { name: "Remove parameter" }));
+      expect(Math.abs(desc.right - rm.right)).toBeLessThanOrEqual(1);
+      expect(Math.abs(value.right - rm.x)).toBeGreaterThan(0);
+      // Visual lines: the controls' vertical centres, grouped within 3px. The checkbox is part of its label.
+      const tops = await row.evaluate((el) => {
+        const centres = [...el.querySelectorAll(":scope > input, :scope > button, :scope > label")]
+          .map((c) => { const r = c.getBoundingClientRect(); return r.top + r.height / 2; })
+          .sort((a, b) => a - b);
+        return centres.filter((c, i) => i === 0 || c - centres[i - 1] > 3).length;
+      });
+      expect(tops).toBe(2);
+      expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    });
+
+    test("keyboard: the word toggles it, Space toggles it, DOM order is visual order", async ({ page }) => {
+      const row = await oneParam(page);
+      const check = row.getByRole("checkbox", { name: "Required" });
+      await row.locator(".params-required").getByText("Required").click();
+      await expect(check).toBeChecked();
+      await check.focus();
+      await page.keyboard.press("Space");
+      await expect(check).not.toBeChecked();
+      const order = await row.evaluate((el) =>
+        [...el.querySelectorAll("input, button")].map((c) =>
+          c.classList.contains("params-name") ? "name"
+          : c.classList.contains("params-desc") ? "description"
+          : c.getAttribute("type") === "checkbox" ? "required"
+          : (c.getAttribute("aria-label") ?? "").startsWith("Remove") ? "remove"
+          : "default",
+        ),
+      );
+      expect(order).toEqual(["name", "default", "remove", "required", "description"]);
+    });
+
+    test("other parameter rows keep their flex layout", async ({ page }) => {
+      await openEditor(page);
+      await page.getByRole("button", { name: "Settings" }).click();
+      await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Workflow settings", exact: true }).click();
+      const displays = await page.$$eval(".params-row:not(:has(.params-required))", (els) =>
+        els.map((e) => getComputedStyle(e).display),
+      );
+      for (const d of displays) expect(d).toBe("flex");
+    });
+  });
+}

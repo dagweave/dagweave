@@ -148,7 +148,9 @@ button.tb-runs-badge {
 
 .status-dismiss {
   flex: none;
-  padding: 0 var(--sp-1);
+  width: var(--target-min);
+  height: var(--target-min);
+  padding: 0;
   border: none;
   background: none;
   color: inherit;
@@ -172,13 +174,26 @@ button.tb-runs-badge {
 }
 
 .theme-toggle button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 24px;
+  min-width: 0;
   border: none;
   background: transparent;
   color: var(--text-muted);
-  padding: 2px 7px;
+  padding: 0;
   border-radius: 3px;
-  font-size: var(--fs-md);
-  line-height: 1;
+}
+.theme-toggle button svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .theme-toggle button:hover:not(:disabled) {
@@ -186,14 +201,17 @@ button.tb-runs-badge {
   color: var(--text);
 }
 
-.theme-toggle button.active {
-  background: var(--surface-3);
-  color: var(--text);
+.theme-toggle button.active,
+.theme-toggle button.active:hover:not(:disabled) {
+  background: var(--text);
+  color: var(--surface);
+}
+@media (forced-colors: active) {
+  .theme-toggle button.active {
+    border: 1px solid CanvasText;
+  }
 }
 
-.theme-toggle button:focus-visible {
-  box-shadow: 0 0 0 2px var(--accent-subtle);
-}
 
 /* ============================================================
    Body layout
@@ -302,6 +320,7 @@ button.tb-runs-badge {
 }
 
 .react-flow__controls-button {
+  box-sizing: border-box;
   width: 30px;
   height: 30px;
   background: var(--surface);
@@ -400,10 +419,10 @@ button.tb-runs-badge {
 /* Delete affordance: shown on hover or when selected. */
 .wf-node-delete {
   position: absolute;
-  top: -9px;
-  right: -9px;
-  width: 18px;
-  height: 18px;
+  top: -12px;
+  right: -12px;
+  width: var(--target-min);
+  height: var(--target-min);
   padding: 0;
   display: none;
   align-items: center;
@@ -473,7 +492,7 @@ button.tb-runs-badge {
   align-items: center;
   gap: var(--sp-2);
   font-size: var(--fs-xs);
-  color: var(--text-faint);
+  color: var(--text-muted);
   font-family: var(--font-mono);
   letter-spacing: 0.01em;
   overflow: hidden;
@@ -715,7 +734,9 @@ button.tb-runs-badge {
 }
 .run-error-dismiss {
   margin-left: var(--sp-2);
-  padding: 0 var(--sp-2);
+  width: var(--target-min);
+  height: var(--target-min);
+  padding: 0;
   background: transparent;
   border: none;
   color: var(--text-muted);
@@ -1270,6 +1291,13 @@ button.tb-runs-badge {
   background: transparent;
   padding: var(--sp-5);
   cursor: pointer;
+}
+
+.insp-section-head:focus-visible,
+.inspector .tabs button:focus-visible,
+.react-flow__controls .react-flow__controls-button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 
 .insp-section-head:hover {
@@ -3575,6 +3603,7 @@ button.tb-runs-badge {
 .rtl-filter {
   flex: 0 1 14rem;
   min-width: 8rem;
+  min-height: var(--target-min);
   font-size: var(--fs-xs);
   padding: 2px var(--sp-3);
 }
@@ -6963,14 +6992,56 @@ button.workspace-meta {
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
+  min-height: var(--target-min);
   color: var(--text-muted);
   font-size: var(--fs-xs);
   white-space: nowrap;
 }
 
-.params-required input {
+.params-required input[type="checkbox"] {
   margin: 0;
+  width: 16px;
+  height: 16px;
+}
+
+/* A workflow parameter: name, value and remove on one line, Required and the
+   description under them. The remove button is last in the first line in the DOM
+   order too, so Tab runs in reading order. */
+.params-row--param {
+  display: grid;
+  grid-template-columns: minmax(20ch, 1.7fr) minmax(0, 1fr) var(--target-min);
+  grid-template-areas:
+    "name value remove"
+    "req desc desc";
+  grid-template-rows: auto auto;
+  align-content: start;
+  align-items: center;
+  gap: var(--sp-4);
+}
+.params-row--param .params-name { grid-area: name; }
+.params-row--param .params-value { grid-area: value; }
+.params-row--param .params-remove { grid-area: remove; align-self: center; }
+.params-row--param .params-required {
+  grid-area: req;
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  align-self: start;
+  min-height: 31px;
+}
+.params-row--param .params-desc { grid-area: desc; }
+.params-row--param input:not([type="checkbox"]) { width: 100%; box-sizing: border-box; margin: 0; }
+.params-row--param > .raw-detail,
+.params-row--param > .foreach-hint { grid-column: 1 / -1; }
+.params-row--param .params-name,
+.params-row--param .params-value {
+  flex: none;
+  min-width: 0;
+}
+.params-row--param .params-desc {
+  min-width: 0;
+  align-self: start;
 }
 
 /* A step's argument: its name and remove on one line, the value under them. */
@@ -7019,7 +7090,8 @@ button.workspace-meta {
 
 .params-remove {
   flex-shrink: 0;
-  width: 24px;
+  width: var(--target-min);
+  height: var(--target-min);
   padding: 0;
   color: var(--text-muted);
 }
@@ -7199,8 +7271,8 @@ button.workspace-meta {
   cursor: pointer;
   font-size: var(--fs-md);
   line-height: 1;
-  width: 24px;
-  height: 24px;
+  width: var(--target-min);
+  height: var(--target-min);
   padding: 0;
   border-radius: var(--r-md);
 }
@@ -7437,6 +7509,11 @@ button.workspace-meta {
   --accent-subtle: rgba(77, 141, 255, 0.15);
   --accent-fg: #ffffff;
   --danger: #f85149;
+  --focus-ring: var(--accent-hover);
+  --danger-text: #ff7b72;
+  --warn-text: #d29922;
+  --success-text: #56d364;
+  --accent-text: #6ea3ff;
   --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.55);
   /* Give the (undefined-in-app) --radius a value so the GitHub button rounds. */
   --radius: var(--r-md);
@@ -7791,10 +7868,10 @@ button.workspace-meta {
 .wf-node-add {
   position: absolute;
   left: 50%;
-  bottom: -13px;
+  bottom: -15px;
   transform: translateX(-50%);
-  width: 20px;
-  height: 20px;
+  width: var(--target-min);
+  height: var(--target-min);
   padding: 0;
   display: none;
   align-items: center;
@@ -8138,6 +8215,7 @@ button.workspace-meta {
   box-shadow: none;
 }
 .tb-cta-caret {
+  align-self: stretch;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -8373,7 +8451,7 @@ button.workspace-meta {
   white-space: nowrap;
 }
 .crr-close {
-  padding: 2px var(--sp-4);
+  padding: 0 var(--sp-4);
   line-height: 1;
   color: var(--text-muted);
 }
@@ -8388,12 +8466,14 @@ button.workspace-meta {
   font-size: var(--fs-sm);
 }
 .crr-cause-mark {
-  color: var(--danger);
+  color: var(--danger-text);
   font-weight: 700;
 }
 .crr-cause-node {
-  color: var(--danger);
+  color: var(--danger-text);
   font-family: var(--font-mono);
+  display: inline-flex;
+  align-items: center;
 }
 .crr-cause-msg {
   color: var(--text-muted);
@@ -8416,7 +8496,7 @@ button.workspace-meta {
 }
 .crr-degraded {
   font-size: var(--fs-xs);
-  color: var(--warn);
+  color: var(--warn-text);
 }
 .crr-queue {
   padding-top: var(--sp-3);
@@ -8428,7 +8508,9 @@ button.workspace-meta {
 /* ---- Canvas nodes tinted by live phase ------------------------------- */
 /* While a run streams, un-reached nodes recede so the active ones stand out. */
 .canvas-running .wf-node.wf-node-waiting {
-  opacity: 0.55;
+  border-style: dashed;
+  border-color: var(--border-strong);
+  background: var(--surface-3);
 }
 
 .wf-node[data-run-phase] {
@@ -8447,7 +8529,7 @@ button.workspace-meta {
 }
 .wf-node[data-run-phase="RUNNING"] {
   border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 16%, var(--surface-2));
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
   box-shadow:
     0 0 0 1px var(--accent),
     0 0 16px var(--accent-subtle),
@@ -8455,7 +8537,7 @@ button.workspace-meta {
 }
 .wf-node[data-run-phase="SUCCEEDED"] {
   border-color: var(--success);
-  background: color-mix(in srgb, var(--success) 15%, var(--surface-2));
+  background: color-mix(in srgb, var(--success) 12%, var(--surface-2));
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--success) 60%, transparent),
     var(--shadow-node);
@@ -8463,7 +8545,7 @@ button.workspace-meta {
 .wf-node[data-run-phase="FAILED"],
 .wf-node[data-run-phase="ERROR"] {
   border-color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 18%, var(--surface-2));
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface-2));
   box-shadow:
     0 0 0 1px var(--danger),
     0 0 18px color-mix(in srgb, var(--danger) 30%, transparent),
@@ -8505,8 +8587,8 @@ button.workspace-meta {
   margin: 0 var(--sp-5) var(--sp-4);
   padding: var(--sp-2) var(--sp-3);
   border-radius: var(--r-sm);
-  background: color-mix(in srgb, var(--danger) 15%, var(--surface-2));
-  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface-2));
+  color: var(--danger-text);
   font-size: var(--fs-xs);
   min-width: 0;
 }
@@ -8542,17 +8624,17 @@ button.workspace-meta {
   background: currentColor;
 }
 .wf-node-run.phase-RUNNING {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .wf-node-run.phase-SUCCEEDED {
-  color: var(--success);
+  color: var(--success-text);
 }
 .wf-node-run.phase-FAILED,
 .wf-node-run.phase-ERROR {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 .wf-node-run.phase-PENDING {
-  color: var(--warn);
+  color: var(--warn-text);
 }
 .wf-node-run-phase {
   font-weight: 600;

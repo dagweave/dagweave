@@ -3812,7 +3812,7 @@ export function Inspector(props: Props) {
           ) : (
             <div className="params-rows">
               {params.map((p, i) => (
-                <div className="params-row" key={i}>
+                <div className="params-row params-row--param" key={i}>
                   <input
                     className="params-name params-name-wide"
                     value={p.name}
@@ -3838,6 +3838,16 @@ export function Inspector(props: Props) {
                       )
                     }
                   />
+                  <button
+                    className="params-remove"
+                    title="Remove parameter"
+                    aria-label="Remove parameter"
+                    onClick={() =>
+                      onParamsChange(params.filter((_, idx) => idx !== i))
+                    }
+                  >
+                    ×
+                  </button>
                   <label className="params-required" title="No default, so every run has to supply this">
                     <input
                       type="checkbox"
@@ -3866,16 +3876,7 @@ export function Inspector(props: Props) {
                       )
                     }
                   />
-                  <button
-                    className="params-remove"
-                    title="Remove parameter"
-                    onClick={() =>
-                      onParamsChange(params.filter((_, idx) => idx !== i))
-                    }
-                  >
-                    ×
-                  </button>
-                </div>
+</div>
               ))}
             </div>
           )}
