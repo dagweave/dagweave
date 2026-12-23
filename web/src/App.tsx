@@ -3261,35 +3261,6 @@ export function FlowEditor({
           <div
             className={`canvas-wrap${runActive ? " canvas-running" : ""}`}
           >
-            {drillStack.length > 0 && (
-              <nav className="drill-crumbs" aria-label="Subflow breadcrumb">
-                <button className="drill-crumb" onClick={() => drillTo(0)}>
-                  {name || "Workflow"}
-                </button>
-                {drillStack.map((f, i) => {
-                  const sub = f.nodes.find((n) => n.id === f.nodeId);
-                  const label = stepDisplayName(sub?.id, sub?.data, "subflow");
-                  const depth = i + 1;
-                  const isLast = depth === drillStack.length;
-                  return (
-                    <span key={f.nodeId + i} className="drill-crumb-item">
-                      <span className="drill-crumb-sep">›</span>
-                      {isLast ? (
-                        <span className="drill-crumb current">{label} ↗</span>
-                      ) : (
-                        <button
-                          className="drill-crumb"
-                          onClick={() => drillTo(depth)}
-                        >
-                          {label} ↗
-                        </button>
-                      )}
-                    </span>
-                  );
-                })}
-              </nav>
-            )}
-
             {/* Nothing closes the canvas, so its fallback hands the workflow back and has no Close. */}
             {/* Keyed on the swap rather than the id: an unsaved workflow gains its id mid-edit and would remount the canvas under the user. */}
             <ErrorBoundary
@@ -3437,69 +3408,39 @@ export function FlowEditor({
               </div>
             )}
 
-            {/* Inline validity affordance: a persistent,
-                low-key marker whenever the live canvas is invalid (a structural
-                compile error, or a step missing a schema-required field),
-                and not only on Run-click. Clicking it reveals the specific problem
-                (which step, which field) in the run-error banner below; while that
-                banner is up the marker steps aside so the two never stack. */}
-            {validityError && !runError && (
-              <button
-                type="button"
-                className="canvas-validity"
-                onClick={() => {
-                  setRunError(validityError);
-                  setRunErrorFromValidity(true);
-                  setRunErrorAsked(true);
-                }}
-                title="Show what needs fixing"
-              >
-                <span className="canvas-validity-mark" aria-hidden="true">
-                  !
-                </span>
-                This workflow has an error
-              </button>
-            )}
-
-            {draftError && (
-              <div className="draft-error-banner" role="alert">
-                <span className="draft-error-mark" aria-hidden="true">
-                  !
-                </span>
-                <div className="draft-error-body">
-                  <strong>Couldn&apos;t reopen your last draft</strong>
-                  <div className="draft-error-msg">
-                    It&apos;s still saved in this browser, so you can download it or
-                    try again.
-                  </div>
-                  <div className="draft-error-msg">{draftError}</div>
-                  <div className="draft-error-actions">
-                    <button onClick={downloadHeldDraft}>Download draft</button>
-                    <button onClick={retryHeldDraft}>Try opening it again</button>
-                  </div>
-                </div>
-                <button
-                  className="draft-error-dismiss"
-                  onClick={() => setDraftError(null)}
-                  aria-label="Dismiss"
-                  title="Dismiss"
-                >
-                  ×
+            {/* Everything that floats over the top middle of the canvas lives in one flow
+                column, so a Git banner, a run rail and an error stack instead of painting over
+                each other. Each keeps its own look; the column only places them. Top to bottom:
+                where you are (crumbs), what blocks your work (conflict, draft, validity, run
+                error), the live run, then where the file comes from (Git). */}
+            <div className="canvas-banners">
+            {drillStack.length > 0 && (
+              <nav className="drill-crumbs" aria-label="Subflow breadcrumb">
+                <button className="drill-crumb" onClick={() => drillTo(0)}>
+                  {name || "Workflow"}
                 </button>
-              </div>
-            )}
-
-            {linked && (
-              <GitLinkBanner
-                link={linked}
-                openedHash={gitOpenedHash}
-                edited={gitEdited}
-                onReload={() => void onLoad(linked.workflowId)}
-                onPush={() => setShowPublish(true)}
-                onUnlink={onUnlinkGit}
-                pushed={gitPushed}
-                loadChanges={loadGitChanges}
-              />
+                {drillStack.map((f, i) => {
+                  const sub = f.nodes.find((n) => n.id === f.nodeId);
+                  const label = stepDisplayName(sub?.id, sub?.data, "subflow");
+                  const depth = i + 1;
+                  const isLast = depth === drillStack.length;
+                  return (
+                    <span key={f.nodeId + i} className="drill-crumb-item">
+                      <span className="drill-crumb-sep">›</span>
+                      {isLast ? (
+                        <span className="drill-crumb current">{label} ↗</span>
+                      ) : (
+                        <button
+                          className="drill-crumb"
+                          onClick={() => drillTo(depth)}
+                        >
+                          {label} ↗
+                        </button>
+                      )}
+                    </span>
+                  );
+                })}
+              </nav>
             )}
 
             {saveConflict && (
@@ -3530,25 +3471,56 @@ export function FlowEditor({
               </div>
             )}
 
-            {lastDeleted && lastDeleted.at === `${canvasGen}:${drillStack.length}` && (
-              <div className="undo-toast" role="status">
-                <span>
-                  {lastDeleted.nodes.length === 1
-                    ? `Deleted ${stepDisplayName(lastDeleted.nodes[0].id, lastDeleted.nodes[0].data, "step")}.`
-                    : `Deleted ${lastDeleted.nodes.length} steps.`}
+            {draftError && (
+              <div className="draft-error-banner" role="alert">
+                <span className="draft-error-mark" aria-hidden="true">
+                  !
                 </span>
-                <button onClick={undoDelete} title="Undo (Ctrl+Z)">
-                  Undo
-                </button>
+                <div className="draft-error-body">
+                  <strong>Couldn&apos;t reopen your last draft</strong>
+                  <div className="draft-error-msg">
+                    It&apos;s still saved in this browser, so you can download it or
+                    try again.
+                  </div>
+                  <div className="draft-error-msg">{draftError}</div>
+                  <div className="draft-error-actions">
+                    <button onClick={downloadHeldDraft}>Download draft</button>
+                    <button onClick={retryHeldDraft}>Try opening it again</button>
+                  </div>
+                </div>
                 <button
-                  className="undo-toast-dismiss"
-                  onClick={() => setLastDeleted(null)}
+                  className="draft-error-dismiss"
+                  onClick={() => setDraftError(null)}
                   aria-label="Dismiss"
                   title="Dismiss"
                 >
                   ×
                 </button>
               </div>
+            )}
+
+            {/* Inline validity affordance: a persistent,
+                low-key marker whenever the live canvas is invalid (a structural
+                compile error, or a step missing a schema-required field),
+                and not only on Run-click. Clicking it reveals the specific problem
+                (which step, which field) in the run-error banner below; while that
+                banner is up the marker steps aside so the two never stack. */}
+            {validityError && !runError && (
+              <button
+                type="button"
+                className="canvas-validity"
+                onClick={() => {
+                  setRunError(validityError);
+                  setRunErrorFromValidity(true);
+                  setRunErrorAsked(true);
+                }}
+                title="Show what needs fixing"
+              >
+                <span className="canvas-validity-mark" aria-hidden="true">
+                  !
+                </span>
+                This workflow has an error
+              </button>
             )}
 
             {runError && (
@@ -3616,6 +3588,43 @@ export function FlowEditor({
                 }
               />
               </ErrorBoundary>
+            )}
+
+            {linked && (
+              <GitLinkBanner
+                link={linked}
+                openedHash={gitOpenedHash}
+                edited={gitEdited}
+                onReload={() => void onLoad(linked.workflowId)}
+                onPush={() => setShowPublish(true)}
+                onUnlink={onUnlinkGit}
+                pushed={gitPushed}
+                loadChanges={loadGitChanges}
+              />
+            )}
+
+
+            </div>
+
+            {lastDeleted && lastDeleted.at === `${canvasGen}:${drillStack.length}` && (
+              <div className="undo-toast" role="status">
+                <span>
+                  {lastDeleted.nodes.length === 1
+                    ? `Deleted ${stepDisplayName(lastDeleted.nodes[0].id, lastDeleted.nodes[0].data, "step")}.`
+                    : `Deleted ${lastDeleted.nodes.length} steps.`}
+                </span>
+                <button onClick={undoDelete} title="Undo (Ctrl+Z)">
+                  Undo
+                </button>
+                <button
+                  className="undo-toast-dismiss"
+                  onClick={() => setLastDeleted(null)}
+                  aria-label="Dismiss"
+                  title="Dismiss"
+                >
+                  ×
+                </button>
+              </div>
             )}
 
             {showTestPanel && (

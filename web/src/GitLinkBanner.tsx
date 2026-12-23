@@ -22,20 +22,67 @@ type Props = {
   loadChanges: () => Promise<{ before: string; after: string; legend: string }>;
 };
 
+// What the author dismissed the banner at, per workflow, so a reload keeps it away.
+const dismissKey = (workflowId: string) => `dagweave:git-link-dismissed:${workflowId}`;
+const readDismissed = (workflowId: string) => {
+  try {
+    return localStorage.getItem(dismissKey(workflowId));
+  } catch {
+    return null;
+  }
+};
+
 // The line above a canvas whose workflow comes from Git.
 export function GitLinkBanner({ link, openedHash, edited, pushed, onReload, onPush, onUnlink, loadChanges }: Props) {
   const [showChanges, setShowChanges] = useState(false);
+  const [dismissedAt, setDismissedAt] = useState(() => readDismissed(link.workflowId));
   const ahead = link.state === "ok" && link.contentHash !== openedHash;
   // A merge changes the file, and the pull request line goes with it.
   const prOpen = !!link.pullRequest && link.pullRequestHash === link.contentHash;
+  // The banner stays away only while nothing it says has changed: a new commit read, a file that
+  // went missing or unreadable, or edits on the canvas that Git hasn't got. A missing or
+  // unreadable file is never dismissable, since the author has to act on it.
+  const unpushed = edited && !pushed;
+  const stateNow = `${link.sha}|${link.contentHash}|${link.state}|${unpushed}`;
+  const dismiss = () => {
+    try {
+      localStorage.setItem(dismissKey(link.workflowId), stateNow);
+    } catch {
+      // Storage refused: it hides for this visit and comes back on reload.
+    }
+    setDismissedAt(stateNow);
+  };
+  const restore = () => {
+    try {
+      localStorage.removeItem(dismissKey(link.workflowId));
+    } catch {
+      // Nothing was stored, so there is nothing to clear.
+    }
+    setDismissedAt(null);
+  };
+  // Put away, it leaves a one-line chip: Unlink and the Git notes live only here.
+  if (link.state === "ok" && dismissedAt === stateNow) {
+    return (
+      <button className="git-link-chip" data-testid="git-link-chip" onClick={restore} title="Show the Git banner">
+        From Git · {link.path} · Show
+      </button>
+    );
+  }
   return (
-    <div className="git-link-banner" role="status" data-testid="git-link">
+    <div className="git-link-banner" role="status" data-testid="git-link" data-attention={link.state === "ok" ? undefined : ""}>
       <div className="git-link-where">
-        From Git:{" "}
-        <a href={gitFileUrl(link.repo, link.sha, link.path)} target="_blank" rel="noreferrer">
-          {link.repo} · {link.path}
-        </a>{" "}
-        on {link.ref} at <code>{shortSha(link.sha)}</code>
+        <span>
+          From Git:{" "}
+          <a href={gitFileUrl(link.repo, link.sha, link.path)} target="_blank" rel="noreferrer">
+            {link.repo} · {link.path}
+          </a>{" "}
+          on {link.ref} at <code>{shortSha(link.sha)}</code>
+        </span>
+        {link.state === "ok" && (
+          <button className="git-link-dismiss" onClick={dismiss} aria-label="Dismiss the Git banner" title="Dismiss until Git or the canvas changes">
+            ×
+          </button>
+        )}
       </div>
       {link.state === "missing" && (
         <div className="git-link-note">
