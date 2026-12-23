@@ -25,7 +25,8 @@ make security   # govulncheck ./...  +  npm audit --audit-level=high (web/)
 - `make security-go` and `make security-web` run one half each. `scripts/security-scan.sh`
   does the work.
 - The scan is not part of `make check`, because new advisories fail it without any change in
-  this repo. It is part of `make preflight`.
+  this repo. It is part of `make preflight`, and CI runs it as its own `security` job in
+  `.github/workflows/check.yml`, so a new advisory shows there as a red job on its own.
 - The nix dev shell ships go and node but not govulncheck or jq, so the script falls back to
   nixpkgs for those two.
 
