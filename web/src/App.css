@@ -8380,6 +8380,22 @@ button.workspace-meta {
   border-bottom-left-radius: 0;
   border-left: 1px solid var(--accent-hover);
 }
+/* Run blocked or invalid: the caret takes the same neutral face, so the split button reads as one control. */
+.tb-cta:has(> .tb-cta-main[aria-disabled="true"]) > .tb-cta-caret.primary,
+.tb-cta:has(> .tb-cta-main[aria-disabled="true"]) > .tb-cta-caret.primary:hover {
+  background: var(--surface-3);
+  border: 1px dashed var(--text-faint);
+  border-left-width: 0;
+  color: var(--text-muted);
+  box-shadow: none;
+}
+.tb-cta:has(> .tb-cta-main.invalid) > .tb-cta-caret.primary,
+.tb-cta:has(> .tb-cta-main.invalid) > .tb-cta-caret.primary:hover {
+  background: var(--surface-3);
+  border-color: var(--border);
+  color: var(--text-muted);
+  box-shadow: none;
+}
 
 /* Autosave state beside the name. */
 .tb-save {
