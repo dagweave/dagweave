@@ -7010,11 +7010,16 @@ button.workspace-meta {
    order too, so Tab runs in reading order. */
 .params-row--param {
   display: grid;
-  grid-template-columns: minmax(20ch, 1.7fr) minmax(0, 1fr) var(--target-min);
+  /* Three lines, so no field is squeezed: at the 340px inspector the row is 281px wide,
+     and name + value + remove on one line left the default value 75px and the
+     description 115px (placeholders cut to "default v"). Now the name and the
+     description are the full width, and the default value is 3/5 of it. */
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) var(--target-min);
   grid-template-areas:
-    "name value remove"
-    "req desc desc";
-  grid-template-rows: auto auto;
+    "name name remove"
+    "value req req"
+    "desc desc desc";
+  grid-template-rows: auto auto auto;
   align-content: start;
   align-items: center;
   gap: var(--sp-4);
@@ -7027,7 +7032,8 @@ button.workspace-meta {
   display: inline-flex;
   align-items: center;
   justify-self: start;
-  align-self: start;
+  align-self: center;
+  margin: 0;
   min-height: 31px;
 }
 .params-row--param .params-desc { grid-area: desc; }
@@ -7868,10 +7874,12 @@ button.workspace-meta {
 .wf-node-add {
   position: absolute;
   left: 50%;
-  bottom: -15px;
+  bottom: -17px;
   transform: translateX(-50%);
-  width: var(--target-min);
-  height: var(--target-min);
+  /* Fit-view shrinks a long run to about 0.95 on screen, and a 24px button came out at
+     22.8px there; 28px stays 24 or more down to a zoom of 0.86. */
+  width: 28px;
+  height: 28px;
   padding: 0;
   display: none;
   align-items: center;

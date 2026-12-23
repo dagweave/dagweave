@@ -82,7 +82,10 @@
   --dot: #d3d9e3;
   --edge-data: var(--accent);
   --edge-control: var(--text-faint);
-  --minimap-mask: rgba(247, 248, 250, 0.62);
+  /* Dims the part of the graph outside the view. It was a near-white wash at 62%, which
+     faded the nodes it covers into the map's own white (1.2:1); a light-dark tint keeps
+     them at 3:1 or more. */
+  --minimap-mask: rgba(26, 29, 35, 0.1);
   /* The main canvas map paints run state on the nodes, so its mask only frames the view. */
   --minimap-mask-main: rgba(247, 248, 250, 0.22);
   /* Theme-independent: text on an accent fill, and the modal overlay. */
@@ -158,7 +161,7 @@
   --shadow-node-hover: 0 2px 4px rgba(0, 0, 0, 0.55), 0 12px 28px rgba(0, 0, 0, 0.5);
   --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.6), 0 2px 10px rgba(0, 0, 0, 0.5);
   --dot: #222a38;
-  --minimap-mask: rgba(10, 12, 17, 0.6);
+  --minimap-mask: rgba(10, 12, 17, 0.3);
   --minimap-mask-main: rgba(10, 12, 17, 0.22);
 }
 

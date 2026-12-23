@@ -51,27 +51,32 @@ for (const vp of VIEWPORTS) {
       expect(Math.abs(box.y + box.h / 2 - text), JSON.stringify({ box, text, label: await rect(row.locator(".params-required")), cs: await row.locator(".params-required").evaluate((l) => { const c = getComputedStyle(l); return [c.display, c.alignItems, c.lineHeight, c.paddingTop, c.height]; }) })).toBeLessThanOrEqual(1);
     });
 
-    test("layout: two lines, aligned, no overflow even with a long name", async ({ page }) => {
+    test("layout: three lines, every field wide enough to read, no overflow even with a long name", async ({ page }) => {
       const row = await oneParam(page);
       await row.locator(".params-name").fill("n".repeat(60));
       const name = await rect(row.locator(".params-name"));
       const value = await rect(row.locator("input").nth(1));
       const req = await rect(row.locator(".params-required"));
       const desc = await rect(row.locator(".params-desc"));
-      expect(name.y).toBe(value.y);
-      expect(Math.abs(req.y + req.h / 2 - (desc.y + desc.h / 2)), JSON.stringify({ req, desc })).toBeLessThanOrEqual(1);
-      // The description spans the value and remove columns, so it ends where Remove ends.
       const rm = await rect(row.getByRole("button", { name: "Remove parameter" }));
+      // Line 1: name and Remove. Line 2: default value and Required. Line 3: description.
+      expect(Math.abs(name.y + name.h / 2 - (rm.y + rm.h / 2))).toBeLessThanOrEqual(1);
+      expect(Math.abs(value.y + value.h / 2 - (req.y + req.h / 2)), JSON.stringify({ value, req })).toBeLessThanOrEqual(1);
+      expect(value.y).toBeGreaterThan(name.y + name.h - 1);
+      expect(desc.y).toBeGreaterThan(value.y + value.h - 1);
+      // The user problem: no field is squeezed, and the description is as wide as the name plus Remove.
+      expect(value.w, "default value").toBeGreaterThanOrEqual(110);
+      expect(name.w, "name").toBeGreaterThanOrEqual(110);
+      expect(Math.abs(desc.x - name.x)).toBeLessThanOrEqual(1);
       expect(Math.abs(desc.right - rm.right)).toBeLessThanOrEqual(1);
-      expect(Math.abs(value.right - rm.x)).toBeGreaterThan(0);
-      // Visual lines: the controls' vertical centres, grouped within 3px. The checkbox is part of its label.
+      expect(desc.w, "description").toBeGreaterThanOrEqual(name.w);
       const tops = await row.evaluate((el) => {
         const centres = [...el.querySelectorAll(":scope > input, :scope > button, :scope > label")]
           .map((c) => { const r = c.getBoundingClientRect(); return r.top + r.height / 2; })
           .sort((a, b) => a - b);
         return centres.filter((c, i) => i === 0 || c - centres[i - 1] > 3).length;
       });
-      expect(tops).toBe(2);
+      expect(tops).toBe(3);
       expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     });
 
@@ -92,7 +97,7 @@ for (const vp of VIEWPORTS) {
           : "default",
         ),
       );
-      expect(order).toEqual(["name", "default", "remove", "required", "description"]);
+      expect(order).toEqual(["name", "remove", "default", "required", "description"]);
     });
 
     test("other parameter rows keep their flex layout", async ({ page }) => {

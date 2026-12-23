@@ -3825,19 +3825,6 @@ export function Inspector(props: Props) {
                       )
                     }
                   />
-                  <input
-                    className="params-value"
-                    value={p.value ?? ""}
-                    disabled={p.value === undefined}
-                    placeholder={p.value === undefined ? "required at run time" : "default value"}
-                    onChange={(e) =>
-                      onParamsChange(
-                        params.map((x, idx) =>
-                          idx === i ? { ...x, value: e.target.value } : x,
-                        ),
-                      )
-                    }
-                  />
                   <button
                     className="params-remove"
                     title="Remove parameter"
@@ -3855,6 +3842,19 @@ export function Inspector(props: Props) {
                   >
                     ×
                   </button>
+                  <input
+                    className="params-value"
+                    value={p.value ?? ""}
+                    disabled={p.value === undefined}
+                    placeholder={p.value === undefined ? "required at run time" : "default value"}
+                    onChange={(e) =>
+                      onParamsChange(
+                        params.map((x, idx) =>
+                          idx === i ? { ...x, value: e.target.value } : x,
+                        ),
+                      )
+                    }
+                  />
                   <label className="params-required" title="No default, so every run has to supply this">
                     <input
                       type="checkbox"
