@@ -2007,8 +2007,9 @@ test("the empty Runs screen names what makes a run and offers the missing cluste
   await page.locator(".tb-runs").click();
 
   const empty = page.locator(".exec-no-runs");
-  await expect(empty).toContainText("Runs land here when you hit Run or Test");
-  await expect(empty).toContainText("until this team connects an Argo cluster");
+  await expect(empty.getByRole("heading", { name: "No runs yet" })).toBeVisible();
+  // The one next step is the only primary button on the page.
+  await expect(page.locator(".exec-fullscreen button.primary:visible")).toHaveCount(1);
 
   // The button is the real connect flow, back on the editor where Run lives.
   await empty.getByRole("button", { name: "Connect a cluster" }).click();

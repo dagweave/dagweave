@@ -130,6 +130,7 @@ button.tb-runs-badge {
 
 /* Without this the flash holds its min-content width and shoves the buttons off. */
 .status {
+  max-width: 220px;
   display: inline-flex;
   align-items: center;
   gap: var(--sp-1);
@@ -1199,6 +1200,8 @@ button.tb-runs-badge {
 
 .insp-content .tab-body {
   flex: 1;
+  /* A section scrolled to keeps the air the form has at rest, not flush under the search row. */
+  scroll-padding-block: var(--sp-5);
 }
 
 /* Two-pane (maximized): left section-nav + right content. */
@@ -2686,6 +2689,7 @@ button.tb-runs-badge {
   flex: 1;
 }
 .ws-item {
+  min-height: 56px;
   display: flex;
   align-items: center;
   gap: var(--sp-4);
@@ -2710,7 +2714,7 @@ button.tb-runs-badge {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--sp-1);
   text-align: left;
   background: transparent;
   border-color: transparent;
@@ -2729,6 +2733,9 @@ button.tb-runs-badge {
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 100%;
+}
+.ws-item-id {
+  font-family: var(--font-mono);
 }
 .ws-item-meta {
   display: flex;
@@ -4682,9 +4689,28 @@ button.exec-stat-link[aria-pressed="true"] .exec-stat-label {
 .exec-no-runs {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: var(--sp-3);
-  max-width: 56ch;
+  align-items: center;
+  text-align: center;
+  gap: var(--sp-4);
+  max-width: 480px;
+  margin: var(--sp-7) auto 0;
+}
+.exec-no-runs h2 {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+.exec-no-runs .modal-hint {
+  margin: 0;
+}
+.exec-no-runs-icon {
+  display: inline-flex;
+  color: var(--text-faint);
+}
+@media (max-width: 1071px) {
+  .exec-no-runs {
+    max-width: min(480px, 100% - 2 * var(--sp-6));
+  }
 }
 
 /* The Workflow column (global mode only) + colored trigger-source badges so a
@@ -7974,8 +8000,28 @@ button.workspace-meta {
 
 .tb-close {
   flex: none;
+  min-width: 24px;
+  min-height: 24px;
   padding: 2px var(--sp-2);
   font-size: var(--fs-sm);
+}
+.tb-close-glyph {
+  display: none;
+}
+/* Below 1280px the name field needs the room: the button shrinks to its glyph. */
+@media (max-width: 1279px) {
+  .tb-close-text {
+    display: none;
+  }
+  .tb-close-glyph {
+    display: inline;
+  }
+}
+
+/* A fact about a run that is gone or empty: muted, not an error. */
+.run-gone,
+.run-none {
+  color: var(--text-muted);
 }
 
 /* Icon-only ghost triggers (workflow menu, gear). */

@@ -7,7 +7,7 @@ import { api } from "./api";
 import type { RunEvent, RunNode, RunPhase, RunQueueWait } from "./types";
 import type { RFNode } from "./graph";
 import { mapRunNodes, type RunOverlay } from "./runOverlay";
-import { phaseTitle, phaseWord } from "./runWords";
+import { phaseTitle, phaseWord, startedBy, type Viewer } from "./runWords";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 
 type Props = {
@@ -16,6 +16,8 @@ type Props = {
   // only opened for a run the user dispatched from the Run CTA, so it is "manual".
   source: string;
   machine?: string;
+  // Who is signed in, so the rail can say "you" on the run they started.
+  me: Viewer;
   // The live canvas nodes, so a status frame can be projected onto the right cards.
   nodes: RFNode[];
   // Lifts the projected per-node phases up to the editor, which feeds them to the
@@ -60,6 +62,7 @@ export function CanvasRun({
   runId,
   source,
   machine,
+  me,
   nodes,
   onOverlay,
   onClose,
@@ -264,7 +267,7 @@ export function CanvasRun({
               ? `${terminal ? "Ran" : "Running"} on ${machine}`
               : source === "test"
                 ? "Test run"
-                : "Started by you"}
+                : startedBy(source, me.status === "authed" ? me.email : undefined, me)}
           </span>
           {onEditSample && (
             <button className="crr-detail" onClick={onEditSample}>

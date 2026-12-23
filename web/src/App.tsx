@@ -131,6 +131,7 @@ import { NodeIcon } from "./nodeIcons";
 import { TRIGGER_TYPES, rankSteps } from "./triggerMeta";
 import { Inspector } from "./Inspector";
 import { clusterReport, uploadsRefused as clusterUploadsRefused } from "./clusterCapability";
+import type { Viewer } from "./runWords";
 import { TopBar, type SaveState } from "./TopBar";
 import { YamlDrawer } from "./YamlDrawer";
 import { VerifyBanner } from "./VerifyBanner";
@@ -236,6 +237,19 @@ function baseOfWftName(name: string): string {
 }
 
 // "prod (argo)", or "prod (argo) and staging (argo)", for the places a schedule is deployed.
+// A flash that names its workflow. A long name is cut in the text and whole in the title.
+const FLASH_NAME_MAX = 32;
+function subjectFlash(verb: string, name: string | undefined): [string, boolean, string | undefined] {
+  const n = (name ?? "").trim() || "workflow";
+  const cut = n.length > FLASH_NAME_MAX ? `${n.slice(0, FLASH_NAME_MAX - 1)}…` : n;
+  return [`${verb} ${cut}`, false, cut === n ? undefined : `${verb} ${n}`];
+}
+
+function closedFlash(name: string): [string, string | undefined] {
+  const [msg, , full] = subjectFlash("Closed", name);
+  return [msg, full];
+}
+
 function deploymentsLabel(ds: ScheduleDeployment[]): string {
   const each = ds.map((d) => `${d.connectorName || "a removed cluster"} (${d.namespace})`);
   return each.length > 1 ? `${each.slice(0, -1).join(", ")} and ${each[each.length - 1]}` : (each[0] ?? "");
@@ -712,6 +726,8 @@ export function FlowEditor({
   // --- Load node types + saved workflows on mount ------------------------
   // The link in an ask's email: /admin?team=<id> opens the admin screen on that team.
   const superadmin = auth.mode === "authed" && !!auth.user?.isSuperadmin;
+  const me: Viewer =
+    auth.mode === "authed" && auth.user?.email ? { status: "authed", email: auth.user.email } : { status: "disabled" };
   useEffect(() => {
     const team = new URLSearchParams(window.location.search).get("team");
     if (!superadmin || !team || !/^\/admin\/?$/.test(window.location.pathname)) return;
@@ -1022,9 +1038,11 @@ export function FlowEditor({
   // Flash a transient one-line status message in the top bar.
   // A sticky message (a failure) stays until dismissed or replaced; the timer of an earlier flash must not clear it.
   const statusTimerRef = useRef<number | undefined>(undefined);
-  const flashStatus = useCallback((msg: string, sticky = false) => {
+  const [statusTitle, setStatusTitle] = useState<string | null>(null);
+  const flashStatus = useCallback((msg: string, sticky = false, full?: string) => {
     window.clearTimeout(statusTimerRef.current);
     setStatus(msg);
+    setStatusTitle(full ?? null);
     if (!sticky) statusTimerRef.current = window.setTimeout(() => setStatus(null), 4000);
   }, []);
 
@@ -1895,7 +1913,7 @@ export function FlowEditor({
   // --- Save / Load -------------------------------------------------------
   // Start a blank, untitled workflow. Autosave means the canvas otherwise always
   // restores the last draft on load, so this is the only way to get a clean slate.
-  const clearCanvas = useCallback((said = "New workflow.") => {
+  const clearCanvas = useCallback((said = "New workflow.", full?: string) => {
     setNodes([]);
     setEdges([]);
     setDrillStack([]);
@@ -1918,7 +1936,7 @@ export function FlowEditor({
     } catch {
       /* storage unavailable: not fatal */
     }
-    flashStatus(said);
+    flashStatus(said, false, full);
   }, [setNodes, setEdges, flashStatus, noteServerCopy]);
 
   const onNew = useCallback(() => {
@@ -1942,14 +1960,14 @@ export function FlowEditor({
     );
     const unsaved = root.nodes.length > 0 && doc !== lastSavedRef.current;
     if (!unsaved) {
-      clearCanvas("Closed.");
+      clearCanvas(...closedFlash(name));
       return;
     }
     setConfirming({
       title: "Close without saving?",
       body: "Your latest changes aren't saved yet. Closing drops them.",
       action: "Close",
-      run: async () => clearCanvas("Closed."),
+      run: async () => clearCanvas(...closedFlash(name)),
     });
   }, [navigate, name, root, params, settings, kind, cron, generateName, carried, clearCanvas]);
 
@@ -2094,7 +2112,7 @@ export function FlowEditor({
           noteServerCopy(null);
           setWorkflowId("");
           setSaveState("idle");
-          flashStatus("Opened a copy.");
+          flashStatus(...subjectFlash("Opened a copy of", ir.name));
           return;
         }
         // The id it was fetched under is the one that exists; the body's workflowId is whatever the IR was carrying when it arrived.
@@ -2104,7 +2122,7 @@ export function FlowEditor({
         skipAutosaveRef.current = true;
         setCanvasGen((g) => g + 1);
         setSaveState("saved");
-        flashStatus("Loaded.");
+        flashStatus(...subjectFlash("Opened", ir.name));
       } catch (e) {
         flashStatus(
           `Couldn't open it. ${e instanceof Error ? e.message : String(e)}`,
@@ -2204,7 +2222,7 @@ export function FlowEditor({
       setSelectedNodeId(null);
       // A fresh import is unsaved; let autosave persist it as a new workflow.
       setSaveState("idle");
-      flashStatus("Imported.");
+      flashStatus(...subjectFlash("Imported", ir.name || "Imported workflow"));
     },
     [typesMap, catalogMap, setNodes, setEdges, flashStatus, resetHistory],
   );
@@ -3275,6 +3293,8 @@ export function FlowEditor({
         onApiTokensClick={() => setShowApiTokens(true)}
         onHelpClick={() => setShowOnboarding(true)}
         status={status}
+        statusTitle={statusTitle}
+        onRunsPage={route.page === "runs"}
         onDismissStatus={() => setStatus(null)}
         themeMode={themeMode}
         onThemeChange={setThemeMode}
@@ -3756,6 +3776,7 @@ export function FlowEditor({
                 runId={canvasRun.runId}
                 source={canvasRun.source}
                 machine={canvasRun.machine}
+                me={me}
                 nodes={nodes}
                 onOverlay={onRunOverlay}
                 onClose={closeCanvasRun}
@@ -4484,6 +4505,7 @@ export function FlowEditor({
         >
           <RunViewer
             runId={viewingRunId}
+            me={me}
             // The editor under a run is only a notice on a phone, so closing goes to the runs.
             onClose={() => leave(narrow && under.page === "editor" ? { page: "runs" } : under)}
             onRerun={(newRunId) => {

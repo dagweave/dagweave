@@ -19,6 +19,7 @@ import {
 } from "./workflowHealth";
 import type { Strip, StripState } from "./workflowHealth";
 import { LocalMachine, LocalTag } from "./localRun";
+import { HistoryGlyph } from "./TopBar";
 import { fmtAt, phaseTitle, phaseWord, sourceWord } from "./runWords";
 import type {
   RunDayBucket,
@@ -283,7 +284,7 @@ function GlobalExecutions({
         <h2>Runs</h2>
         <div className="code-actions">
           {onStartRun && (
-            <button className="primary exec-start" onClick={onStartRun}>
+            <button className={(hasConnector || !onConnectCluster ? "primary " : "") + "exec-start"} onClick={onStartRun}>
               Start a run
             </button>
           )}
@@ -413,6 +414,11 @@ function GlobalExecutions({
             onOpenRun={onOpenRun}
             hasConnector={hasConnector}
             onConnectCluster={onConnectCluster}
+            onClearFilters={() => {
+              setNamespace("");
+              setNamePrefix("");
+              onFilter({});
+            }}
           />
           <AdoptedRuns filter={{ ...listFilter, includeTest: undefined }} onOpenRun={onOpenRun} />
         </>
@@ -453,9 +459,30 @@ function GlobalExecutions({
   );
 }
 
-// "Fire one and it lands here" named nothing that fires one, which is the whole
-// question on a workspace that has never run anything. So this says where a run
-// comes from, and offers the cluster when that is the piece the workspace lacks.
+// What a run is, where it comes from, and the one next step when the workspace lacks the
+// cluster every run needs. With a cluster there is nothing to press here: runs come from
+// the editor or a trigger, so the screen says so and offers no button.
+function EmptyRuns({
+  heading,
+  children,
+  action,
+}: {
+  heading: string;
+  children: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <div className="exec-no-runs">
+      <span className="exec-no-runs-icon">
+        <HistoryGlyph size={32} />
+      </span>
+      <h2>{heading}</h2>
+      <p className="modal-hint">{children}</p>
+      {action}
+    </div>
+  );
+}
+
 function NoRunsYet({
   hasConnector,
   onConnectCluster,
@@ -464,23 +491,21 @@ function NoRunsYet({
   onConnectCluster?: () => void;
 }) {
   const needsCluster = !hasConnector && !!onConnectCluster;
-  return (
-    <div className="exec-no-runs">
-      <p className="modal-hint">
-        Nothing has run yet. Runs land here when you hit Run or Test in the editor,
-        or when a trigger fires.
-      </p>
-      {needsCluster && (
-        <>
-          <p className="modal-hint">
-            None of those can start until this team connects an Argo cluster.
-          </p>
-          <button className="primary" onClick={onConnectCluster}>
-            Connect a cluster
-          </button>
-        </>
-      )}
-    </div>
+  return needsCluster ? (
+    <EmptyRuns
+      heading="No runs yet"
+      action={
+        <button className="primary" onClick={onConnectCluster}>
+          Connect a cluster
+        </button>
+      }
+    >
+      Runs show up here once this team connects an Argo cluster and a workflow runs.
+    </EmptyRuns>
+  ) : (
+    <EmptyRuns heading="No runs yet">
+      Runs land here when you press Run or Test in the editor, or when a trigger fires.
+    </EmptyRuns>
   );
 }
 
@@ -496,6 +521,7 @@ function RecentRuns({
   onOpenRun,
   hasConnector,
   onConnectCluster,
+  onClearFilters,
 }: {
   // The window in days, or undefined when there is no window to name.
   days?: number;
@@ -503,6 +529,8 @@ function RecentRuns({
   onOpenRun: (runId: string) => void;
   hasConnector?: boolean;
   onConnectCluster?: () => void;
+  // Drops every filter but the time window.
+  onClearFilters?: () => void;
 }) {
   const [runs, setRuns] = useState<RunSummary[]>([]);
   const [hasMore, setHasMore] = useState(false);
@@ -554,9 +582,18 @@ function RecentRuns({
     <>
       {error && <p className="modal-error">{error}</p>}
       {runs.length === 0 && !loading && !error && filtered ? (
-        <p className="modal-hint">
-          No {phase ? `${phase} ` : ""}runs{days ? ` in the last ${windowLabel(days)}` : ""}.
-        </p>
+        <EmptyRuns
+          heading="No runs match"
+          action={
+            onClearFilters && (
+              <button type="button" onClick={onClearFilters}>
+                Clear filters
+              </button>
+            )
+          }
+        >
+          Change or clear the filters above.
+        </EmptyRuns>
       ) : runs.length === 0 && !loading && !error ? (
         <NoRunsYet hasConnector={hasConnector} onConnectCluster={onConnectCluster} />
       ) : (

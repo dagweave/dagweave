@@ -60,9 +60,20 @@ const STARTED_BY: Record<string, string> = {
 };
 
 // The sentence for a run view: who or what started this run.
-export function startedBy(source: string | undefined, actorEmail?: string): string {
-  if (source === "test") return actorEmail ? `Test run started by ${actorEmail}` : "Test run";
-  if (!source || source === "manual") return actorEmail ? `Started by ${actorEmail}` : "Started by hand";
+// Who is looking: signed in as an address, or auth is off and everyone is the same person.
+export type Viewer = { status: "disabled" } | { status: "authed"; email: string };
+
+export function startedBy(source: string | undefined, actorEmail: string | undefined, me: Viewer): string {
+  const mine = !!actorEmail && me.status === "authed" && actorEmail.toLowerCase() === me.email.toLowerCase();
+  if (source === "test") {
+    if (!actorEmail) return "Test run";
+    return mine ? "Test run started by you" : `Test run started by ${actorEmail}`;
+  }
+  if (!source || source === "manual") {
+    if (mine) return "Started by you";
+    if (actorEmail) return `Started by ${actorEmail}`;
+    return me.status === "authed" ? "Started manually" : "Started by you";
+  }
   return STARTED_BY[source] ?? `Started by ${source}`;
 }
 

@@ -9,7 +9,7 @@ import { RunOutputs } from "./RunOutputs";
 import { RunGraph } from "./RunGraph";
 import { RightSize } from "./RightSize";
 import { gitFileUrl, shortSha } from "./gitLink";
-import { fmtAt, phaseTitle, phaseWord, startedBy } from "./runWords";
+import { fmtAt, phaseTitle, phaseWord, startedBy, type Viewer } from "./runWords";
 import { shortTriggerId, triggerSpec } from "./triggerWords";
 import { fmtDuration as fmtSpan, elapsedSpan, podLogNodes } from "./runOverlay";
 import { rowOffset, rowWindow } from "./rowWindow";
@@ -41,6 +41,8 @@ import type {
 
 type Props = {
   runId: string;
+  // Who is signed in, so "Started by" can say "you".
+  me: Viewer;
   onClose: () => void;
   // Re-run this run's workflow with its original connector/params:
   // when provided, a "Re-run" action appears and calls back with the fresh run id so
@@ -130,17 +132,10 @@ function nodeTraceHref(template: string | undefined, nodeId: string): string | n
 // halves they still have to set up. Null once there is a link to show.
 function traceNote(run: RunDetail): string | null {
   if (run.tracingState === "disabled") {
-    return (
-      "This cluster isn't exporting traces. To turn them on, point " +
-      "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT on Argo's workflow controller at your collector."
-    );
+    return "Traces are turned off for this cluster. Ask whoever manages it to turn them on.";
   }
   if (!run.nodeTraceUrlTemplate && !run.runTraceUrl) {
-    return (
-      "Trace links aren't set up for this cluster. Set traceBackend and traceBackendURL " +
-      "under argoConnection.extraSpec in the connector's Helm values, plus " +
-      "traceBackendDatasource for Tempo, and each step will link to your Jaeger or Grafana."
-    );
+    return "Traces are not set up for this cluster. Ask whoever manages it to set them up.";
   }
   return null;
 }
@@ -249,6 +244,7 @@ export function RunViewer({
   onOpenRun,
   onOpenClusters,
   onOpenQueued,
+  me,
 }: Props) {
   const [run, setRun] = useState<RunDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -754,7 +750,7 @@ export function RunViewer({
             {run.placement && <PlacementLine placement={run.placement} />}
             {!run.adopted && (
               <p className="modal-hint run-started-by">
-                {startedBy(run.source, run.actorEmail)}
+                {startedBy(run.source, run.actorEmail, me)}
                 {run.triggerId && (
                   <>
                     {" "}
@@ -1335,7 +1331,7 @@ function RunDetails({
         <>
           <dt>Workflow</dt>
           <dd>
-            {name ? <strong>{name}</strong> : "Deleted since this run"}
+            {name ? <strong>{name}</strong> : <GoneNote what="this workflow was deleted after the run" />}
             {name && onOpenWorkflow && (
               <button type="button" className="link-button" onClick={() => onOpenWorkflow(run.workflowId)}>
                 Open workflow
@@ -1353,7 +1349,9 @@ function RunDetails({
         <>
           <dt>{run.local ? "Machine" : "Cluster"}</dt>
           <dd>
-            {run.connectorName || "Removed since this run"}
+            {run.connectorName || (
+              <GoneNote what={`this ${run.local ? "machine" : "cluster"} was removed after the run`} />
+            )}
             {run.argoNamespace && (
               <>
                 {" · namespace "}
@@ -1379,7 +1377,7 @@ function RunDetails({
           <dt>Parameters</dt>
           <dd>
             {params.length === 0 ? (
-              "None"
+              <span className="run-none">No values passed</span>
             ) : (
               <ul className="run-params">
                 {params.map(([k, v]) => (
@@ -1393,6 +1391,16 @@ function RunDetails({
         </>
       )}
     </dl>
+  );
+}
+
+// GoneNote marks a workflow or cluster that was deleted after the run. A muted fact, not an
+// error: nothing is wrong with the run.
+function GoneNote({ what }: { what: string }) {
+  return (
+    <span className="run-gone" title={what}>
+      No longer exists<span className="sr-only"> ({what})</span>
+    </span>
   );
 }
 

@@ -433,6 +433,11 @@ export type WorkflowSummary = {
   readOnly?: boolean;
   // Where a workflow linked to Git keeps its file.
   git?: { repo: string; path: string; ref: string };
+  // When it was last written, how many steps it has and what Argo kind it is. A workflow
+  // saved before the server tracked them has no updatedAt.
+  updatedAt?: string;
+  nodeCount?: number;
+  kind?: string;
 };
 
 // A curated blueprint workflow: native IR (loaded onto the canvas directly,
