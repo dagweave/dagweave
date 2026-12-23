@@ -42,11 +42,11 @@ export default defineConfig({
   // red rather than slow. Ten seconds is twice that and a ninth of the budget
   // above it, so a hung assertion still reports in ten seconds and not ninety.
   expect: { timeout: 10_000 },
-  // A retry only rescues a test that fails then passes on identical code, which is
-  // starvation, not a defect. A test the diff broke fails twice. Rescued ones report
-  // as "flaky" rather than "passed", so flakes on an idle machine mean a real problem
-  // this is hiding.
-  retries: 1,
+  // No retries: a retry turns a test that fails then passes on identical code into a
+  // green run, which hides starvation and real races alike. The whole suite passed
+  // 864 of 866 (2 skipped) with retries 0 on an otherwise idle machine, so a red run
+  // is now a test to look at.
+  retries: 0,
   // The app has global localStorage state (draft autosave), so keep runs serial.
   fullyParallel: false,
   workers: 1,

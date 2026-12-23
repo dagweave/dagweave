@@ -5,7 +5,7 @@
 # back on uid 0. It binds 8080, above 1024.
 # The build stage runs on the build host and cross-compiles, so an arm64 image
 # does not compile Go under emulation.
-FROM --platform=$BUILDPLATFORM golang:1.27.4 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 # The connector module comes straight from GitHub. To build against a private fork
