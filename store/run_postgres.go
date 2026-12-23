@@ -89,6 +89,9 @@ func (p *Postgres) SetRunManifest(id, ownerID, manifest, irHash string) error {
 }
 
 func (p *Postgres) GetRun(id, ownerID string) (Run, error) {
+	if !textID(id) {
+		return Run{}, ErrNotFound
+	}
 	row := p.pool.QueryRow(context.Background(),
 		`SELECT `+runColumns+` FROM runs WHERE id = $1 AND owner_id = $2`, id, ownerID)
 	r, err := scanRun(row)

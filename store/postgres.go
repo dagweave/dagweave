@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/dagweave/dagweave/db"
 	"github.com/jackc/pgx/v5"
@@ -17,6 +19,13 @@ import (
 // pgUniqueViolation is the SQLSTATE Postgres returns for a unique-constraint
 // conflict, used to turn a ResolveOrMint mint race into a re-read.
 const pgUniqueViolation = "23505"
+
+// textID reports whether id can be sent to a text column at all. A NUL or invalid
+// UTF-8 byte in a link makes Postgres refuse the query, which would read as a server
+// fault; no row can hold such an id, so the lookup answers "not found" instead.
+func textID(id string) bool {
+	return utf8.ValidString(id) && !strings.ContainsRune(id, 0)
+}
 
 // Postgres is a Store backed by a Postgres database. It is an optional
 // implementation selected by Open when a DATABASE_URL is configured; the
@@ -109,6 +118,9 @@ func (p *Postgres) SetLabels(id, ownerID string, labels []string) error {
 }
 
 func (p *Postgres) Get(id, ownerID string) (json.RawMessage, error) {
+	if !textID(id) {
+		return nil, ErrNotFound
+	}
 	var ir json.RawMessage
 	// Not-found doubles as not-yours so ownership can't be probed by id.
 	err := p.pool.QueryRow(context.Background(),

@@ -46,6 +46,20 @@ func (s *Server) idempotent(next http.HandlerFunc) http.HandlerFunc {
 	return s.idempotentUpTo(next, maxBody)
 }
 
+// idempotentWhenKeyed guards a browser route that never needed a key: the Run dialog
+// sends one so its Try again cannot start a second run, and a caller that sends none
+// is served as before. With no Idempotency store there is nothing to remember a key in.
+func (s *Server) idempotentWhenKeyed(next http.HandlerFunc) http.HandlerFunc {
+	guarded := s.idempotent(next)
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.Idempotency == nil || strings.TrimSpace(r.Header.Get(idempotencyHeader)) == "" {
+			next(w, r)
+			return
+		}
+		guarded(w, r)
+	}
+}
+
 // idempotentUpTo is idempotent for a route whose body may be bigger than maxBody.
 func (s *Server) idempotentUpTo(next http.HandlerFunc, limit int) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
