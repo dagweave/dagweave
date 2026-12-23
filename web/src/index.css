@@ -77,6 +77,8 @@
   --edge-data: var(--accent);
   --edge-control: var(--text-faint);
   --minimap-mask: rgba(247, 248, 250, 0.62);
+  /* The main canvas map paints run state on the nodes, so its mask only frames the view. */
+  --minimap-mask-main: rgba(247, 248, 250, 0.22);
   /* Theme-independent: text on an accent fill, and the modal overlay. */
   --accent-fg: #ffffff;
   --backdrop: rgba(17, 21, 28, 0.42);
@@ -146,6 +148,7 @@
   --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.6), 0 2px 10px rgba(0, 0, 0, 0.5);
   --dot: #222a38;
   --minimap-mask: rgba(10, 12, 17, 0.6);
+  --minimap-mask-main: rgba(10, 12, 17, 0.22);
 }
 
 * {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 // The raw canvas signals the checklist reads. These are the same values App
 // already tracks (nodes/edges arrays, the YAML slide-out toggle, the copy
@@ -87,10 +87,86 @@ export function OnboardingChecklist({
   const complete = allDone(steps);
   const doneCount = steps.filter((s) => s.done).length;
 
+  // A card only where there is room for it: wide and tall, with nothing on the canvas for it to
+  // cover. Everywhere else it is a pill. The choice lasts for the session.
+  const [open, setOpen] = useState(
+    () => window.innerWidth >= 1200 && window.innerHeight >= 800 && nodeCount === 0,
+  );
+  // A card the user opened by hand stays open when the graph grows.
+  const userOpened = useRef(false);
+  const hadNodes = useRef(nodeCount > 0);
+  useEffect(() => {
+    if (nodeCount > 0 && !hadNodes.current) {
+      hadNodes.current = true;
+      if (!userOpened.current) setOpen(false);
+    }
+  }, [nodeCount]);
+
+  // Focus follows the swap: into the card on open, back to the pill on collapse.
+  const pillRef = useRef<HTMLButtonElement>(null);
+  const collapseRef = useRef<HTMLButtonElement>(null);
+  const moveFocus = useRef<"pill" | "card" | null>(null);
+  useEffect(() => {
+    if (moveFocus.current === "pill") pillRef.current?.focus();
+    if (moveFocus.current === "card") collapseRef.current?.focus();
+    moveFocus.current = null;
+  }, [open]);
+
+  const expanded = open || complete;
+  if (!expanded) {
+    return (
+      <div className="onboarding-checklist">
+        <button
+          ref={pillRef}
+          className="onboarding-checklist-pill"
+          aria-expanded="false"
+          aria-controls="onboarding-checklist-card"
+          aria-label={`Get started, ${doneCount} of ${steps.length} done`}
+          onClick={() => {
+            userOpened.current = true;
+            moveFocus.current = "card";
+            setOpen(true);
+          }}
+        >
+          <span>Get started</span>
+          <span className="onboarding-checklist-pill-count">
+            {doneCount}/{steps.length}
+          </span>
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <div className="onboarding-checklist" role="complementary" aria-label="Getting started">
+    <div className="onboarding-checklist">
+    <div
+      id="onboarding-checklist-card"
+      className="onboarding-checklist-card"
+      role="complementary"
+      aria-label="Getting started"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || complete) return;
+        e.stopPropagation();
+        moveFocus.current = "pill";
+        setOpen(false);
+      }}
+    >
       <div className="onboarding-checklist-head">
         <strong>{complete ? "Your first workflow is built" : "Get started"}</strong>
+        {!complete && (
+          <button
+            ref={collapseRef}
+            className="onboarding-checklist-close"
+            onClick={() => {
+              moveFocus.current = "pill";
+              setOpen(false);
+            }}
+            aria-label="Collapse getting started"
+            title="Collapse"
+          >
+            ▾
+          </button>
+        )}
         <button
           className="onboarding-checklist-close"
           onClick={onDismiss}
@@ -131,6 +207,7 @@ export function OnboardingChecklist({
           </div>
         </>
       )}
+    </div>
     </div>
   );
 }

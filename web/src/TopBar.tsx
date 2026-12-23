@@ -16,6 +16,8 @@ export type SaveState = "idle" | "saving" | "saved" | "error" | "blocked";
 type ActionKey = "yaml" | "git" | "run" | "deploy";
 
 type Props = {
+  // The first-run tour is pointing at the Run caret.
+  tourRing?: boolean;
   name: string;
   onNameChange: (name: string) => void;
   // Autosave replaces the old Save button; this drives the "Saving… / Saved"
@@ -116,6 +118,7 @@ const ACTION_LABEL: Record<ActionKey, string> = {
 };
 
 export function TopBar({
+  tourRing,
   name,
   onNameChange,
   saveState,
@@ -420,6 +423,7 @@ export function TopBar({
         <button
           className="tb-cta-caret primary"
           aria-label="More actions"
+          data-tour-target={tourRing ? "true" : undefined}
           aria-haspopup="menu"
           aria-expanded={open === "cta"}
           onClick={() => setOpen(open === "cta" ? null : "cta")}

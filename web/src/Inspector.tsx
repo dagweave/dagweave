@@ -74,6 +74,8 @@ type Tab = "config" | "info" | "yaml";
 type LoopType = "none" | "withParam" | "withItems" | "withSequence";
 
 type Props = {
+  // Told when the panel is maximised, because the canvas pane under it is then not on screen.
+  onMaximizedChange?: (maximized: boolean) => void;
   selectedNode: RFNode | null;
   selectedType: NodeType | null;
   selectedSchema: RJSFSchema | null;
@@ -1503,6 +1505,10 @@ export function Inspector(props: Props) {
   const [copied, setCopied] = useState(false);
   const [filter, setFilter] = useState("");
   const [maximized, setMaximized] = useState(false);
+  const { onMaximizedChange } = props;
+  useEffect(() => {
+    onMaximizedChange?.(maximized);
+  }, [maximized, onMaximizedChange]);
   const [width, setWidth] = useState<number>(() => {
     const raw = Number(localStorage.getItem(WIDTH_KEY));
     return raw >= MIN_WIDTH && raw <= MAX_WIDTH ? raw : 340;
