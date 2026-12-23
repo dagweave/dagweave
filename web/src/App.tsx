@@ -161,6 +161,7 @@ import {
   type RunOverlay,
 } from "./runOverlay";
 import { ExecutionsModal, RUNS_WINDOW_DAYS, windowLabel } from "./ExecutionsModal";
+import { ErrorState } from "./ErrorState";
 import { failureCount } from "./workflowHealth";
 import { TriggersModal } from "./TriggersModal";
 import { AnalysisPage } from "./AnalysisPage";
@@ -347,7 +348,7 @@ export function FlowEditor({
   );
   // The NodeAdvanced form schema, derived from the served IR JSON Schema.
   const [advancedSchema, setAdvancedSchema] = useState<RJSFSchema | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
 
   const [nodes, setNodes, onNodesChange] = useNodesState<RFNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<RFEdge>([]);
@@ -710,6 +711,20 @@ export function FlowEditor({
   // The document the last pull request carried, so the banner knows the canvas is already in it.
   const gitPushedRef = useRef<string | null>(null);
   const [gitPushed, setGitPushed] = useState(false);
+  // The id in the URL (or a stale link) names a workflow the API has no row for.
+  const [workflowMissing, setWorkflowMissing] = useState(false);
+  // The open call failed for a reason other than "no such workflow".
+  const [openFailure, setOpenFailure] = useState<{ id: string; error: unknown } | null>(null);
+  // A run id in the URL that the API has no row for.
+  const [missingRun, setMissingRun] = useState<string | null>(null);
+  const missingRunHeadingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (missingRun) missingRunHeadingRef.current?.focus();
+  }, [missingRun]);
+  const missingHeadingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (workflowMissing) missingHeadingRef.current?.focus();
+  }, [workflowMissing]);
   const linked = gitLink && workflowId && gitLink.workflowId === workflowId ? gitLink : null;
   const gitLinkedRef = useRef(false);
   useEffect(() => {
@@ -831,7 +846,7 @@ export function FlowEditor({
         setCatalogItems(cat);
         hydrate(map, catMap);
         hydratedRef.current = true;
-        setLoadError(e instanceof Error ? e.message : String(e));
+        setLoadError(e);
       });
     // The IR schema drives the NodeAdvanced form. On failure the advanced
     // section just stays hidden (the rest of the Inspector is unaffected).
@@ -2077,12 +2092,15 @@ export function FlowEditor({
     // the visible `nodes` may be a smaller inner graph, or momentarily empty)
     // still autosaves the whole workflow.
     if (root.nodes.length === 0) return;
+    // An unknown-workflow card means nothing on the canvas is the user's to save.
+    if (workflowMissing) return;
     const handle = window.setTimeout(() => void autosave(), 1000);
     return () => window.clearTimeout(handle);
-  }, [root, name, params, settings, kind, cron, generateName, carried, autosave]);
+  }, [root, name, params, settings, kind, cron, generateName, carried, autosave, workflowMissing]);
 
   const onLoad = useCallback(
     async (id: string) => {
+      setWorkflowMissing(false);
       try {
         // A linked workflow is re-read from Git first, so it opens what the branch holds.
         let link = await api.workflowGitLink(id).catch(() => null);
@@ -2122,12 +2140,17 @@ export function FlowEditor({
         skipAutosaveRef.current = true;
         setCanvasGen((g) => g + 1);
         setSaveState("saved");
+        setOpenFailure(null);
         flashStatus(...subjectFlash("Opened", ir.name));
+        return true;
       } catch (e) {
-        flashStatus(
-          `Couldn't open it. ${e instanceof Error ? e.message : String(e)}`,
-          true,
-        );
+        if (e instanceof ApiError && e.status === 404) {
+          setOpenFailure(null);
+          setWorkflowMissing(true);
+          return false;
+        }
+        setOpenFailure({ id, error: e });
+        return false;
       }
     },
     [typesMap, catalogMap, setNodes, setEdges, flashStatus, noteServerCopy],
@@ -3148,15 +3171,13 @@ export function FlowEditor({
 
   // --- Retrying the node-type load from the empty card ------------------------
   // The first load is the mount effect, which also hydrates the draft, so Retry is its own
-  // small call: it only refills the step lists and clears the notice.
-  const [retryState, setRetryState] = useState<"idle" | "busy" | "failed">("idle");
+  // small call: it only refills the step lists and clears the error. ErrorState owns the button.
   const retryingRef = useRef(false);
   const addStepRef = useRef<HTMLButtonElement>(null);
   const focusAddStepRef = useRef(false);
-  const retryLoad = useCallback(async () => {
-    if (retryingRef.current) return;
+  const retryLoad = useCallback(async (): Promise<boolean> => {
+    if (retryingRef.current) return false;
     retryingRef.current = true;
-    setRetryState("busy");
     try {
       const [types, cat] = await Promise.all([
         api.getNodeTypes(),
@@ -3167,9 +3188,10 @@ export function FlowEditor({
       setCatalogItems(cat);
       focusAddStepRef.current = true;
       setLoadError(null);
-      setRetryState("idle");
-    } catch {
-      setRetryState("failed");
+      return true;
+    } catch (e) {
+      setLoadError(e);
+      return false;
     } finally {
       retryingRef.current = false;
     }
@@ -3259,6 +3281,7 @@ export function FlowEditor({
         onGetYaml={() => setShowYaml(true)}
         onSyncToGit={() => setShowPublish(true)}
         onRun={() => void startCanvasRun()}
+        hideRun={workflowMissing || (viewingRunId !== null && missingRun === viewingRunId)}
         onRankClusters={() => setShowClusterRank(true)}
         runWhere={runWhere}
         machines={machines.map((m) => ({ id: m.id, name: m.name, online: m.status === "online" }))}
@@ -3491,7 +3514,7 @@ export function FlowEditor({
             {/* Empty state: no palette wall. Offer both paths: a trigger is
                 optional, so a flow can start straight from a step. Inside a
                 subflow drill-in there is no trigger, only steps. */}
-            {nodes.length === 0 && (
+            {nodes.length === 0 && !(viewingRunId && missingRun === viewingRunId) && (
               <div className="canvas-empty">
                 <div className="canvas-empty-card">
                   {drillStack.length > 0 ? (
@@ -3538,20 +3561,14 @@ export function FlowEditor({
                       </div>
                     </>
                   )}
-                  {loadError && (
-                    <div className="canvas-empty-status" role="status" title={loadError}>
-                      <p>
-                        {retryState === "failed"
-                          ? "Still can't reach Dagweave. Only built-in steps are available."
-                          : "Can't reach Dagweave. Only built-in steps are available."}
-                      </p>
-                      <button
-                        aria-disabled={retryState === "busy" ? "true" : undefined}
-                        onClick={() => void retryLoad()}
-                      >
-                        {retryState === "busy" ? "Retrying" : "Retry"}
-                      </button>
-                    </div>
+                  {loadError != null && (
+                    <ErrorState
+                      compact
+                      title="Steps didn't load"
+                      error={loadError}
+                      note="Only built-in steps are available until it loads."
+                      onRetry={retryLoad}
+                    />
                   )}
                 </div>
               </div>
@@ -3616,6 +3633,46 @@ export function FlowEditor({
                 each other. Each keeps its own look; the column only places them. Top to bottom:
                 where you are (crumbs), what blocks your work (conflict, draft, validity, run
                 error), the live run, then where the file comes from (Git). */}
+            {workflowMissing && (
+              <div className="state-overlay">
+                <div className="state-card">
+                  <h1 ref={missingHeadingRef} tabIndex={-1}>
+                    We couldn&apos;t find that workflow
+                  </h1>
+                  <p>It may have been deleted, or you may not have access to it.</p>
+                  <div className="state-actions">
+                    <button className="primary" onClick={() => setWorkflowMissing(false)}>
+                      Back to editor
+                    </button>
+                    <button
+                      onClick={() => {
+                        setWorkflowMissing(false);
+                        setShowWorkflows(true);
+                      }}
+                    >
+                      Open workflows
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {openFailure && (
+              <div className="state-overlay">
+                <div className="state-card">
+                  <ErrorState
+                    title="Couldn't open that workflow"
+                    error={openFailure.error}
+                    onRetry={() => onLoad(openFailure.id)}
+                    recoverFocus=".name-input"
+                  />
+                  <div className="state-actions">
+                    <button onClick={() => setOpenFailure(null)}>Back to editor</button>
+                  </div>
+                </div>
+              </div>
+            )}
+
             <div className="canvas-banners">
             {drillStack.length > 0 && (
               <nav className="drill-crumbs" aria-label="Subflow breadcrumb">
@@ -3868,6 +3925,7 @@ export function FlowEditor({
         {/* The one pane nothing closes, so Close means drop the selection that fed it
             and mount a fresh one. A fallback here is a dead pane rather than a dead
             app, and the canvas beside it goes on working. */}
+        {!workflowMissing && (
         <ErrorBoundary
           key={inspectorAttempt}
           fallback={
@@ -3951,6 +4009,7 @@ export function FlowEditor({
         />
         )}
         </ErrorBoundary>
+        )}
         </>
         )}
       </div>
@@ -4503,7 +4562,24 @@ export function FlowEditor({
             />
           }
         >
+          {missingRun === viewingRunId ? (
+            <div className="state-overlay fixed">
+              <div className="state-card">
+                <h1 ref={missingRunHeadingRef} tabIndex={-1}>
+                  We couldn&apos;t find that run
+                </h1>
+                <p>It may have been deleted, or you may not have access to it.</p>
+                <div className="state-actions">
+                  <button className="primary" onClick={() => navigate({ page: "runs" }, true)}>
+                    Back to runs
+                  </button>
+                  <button onClick={() => navigate({ page: "editor" }, true)}>Back to editor</button>
+                </div>
+              </div>
+            </div>
+          ) : (
           <RunViewer
+            onMissing={() => setMissingRun(viewingRunId)}
             runId={viewingRunId}
             me={me}
             // The editor under a run is only a notice on a phone, so closing goes to the runs.
@@ -4528,6 +4604,7 @@ export function FlowEditor({
             onOpenClusters={openClusters}
             onOpenQueued={() => navigate({ page: "runs", phase: "queued" })}
           />
+          )}
         </ErrorBoundary>
       )}
 

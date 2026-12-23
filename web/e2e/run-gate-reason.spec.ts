@@ -22,7 +22,8 @@ test("an empty canvas is told to add a step, not to save nothing", async ({ page
   await openBlank(page);
   const run = page.locator(".tb-cta-main");
   await expect(run).toBeDisabled();
-  await expect(run).toHaveAttribute("title", "Add a step to run this");
+  await run.focus();
+  await expect(page.locator("#run-gate-reason")).toHaveText("Add a step to run this");
 });
 
 test("a canvas with a step in it goes back to naming the save", async ({ page }) => {
@@ -40,5 +41,7 @@ test("a canvas with a step in it goes back to naming the save", async ({ page })
   await expect(page.locator(".react-flow__node")).toHaveCount(1);
 
   const run = page.locator(".tb-cta-main");
-  await expect(run).toHaveAttribute("title", "Save your workflow first");
+  await expect(run).toHaveAttribute("aria-disabled", "true");
+  await run.focus();
+  await expect(page.locator("#run-gate-reason")).toHaveText("Save your workflow first");
 });

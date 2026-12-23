@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import { useDialog } from "./useDialog";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { LocalBadge, LocalRunLogs, ShareRunButton } from "./localRun";
@@ -59,6 +59,8 @@ type Props = {
   onOpenRun?: (runId: string) => void;
   onOpenClusters?: () => void;
   onOpenQueued?: () => void;
+  // The run lookup answered 404: the caller shows a not-found card instead.
+  onMissing?: () => void;
 };
 
 const TERMINAL: RunPhase[] = ["SUCCEEDED", "FAILED", "ERROR", "SUPERSEDED"];
@@ -235,6 +237,7 @@ function downloadable(run: RunDetail, a: RunArtifact): boolean {
 // download links, and log locations.
 export function RunViewer({
   runId,
+  onMissing,
   onClose,
   onRerun,
   onCancelled,
@@ -248,6 +251,10 @@ export function RunViewer({
 }: Props) {
   const [run, setRun] = useState<RunDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const missingRef = useRef(onMissing);
+  useEffect(() => {
+    missingRef.current = onMissing;
+  });
   // Re-run state: whether a re-dispatch is in flight, and any error it returned
   // (workflow deleted, connector offline, …), shown persistently in the header.
   const [rerunning, setRerunning] = useState(false);
@@ -397,7 +404,9 @@ export function RunViewer({
           setError(null);
         })
         .catch((e: unknown) => {
-          if (alive) setError(e instanceof Error ? e.message : String(e));
+          if (!alive) return;
+          if (e instanceof ApiError && e.status === 404) return missingRef.current?.();
+          setError(e instanceof Error ? e.message : String(e));
         });
 
     // Poll fallback (the pre-SSE behaviour): full detail every ~2s until terminal.

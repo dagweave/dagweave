@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, api } from "./api";
 import { Logo } from "./Logo";
@@ -165,8 +165,42 @@ export function AuthScreen({
   const signup = mode === "signup";
   const reset = mode === "reset";
 
+  // A press with nothing usable in a field says so beside the field, and sends nothing.
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const codeRef = useRef<HTMLInputElement>(null);
+  const [fieldError, setFieldError] = useState<{ field: "email" | "password" | "code"; text: string } | null>(null);
+  const emailError = fieldError?.field === "email" ? fieldError.text : null;
+  const passwordError = fieldError?.field === "password" ? fieldError.text : null;
+  const codeError = fieldError?.field === "code" ? fieldError.text : null;
+
+  // The password box appears after Next; the next thing to type is there.
+  useEffect(() => {
+    if (method === "password") passwordRef.current?.focus();
+  }, [method]);
+
+  function emailProblem(): string | null {
+    if (!email.trim()) return "Enter your email address.";
+    if (emailRef.current && !emailRef.current.checkValidity()) {
+      return "Enter a valid email address, like name@example.com.";
+    }
+    return null;
+  }
+
+  function reject(field: "email" | "password" | "code", text: string, input: HTMLInputElement | null) {
+    setFieldError({ field, text });
+    setError(null);
+    input?.focus();
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    const bad = emailProblem();
+    if (bad) return reject("email", bad, emailRef.current);
+    if (!reset && (signup || method === "password") && !password) {
+      return reject("password", signup ? "Choose a password." : "Enter your password.", passwordRef.current);
+    }
+    setFieldError(null);
     setBusy(true);
     setError(null);
     setSsoRequired(null);
@@ -213,6 +247,10 @@ export function AuthScreen({
   async function submitMfa(e: React.FormEvent) {
     e.preventDefault();
     if (!pendingToken) return;
+    if (!mfaCode.trim()) {
+      return reject("code", "Enter the code from your authenticator app.", codeRef.current);
+    }
+    setFieldError(null);
     setBusy(true);
     setError(null);
     try {
@@ -267,12 +305,13 @@ export function AuthScreen({
     setSignupSent(false);
     setResent(false);
     setSsoRequired(null);
+    setFieldError(null);
   }
 
   if (pendingToken) {
     return (
       <div className="auth-screen">
-        <form className="modal auth-card" onSubmit={submitMfa}>
+        <form className="modal auth-card" onSubmit={submitMfa} noValidate>
           <div className="auth-brand">
             <Logo className="brand-logo" />
             <span>dagweave</span>
@@ -293,19 +332,29 @@ export function AuthScreen({
               autoCapitalize="off"
               spellCheck={false}
               autoFocus
-              required
+              ref={codeRef}
               value={mfaCode}
               placeholder="123456"
-              onChange={(e) => setMfaCode(e.target.value)}
+              aria-invalid={codeError ? true : undefined}
+              aria-describedby={codeError ? "auth-code-error" : undefined}
+              onChange={(e) => {
+                setMfaCode(e.target.value);
+                setFieldError(null);
+              }}
             />
           </label>
+          {codeError && (
+            <p id="auth-code-error" className="auth-field-error" role="alert">
+              {codeError}
+            </p>
+          )}
 
           {error && <p className="modal-error">{error}</p>}
 
           <button
             type="submit"
             className="primary auth-submit"
-            disabled={busy || !mfaCode.trim()}
+            disabled={busy}
           >
             {busy ? "Verifying…" : "Verify"}
           </button>
@@ -382,7 +431,7 @@ export function AuthScreen({
 
   return (
     <div className="auth-screen">
-      <form className="modal auth-card" onSubmit={submit}>
+      <form className="modal auth-card" onSubmit={submit} noValidate>
         <div className="auth-brand">
           <Logo className="brand-logo" />
           <span>dagweave</span>
@@ -426,16 +475,24 @@ export function AuthScreen({
           <input
             type="email"
             autoComplete="email"
-            required
+            ref={emailRef}
             readOnly={invite !== undefined && !reset}
             value={email}
+            aria-invalid={emailError ? true : undefined}
+            aria-describedby={emailError ? "auth-email-error" : undefined}
             onChange={(e) => {
+              setFieldError(null);
               setEmail(e.target.value);
               setMethod(null);
               setSsoRequired(null);
             }}
           />
         </label>
+        {emailError && (
+          <p id="auth-email-error" className="auth-field-error" role="alert">
+            {emailError}
+          </p>
+        )}
 
         {!reset && (signup || method === "password") && (
           <label>
@@ -443,12 +500,22 @@ export function AuthScreen({
             <input
               type="password"
               autoComplete={signup ? "new-password" : "current-password"}
-              required
+              ref={passwordRef}
               value={password}
               placeholder={signup ? "At least 8 characters" : undefined}
-              onChange={(e) => setPassword(e.target.value)}
+              aria-invalid={passwordError ? true : undefined}
+              aria-describedby={passwordError ? "auth-password-error" : undefined}
+              onChange={(e) => {
+                setFieldError(null);
+                setPassword(e.target.value);
+              }}
             />
           </label>
+        )}
+        {passwordError && (
+          <p id="auth-password-error" className="auth-field-error" role="alert">
+            {passwordError}
+          </p>
         )}
 
         {error && <p className="modal-error">{error}</p>}
@@ -464,12 +531,7 @@ export function AuthScreen({
         <button
           type="submit"
           className="primary auth-submit"
-          disabled={
-            busy ||
-            !email.trim() ||
-            (!reset && (signup || method === "password") && !password) ||
-            (reset && resetSent)
-          }
+          disabled={busy || (reset && resetSent)}
         >
           {busy
             ? reset
@@ -499,8 +561,11 @@ export function AuthScreen({
           <button
             type="button"
             className="auth-link"
-            disabled={!email.trim() || resent}
+            disabled={resent}
             onClick={() => {
+              const bad = emailProblem();
+              if (bad) return reject("email", bad, emailRef.current);
+              setFieldError(null);
               setResent(true);
               void api.requestVerificationResend(email.trim());
             }}

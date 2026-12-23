@@ -55,8 +55,8 @@
   flex-shrink: 0;
 }
 
-.topbar > button:hover:not(:disabled),
-.tb-runs-group > .tb-runs:hover:not(:disabled) {
+.topbar > button:hover:not(:disabled):not([aria-disabled="true"]),
+.tb-runs-group > .tb-runs:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--surface-3);
   border-color: transparent;
   color: var(--text);
@@ -122,7 +122,7 @@ button.tb-runs-badge {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
 }
 
-.topbar > button.primary:hover:not(:disabled) {
+.topbar > button.primary:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
   color: var(--accent-fg);
@@ -7545,6 +7545,135 @@ button.workspace-meta {
 /* The primary action reads as the brand button. Covers both the
    <button> form (login / signup / MFA) and the <a> links that stand in for it
    on the verify / reset / invite pages. */
+.state-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+}
+.state-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-4);
+  color: var(--text);
+  text-decoration: none;
+  font-weight: 600;
+}
+.state-card {
+  width: 400px;
+  max-width: calc(100vw - var(--sp-6) * 2);
+  margin: auto;
+  padding: var(--sp-7);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-4);
+}
+.state-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: var(--bg);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: var(--sp-6);
+}
+.state-overlay .state-card {
+  margin: 0;
+}
+.state-actions {
+  display: flex;
+  gap: var(--sp-4);
+}
+.code-header h2:focus,
+.canvas-empty h2:focus {
+  outline: none;
+}
+.state-card h1:focus {
+  outline: none;
+}
+.state-card h1 {
+  margin: 0;
+  font-size: var(--fs-xl);
+}
+.state-card p {
+  margin: 0;
+  color: var(--text-muted);
+}
+.state-card .state-action {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 var(--sp-6);
+  border-radius: var(--radius-md, 6px);
+  text-decoration: none;
+}
+.error-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  padding: var(--sp-5) var(--sp-6);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--danger);
+  border-radius: var(--radius-md, 6px);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-md);
+}
+.error-state.compact {
+  padding: var(--sp-4) var(--sp-5);
+  font-size: var(--fs-sm);
+}
+.error-state p {
+  margin: 0;
+}
+.error-state-title {
+  font-weight: 600;
+}
+.error-state-cause,
+.error-state-again {
+  color: var(--text-muted);
+}
+.error-state-retry {
+  height: 28px;
+}
+.error-state-retry[aria-disabled="true"] {
+  cursor: progress;
+}
+.error-details summary {
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.error-details pre {
+  margin: var(--sp-3) 0 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+.auth-screen .primary:disabled {
+  opacity: 1;
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+.auth-field-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--fs-sm);
+}
+.auth-card input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
 .auth-screen .primary,
 .auth-screen a.primary {
   display: flex;
@@ -7745,22 +7874,6 @@ button.workspace-meta {
 .canvas-empty-tertiary .link-button:hover,
 .canvas-empty-tertiary .link-button:focus-visible {
   text-decoration: underline;
-}
-.canvas-empty-status {
-  margin-top: var(--sp-5);
-  padding-top: var(--sp-4);
-  border-top: 1px solid var(--border);
-  font-size: var(--fs-sm);
-  color: var(--text);
-}
-.canvas-empty-status p {
-  margin: 0 0 var(--sp-3);
-  font-size: var(--fs-sm);
-  color: var(--text);
-}
-.canvas-empty-status button[aria-disabled="true"] {
-  cursor: progress;
-  opacity: 0.7;
 }
 
 /* Command palette (trigger picker + step picker). */
@@ -8207,11 +8320,45 @@ button.workspace-meta {
 /* A disabled primary Run/Deploy must not read as a clickable accent button:
    drop the accent fill for an unmistakably-disabled neutral surface, so the
    reason on its tooltip/aria isn't fighting a blue "click me". */
-.tb-cta-main.primary:disabled {
+.tb-cta-main.primary[aria-disabled="true"] {
   background: var(--surface-3);
-  border-color: var(--border);
-  color: var(--text-faint);
+  color: var(--text-muted);
   box-shadow: none;
+}
+/* Blocked Run and Test stay focusable and opaque; a dashed edge is what says "not now". */
+.topbar .tb-test[aria-disabled="true"],
+.topbar .tb-cta-main.primary[aria-disabled="true"] {
+  background: var(--surface-3) !important;
+  border: 1px dashed var(--text-faint) !important;
+  color: var(--text-muted);
+  cursor: not-allowed;
+  opacity: 1;
+}
+.run-gate-reason {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.run-gate-reason.shown {
+  top: calc(100% + var(--sp-2));
+  right: var(--sp-6);
+  width: auto;
+  height: auto;
+  max-width: min(260px, calc(100vw - var(--sp-7) * 2));
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  z-index: 1;
 }
 /* An invalid-but-still-clickable Run drops the confident accent fill for a muted
    surface, so it doesn't read as "ready" while the workflow has an error. It stays
@@ -9852,4 +9999,35 @@ button.workspace-meta {
 
 .run-tree .current {
   font-weight: 600;
+}
+
+/* A not-found card over the whole viewport, for a run that has no editor under it. */
+.state-overlay.fixed {
+  position: fixed;
+  top: 50px;
+  z-index: 40;
+}
+.canvas-empty .error-state.compact {
+  margin-top: var(--sp-5);
+  padding-top: var(--sp-5);
+  border-top: 1px solid var(--border);
+}
+.state-card .error-state {
+  margin-bottom: var(--sp-5);
+}
+
+.state-card a.state-action.primary {
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  color: var(--accent-fg);
+  font-size: var(--fs-md);
+  font-weight: 500;
+}
+.state-card a.state-action.primary:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+.state-card a.state-action.primary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }

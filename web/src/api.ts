@@ -1309,12 +1309,14 @@ export const api = {
     if (!res.ok) throw new Error(await errorMessage(res));
   },
 
-  runWorkflow(id: string, body: RunWorkflowRequest): Promise<{ runId: string }> {
+  // key makes a retry of the same press answer with the run it already started.
+  runWorkflow(id: string, body: RunWorkflowRequest, key?: string): Promise<{ runId: string }> {
     return req<{ runId: string }>(
       `/api/workflows/${encodeURIComponent(id)}/run`,
       {
         method: "POST",
         body: JSON.stringify(body),
+        headers: key ? { "Idempotency-Key": key } : undefined,
       },
     );
   },

@@ -529,12 +529,16 @@ test("a disabled Run says why it's off, then enables once the workflow saves", a
   // On an empty canvas the reason is the step, not the save: autosave refuses a
   // root with no nodes, so "save first" would name something the reader cannot do.
   const run = page.locator(".tb-cta-main");
-  await expect(run).toBeDisabled();
-  await expect(run).toHaveAttribute("title", "Add a step to run this");
+  // The reason is a visible line tied to the button with aria-describedby (a title
+  // never shows on touch or keyboard), so it is read off that line on focus.
+  await expect(run).toHaveAttribute("aria-disabled", "true");
+  await run.focus();
+  await expect(page.locator("#run-gate-reason")).toHaveText("Add a step to run this");
   // Test shares the same gate and the same reason.
   const testBtn = page.locator(".tb-test");
-  await expect(testBtn).toBeDisabled();
-  await expect(testBtn).toHaveAttribute("title", "Add a step to run this");
+  await expect(testBtn).toHaveAttribute("aria-disabled", "true");
+  await testBtn.focus();
+  await expect(page.locator("#run-gate-reason")).toHaveText("Add a step to run this");
 
   // Build + name a workflow; once autosave mints an id both enable and drop the
   // explanation (nothing is blocking the run any more).
@@ -542,7 +546,7 @@ test("a disabled Run says why it's off, then enables once the workflow saves", a
   await page.locator(".name-input").fill(`fix1-${Date.now()}`);
   await waitSaved(page);
   await expect(run).toBeEnabled();
-  expect(await run.getAttribute("title")).toBeNull();
+  expect(await run.getAttribute("aria-describedby")).toBeNull();
   await expect(testBtn).toBeEnabled();
 });
 

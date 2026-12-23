@@ -41,6 +41,8 @@ type Props = {
   onGetYaml: () => void;
   onSyncToGit: () => void;
   onRun: () => void;
+  // The screen shows a not-found card: no workflow to run or test, so neither is offered.
+  hideRun?: boolean;
   // Opens the ranked cluster picker: first choice, second, third.
   onRankClusters: () => void;
   // Where Run goes first, beside Run itself: a cluster name, or "Choose a cluster".
@@ -137,6 +139,7 @@ export function TopBar({
   onGetYaml,
   onSyncToGit,
   onRun,
+  hideRun,
   onRankClusters,
   runWhere,
   machines,
@@ -184,6 +187,83 @@ export function TopBar({
   const barRef = useRef<HTMLElement>(null);
 
   const close = useCallback(() => setOpen(null), []);
+
+  // Run and Test (or Deploy schedule) stay focusable while blocked and say why in a
+  // popover, so a keyboard or a finger gets the reason a title only gave a mouse.
+  const gated = !canRun;
+  const gateReason = gated ? runBlockedReason : null;
+  const [overGate, setOverGate] = useState(false);
+  const [overPop, setOverPop] = useState(false);
+  const [focusGate, setFocusGate] = useState(false);
+  const [tapped, setTapped] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const [announce, setAnnounce] = useState("");
+  const leaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const gateShown = !!gateReason && !dismissed && (overGate || overPop || focusGate || tapped);
+  const gateEnter = () => {
+    clearTimeout(leaveTimer.current);
+    setDismissed(false);
+    setOverGate(true);
+  };
+  // A short grace so the pointer can cross the gap between the button and the popover.
+  const gateLeave = () => {
+    clearTimeout(leaveTimer.current);
+    leaveTimer.current = setTimeout(() => {
+      setOverGate(false);
+      setOverPop(false);
+    }, 200);
+  };
+  const gateFocus = () => {
+    setDismissed(false);
+    setFocusGate(true);
+  };
+  const gateActivate = () => {
+    if (!gateReason) return;
+    setDismissed(false);
+    setTapped(true);
+    // Cleared first so a repeat press is announced again.
+    setAnnounce("");
+    setTimeout(() => setAnnounce(gateReason), 50);
+  };
+  const gateProps = (fire: () => void) =>
+    gated
+      ? {
+          "aria-disabled": true as const,
+          "aria-describedby": gateReason ? "run-gate-reason" : undefined,
+          onClick: gateActivate,
+          onPointerEnter: gateEnter,
+          onPointerLeave: gateLeave,
+          onFocus: gateFocus,
+          onBlur: () => setFocusGate(false),
+        }
+      : { onClick: fire };
+
+  // Escape and a tap elsewhere dismiss it; a menu opening takes its place.
+  useEffect(() => {
+    if (!gateShown) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setDismissed(true);
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      if (t?.closest(".tb-test, .tb-cta-main, #run-gate-reason")) return;
+      setDismissed(true);
+      setTapped(false);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+    };
+  }, [gateShown]);
+  useEffect(() => {
+    if (open) setDismissed(true);
+  }, [open]);
+  useEffect(() => {
+    if (!gated) {
+      setTapped(false);
+      setAnnounce("");
+    }
+  }, [gated]);
 
   // Close any open dropdown on an outside click or Escape.
   useEffect(() => {
@@ -389,21 +469,23 @@ export function TopBar({
       {/* Test with sample data: a secondary action beside Run on
           a one-shot workflow. A CronWorkflow's verb is Deploy schedule, not a sample
           test, so it is hidden there. */}
-      {!isCron && !onRunsPage && (
-        <button
-          className="tb-test"
-          onClick={onTest}
-          disabled={!canRun}
-          // Surface WHY it's off as a tooltip + accessible description (the
-          // button keeps "Test" as its accessible name).
-          title={!canRun && runBlockedReason ? runBlockedReason : undefined}
-        >
+      {!isCron && !onRunsPage && !hideRun && (
+        <button className="tb-test" {...gateProps(onTest)}>
           Test
         </button>
       )}
 
+      {!hideRun && (
+      <>
       {/* Where Run goes, in plain sight. */}
-      <button className="tb-where" title="Where this runs" onClick={onRankClusters}>
+      <button
+        className="tb-where"
+        title="Where this runs"
+        onClick={() => {
+          setDismissed(true);
+          onRankClusters();
+        }}
+      >
         {runWhere}
       </button>
 
@@ -418,17 +500,10 @@ export function TopBar({
               // accent fill so the CTA doesn't read as "ready" when it isn't.
               (runInvalidReason && !action[primary].disabled ? " invalid" : "")
             }
-            onClick={() => run(action[primary].fire)}
-            disabled={action[primary].disabled}
-            // A disabled Run/Deploy must say why: tooltip + accessible description,
-            // while the button keeps its label ("Run") as its accessible name so it
-            // stays findable and unmistakable. An invalid-but-enabled
-            // Run explains itself on hover the same way.
-            title={
-              action[primary].disabled && action[primary].reason
-                ? action[primary].reason
-                : (runInvalidReason ?? undefined)
-            }
+            {...gateProps(() => run(action[primary].fire))}
+            // A blocked Run/Deploy says why in the popover. An invalid-but-enabled
+            // Run explains itself on hover.
+            title={action[primary].disabled ? undefined : (runInvalidReason ?? undefined)}
           >
             {ACTION_LABEL[primary]}
           </button>
@@ -494,6 +569,9 @@ export function TopBar({
             </div>
           )}
         </div>
+      )}
+
+      </>
       )}
 
       {/* Settings gear. */}
@@ -592,6 +670,24 @@ export function TopBar({
           </span>
           <button onClick={onLogout}>Sign out</button>
         </span>
+      )}
+      {gateReason && (
+        <>
+          <div
+            id="run-gate-reason"
+            className={"run-gate-reason" + (gateShown ? " shown" : "")}
+            onPointerEnter={() => {
+              clearTimeout(leaveTimer.current);
+              setOverPop(true);
+            }}
+            onPointerLeave={gateLeave}
+          >
+            {gateReason}
+          </div>
+          <span id="run-gate-live" className="sr-only" aria-live="polite">
+            {announce}
+          </span>
+        </>
       )}
     </header>
   );

@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { VIEWPORTS, box, intersects, openGrid } from "./support/canvas-draft";
 
-// The empty canvas leads with Add a trigger / Add a step. Beneath them: two ordinary buttons, and a
-// connectivity status of its own with a Retry, when the catalog could not be loaded.
+// The empty canvas leads with Add a trigger / Add a step. Beneath them: two ordinary buttons, and an
+// error block of its own with a Try again, when the catalog could not be loaded.
 
 async function openBlank(page: Page, opts: { onboarded?: boolean } = {}) {
   await openGrid(page, 0, opts);
@@ -78,7 +78,7 @@ for (const size of VIEWPORTS) {
     await offline(page);
     await openBlank(page, { onboarded: false });
     await expect(page.locator(".modal.onboarding")).toBeVisible();
-    const status = page.locator(`${CARD} [role="status"]`);
+    const status = page.locator(`${CARD} .error-state`);
     await expect(status).toContainText(/only built-in steps/i);
     await page.waitForTimeout(200);
     const c = await box(page, CARD);
@@ -97,12 +97,12 @@ for (const size of VIEWPORTS) {
   });
 }
 
-test("offline: the status is its own block with a Retry", async ({ page }) => {
+test("offline: the error is its own block with a Try again", async ({ page }) => {
   await offline(page);
   await openBlank(page);
-  const status = page.locator(`${CARD} [role="status"]`);
+  const status = page.locator(`${CARD} .error-state`);
   await expect(status).toContainText(/only built-in steps/i);
-  await expect(status.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(status.getByRole("button", { name: "Try again" })).toBeVisible();
   expect(await status.locator("button", { hasText: /Import YAML|Start from an example/ }).count()).toBe(0);
   await expect(page.locator(`${CARD} ${TERTIARY}`)).not.toContainText(/built-in/);
 });
@@ -129,27 +129,27 @@ test("offline then Retry succeeds: the block goes, the catalog arrives, focus la
     await gate;
     await route.continue();
   });
-  const retry = page.locator(CARD).getByRole("button", { name: "Retry" });
+  const retry = page.locator(CARD).getByRole("button", { name: "Try again" });
   await retry.click();
-  const busy = page.locator(`${CARD} [role="status"] button`);
+  const busy = page.locator(`${CARD} .error-state-retry`);
   await expect(busy).toHaveAttribute("aria-disabled", "true");
-  await expect(busy).toHaveText("Retrying");
+  await expect(busy).toHaveText("Trying again…");
   await busy.click({ force: true });
   await page.waitForTimeout(150);
   expect(requests).toBe(1);
   held!();
-  await expect(page.locator(`${CARD} [role="status"]`)).toHaveCount(0);
+  await expect(page.locator(`${CARD} .error-state`)).toHaveCount(0);
   await expect(page.locator(CARD).getByRole("button", { name: "Add a step" })).toBeFocused();
   expect(await stepCount(page)).toBeGreaterThan(before);
 });
 
-test("offline with Retry failing: the block stays, Retry keeps focus", async ({ page }) => {
+test("offline with Try again failing: the block stays, Try again keeps focus", async ({ page }) => {
   await offline(page);
   await openBlank(page);
-  const retry = page.locator(CARD).getByRole("button", { name: "Retry" });
+  const retry = page.locator(CARD).getByRole("button", { name: "Try again" });
   await retry.focus();
   await retry.press("Enter");
-  const status = page.locator(`${CARD} [role="status"]`);
+  const status = page.locator(`${CARD} .error-state-again`);
   await expect(status).toContainText(/still can't reach/i);
   await expect(retry).toBeFocused();
   await expect(retry).not.toHaveAttribute("aria-disabled", "true");
@@ -195,7 +195,7 @@ for (const theme of ["light", "dark"]) {
       const colours = (sel: string) => [...document.querySelectorAll(sel)].map((e) => getComputedStyle(e).color);
       return {
         ...bg,
-        status: colours('.canvas-empty-card [role="status"]'),
+        status: colours(".canvas-empty-card .error-state-cause"),
         tertiary: colours(".canvas-empty-card .canvas-empty-tertiary button"),
       };
     });

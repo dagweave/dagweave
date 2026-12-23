@@ -216,7 +216,7 @@ button {
     box-shadow 0.12s ease;
 }
 
-button:hover:not(:disabled) {
+button:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--surface-3);
   border-color: var(--border-strong);
 }
@@ -227,7 +227,7 @@ button.primary {
   color: var(--accent-fg);
 }
 
-button.primary:hover:not(:disabled) {
+button.primary:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
 }
