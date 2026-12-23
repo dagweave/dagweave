@@ -3842,9 +3842,16 @@ export function Inspector(props: Props) {
                     className="params-remove"
                     title="Remove parameter"
                     aria-label="Remove parameter"
-                    onClick={() =>
-                      onParamsChange(params.filter((_, idx) => idx !== i))
-                    }
+                    onClick={(e) => {
+                      // The button unmounts with its row, so focus goes to the row
+                      // that takes its place, or to Add parameter after the last.
+                      const section = e.currentTarget.closest(".params-rows")?.parentElement;
+                      onParamsChange(params.filter((_, idx) => idx !== i));
+                      requestAnimationFrame(() => {
+                        const next = section?.querySelectorAll<HTMLElement>(".params-row--param .params-name")[i];
+                        (next ?? section?.querySelector<HTMLElement>(".insp-add-param"))?.focus();
+                      });
+                    }}
                   >
                     ×
                   </button>

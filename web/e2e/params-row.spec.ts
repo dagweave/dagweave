@@ -106,3 +106,24 @@ for (const vp of VIEWPORTS) {
     });
   });
 }
+
+test("Enter on Remove removes the row and focuses the next row's name, then Add parameter", async ({ page }) => {
+  await prepare(page, "light", VIEWPORTS[0]);
+  const first = await oneParam(page);
+  const section = page
+    .locator(".insp-section")
+    .filter({ has: page.locator(".insp-section-title", { hasText: /^Parameters$/ }) });
+  await section.getByRole("button", { name: "Add parameter", exact: true }).click();
+  const names = section.locator(".params-name");
+  await names.nth(0).fill("alpha");
+  await names.nth(1).fill("beta");
+  await first.getByRole("button", { name: "Remove parameter" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(names).toHaveCount(1);
+  await expect(names.first()).toHaveValue("beta");
+  await expect(names.first()).toBeFocused();
+  await section.getByRole("button", { name: "Remove parameter" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(names).toHaveCount(0);
+  await expect(section.getByRole("button", { name: "Add parameter", exact: true })).toBeFocused();
+});

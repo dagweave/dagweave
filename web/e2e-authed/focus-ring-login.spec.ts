@@ -14,8 +14,11 @@ for (const theme of ["light", "dark"]) {
       return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
     };
     const faults: string[] = [];
-    for (let i = 0; i < 6; i++) {
+    let stops = 0;
+    for (let i = 0; i < 12; i++) {
       await page.keyboard.press("Tab");
+      if (await page.evaluate(() => document.activeElement === document.body)) break;
+      stops++;
       const s = await page.evaluate(() => {
         const el = document.activeElement as HTMLElement;
         const cs = getComputedStyle(el);
@@ -42,6 +45,7 @@ for (const theme of ["light", "dark"]) {
       const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
       if (s.style === "none" || s.width < 2 || ratio < 3) faults.push(`${s.what} ${s.style} ${s.width}px ${ratio.toFixed(2)}`);
     }
+    expect(stops).toBeGreaterThanOrEqual(3);
     expect(faults).toEqual([]);
   });
 }
