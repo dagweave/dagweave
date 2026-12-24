@@ -17,12 +17,11 @@ const (
 )
 
 var (
-	errTooBig   = errors.New("too big to preview")
-	errTooSlow  = errors.New("too many slow calls to preview")
-	errBusy     = errors.New("slow calls busy")
-	errNoLookup = errors.New("no DNS lookups in preview")
-	errType     = reflect.TypeFor[error]()
-	slowCalls   = make(chan struct{}, 2)
+	errTooBig  = errors.New("too big to preview")
+	errTooSlow = errors.New("too many slow calls to preview")
+	errBusy    = errors.New("slow calls busy")
+	errType    = reflect.TypeFor[error]()
+	slowCalls  = make(chan struct{}, 2)
 )
 
 type meter struct {
@@ -130,9 +129,6 @@ func previewEnv() (sprig map[string]any, repeat func(string, int) (string, error
 		"genSelfSignedCert", "genSelfSignedCertWithKey", "genSignedCert", "genSignedCertWithKey"} {
 		f[name] = metered(f[name], slow, func() { <-slowCalls })
 	}
-	// Our DNS isn't the cluster's, so a lookup here would answer wrongly.
-	f["getHostByName"] = func(string) (string, error) { return "", errNoLookup }
-
 	// Stands in for expr's repeat, which caps repeats but not bytes.
 	repeat = func(s string, n int) (string, error) {
 		if n < 0 {

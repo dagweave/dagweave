@@ -7,13 +7,11 @@ import (
 	"github.com/expr-lang/expr/builtin"
 )
 
-// exemptFromRunning are examples that can never run to a clean result: Try
-// it refuses getHostByName (see preview.go), fail's whole job is
+// exemptFromRunning are examples that can never run to a clean result: fail's whole job is
 // to return an error (which TestVocabularyExamplesRun checks separately),
 // and derivePassword needs a Go uint32 that no expr-lang or Sprig function
 // can produce, so Argo itself can't call it from an expression either.
 var exemptFromRunning = map[string]bool{
-	"sprig.getHostByName":  true,
 	"sprig.fail":           true,
 	"sprig.derivePassword": true,
 }

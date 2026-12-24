@@ -198,6 +198,16 @@ var builtinWords = map[string]funcInfo{
 		Signature: "min(number, ...numbers) number",
 		Example:   "min(5, 7) == 5",
 	},
+	"log2": {
+		Detail:    "Gives the base-2 logarithm of a number.",
+		Signature: "log2(number) number",
+		Example:   "log2(8) == 3.0",
+	},
+	"merge": {
+		Detail:    "Combines maps into one. When two maps share a key, the later one wins.",
+		Signature: "merge(map, ...maps) map",
+		Example:   "merge({'a': 1}, {'b': 2}).b == 2",
+	},
 	"mean": {
 		Detail:    "Gives the average of the numbers in a list.",
 		Signature: "mean(list) number",

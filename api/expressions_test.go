@@ -71,10 +71,6 @@ func TestExpressionEndpointsRefuseWhatTheyShouldNotRead(t *testing.T) {
 	if code, got := expressionCall(t, s.evaluateExpression, long, "u1"); code != http.StatusOK || got.OK {
 		t.Errorf("long text: %d %+v", code, got)
 	}
-	getHost := `{"kind":"when","text":"{{=sprig.getHostByName(workflow.parameters.env) == ''}}",` + exprScope + `,"sample":{"workflow.parameters.env":"example.com"}}`
-	if _, got := expressionCall(t, s.evaluateExpression, getHost, "u1"); got.OK || !strings.Contains(got.Problem.Message, "doesn't look up hostnames") {
-		t.Errorf("network lookup: %+v", got.Problem)
-	}
 }
 
 func TestExpressionVocabulary(t *testing.T) {
