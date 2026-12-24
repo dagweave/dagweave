@@ -8576,8 +8576,9 @@ button.workspace-meta {
 
 .crr-main {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-4);
+  gap: var(--sp-2) var(--sp-4);
   min-width: 0;
 }
 .crr-title {
@@ -8617,11 +8618,13 @@ button.workspace-meta {
   max-width: 200px;
 }
 .crr-detail {
+  flex: none;
   padding: 2px var(--sp-4);
   font-size: var(--fs-sm);
   white-space: nowrap;
 }
 .crr-close {
+  flex: none;
   padding: 0 var(--sp-4);
   line-height: 1;
   color: var(--text-muted);
