@@ -23,14 +23,17 @@ export function StepList({ nodes, selectedId, onSelect, onRetry }: Props) {
   const [order, setOrder] = useState<"run" | "failed">("run");
   const rows = useRef<(HTMLButtonElement | null)[]>([]);
   const [open, setOpen] = useState<string[]>([]);
+  // A group the reader shut by hand stays shut, even while it holds the step being read.
+  const [shut, setShut] = useState<string[]>([]);
   const groups = groupSteps(nodes);
   const failedFirst = (a: StepEntry, b: StepEntry) => {
     const bad = (e: StepEntry) => (e.kind === "step" ? failedNode(e.node) : e.nodes.some(failedNode));
     return Number(bad(b)) - Number(bad(a));
   };
   const shown = order === "failed" ? [...groups].sort(failedFirst) : groups;
-  // A group holding the step being read is open, so the reader can see where it is.
-  const isOpen = (g: Extract<StepEntry, { kind: "group" }>) => open.includes(g.key) || g.nodes.some((n) => n.id === selectedId);
+  // A group holding the step being read starts open, so the reader can see where it is.
+  const isOpen = (g: Extract<StepEntry, { kind: "group" }>) =>
+    !shut.includes(g.key) && (open.includes(g.key) || g.nodes.some((n) => n.id === selectedId));
   const childrenOf = (g: Extract<StepEntry, { kind: "group" }>) =>
     g.what === "fan-out" ? [...g.nodes].sort((a, b) => Number(failedNode(b)) - Number(failedNode(a))) : g.nodes;
   // The rows in the one list, in the order they are drawn: one id each, a group's id is its key.
@@ -135,7 +138,13 @@ export function StepList({ nodes, selectedId, onSelect, onRetry }: Props) {
                   aria-expanded={expanded}
                   onClick={() => {
                     setFocused(e.key);
-                    setOpen((o) => (o.includes(e.key) ? o.filter((x) => x !== e.key) : [...o, e.key]));
+                    if (expanded) {
+                      setOpen((o) => o.filter((x) => x !== e.key));
+                      setShut((s) => [...s, e.key]);
+                    } else {
+                      setShut((s) => s.filter((x) => x !== e.key));
+                      setOpen((o) => [...o, e.key]);
+                    }
                   }}
                   onFocus={() => setFocused(e.key)}
                 >

@@ -268,6 +268,7 @@ export function RunViewer({
 }: Props) {
   const [run, setRun] = useState<RunDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadTick, setLoadTick] = useState(0);
   const missingRef = useRef(onMissing);
   useEffect(() => {
     missingRef.current = onMissing;
@@ -505,7 +506,7 @@ export function RunViewer({
       es?.close();
       if (timer !== undefined) window.clearTimeout(timer);
     };
-  }, [runId]);
+  }, [runId, loadTick]);
 
   // A queued run publishes no frames, so its place in the line only moves if we ask.
   const queued = run?.phase === "QUEUED";
@@ -827,8 +828,7 @@ export function RunViewer({
             Stopping. The run will show as Failed once the cluster has stopped its steps.
           </p>
         )}
-        {error && <p className="modal-error">{error}</p>}
-        {!run && !error && <p className="modal-hint">Loading run…</p>}
+        {error && run && <p className="modal-error">{error}</p>}
       <div className="rp-strip" data-phase={run?.phase}>
         <span className="rp-strip-text" id="rp-strip-text">{stripText}</span>
         {failed && (
@@ -856,7 +856,32 @@ export function RunViewer({
           </span>
         )}
       </div>
-      {!run && !error && <p className="rp-loading">Loading run…</p>}
+      <p className="rp-desktop-note" role="note">
+        The run page is a desktop screen. Open it on a screen 1024 pixels wide or more to read the steps and logs comfortably.
+      </p>
+      {!run && !error && (
+        <div className="rp-loading" role="status" aria-busy="true">
+          <span className="rp-sr">Loading run…</span>
+          <div className="rp-skel rp-skel-wide" aria-hidden="true" />
+          <div className="rp-skel" aria-hidden="true" />
+          <div className="rp-skel" aria-hidden="true" />
+        </div>
+      )}
+      {!run && error && (
+        <div className="rp-load-error" role="alert">
+          <h2>Could not load this run.</h2>
+          <button
+            className="rp-btn"
+            onClick={() => {
+              setError(null);
+              setLoadTick((t) => t + 1);
+            }}
+          >
+            Retry
+          </button>
+          <p className="rp-detail">Reason: {error}</p>
+        </div>
+      )}
       {run && (
         <div className="rp-body">
           {stepNodes.length > 0 ? (

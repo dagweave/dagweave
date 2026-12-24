@@ -8,6 +8,8 @@ export type LogLine = {
   ts: string;
   // The line with its timestamp taken off. The level stays in it, where the reader sees it.
   text: string;
+  // The text with its colour codes kept, only when it had any. The reader draws these; text is what search and copy use.
+  ansi?: string;
   level: "error" | "warn" | "info" | "";
   // The step a line came from, set only in the merged "All steps" stream.
   step?: string;
@@ -29,10 +31,68 @@ export function levelOf(text: string): LogLine["level"] {
   return "";
 }
 
+const ESC = String.fromCharCode(27);
+const ANSI_SEQ = new RegExp(ESC + "\\[[0-9;?]*[ -/]*[@-~]", "g");
+
+export function stripAnsi(s: string): string {
+  return s.includes(ESC) ? s.replace(ANSI_SEQ, "") : s;
+}
+
+// src without its first n visible characters; the colour codes among them stay, so the rest keeps its colour.
+function dropVisible(src: string, n: number): string {
+  if (n <= 0) return src;
+  let kept = "";
+  let seen = 0;
+  for (let i = 0; i < src.length; ) {
+    ANSI_SEQ.lastIndex = i;
+    const m = ANSI_SEQ.exec(src);
+    if (m && m.index === i) {
+      kept += m[0];
+      i += m[0].length;
+    } else {
+      if (seen >= n) kept += src[i];
+      seen++;
+      i++;
+    }
+  }
+  return kept;
+}
+
+// A piece of a line and the colour classes it takes: ansi-fg-31 to 37 and 90 to 97 for colours, ansi-bold for bold.
+export type AnsiPart = { text: string; cls: string };
+export function ansiParts(s: string): AnsiPart[] {
+  const out: AnsiPart[] = [];
+  let fg = "";
+  let bold = false;
+  let at = 0;
+  const push = (text: string) => {
+    if (text) out.push({ text, cls: [fg, bold ? "ansi-bold" : ""].filter(Boolean).join(" ") });
+  };
+  ANSI_SEQ.lastIndex = 0;
+  for (let m = ANSI_SEQ.exec(s); m; m = ANSI_SEQ.exec(s)) {
+    push(s.slice(at, m.index));
+    at = m.index + m[0].length;
+    if (!m[0].endsWith("m")) continue;
+    const codes = m[0].slice(2, -1).split(";").map((c) => (c === "" ? 0 : Number(c)));
+    for (const c of codes) {
+      if (c === 0) {
+        fg = "";
+        bold = false;
+      } else if (c === 1) bold = true;
+      else if (c === 22) bold = false;
+      else if (c === 39) fg = "";
+      else if ((c >= 30 && c <= 37) || (c >= 90 && c <= 97)) fg = "ansi-fg-" + c;
+    }
+  }
+  push(s.slice(at));
+  return out;
+}
+
 export function parseLines(raw: string, first = 1, step?: string): LogLine[] {
   const body = raw.replace(/\n+$/, "");
   if (body === "") return [];
-  return body.split("\n").map((line, i) => {
+  return body.split("\n").map((src, i) => {
+    const line = stripAnsi(src);
     let ts = "";
     let text = line;
     const m = TS.exec(line);
@@ -46,7 +106,14 @@ export function parseLines(raw: string, first = 1, step?: string): LogLine[] {
         text = line.slice(l[0].length);
       }
     }
-    return { n: first + i, ts, text, level: levelOf(line), ...(step ? { step } : {}) };
+    return {
+      n: first + i,
+      ts,
+      text,
+      ...(src !== line ? { ansi: dropVisible(src, line.length - text.length) } : {}),
+      level: levelOf(line),
+      ...(step ? { step } : {}),
+    };
   });
 }
 
@@ -137,6 +204,7 @@ export const HOTKEYS: { key: string; does: string; where: "log" | "anywhere" }[]
   { key: "N", does: "Previous match", where: "log" },
   { key: "e", does: "Errors only on or off", where: "log" },
   { key: "g", does: "Jump to the first error", where: "log" },
+  { key: "l", does: "Copy a link to the current match, else to the top line in view", where: "log" },
   { key: "w", does: "Wrap long lines on or off", where: "log" },
   { key: "t", does: "Timestamps on or off", where: "log" },
   { key: "[", does: "Previous step", where: "log" },

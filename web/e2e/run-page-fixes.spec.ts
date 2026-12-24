@@ -1,0 +1,223 @@
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { mockRunLogs } from "./run-log-mock";
+
+// What the build check of the run page found: a running log that never reloaded, a #L link that
+// opened elsewhere, raw colour codes, a bare error for a run that would not load, a tab stop per
+// line, a status line that kept an old sentence, and no sentence about the screen size.
+// The log API is mocked; the server side has its own tests.
+
+const RUN_ID = "run-page-fixes";
+const LONG = Array.from({ length: 3000 }, (_, i) =>
+  i === 59 ? "10:00:59 ERROR row 60 failed validation" : "10:00:" + String(i % 60).padStart(2, "0") + " INFO processed batch " + i,
+).join("\n");
+
+type State = { phase: string; nodes?: { id: string; name: string; phase: string }[] };
+
+async function mock(page: Page, state: State, logFor: (node: string) => string = () => LONG) {
+  const hits = { run: 0 };
+  await page.route("**/api/runs/" + RUN_ID, (route) => {
+    hits.run++;
+    const failed = state.phase === "FAILED";
+    const live = state.phase === "RUNNING";
+    return route.fulfill({
+      json: {
+        id: RUN_ID,
+        workflowId: "wf1",
+        workflowName: "ci-pipeline",
+        connectorId: "c1",
+        phase: state.phase,
+        nodes: state.nodes ?? [
+          { id: "pod-1", name: "package", phase: "SUCCEEDED" },
+          { id: "pod-2", name: "unit-tests", phase: live ? "RUNNING" : failed ? "FAILED" : "SUCCEEDED", startedAt: new Date(Date.now() - 60000).toISOString() },
+          { id: "pod-3", name: "build", phase: "PENDING" },
+        ],
+      },
+    });
+  });
+  const seen = await mockRunLogs(page, RUN_ID, logFor);
+  await page.addInitScript(() => {
+    localStorage.setItem("dagweave:onboarded:v1", "1");
+    localStorage.removeItem("dagweave:draft:v1");
+  });
+  return { seen, hits };
+}
+
+const pane = (page: Page) => page.getByRole("region", { name: /Log of unit-tests/ });
+
+test("a running step's log keeps reloading while the run is polled", async ({ page }) => {
+  let calls = 0;
+  const { seen, hits } = await mock(page, { phase: "RUNNING" }, () => {
+    calls++;
+    return Array.from({ length: 10 + calls }, (_, i) => "INFO line " + i).join("\n");
+  });
+  await page.goto("/runs/" + RUN_ID + "?step=pod-2");
+  await expect(pane(page).locator(".rp-line").first()).toBeVisible();
+  const before = await pane(page).locator(".rp-line").count();
+  // The run is fetched every 2 seconds and the log every 3: a poll must not restart the log's timer.
+  await expect.poll(() => seen.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(3);
+  expect(hits.run).toBeGreaterThanOrEqual(3);
+  await expect.poll(() => pane(page).locator(".rp-line").count()).toBeGreaterThan(before + 1);
+});
+
+test("a step that finishes while open says so in the status line", async ({ page }) => {
+  const state: State = { phase: "RUNNING" };
+  await mock(page, state, () => "INFO working\nINFO working more");
+  await page.goto("/runs/" + RUN_ID + "?step=pod-2");
+  await expect(page.locator(".rp-status")).toContainText("Opened at the end");
+  state.phase = "SUCCEEDED";
+  await expect(page.locator(".rp-status")).toContainText("The step finished", { timeout: 15_000 });
+});
+
+test("a #L link opens on that line, in the loaded part or beyond it", async ({ page }) => {
+  await mock(page, { phase: "FAILED" });
+  await page.goto("/runs/" + RUN_ID + "?step=pod-2#L300");
+  await expect(pane(page).locator('[data-n="300"]')).toBeInViewport();
+  await expect(page.locator(".rp-status")).toContainText("Opened at line 300");
+  await expect(page.locator(".rp-status")).not.toContainText("first error");
+  await page.goto("about:blank");
+  await page.goto("/runs/" + RUN_ID + "?step=pod-2#L2500");
+  await expect(pane(page).locator('[data-n="2500"]')).toBeInViewport();
+  await expect(page.locator(".rp-status")).toContainText("Opened at line 2,500");
+});
+
+test("colour codes are drawn as colour, not printed", async ({ page }) => {
+  await mock(page, { phase: "FAILED" }, () => "\u001b[31mred text\u001b[0m and \u001b[1;32mbold green\u001b[0m\nINFO plain");
+  await page.goto("/runs/" + RUN_ID + "?step=pod-2");
+  const line = pane(page).locator(".rp-line").first();
+  await expect(line).toContainText("red text and bold green");
+  expect(await line.innerText()).not.toContain("[31m");
+  expect(await line.innerText()).not.toContain(String.fromCharCode(27));
+  await expect(line.locator(".ansi-fg-31")).toHaveText("red text");
+  await expect(line.locator(".ansi-fg-32.ansi-bold")).toHaveText("bold green");
+  const red = await line.locator(".ansi-fg-31").evaluate((el) => getComputedStyle(el).color);
+  const plain = await pane(page).locator(".rp-line").nth(1).locator(".rp-text").evaluate((el) => getComputedStyle(el).color);
+  expect(red).not.toBe(plain);
+});
+
+test("a run that will not load says so, with Retry and the reason", async ({ page }) => {
+  let fail = true;
+  await page.route("**/api/runs/" + RUN_ID, (route) =>
+    fail
+      ? route.fulfill({ status: 500, json: { error: "boom" } })
+      : route.fulfill({ json: { id: RUN_ID, workflowId: "wf1", connectorId: "c1", phase: "SUCCEEDED", nodes: [] } }),
+  );
+  await page.route("**/api/runs/" + RUN_ID + "/events", (route) => route.abort());
+  await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
+  await page.goto("/runs/" + RUN_ID);
+  const box = page.getByRole("alert").filter({ hasText: "Could not load this run" });
+  await expect(box).toBeVisible();
+  await expect(box.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(box).toContainText("Reason:");
+  await expect(box).toContainText("boom");
+  fail = false;
+  await box.getByRole("button", { name: "Retry" }).click();
+  await expect(page.locator(".phase-badge")).toBeVisible();
+  await expect(box).toHaveCount(0);
+});
+
+test("a run still loading shows a skeleton marked busy", async ({ page }) => {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((r) => (release = r));
+  await page.route("**/api/runs/" + RUN_ID, async (route) => {
+    await gate;
+    await route.fulfill({ json: { id: RUN_ID, workflowId: "wf1", connectorId: "c1", phase: "SUCCEEDED", nodes: [] } });
+  });
+  await page.route("**/api/runs/" + RUN_ID + "/events", (route) => route.abort());
+  await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
+  await page.goto("/runs/" + RUN_ID);
+  await expect(page.locator('[aria-busy="true"]')).toBeVisible();
+  await expect(page.locator(".rp-skel").first()).toBeVisible();
+  release();
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+});
+
+test("the line numbers are not tab stops and the l key copies a link to the line", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await mock(page, { phase: "FAILED" });
+  await page.goto("/runs/" + RUN_ID + "?step=pod-2");
+  await expect(pane(page).locator(".rp-line").first()).toBeVisible();
+  const stops = await pane(page).locator("button.rp-ln").evaluateAll((els) => els.filter((e) => (e as HTMLElement).tabIndex >= 0).length);
+  expect(stops).toBe(0);
+  await pane(page).focus();
+  await page.keyboard.press("l");
+  await expect(page.locator(".rp-toast")).toContainText("Copied link to line");
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  expect(link).toMatch(/step=pod-2#L\d+$/);
+});
+
+test("the status line follows the log: a cleared search, a minimap jump, errors only, a waiting step", async ({ page }) => {
+  await mock(page, { phase: "FAILED" });
+  await page.goto("/runs/" + RUN_ID + "?step=pod-2");
+  const status = page.locator(".rp-status");
+  await expect(status).toContainText("first error");
+
+  const search = page.getByRole("searchbox", { name: "Search the log" });
+  await search.fill("zzz-not-there");
+  await expect(status).toContainText("No matches");
+  await search.fill("");
+  await expect(status).toContainText("Showing lines");
+  await expect(status).not.toContainText("No matches");
+
+  const mini = page.locator(".rp-mini");
+  const box = (await mini.boundingBox())!;
+  await page.mouse.click(box.x + box.width * 0.5, box.y + box.height / 2);
+  await expect(status).toContainText("Moved to line");
+  await expect(status).not.toContainText("first error");
+
+  await page.getByRole("button", { name: "Errors only" }).click();
+  await expect(status).toContainText("Errors only");
+
+  await page.locator(".rp-step", { hasText: "build" }).click();
+  await expect(status).toContainText("has not started");
+  await expect(status).not.toContainText("Errors only");
+});
+
+test("below 1024px the run page says it is a desktop screen and the toolbar does not overlap", async ({ page }) => {
+  await mock(page, { phase: "FAILED" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/runs/" + RUN_ID + "?step=pod-2");
+  const note = page.locator(".rp-desktop-note");
+  await expect(note).toBeVisible();
+  await expect(note).toContainText("desktop screen");
+  await expect(pane(page).locator(".rp-line").first()).toBeVisible();
+  const boxes = await page
+    .locator(".rp-tools .rp-btn, .rp-tools .rp-search, .rp-tools label")
+    .evaluateAll((els) =>
+      els
+        .map((e) => e.getBoundingClientRect())
+        .filter((r) => r.width > 0 && r.height > 0)
+        .map((r) => ({ l: r.left, t: r.top, r: r.right, b: r.bottom })),
+    );
+  expect(boxes.length).toBeGreaterThan(5);
+  for (let i = 0; i < boxes.length; i++)
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i];
+      const b = boxes[j];
+      const overlap = Math.min(a.r, b.r) - Math.max(a.l, b.l) > 2 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 2;
+      expect(overlap, "toolbar controls " + i + " and " + j + " overlap").toBe(false);
+    }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(note).toBeHidden();
+});
+
+test("the group holding the step being read can be shut and opened", async ({ page }) => {
+  await mock(page, {
+    phase: "FAILED",
+    nodes: [
+      { id: "b0", name: "build(0)", phase: "FAILED" },
+      { id: "b1", name: "build(1)", phase: "FAILED" },
+    ],
+  });
+  await page.goto("/runs/" + RUN_ID + "?step=b1");
+  const group = page.locator(".rp-group");
+  const nested = page.locator(".rp-nested .rp-step");
+  await expect(group).toHaveAttribute("aria-expanded", "true");
+  await expect(nested).toHaveCount(2);
+  await group.click();
+  await expect(group).toHaveAttribute("aria-expanded", "false");
+  await expect(nested).toHaveCount(0);
+  await group.click();
+  await expect(group).toHaveAttribute("aria-expanded", "true");
+  await expect(nested).toHaveCount(2);
+});
