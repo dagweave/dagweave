@@ -286,3 +286,64 @@ R36 and R37: met for the chip, the popover and the confirm. Chip Esc from the ch
 | L3 Git chip | **Signed off.** All five problems from the previous check are fixed and shown working. Fix nits 1 to 3 in the build. |
 
 R items not met: none.
+
+
+## Build check of PR 35
+
+Reviewer: the same independent reviewer. Build: dagweave PR 35 at 62189287 (73b03c33 chip, 6218928 header fit), checked against the L3 sign-off at 20d1ff24. Method: the repo's e2e stack (Go API with the in-memory store, Next dev server on the checkout's port pair), one headless Chromium 159 from nixpkgs, one browser at a time, at 1280x720 and 1440x900. GitHub was mocked the way the repo's own specs mock it. I drove it with my own probes (not committed), read the DOM and boxes, took screenshots, and used real key presses and mouse clicks. Nothing was posted to GitHub.
+
+**Verdict: needs changes.** Two small fixes and one spec update. Nothing needs a redraw, and the five builder calls are acceptable, two of them on a condition.
+
+### The builder's five calls
+
+| Call | Verdict | Why |
+|---|---|---|
+| The long state sentence is hidden from the header for a linked workflow | Acceptable if the tooltip carries it (change 2) | The sentence is still in the DOM as a visually hidden live region ("Changes saved here, not in Git", "Conflict with Git"), so a screen reader gets it. Sighted users get the chip word and the popover heading, which carry the same words. But the chip's tooltip is only "acme/flows · main", so with the sentence gone nothing on hover says the changes are not in Git, and "Changes" alone is the ambiguity R34 was about. |
+| The name box shrinks to 96px at 1280 | Acceptable if the full name stays readable (change 3) | With the longest chip (240px) and the "Opened ..." flash showing, the name box measured 120px at 1280 and nothing overlapped: Test, Run and YAML stay at x 909 to 1144 (Run ends at 1061), the page does not scroll sideways. I did not reach 96px in my probes; it is the CSS floor. At 120px a 58 character name shows "Nightly compac", and the input has no title, so the rest cannot be read without clicking in. |
+| Conflict outranks push failed | Acceptable | Pull is the fix for both, and a retry would fail again. Verified: the conflict popover leads with "Git has a newer version (d41e8aa) and so do you. Pull and compare before you push.", Pull latest from Git is the primary, Push to Git is aria-disabled with "Push is off: Git has a newer version. Pull first." The earlier push failure is not mentioned in the conflict popover, which is fine because the Pull reloads the file and clears it. |
+| Push is off while the file is in a PR | Acceptable | Verified: after a push that opens a PR the chip says "In a pull request", the header text is "Changes are in a pull request", the popover says "Your changes are in that pull request. The file gets them when it merges." with the PR link, and Push is aria-disabled with "Push is off: your changes are already in the pull request." An edit after the push goes back to "Changes" with Push primary and the line "You've changed it since. Pushing again opens another pull request." One thing I could not check with a mocked API: if the PR is closed unmerged, the builder must confirm the server drops link.pullRequest, otherwise Push stays off until the next edit. |
+| The chip says "Changes" | Acceptable, and the spec changes (change 4) | The drawn "2 changes" needs a count the build does not have (it tracks edited or not, not how many). A bare "Changes" with the dot is distinct from the other labels and the popover heading says where they are. R37's "the count stays after the pulse" no longer applies and the pulse still works. |
+
+### Every Git state, at both sizes
+
+| State | Chip | Result |
+|---|---|---|
+| In sync | check, "In sync" | Met. Push aria-disabled with the reason. |
+| Changes | dot, "Changes" | Met. Push to Git is the primary. |
+| Push failed | cross, "Push failed" | Met. Cause shown ("branch main is protected"), Retry push is the primary, changes kept. |
+| Conflict | warning, "Conflict" | Met, as above. |
+| In a pull request | check, "In a pull request" | New state, not in the design. Works, see above. |
+| Git is newer | dot, "Git is newer" | New state. Pull is the primary, Push off with "Push is off: you have no changes here." Reached by the 30 second link refresh. |
+| File missing, Unreadable | warning, "File missing", "Unreadable" | New states. Each says what Git has and how to get out (Unlink, or Push to write it back). |
+| Not linked | dashed, "Not linked" | Met. Popover has "Link to a Git repo...". After Unlink the chip changes to Not linked and focus lands on it. |
+
+The long name (acme-platform/data-pipelines, feature/DAG-1234-add-nightly-compaction) stays at 240px, the tooltip and popover carry the full text. No state scrolls the page sideways at either size.
+
+### Keyboard, outside click, Esc, focus
+
+| Check | Result |
+|---|---|
+| Space and Enter open the chip, aria-expanded true | Met. |
+| Esc closes it and focus stays on the chip | Met, from the chip and from inside the popover. |
+| Tab order | Met: chip, repo link, Push, Pull, See changes, Unlink..., then out. Tabbing out of Unlink... closes the popover. |
+| aria-disabled Push | Stays in the Tab order, a click and Enter on it do nothing. Met. |
+| Click on the canvas or the name box closes it, a click inside keeps it | Met. |
+| See changes | Opens the diff, Esc closes it and focus goes to the chip. Met. |
+| **Pull latest from Git** | **Not met.** The popover closes and focus drops to the page body, so a keyboard user starts again from the top of the page. See change 1. |
+
+### Unlink confirm
+
+Met. role alertdialog, focus starts on Cancel, Tab cycles Unlink and Cancel, the text reads "The file stays here as it is now, with its run history. dagweave stops reading and writing acme/flows. You can link it again later." Esc closes only the confirm and focus returns to Unlink.... A click outside with the confirm open closes both, and reopening shows no stale confirm. The rest of the popover is inert while it is open, which closes sign-off nit 1 and 2. Unlink calls the API and the chip becomes Not linked with focus on it (nit 4). Nit 3 (tab out closes) is met.
+
+### Old banner and the run banner
+
+Met. No .git-link-banner, no dismiss, no "Git owns this file" in any state. With a failed run the run banner sits at y 54 to 147 inside the canvas, the chip is at y 12 to 38 in the header, so nothing overlaps it at 1280 or 1440 (the run rail 170 to 770 at 1280, 250 to 850 at 1440, inside a 940 and a 1100px wide column).
+
+### Changes to make
+
+1. **Return focus after Pull.** In GitChip, after "Pull latest from Git" finishes (the workflow reload remounts the header), focus the chip, as Esc and See changes do. Add one case to git-link-chip.spec.ts: Pull, then expect the chip to be focused.
+2. **Put the state in the chip's tooltip.** title is now "acme/flows · main". Make it the state sentence, then the repo and branch, for example "Changes saved here, not in Git · acme/flows · main". Keep the long-name case asserting that the full repo and branch are in the title.
+3. **Let the name be read.** Add title={name} to .name-input so a name clipped to 96 to 120px can be read by hovering. Keep the 96px floor.
+4. **Update spec.md section 6** (design lead's file, for the same PR or the next): add the four states the build has and the design did not (In a pull request, Git is newer, File missing, Unreadable) with their chip words, header text, Push rule and primary button; replace "2 changes" with "Changes"; record that the header sentence is visually hidden for a linked workflow and lives in the tooltip and the popover heading; drop the count from R37.
+
+R items: R33 to R38 met after change 1. Nothing else from the sign-off is open.
