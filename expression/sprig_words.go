@@ -1073,11 +1073,4 @@ var sprigWords = map[string]funcInfo{
 		Signature: "sprig.randBytes(count number) text",
 		Example:   "len(sprig.b64dec(sprig.randBytes(8))) == 8",
 	},
-
-	// Network
-	"getHostByName": {
-		Detail:    "Looks up one IP address for a hostname.",
-		Signature: "sprig.getHostByName(host text) text",
-		Example:   "sprig.getHostByName('dagweave.com') != ''",
-	},
 }

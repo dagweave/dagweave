@@ -86,11 +86,12 @@ var argoFuncs = map[string]funcInfo{
 	},
 }
 
-// sprigFuncs is the sprig map Argo hands its expressions, less env and expandenv.
+// sprigFuncs is the sprig map Argo hands its expressions, less env, expandenv and getHostByName.
 var sprigFuncs = func() map[string]any {
 	m := sprig.GenericFuncMap()
 	delete(m, "env")
 	delete(m, "expandenv")
+	delete(m, "getHostByName") // removed from Argo expressions in v4.1.8
 	return m
 }()
 

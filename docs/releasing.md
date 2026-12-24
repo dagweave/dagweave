@@ -2,7 +2,7 @@
 
 This repository is the source of truth for dagweave. App work, charts, images and releases all happen here. The old private repo (dagweave-private) is frozen and no hosted deployment exists, so nothing deploys from a release.
 
-A release is a `v*` tag on `main`, for example `v0.1.105`. Pushing the tag runs `.github/workflows/release.yml`, which:
+A release is a `v*` tag on `main`, for example `v0.1.6`. Pushing the tag runs `.github/workflows/release.yml`, which:
 
 - builds the api and web images and pushes them to `ghcr.io/dagweave/oss/api` and `ghcr.io/dagweave/oss/web`, tagged with the version,
 - signs each image with cosign, keyless,
@@ -13,8 +13,8 @@ The images and the chart share the tag. The chart's version, its appVersion and 
 To release, tag the commit and push the tag:
 
 ```sh
-git tag v0.1.105 <commit-on-main>
-git push origin v0.1.105
+git tag v0.1.6 <commit-on-main>
+git push origin v0.1.6
 ```
 
 An earlier design, in which a green push to `main` released itself through a timer that deployed to hosted boxes, is gone with the hosted stack. If the private repo's ADR 0349 (a green push releases itself) comes up, it is superseded by this page.

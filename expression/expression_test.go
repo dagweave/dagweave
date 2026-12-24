@@ -245,7 +245,6 @@ func TestHostileInput(t *testing.T) {
 		"{{=sprig.randAlpha(100000000) == ''}}":                          "bigger than Try it",
 		"{{=len(map(1..4, sprig.until(900000))) > 0}}":                   "bigger than Try it",
 		"{{=len(map(1..5, sprig.bcrypt(workflow.parameters.env))) > 0}}": "at most 4",
-		"{{=sprig.getHostByName(workflow.parameters.env) == ''}}":        "doesn't look up hostnames",
 	} {
 		_, p := Evaluate(When, text, scope, sample)
 		if p == nil || !strings.Contains(p.Message, want) {

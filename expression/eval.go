@@ -218,8 +218,6 @@ func runExpr(t tag, sample map[string]string) (string, *problem) {
 			span.msg = fmt.Sprintf("Try it runs at most %d of the slow crypto functions (bcrypt, genCA and the like) in one go. Argo has no such limit.", maxSlowCalls)
 		case errors.Is(err, errBusy):
 			span.msg = "Try it is busy running slow crypto functions for other people. Try again in a moment."
-		case errors.Is(err, errNoLookup):
-			span.msg = "Try it doesn't look up hostnames, because our server's DNS isn't your cluster's. Argo will look it up in the cluster when the step runs."
 		default:
 			span.msg = "Argo would stop here: " + runMessage(err)
 		}
