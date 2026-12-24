@@ -46,6 +46,7 @@ The Git banner can be dismissed and it can be brought back, but only barely. Dis
 | Find the past runs of one workflow | 4 (T): Runs, By workflow, expand, "Runs for this workflow" | Two places do the same; the second modal resets the date range to 30d | 2: Runs, workflow filter; or 1 from the editor ("Last run failed 12m ago") |
 | Compare with the last good run | not possible (T: Marco) | Only a "previous run" chain, diffed as hashes | 1: Changes tab, "Compare with: last successful" |
 | Who changed this workflow | 6 (T: Dana) | Answer is in the security audit log; time column cut off | 1: workflow page header and "History" in the workflow menu |
+| Run a first workflow with no cluster | 12+ (T: Priya) | Run dialog, helm command to a loopback address, an undocumented CLI | 4: Run, Connect page, copy one command, Run |
 | Manage triggers | 2: gear, Triggers; modal 30% of the screen at 1920 | Triggers is under Settings with team items | 1: Triggers in the main navigation |
 | Change a team setting (alerts) | 5 (T: Dana) | Gear, Team settings, Notifications is one level deeper than the gear shows | 2: avatar, Settings; Notifications is in the left list |
 | Re-open the Git details | 1 but unfindable (tiny pill in the canvas) | See section 1 | 1: chip in the editor header, always there |
@@ -181,7 +182,7 @@ build-image failed   exit code 1: go test ./... failed in pkg/store             
 
 ## 6. The Git chip
 
-A chip in the editor header, left of the actions, always present when the workflow is linked to Git: "From Git . acme/flows . main". Dot colours: blue in sync, amber changes not pushed, red conflict or push failed.
+A chip in the editor header, left of the actions. When the workflow is not linked it reads "Not linked" and its popover offers Link to Git (and Push to Git as an export, with a sentence saying it is one-way); Priya never found the feature because it only appeared after an import. When linked it reads: "From Git . acme/flows . main". Dot colours: blue in sync, amber changes not pushed, red conflict or push failed.
 
 Click opens a popover (prototype/workflow-editor.html, state "editor-step-selected-git-details") with: file path and branch and commit, one sentence on what linking means ("Git owns this file, edits here go to Git when you push"), and three buttons: Push to Git (primary), See changes, Unlink. The banner goes away. There is no dismiss because there is nothing to dismiss: the chip costs 160px and is the answer to "what is the status of this file". Out-of-sync and failed states pulse once and add a count ("2 changes") to the chip so the state that used to need a banner is still noticed. The existing localStorage dismissal keys are ignored and may be removed in the same lane.
 
@@ -209,7 +210,7 @@ Measured results for the prototypes (after/metrics.json): no horizontal or verti
 
 ## 8. User tests
 
-Three people with no source access ran the app on a production build and reported their problems. Real user pain outranks the audit. The complete list, every problem in every report with its evidence, its fix and its lane, is in findings.md (the ledger); the tables below answer each report's own top 5 by name and are only a summary. Round 2 (about 8 more personas on a real cluster) will append rows to the ledger and update this section. Reports are in /home/tim/.local/state/dagweave-user-tests/<persona>/report.md (not part of the repo).
+Three people (Dana, Marco, Priya) with no source access ran the app on a production build and reported their problems. Real user pain outranks the audit. The complete list, every problem in every report with its evidence, its fix and its lane, is in findings.md (the ledger); the tables below answer each report's own top 5 by name and are only a summary. Round 2 (about 8 more personas on a real cluster) will append rows to the ledger and update this section. Reports are in /home/tim/.local/state/dagweave-user-tests/<persona>/report.md (not part of the repo). findings.md also rates every problem blocker, painful, annoying or cosmetic.
 
 ### Dana, team lead, 1280x720
 
@@ -235,7 +236,17 @@ Honourable mentions: the run-failure alert is off by default in a new team. Prop
 
 ### Priya, platform engineer, 1366x768
 
-PENDING. Priya's report (/home/tim/.local/state/dagweave-user-tests/priya-platform-eng/report.md) did not exist when this was committed (only shots/ was there at 11:39). Her top-5 problems must be added here by name, with the change and lane, before the spec is final.
+| # | Priya's problem | Change | Lane |
+|---|---|---|---|
+| 1 | "No logs, and no idea why": every failure says "no logs recorded", the Logs button reopens the same dialog | Log reader with explained empty states, including "logs need Loki, here is the setting"; the live bar's Logs link goes to the run page (P11, P12) | L1 |
+| 2 | "I cannot run anything without a cluster, and connecting one is a maze": loopback endpoint in the helm command, token shown once, an undocumented CLI sequence | A guided Connect page under Settings, Clusters: the command is built from the public URL and refuses a loopback address, the token can be re-created, and "run on this machine" shows the exact copyable sequence (P05 to P07) | L5 |
+| 3 | "The error message lies": a bad repo URL is blamed on the cluster, and Retry is greyed out without a reason | The explanation follows the failure reason; every disabled control carries a tooltip with the reason (P09, P10) | L1 |
+| 4 | "I can't edit anything comfortably": narrow parameter and Args inputs, Re-run cannot change parameters | Full-width multi-line fields; Re-run opens the parameters popover pre-filled (P14 to P16) | L1, L7 |
+| 5 | "Git features are a dead end": From GitHub needs an App the server lacks, the banner is never found, tab labels unreadable | The Git chip exists when a workflow is not linked ("Not linked", with Link to Git), so the feature is discoverable; dead-end dialogs say what is missing; contrast fix (P18 to P23) | L3, L5, L7 |
+
+Also from her report: the tour on every reload (P01), "Choose a cluster" reading as a name (P04), a Library search that finds nothing for "hello" (P02), no workflow id in the URL (P03), a run stuck at "Running" with no steps (P17). All 26 of her rows are in findings.md.
+
+For a platform engineer's first job, "get one workflow running with no cluster", the before count is 12 or more clicks and 7 minutes (T: Priya). After: Run, "Connect a cluster" opens the guided page, one copied command, then Run again: 4 clicks.
 
 ## 9. Implementation lanes
 
