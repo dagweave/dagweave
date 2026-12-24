@@ -473,3 +473,44 @@ Reviewer: the same independent reviewer. Build: dagweave PR 38 at b67051d8 (L1 r
 ### Not covered
 
 No real Go API (the log-range endpoint was stubbed to its documented shape, so its own limits, the 5,000 hit cap and truncation are not exercised), no run of the e2e or unit suites, no 1440 screenshots of every state (first error and the layout only), no screen reader, no real Argo run (retry from a step, stop and terminate were clicked against stubs that return ok). The Changes tab (R30 to R32) belongs to the Compare lane and was not part of this check.
+
+
+## Re-check of 78f6092f
+
+Reviewer: the same independent reviewer. Build: dagweave PR 38 at 78f6092f (jj workspace l1-run-page, @- is 78f6092f), rebased onto main with #35 and #37. Same method and stubs as the first check, at 1280x720, 1440x900 and 390x844, light and dark. Screenshots are in docs/design/redesign-2026-12/review-shots/pr38-recheck/.
+
+**Verdict: needs changes.** Five of the seven must-fix items are fixed. Two are only half fixed, and both are the running-step case, which is the one that matters for a live run.
+
+### The seven items
+
+| # | Item | Result | Evidence |
+|---|---|---|---|
+| 1 | Running step's log never updates | **Half fixed, see A.** The log is now fetched every 3 seconds (4 log requests in 12 seconds, was 0). With Follow ticked, 26 new lines arrived and the last row went 214 to 240. The log keeps growing while paused (last row 290). The paused banner does not count them: it says "Paused: you scrolled up. 0 new lines." after 50 more lines. | docs/design/redesign-2026-12/review-shots/pr38-recheck/running-paused-banner-light-1280.png |
+| 2 | #L deep link ignored | Fixed. /runs/a3f9c2d1e5b7?step=n2#L250 loads lines 1 to 500, marks line 250 as current (rp-current), scrolls it into view (top 335 of 720) and says "Opened at line 250 of 4,312." | docs/design/redesign-2026-12/review-shots/pr38-recheck/deeplink-L250-light-1280.png |
+| 3 | ANSI printed raw | Fixed. "red text" and "bold green" are spans with ansi-fg-31, ansi-fg-32 and ansi-bold; no escape characters in the row text. | docs/design/redesign-2026-12/review-shots/pr38-recheck/ansi-light-1280.png |
+| 4 | Run load failure and loading | Fixed. "Could not load this run." with a Retry button and "Reason: boom" in a details line. Loading is a skeleton with aria-busy (1 element). | docs/design/redesign-2026-12/review-shots/pr38-recheck/run-load-failed-light-1280.png, run-loading-light-1280.png |
+| 5 | Every row a tab stop | Fixed. The line-number buttons have tabindex -1; Tab from the log goes on to "Load earlier" and out of the pane. | probe output |
+| 6 | Status line stale | **Half fixed, see B.** Fixed after a search with no hits ("No matches in the whole log."), after clearing it ("Showing lines 4,095 to 4,312 of 4,312."), after a minimap jump ("Moved to line 30,001 of 60,000."), after Errors only ("Errors only: 211 lines hidden in the loaded part of the log."), on a step that failed to load ("Could not load this log.") and on a step not started. After a step finishes it says "The step finished. 301 lines." Still stale on a running step: see B. | docs/design/redesign-2026-12/review-shots/pr38-recheck/search-nomatch-light-1280.png, running-finished-light-1280.png |
+| 7 | 390px | Fixed, judged below. | docs/design/redesign-2026-12/review-shots/pr38-recheck/run-390-light.png, run-390-dark.png |
+
+### Must fix
+
+| # | Finding | Evidence | Spec line |
+|---|---|---|---|
+| A | **The pause banner never counts new lines.** Scrolling up on a running step shows "Paused: you scrolled up. 0 new lines. Jump to latest", and it still says 0 after 50 more lines were appended and loaded (last row 240 to 290). The count is what tells the reader what they are missing. | docs/design/redesign-2026-12/review-shots/pr38-recheck/running-paused-banner-light-1280.png | spec.md 223 ("Paused: you scrolled up. 214 new lines. [Jump to latest]"), R10 |
+| B | **On a running step the status line stays at the first read.** It says "Opened at the end of the log, 214 lines." while 290 lines are loaded, and after "Jump to latest" it still says 214. It is the one polite region, so a screen reader is told 214 lines for the whole life of the step. It is right once the step finishes. | same screenshot | spec.md 204 (one polite status line saying where the log opened and how many lines), R4 |
+
+### Judgments
+
+- **390px.** Pass. Below 1024px the page shows one sentence ("The run page is a desktop screen. Open it on a screen 1024 pixels wide or more to read the steps and logs comfortably.") and keeps the steps and log visible, in one column, with no sideways scroll (scrollWidth 390) and no overlapping toolbar buttons. Spec 160 says below 1024px the page shows one sentence saying so; the sentence is there, and keeping the content is more than it asks and harmless. Nit: the strip text is cut to "build..." beside the Jump to first error button.
+- **Group holding the selected step.** Fixed: the header now collapses (aria-expanded true to false).
+- **Not fixed, should fix.** "Retry from here" still carries aria-label "Retry from build-image", so the visible text is not in the name. Attempts are still "Attempt 3 of 3" in the list and "build(0)" in the log heading, region label and strip, and "Retry 2 failed steps" still counts attempts. Open in Argo is still absent, as agreed to defer.
+
+### Regressions
+
+- **Runs list (#37).** Same results with the repo's runs-rows stubs at 1280 light, 1440 dark and 390 light: rows are links to /runs/:id, Retry is present on the failed run only, a click posts one retry and shows "Retried: #fail1111", no sideways scroll (docs/design/redesign-2026-12/review-shots/pr38-recheck/runs-list-light-1280.png).
+- **Git chip (#35).** The PR does not touch GitChip.tsx, TopBar.tsx or the runs list files (the diff against main has App.tsx, RunViewer.tsx, StepList.tsx, LogReader.tsx and the CSS only), and the chip is not drawn on the run page for my unlinked stub workflow. Its own e2e needs the Go API, which I did not run.
+
+### Not covered
+
+No real API, no e2e or unit suites, no re-probe of 1440 light, no screen reader. Items 2 to 5 and 7 were checked in light at 1280 (and 390 in both themes); dark at 1440 was checked for the runs list only.
