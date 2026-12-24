@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openGitPopover } from "./support/canvas-banners";
 
 // What a linked workflow offers when Git and the canvas disagree. The
 // GitHub side is mocked; the workflow is a real one on the test server.
@@ -44,10 +45,9 @@ async function openLinked(page: Page, link: (id: string) => Link) {
 
 test("an unreadable file says a push replaces it, and the push goes through", async ({ page }) => {
   const { id } = await openLinked(page, (id) => linkFor(id, { state: "unreadable", error: "yaml: line 2: did not find expected node content." }));
-  const banner = page.getByTestId("git-link");
-  await expect(banner).toContainText("Push to replace it.");
+  await expect(await openGitPopover(page)).toContainText("Push to replace it.");
   await page.route(`**/api/workflows/${id}/publish`, (route) => route.fulfill({ json: { url: "https://github.com/acme/flows/pull/8" } }));
-  await banner.getByRole("button", { name: "Push to Git" }).click();
+  await (await openGitPopover(page)).getByRole("button", { name: "Push to Git" }).click();
   const modal = page.locator(".modal").filter({ hasText: "Push to Git" });
   await modal.getByRole("button", { name: "Open pull request" }).click();
   await expect(modal).toContainText("Pull request opened");
@@ -57,8 +57,7 @@ test("a changed file offers a copy of your YAML, a reload, and the pull request 
   let current: Link | null = null;
   const { id, name } = await openLinked(page, (id) => current ?? linkFor(id));
   await page.locator(".name-input").fill(`${name} edited`);
-  const banner = page.getByTestId("git-link");
-  await expect(banner).toContainText("Your changes aren't in Git yet");
+  await expect(await openGitPopover(page)).toContainText("not in Git yet");
 
   const bodies: Record<string, unknown>[] = [];
   await page.route(`**/api/workflows/${id}/publish`, async (route) => {
@@ -71,7 +70,7 @@ test("a changed file offers a copy of your YAML, a reload, and the pull request 
     }
     await route.fulfill({ json: { url: "https://github.com/acme/flows/pull/9" } });
   });
-  await banner.getByRole("button", { name: "Push to Git" }).click();
+  await (await openGitPopover(page)).getByRole("button", { name: "Push to Git" }).click();
   const modal = page.locator(".modal").filter({ hasText: "Push to Git" });
   await modal.getByRole("button", { name: "Open pull request" }).click();
 
@@ -81,14 +80,14 @@ test("a changed file offers a copy of your YAML, a reload, and the pull request 
   await expect(changed.getByRole("button", { name: "Download my YAML" })).toBeVisible();
   await expect(changed.getByRole("button", { name: "Reload from Git" })).toBeVisible();
   // The newer file shows at once and not at the next poll.
-  await expect(banner).toContainText("Git has a newer version of this file.");
+  await expect(page.getByTestId("git-link-chip")).toHaveAttribute("data-git-state", "conflict");
 
   await changed.getByRole("button", { name: "Open the pull request anyway" }).click();
   await expect(modal).toContainText("Pull request opened");
   expect(bodies.map((b) => b.overwrite ?? false)).toEqual([false, true]);
 });
 
-test("after a pull request the banner links it, and See changes shows the edit", async ({ page }) => {
+test("after a pull request the chip links it, and See changes shows the edit", async ({ page }) => {
   let current: Link | null = null;
   const { id, name } = await openLinked(page, (id) => current ?? linkFor(id));
   await page.route(`**/api/workflows/${id}/git/file`, (route) =>
@@ -103,9 +102,8 @@ test("after a pull request the banner links it, and See changes shows the edit",
     }),
   );
   await page.locator(".name-input").fill(`${name} renamed`);
-  const banner = page.getByTestId("git-link");
 
-  await banner.getByRole("button", { name: "See changes" }).click();
+  await (await openGitPopover(page)).getByRole("button", { name: "See changes" }).click();
   const diff = page.locator(".modal.git-changes");
   await expect(diff).toContainText("Lines marked - are in Git at c1f00db.");
   await expect(diff.locator(".wft-diff-del", { hasText: name }).first()).toBeVisible();
@@ -117,19 +115,20 @@ test("after a pull request the banner links it, and See changes shows the edit",
     current = linkFor(id, { pullRequest: PR, pullRequestHash: HASH });
     await route.fulfill({ json: { url: PR } });
   });
-  await banner.getByRole("button", { name: "Push to Git" }).click();
+  await (await openGitPopover(page)).getByRole("button", { name: "Push to Git" }).click();
   const modal = page.locator(".modal").filter({ hasText: "Push to Git" });
   await modal.getByRole("button", { name: "Open pull request" }).click();
   await expect(modal).toContainText("Pull request opened");
   await modal.getByRole("button", { name: "Close" }).click();
 
-  await expect(banner.getByTestId("git-link-pr")).toContainText(PR);
-  await expect(banner).toContainText("Your changes are in that pull request.");
-  await expect(banner).not.toContainText("aren't in Git yet");
+  await expect((await openGitPopover(page)).getByTestId("git-link-pr")).toContainText(PR);
+  await expect(await openGitPopover(page)).toContainText("Your changes are in that pull request.");
+  await expect(await openGitPopover(page)).not.toContainText("aren't in Git yet");
 
-  // Pushing again says a pull request is already open.
-  await banner.getByRole("button", { name: "Push to Git" }).click();
-  await expect(modal).toContainText("A pull request is already open for this file");
+  // Pushing again is off, and says why.
+  const pop = await openGitPopover(page);
+  await expect(pop.getByRole("button", { name: "Push to Git" })).toHaveAttribute("aria-disabled", "true");
+  await expect(pop).toContainText("already in the pull request");
 });
 
 test("a push can link the workflow to the file it wrote", async ({ page }) => {
@@ -175,7 +174,7 @@ test("a push can link the workflow to the file it wrote", async ({ page }) => {
   await modal.getByLabel("Keep this workflow linked to the file").check();
   await modal.getByRole("button", { name: "Commit to main" }).click();
 
-  await expect(page.getByTestId("git-link")).toContainText("acme/flows · argo/x.yaml");
+  await expect(await openGitPopover(page)).toContainText("acme/flows · argo/x.yaml");
   expect(linkBody).toEqual({ repo: "acme/flows", ref: "main", path: "argo/x.yaml" });
 });
 

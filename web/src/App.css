@@ -748,40 +748,6 @@ button.tb-runs-badge {
   color: var(--text);
 }
 
-/* Stays up until dismissed: this one is about the author's own work, not about a run. */
-/* A workflow whose source is a file in Git. Sits where the draft banner does. */
-.git-link-banner {
-  position: absolute;
-  z-index: 54;
-  top: var(--sp-3);
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  max-width: min(640px, calc(100% - 2 * var(--sp-4)));
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--r-sm);
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface-2));
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
-  box-shadow: var(--shadow);
-  font-size: var(--fs-sm);
-}
-
-.git-link-banner .linklike {
-  background: none;
-  border: none;
-  padding: 0;
-  color: var(--accent);
-  cursor: pointer;
-  font: inherit;
-  text-decoration: underline;
-}
-
-.git-link-note {
-  color: var(--text-muted);
-}
-
 /* The top middle of the canvas: drill-in crumbs, the validity marker, the draft, Git, conflict
    and run-error banners and the live run rail all used to be absolutely placed on the same
    spot and painted over each other. They stack here instead. The column ignores the pointer
@@ -802,8 +768,6 @@ button.tb-runs-badge {
 .canvas-banners > .drill-crumbs,
 .canvas-banners > .canvas-validity,
 .canvas-banners > .draft-error-banner,
-.canvas-banners > .git-link-banner,
-.canvas-banners > .git-link-chip,
 .canvas-banners > .run-error-banner,
 .canvas-banners > .canvas-run-rail {
   position: static;
@@ -826,14 +790,13 @@ button.tb-runs-badge {
 .canvas-banners > * {
   flex: none;
 }
-/* The close button sits on the card's right edge, in line with the Git banner's. */
+/* The close button sits on the card's right edge. */
 .canvas-banners .draft-error-body,
 .canvas-banners .run-error-body {
   flex: 1;
   min-width: 0;
 }
 .canvas-banners > .draft-error-banner,
-.canvas-banners > .git-link-banner,
 .canvas-banners > .run-error-banner,
 .canvas-banners > .canvas-run-rail {
   box-sizing: border-box;
@@ -847,49 +810,146 @@ button.tb-runs-badge {
   margin-top: calc(var(--sp-5) - var(--sp-3));
 }
 
-.git-link-where {
+/* The Git chip in the header and its popover. The popover hangs 4px under the chip's left edge,
+   is not modal, and cannot push the toolbar off the line: the chip is capped at 240px and its
+   repo and branch shrink with an ellipsis (the full text is in the tooltip and the popover). */
+.git-wrap {
+  position: relative;
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--sp-2);
+  min-width: 0;
+  max-width: 240px;
+  flex: 0 1 auto;
 }
-.git-link-dismiss {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  margin: -2px -6px 0 0;
-  padding: 0;
-  background: transparent;
-  border: none;
-  border-radius: var(--r-sm);
-  color: var(--text-muted);
-  font-size: var(--fs-md);
-  line-height: 1;
-  cursor: pointer;
-}
-.git-link-dismiss:hover {
-  color: var(--text);
-  background: color-mix(in srgb, var(--text) 8%, transparent);
-}
-/* A file that went missing or can't be read: the author has to act, so no close button and a
-   warning tint instead of the calm Git blue. */
-.git-link-banner[data-attention] {
-  background: color-mix(in srgb, var(--warn) 12%, var(--surface-2));
-  border-color: color-mix(in srgb, var(--warn) 40%, transparent);
-}
-/* What a dismissed Git banner leaves behind, so Unlink and the Git notes are one click away. */
-.git-link-chip {
-  min-height: 24px;
+.git-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  max-width: 100%;
+  min-width: 0;
   padding: 0 var(--sp-3);
-  border-radius: var(--r-md);
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface-2));
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
-  color: var(--text-muted);
-  font-size: var(--fs-xs);
-  cursor: pointer;
+  border-radius: 13px;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
 }
-.git-link-chip:hover {
-  color: var(--text);
+.git-chip-icon,
+.git-chip-label {
+  flex: none;
+  font-weight: 650;
+}
+.git-chip-where {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  font-weight: 400;
+}
+.git-chip-repo,
+.git-chip-ref {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.git-chip-repo {
+  flex: 0 1 auto;
+}
+.git-chip-ref {
+  flex: 0 100 auto;
+}
+.git-chip-ok {
+  color: var(--success-text);
+  background: color-mix(in srgb, var(--success-text) 9%, var(--surface));
+  border-color: color-mix(in srgb, var(--success-text) 35%, transparent);
+}
+.git-chip-chg {
+  color: var(--warn-text);
+  background: color-mix(in srgb, var(--warn-text) 10%, var(--surface));
+  border-color: color-mix(in srgb, var(--warn-text) 40%, transparent);
+}
+.git-chip-bad {
+  color: var(--danger-text);
+  background: color-mix(in srgb, var(--danger-text) 8%, var(--surface));
+  border-color: color-mix(in srgb, var(--danger-text) 40%, transparent);
+}
+.git-chip-none {
+  color: var(--text-muted);
+  background: var(--surface);
+  border-style: dashed;
+}
+@keyframes git-chip-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--warn-text) 50%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 8px transparent;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .git-chip-pulse {
+    animation: git-chip-pulse 1s ease-out 1;
+  }
+}
+.git-pop {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 4px);
+  left: 0;
+  box-sizing: border-box;
+  width: 330px;
+  max-width: calc(100vw - 2 * var(--sp-4));
+  padding: var(--sp-4);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-lg);
+  white-space: normal;
+}
+.git-pop h4 {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-md);
+}
+.git-pop p {
+  margin: 0 0 var(--sp-3);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.git-pop-where {
+  overflow-wrap: anywhere;
+  color: var(--text-faint);
+}
+.git-pop-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+.git-pop-reason {
+  margin: var(--sp-3) 0 0;
+}
+.git-btn {
+  font-size: var(--fs-sm);
+}
+.git-btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+.git-btn-danger {
+  color: var(--danger-text);
+}
+.git-btn[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.git-confirm {
+  margin-top: var(--sp-3);
+  padding: var(--sp-3);
+  border: 1px solid color-mix(in srgb, var(--danger-text) 40%, transparent);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--danger-text) 5%, var(--surface));
+}
+.git-confirm p {
+  margin: var(--sp-2) 0 0;
 }
 
 .library-listing-actions {

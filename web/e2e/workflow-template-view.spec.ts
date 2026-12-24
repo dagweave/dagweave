@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { openGitPopover } from "./support/canvas-banners";
 
 // Each place a WorkflowTemplate shows up can open it to show its steps: the
 // registry list, a step that calls one, and a templateRef inside an imported
@@ -482,5 +483,5 @@ test("a Git-linked WorkflowTemplate shows what a push would change, or that it m
 
   // Its edits go through the canvas's own Push to Git.
   await viewer(page).getByRole("button", { name: "Open in editor" }).click();
-  await expect(page.getByTestId("git-link")).toContainText("acme/flows · wft/build.yaml");
+  await expect(await openGitPopover(page)).toContainText("acme/flows · wft/build.yaml");
 });

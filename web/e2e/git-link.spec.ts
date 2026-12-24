@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openGitPopover } from "./support/canvas-banners";
 
 // A workflow linked to a file in Git.
 // The canvas says where it comes from, never saves it, and sends an edit back to
@@ -64,16 +65,16 @@ test("a linked workflow shows its file and sends edits to Git instead of saving"
   const name = `linked-${Date.now()}`;
   const id = await openLinked(page, name);
 
-  const banner = page.getByTestId("git-link");
-  await expect(banner).toContainText("acme/flows · wft/notify.yaml");
-  await expect(banner).toContainText("on main at c1f00db");
+  await expect(page.getByTestId("git-link-chip")).toContainText("acme/flows · main");
+  await expect(await openGitPopover(page)).toContainText("acme/flows · wft/notify.yaml");
+  await expect(await openGitPopover(page)).toContainText("main at c1f00db");
 
   const puts: string[] = [];
   page.on("request", (r) => {
     if (r.method() === "PUT" && r.url().includes(`/api/workflows/${id}`)) puts.push(r.url());
   });
   await page.locator(".name-input").fill(`${name} edited`);
-  await expect(banner).toContainText("Your changes aren't in Git yet");
+  await expect(await openGitPopover(page)).toContainText("not in Git yet");
   expect(puts).toEqual([]);
 
   let sent: Record<string, unknown> | null = null;
@@ -81,7 +82,7 @@ test("a linked workflow shows its file and sends edits to Git instead of saving"
     sent = route.request().postDataJSON() as Record<string, unknown>;
     await route.fulfill({ json: { url: "https://github.com/acme/flows/pull/7" } });
   });
-  await banner.getByRole("button", { name: "Push to Git" }).click();
+  await (await openGitPopover(page)).getByRole("button", { name: "Push to Git" }).click();
   const modal = page.locator(".modal").filter({ hasText: "Push to Git" });
   await expect(modal).toContainText("wft/notify.yaml");
   await modal.getByRole("button", { name: "Open pull request" }).click();
@@ -107,15 +108,14 @@ test("a reload keeps a linked workflow linked, and its edits still go to Git", a
 
   await page.reload();
   await expect(page.locator(".name-input")).toHaveValue(name);
-  const banner = page.getByTestId("git-link");
-  await expect(banner).toContainText("acme/flows · wft/notify.yaml");
+  await expect(await openGitPopover(page)).toContainText("acme/flows · wft/notify.yaml");
 
   const puts: string[] = [];
   page.on("request", (r) => {
     if (r.method() === "PUT" && r.url().includes(`/api/workflows/${id}`)) puts.push(r.url());
   });
   await page.locator(".name-input").fill(`${name} edited`);
-  await expect(banner).toContainText("Your changes aren't in Git yet");
+  await expect(await openGitPopover(page)).toContainText("not in Git yet");
   await expect(page.getByTestId("save-conflict")).toHaveCount(0);
 
   let sent: { contentHash?: string; ir?: { name: string } } | null = null;
@@ -123,7 +123,7 @@ test("a reload keeps a linked workflow linked, and its edits still go to Git", a
     sent = route.request().postDataJSON() as typeof sent;
     await route.fulfill({ json: { url: "https://github.com/acme/flows/pull/8" } });
   });
-  await banner.getByRole("button", { name: "Push to Git" }).click();
+  await (await openGitPopover(page)).getByRole("button", { name: "Push to Git" }).click();
   const modal = page.locator(".modal").filter({ hasText: "Push to Git" });
   await modal.getByRole("button", { name: "Open pull request" }).click();
   await expect(modal).toContainText("Pull request opened");
@@ -147,7 +147,7 @@ test("a save refused as git_linked shows the link instead of a conflict", async 
   await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Workflows", exact: true }).click();
   await page.locator(".ws-item").filter({ hasText: name }).locator(".ws-item-open").click();
   await expect(page.locator(".name-input")).toHaveValue(name);
-  await expect(page.getByTestId("git-link")).toHaveCount(0);
+  await expect(page.getByTestId("git-link-chip")).toHaveAttribute("data-git-state", "none");
 
   // Linked somewhere else since it opened.
   await page.route(`**/api/workflows/${id}/git`, (route) => route.fulfill({ json: linkFor(id) }));
@@ -161,8 +161,7 @@ test("a save refused as git_linked shows the link instead of a conflict", async 
   );
   await page.locator(".name-input").fill(`${name} edited`);
 
-  const banner = page.getByTestId("git-link");
-  await expect(banner).toContainText("Your changes aren't in Git yet");
+  await expect(await openGitPopover(page)).toContainText("not in Git yet");
   await expect(page.getByTestId("save-conflict")).toHaveCount(0);
 });
 

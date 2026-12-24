@@ -1,37 +1,37 @@
 import { expect, test, type Page } from "@playwright/test";
-import { GIT, RAIL, expectStacked, mockOnlineConnector, openLinked, startRun } from "./support/canvas-banners";
+import { RAIL, expectStacked, expectStackedUnderChip, mockOnlineConnector, openLinked, startRun } from "./support/canvas-banners";
 
-// Everything that floats over the top middle of the canvas shares one slot, so a
-// Git-linked workflow with a run showing must stack the two, not paint one over the
-// other. the Git banner and the live run rail. The GitHub side and the run
-// are mocked; the workflow is a real one on the test server.
+// Everything that floats over the top middle of the canvas shares one slot, so these must stack,
+// not paint over one another. The Git chip is in the header, so it must also stay clear of the
+// stack under it. The GitHub side and the run are mocked; the workflow is a real one on the
+// test server.
 
 
 for (const size of [{ width: 1280, height: 800 }, { width: 1072, height: 670 }]) {
   for (const phase of ["RUNNING", "SUCCEEDED", "FAILED"] as const) {
-    test(`the Git banner and a ${phase} run rail stack at ${size.width}x${size.height}`, async ({ page }) => {
+    test(`the Git chip and a ${phase} run rail stack at ${size.width}x${size.height}`, async ({ page }) => {
       await page.setViewportSize(size);
       const { id } = await openLinked(page);
       await startRun(page, id, phase);
-      await expectStacked(page, [GIT, RAIL]);
+      await expectStackedUnderChip(page, [RAIL]);
       await page.screenshot({ path: `../scratch-ui/canvas-banners-${phase.toLowerCase()}-${size.width}x${size.height}.png` });
     });
   }
 }
 
-test("the Git banner and the validity marker stack", async ({ page }) => {
+test("the Git chip and the validity marker stack", async ({ page }) => {
   // A step with no image is invalid, so the marker shows beside the banner. A run is refused while it is, so there is no rail here.
   await openLinked(page, {});
   await expect(page.locator(".canvas-validity")).toBeVisible();
-  await expectStacked(page, [GIT, ".canvas-validity"]);
+  await expectStackedUnderChip(page, [".canvas-validity"]);
   await page.screenshot({ path: "../scratch-ui/canvas-banners-git-validity.png" });
 });
 
-test("the Git banner and the run error stack", async ({ page }) => {
+test("the Git chip and the run error stack", async ({ page }) => {
   await page.setViewportSize({ width: 1072, height: 670 });
   await openLinked(page, {});
   await page.locator(".canvas-validity").click();
-  await expectStacked(page, [GIT, ".run-error-banner"]);
+  await expectStackedUnderChip(page, [".run-error-banner"]);
   await page.screenshot({ path: "../scratch-ui/canvas-banners-git-run-error.png" });
 });
 
@@ -48,7 +48,7 @@ async function orderOf(page: Page, selectors: string[]) {
   expect([...ys].sort((a, b) => a - b)).toEqual(ys);
 }
 
-test("the draft error and the Git banner stack, the problem first", async ({ page }) => {
+test("the draft error and the Git chip stack", async ({ page }) => {
   await page.setViewportSize({ width: 1072, height: 670 });
   await page.addInitScript(() => {
     if (sessionStorage.getItem("seeded")) return;
@@ -57,8 +57,7 @@ test("the draft error and the Git banner stack, the problem first", async ({ pag
   });
   await openLinked(page);
   await expect(page.locator(".draft-error-banner")).toBeVisible();
-  await expectStacked(page, [".draft-error-banner", GIT]);
-  await orderOf(page, [".draft-error-banner", GIT]);
+  await expectStackedUnderChip(page, [".draft-error-banner"]);
   await page.screenshot({ path: "../scratch-ui/canvas-banners-draft-error.png" });
 });
 
@@ -86,7 +85,7 @@ test("the save conflict and the run rail stack, the problem first", async ({ pag
   await page.screenshot({ path: "../scratch-ui/canvas-banners-save-conflict.png" });
 });
 
-test("the drill-in crumbs, the run rail and the Git banner stack in that order", async ({ page }) => {
+test("the drill-in crumbs, the run rail and the Git chip stack in that order", async ({ page }) => {
   await page.setViewportSize({ width: 1072, height: 670 });
   await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
   await page.goto("/");
@@ -103,23 +102,22 @@ test("the drill-in crumbs, the run rail and the Git banner stack in that order",
   await page.locator(".react-flow__node", { hasText: "echo-thrice" }).first().locator(".wf-node-sub-open").click();
   await expect(page.locator(".drill-crumbs")).toBeVisible();
   await startRun(page, id, "RUNNING");
-  await expectStacked(page, [".drill-crumbs", RAIL, GIT]);
-  await orderOf(page, [".drill-crumbs", RAIL, GIT]);
+  await expectStackedUnderChip(page, [".drill-crumbs", RAIL]);
+  await orderOf(page, [".drill-crumbs", RAIL]);
   await page.screenshot({ path: "../scratch-ui/canvas-banners-crumbs-run-git.png" });
 });
 
-test("the stacked cards share one width and the problem sits above the Git note", async ({ page }) => {
+test("the Git chip is capped at 240px and sits above the run rail", async ({ page }) => {
   await page.setViewportSize({ width: 1072, height: 670 });
   const { id } = await openLinked(page);
   await startRun(page, id, "FAILED");
-  const git = (await page.locator(GIT).boundingBox())!;
+  const chip = (await page.getByTestId("git-link-chip").boundingBox())!;
   const rail = (await page.locator(RAIL).boundingBox())!;
-  expect(Math.abs(git.width - rail.width)).toBeLessThanOrEqual(1);
-  expect(Math.abs(git.x - rail.x)).toBeLessThanOrEqual(1);
-  await orderOf(page, [RAIL, GIT]);
+  expect(chip.width).toBeLessThanOrEqual(240);
+  expect(chip.y + chip.height).toBeLessThanOrEqual(rail.y);
 });
 
-// Real states reach five at most (a Git-linked workflow never has a save conflict), so the sixth is a
+// Real states reach four at most (a Git-linked workflow never has a save conflict), so the sixth is a
 // copy of a card. It is the column's cap that is under test, not the state.
 test("six banners at 1072x670 stay inside a capped, scrollable column", async ({ page }) => {
   await page.setViewportSize({ width: 1072, height: 670 });
@@ -134,7 +132,7 @@ test("six banners at 1072x670 stay inside a capped, scrollable column", async ({
   await page.evaluate(() => {
     const column = document.querySelector(".canvas-banners")!;
     const draft = column.querySelector(".draft-error-banner")!;
-    for (let i = 0; i < 3; i++) column.insertBefore(draft.cloneNode(true), column.querySelector(".git-link-banner"));
+    for (let i = 0; i < 3; i++) column.appendChild(draft.cloneNode(true));
   });
   const wrap = (await page.locator(".canvas-wrap").boundingBox())!;
   const col = page.locator(".canvas-banners");
@@ -142,74 +140,13 @@ test("six banners at 1072x670 stay inside a capped, scrollable column", async ({
   expect(box.height).toBeLessThanOrEqual(wrap.height * 0.6 + 1);
   const m = await col.evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight }));
   expect(m.scroll).toBeGreaterThan(m.client);
-  // The Git banner is last, below the fold, and a wheel over a card reaches it.
+  // The last card is below the fold, and a wheel over a card reaches it.
   await page.mouse.move(box.x + box.width / 2, box.y + 20);
   await page.mouse.wheel(0, 2000);
   await expect.poll(() => col.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-  await expect(page.locator(GIT)).toBeInViewport();
+  await expect(page.locator(".canvas-banners > .draft-error-banner").last()).toBeInViewport();
   await page.screenshot({ path: "../scratch-ui/canvas-banners-six-scrolled.png" });
   await col.evaluate((el) => (el.scrollTop = 0));
   await page.screenshot({ path: "../scratch-ui/canvas-banners-six.png" });
   expect(id).toBeTruthy();
-});
-
-// The banner can be put away, per workflow, until something it says changes.
-test("dismissing the Git banner hides it across a reload until Git or the canvas changes", async ({ page }) => {
-  const extra: Record<string, unknown> = {};
-  const { id, name } = await openLinked(page, { image: "alpine:3.20" }, extra);
-  const banner = page.getByTestId("git-link");
-  const close = banner.getByRole("button", { name: "Dismiss" });
-  const box = await close.boundingBox();
-  expect(box!.width).toBeGreaterThanOrEqual(24);
-  expect(box!.height).toBeGreaterThanOrEqual(24);
-  // The reload below reopens the workflow from the saved draft.
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("dagweave:draft:v1") ?? "{}").workflowId)).toBe(id);
-  await page.keyboard.press("Tab");
-  await close.focus();
-  // A keyboard user can see where focus is.
-  expect(await close.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none");
-  await page.screenshot({ path: "../scratch-ui/canvas-banners-dismiss-focus.png", clip: { x: 0, y: 50, width: 940, height: 90 } });
-  await page.keyboard.press("Enter");
-  await expect(banner).toHaveCount(0);
-
-  // What it leaves is a one-line chip, since Unlink is only in the banner. It brings the banner back.
-  const chip = page.getByTestId("git-link-chip");
-  await expect(chip).toBeVisible();
-  await page.screenshot({ path: "../scratch-ui/canvas-banners-dismissed-chip.png" });
-  await chip.click();
-  await expect(banner).toBeVisible();
-  await expect(chip).toHaveCount(0);
-  await banner.getByRole("button", { name: "Dismiss" }).click();
-  await expect(banner).toHaveCount(0);
-
-  // A reload keeps it away.
-  await page.reload();
-  await expect(page.locator(".name-input")).toHaveValue(name);
-  await expect(page.locator(".canvas-wrap")).toBeVisible();
-  await page.waitForTimeout(500);
-  await expect(banner).toHaveCount(0);
-  await expect(chip).toBeVisible();
-
-  // Edits Git hasn't got bring it back.
-  await page.locator(".name-input").fill(`${name} edited`);
-  await expect(banner).toContainText("Your changes aren't in Git yet");
-  await page.locator(".name-input").fill(name);
-  await expect(banner).toHaveCount(0);
-
-  // A new commit read brings it back.
-  extra.sha = "d2e00dbabe0000000000000000000000000000";
-  extra.contentHash = "hash-at-d2";
-  await page.reload();
-  await expect(banner).toBeVisible();
-  await banner.getByRole("button", { name: "Dismiss" }).click();
-  await expect(banner).toHaveCount(0);
-
-  // A file that went missing shows, and cannot be dismissed.
-  extra.state = "missing";
-  await page.reload();
-  await expect(banner).toBeVisible();
-  await expect(banner).toContainText("gone from main");
-  await expect(banner.getByRole("button", { name: "Dismiss" })).toHaveCount(0);
-  await expect(chip).toHaveCount(0);
-  await page.screenshot({ path: "../scratch-ui/canvas-banners-git-missing.png" });
 });
