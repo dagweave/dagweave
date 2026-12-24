@@ -40,7 +40,8 @@
 }
 
 .name-input {
-  min-width: 200px;
+  /* Shrinks before anything beside it overlaps, so a long name never pushes the Git chip or the buttons. */
+  min-width: 96px;
   font-weight: 500;
 }
 
@@ -8464,6 +8465,15 @@ button.workspace-meta {
   gap: var(--sp-2);
   font-size: var(--fs-sm);
   color: var(--text-muted);
+  white-space: nowrap;
+}
+/* The Git chip says the state; its full sentence stays for screen readers and the tooltip. */
+.tb-save-git {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 .tb-save-dot {

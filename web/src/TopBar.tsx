@@ -407,7 +407,7 @@ export function TopBar({
         )}
         {saveLabel && (
           <span
-            className={`tb-save tb-save-${gitStatusText ? "saved" : saveState}`}
+            className={`tb-save tb-save-${gitStatusText ? "saved tb-save-git" : saveState}`}
             aria-live="polite"
             title={
               gitStatusText
