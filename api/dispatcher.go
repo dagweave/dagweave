@@ -36,6 +36,7 @@ type Dispatcher struct {
 	pendingFetch   map[string]chan *connectorv1.FetchArtifactResult         // command_id -> reply waiter (FetchArtifact reads)
 	pendingRenew   map[string]chan *connectorv1.RenewArtifactLinkResult     // command_id -> reply waiter (RenewArtifactLink)
 	pendingEvents  map[string]chan *connectorv1.PodEventsResult             // command_id -> reply waiter (GetPodEvents reads)
+	pendingPodLogs map[string]chan *connectorv1.PodLogsResult               // command_id -> reply waiter (GetPodLogs reads)
 	pendingArchive map[string]chan *connectorv1.ListArchivedWorkflowsResult // command_id -> reply waiter (ListArchivedWorkflows reads)
 	waiters        map[string]string                                        // command_id -> the connector it was sent to, which is the only one that may answer it
 }
@@ -71,6 +72,7 @@ func NewDispatcher() *Dispatcher {
 		pendingFetch:   map[string]chan *connectorv1.FetchArtifactResult{},
 		pendingRenew:   map[string]chan *connectorv1.RenewArtifactLinkResult{},
 		pendingEvents:  map[string]chan *connectorv1.PodEventsResult{},
+		pendingPodLogs: map[string]chan *connectorv1.PodLogsResult{},
 		pendingArchive: map[string]chan *connectorv1.ListArchivedWorkflowsResult{},
 		waiters:        map[string]string{},
 	}
@@ -363,6 +365,21 @@ func (d *Dispatcher) AwaitPodEvents(connectorID, commandID string) (<-chan *conn
 	}
 }
 
+// AwaitPodLogs registers a waiter for the reply to a GetPodLogs command.
+func (d *Dispatcher) AwaitPodLogs(connectorID, commandID string) (<-chan *connectorv1.PodLogsResult, func()) {
+	ch := make(chan *connectorv1.PodLogsResult, 1)
+	d.mu.Lock()
+	d.pendingPodLogs[commandID] = ch
+	d.waiters[commandID] = connectorID
+	d.mu.Unlock()
+	return ch, func() {
+		d.mu.Lock()
+		delete(d.pendingPodLogs, commandID)
+		delete(d.waiters, commandID)
+		d.mu.Unlock()
+	}
+}
+
 // AwaitArchive registers a waiter for the reply to a ListArchivedWorkflows command.
 func (d *Dispatcher) AwaitArchive(connectorID, commandID string) (<-chan *connectorv1.ListArchivedWorkflowsResult, func()) {
 	ch := make(chan *connectorv1.ListArchivedWorkflowsResult, 1)
@@ -610,6 +627,8 @@ func durableCommand(cmd *connectorv1.Command) bool {
 	case *connectorv1.Command_GetConnectorLogs:
 		return false
 	case *connectorv1.Command_GetPodEvents:
+		return false
+	case *connectorv1.Command_GetPodLogs:
 		return false
 	case *connectorv1.Command_ListArchivedWorkflows:
 		return false

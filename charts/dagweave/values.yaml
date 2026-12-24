@@ -34,7 +34,7 @@ server:
   team:
     name: ""
     apiToken: false
-  # Loki's base URL, for example http://loki-gateway.monitoring. The server writes run
+  # Optional. Without it the connector reads step logs from the pods. Loki's base URL, for example http://loki-gateway.monitoring. The server writes run
   # logs there under the owning team's tenant and reads them back under the same one.
   lokiUrl: ""
   # CIDRs whose X-Forwarded-For the server believes, usually the ingress controller's
@@ -216,7 +216,7 @@ connector:
       app.kubernetes.io/component: server
   # The image for a connector Deployment, from the same connector commit the server embeds.
   image:
-    tag: v0.17.1
+    tag: v0.17.2
   logForwarder:
     enabled: true
   logs:

@@ -236,5 +236,8 @@ func (s *Server) logSource() LogSource {
 	if s.LogSource != nil {
 		return s.LogSource
 	}
+	if s.PodLogs != nil {
+		return podLogSource{pods: s.PodLogs, connectors: s.Connectors, next: ArtifactLogSource{}}
+	}
 	return ArtifactLogSource{}
 }
