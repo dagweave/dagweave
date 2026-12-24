@@ -197,7 +197,8 @@ test("the tiles filter the list, the list keeps to the window, and test runs are
   await page.locator(".exec-stat", { hasText: "Running" }).click();
   await expect.poll(() => asked.at(-1)?.get("phase")).toBe("running");
 
-  await page.getByRole("button", { name: "Show test runs" }).click();
+  await page.getByRole("button", { name: /^Filters/ }).click();
+  await page.getByLabel("Show test runs").check();
   await expect.poll(() => asked.at(-1)?.get("includeTest")).toBe("true");
 
   // A reload keeps the filter, because the filter is the address.

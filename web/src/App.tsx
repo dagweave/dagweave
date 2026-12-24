@@ -3397,6 +3397,8 @@ export function FlowEditor({
             onStartRun={() => setShowStartRun(true)}
             phase={under.page === "runs" ? under.phase : undefined}
             connector={under.page === "runs" ? under.connector : undefined}
+            workflow={under.page === "runs" ? under.workflow : undefined}
+            group={under.page === "runs" ? under.group : undefined}
             connectorName={
               under.page === "runs" && under.connector
                 ? [...connectors, ...machines].find((c) => c.id === under.connector)?.name

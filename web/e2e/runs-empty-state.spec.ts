@@ -197,12 +197,13 @@ for (const vp of VIEWPORTS) {
       await screen.locator(".exec-filters").getByRole("button", { name: /^Failed/ }).click();
       await expect(empty.getByRole("heading", { name: "No runs match" })).toBeVisible();
       await expect(screen.getByRole("button", { name: "Connect a cluster" })).toHaveCount(0);
+      await screen.getByRole("button", { name: /^Filters/ }).click();
       await screen.getByLabel("Namespace", { exact: true }).fill("ci");
-      await screen.getByLabel("Name prefix", { exact: true }).fill("nightly");
+      await screen.getByLabel("Argo name", { exact: true }).fill("nightly");
       await empty.getByRole("button", { name: "Clear filters", exact: true }).click();
 
       await expect(screen.getByLabel("Namespace", { exact: true })).toHaveValue("");
-      await expect(screen.getByLabel("Name prefix", { exact: true })).toHaveValue("");
+      await expect(screen.getByLabel("Argo name", { exact: true })).toHaveValue("");
       await expect(screen.locator(".exec-filters").getByRole("button", { name: /^All/ })).toHaveAttribute("aria-pressed", "true");
       await expect(empty.getByRole("heading", { name: "No runs yet" })).toBeVisible();
       await expect

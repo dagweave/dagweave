@@ -4,7 +4,8 @@
 export type Route =
   | { page: "editor" }
   // phase and connector narrow the list, so a count elsewhere can link to what it counted.
-  | { page: "runs"; phase?: string; connector?: string }
+  // workflow narrows the list to one workflow's runs; group "workflow" shows the by-workflow view.
+  | { page: "runs"; phase?: string; connector?: string; workflow?: string; group?: string }
   // step opens the run on one of its steps; /runs/<id>?node=<id> is read the same way.
   | { page: "run"; runId: string; step?: string }
   // workflow opens the team's triggers filtered to that workflow's.
@@ -25,7 +26,13 @@ export function parseRoute(pathname: string, search = ""): Route {
   const q = new URLSearchParams(search);
   if (head === "runs" && extra === undefined) {
     if (arg) return { page: "run", runId: arg, step: q.get("node") ?? q.get("step") ?? undefined };
-    return { page: "runs", phase: q.get("phase") ?? undefined, connector: q.get("connector") ?? undefined };
+    return {
+      page: "runs",
+      phase: q.get("phase") ?? undefined,
+      connector: q.get("connector") ?? undefined,
+      workflow: q.get("workflow") ?? undefined,
+      group: q.get("group") ?? undefined,
+    };
   }
   if (head === "analysis" && arg === undefined) return { page: "analysis" };
   if (head === "triggers" && arg === undefined) return { page: "triggers", workflow: q.get("workflow") ?? undefined };
@@ -41,6 +48,8 @@ export function routePath(r: Route): string {
       const q = new URLSearchParams();
       if (r.phase) q.set("phase", r.phase);
       if (r.connector) q.set("connector", r.connector);
+      if (r.workflow) q.set("workflow", r.workflow);
+      if (r.group) q.set("group", r.group);
       const qs = q.toString();
       return qs ? `/runs?${qs}` : "/runs";
     }

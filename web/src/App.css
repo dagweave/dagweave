@@ -10054,15 +10054,6 @@ button.workspace-meta {
   font-size: var(--fs-xs);
 }
 
-.exec-name-filters {
-  display: flex;
-  gap: 8px;
-}
-
-.exec-name-filters input {
-  width: 150px;
-}
-
 .run-step-extras {
   display: flex;
   flex-direction: column;

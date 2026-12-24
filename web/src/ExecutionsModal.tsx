@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import "./runsList.css";
 import { api, AuthError, type RunListFilter } from "./api";
 import { elapsedSpan, fmtDuration as fmtSpan } from "./runOverlay";
 import { useDialog } from "./useDialog";
@@ -52,12 +53,18 @@ type Props = {
   connector?: string;
   // What the connector filter is called, so the chip names a machine and not an id.
   connectorName?: string;
-  onFilter?: (f: { phase?: string; connector?: string }) => void;
+  workflow?: string;
+  // "workflow" opens the by-workflow view; absent is the run list.
+  group?: string;
+  onFilter?: (f: RunsFilter) => void;
   // Open a workflow in the editor; absent when there is nowhere to open it.
   onOpenWorkflow?: (workflowId: string) => void;
   // Global view only: one workflow's own runs screen.
   onWorkflowRuns?: (workflowId: string, workflowName: string) => void;
 };
+
+// What the list's URL carries: it narrows the runs (phase, connector, workflow) or picks the view (group).
+export type RunsFilter = { phase?: string; connector?: string; workflow?: string; group?: string };
 
 type Filter = "all" | "queued" | "failed" | "running";
 
@@ -109,6 +116,8 @@ export function ExecutionsModal({
   phase,
   connector,
   connectorName,
+  workflow,
+  group,
   onFilter,
   onOpenWorkflow,
   onWorkflowRuns,
@@ -124,6 +133,8 @@ export function ExecutionsModal({
         phase={phase}
         connector={connector}
         connectorName={connectorName}
+        workflow={workflow}
+        group={group}
         onFilter={onFilter ?? (() => {})}
         onOpenWorkflow={onOpenWorkflow}
         onWorkflowRuns={onWorkflowRuns}
@@ -172,6 +183,8 @@ function GlobalExecutions({
   phase,
   connector,
   connectorName,
+  workflow,
+  group,
   onFilter,
   onOpenWorkflow,
   onWorkflowRuns,
@@ -184,7 +197,9 @@ function GlobalExecutions({
   phase?: string;
   connector?: string;
   connectorName?: string;
-  onFilter: (f: { phase?: string; connector?: string }) => void;
+  workflow?: string;
+  group?: string;
+  onFilter: (f: RunsFilter) => void;
   onOpenWorkflow?: (workflowId: string) => void;
   onWorkflowRuns?: (workflowId: string, workflowName: string) => void;
 }) {
@@ -195,23 +210,20 @@ function GlobalExecutions({
   const [listFailed, setListFailed] = useState(false);
   const [stale, setStale] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
-  const [view, setView] = useState<GlobalView>("runs");
+  // The view is in the URL, so a reload and a shared link open the same one.
+  const view: GlobalView = group === "workflow" ? "workflows" : "runs";
+  const setView = (v: GlobalView) =>
+    onFilter({ phase: v === "runs" ? phase : undefined, connector, workflow: v === "runs" ? workflow : undefined, group: v === "workflows" ? "workflow" : undefined });
   // Test runs are held back from every list here until asked for, as on one workflow's screen.
   const [includeTest, setIncludeTest] = useState(false);
-  // Namespace and name prefix narrow the run list, live and archived rows alike.
+  // Namespace and Argo name narrow the run list, live and archived rows alike. They sit in the Filters drawer.
   const [namespace, setNamespace] = useState("");
   const [namePrefix, setNamePrefix] = useState("");
-  // A filter arriving in the URL is a filter on the runs, so the runs are what shows.
-  const urlFilter = `${phase ?? ""}|${connector ?? ""}`;
-  const [seenFilter, setSeenFilter] = useState(urlFilter);
-  if (urlFilter !== seenFilter) {
-    setSeenFilter(urlFilter);
-    if (phase || connector) setView("runs");
-  }
-  const showRuns = (p?: string) => {
-    setView("runs");
-    onFilter({ phase: p, connector });
-  };
+  const [drawer, setDrawer] = useState(false);
+  // Search matches what is loaded: the workflow's name, the Argo name and the error text.
+  const [query, setQuery] = useState("");
+  const showRuns = (p?: string) => onFilter({ phase: p, connector, workflow });
+  const drawerCount = (namespace.trim() ? 1 : 0) + (namePrefix.trim() ? 1 : 0) + (includeTest ? 1 : 0);
   const [days, setDays] = useState(RUNS_WINDOW_DAYS);
   const [expanded, setExpanded] = useState<string | null>(null);
   // The window's start, taken once per window and not off each poll's clock.
@@ -326,6 +338,7 @@ function GlobalExecutions({
             phase={view === "runs" ? phase : undefined}
             onRuns={showRuns}
             onWorkflows={() => setView("workflows")}
+            period={windowLabel(days)}
           />
         )}
       </div>
@@ -351,7 +364,7 @@ function GlobalExecutions({
               <FilterTab
                 key={p.label}
                 active={phase === p.phase}
-                onClick={() => onFilter({ phase: p.phase, connector })}
+                onClick={() => onFilter({ phase: p.phase, connector, workflow })}
                 label={p.label}
                 count={p.phase ? phaseCount[p.phase] : undefined}
                 title={p.title}
@@ -384,38 +397,66 @@ function GlobalExecutions({
           </div>
         )}
         {view === "runs" && (
-          <div className="exec-name-filters" role="group" aria-label="Filter runs by name">
+          <div className="exec-find" role="group" aria-label="Find runs">
             <input
               type="search"
-              aria-label="Namespace"
-              placeholder="Namespace"
-              value={namespace}
-              onChange={(e) => setNamespace(e.target.value)}
+              aria-label="Search runs"
+              placeholder="Search name or error"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
             />
-            <input
-              type="search"
-              aria-label="Name prefix"
-              placeholder="Name prefix"
-              value={namePrefix}
-              onChange={(e) => setNamePrefix(e.target.value)}
-            />
+            <WorkflowPicker rows={rows} workflow={workflow} onPick={(id) => onFilter({ phase, connector, workflow: id })} />
           </div>
         )}
-        {/* A toggle, not another tab: it widens whichever list is open. */}
         <button
-          aria-pressed={includeTest}
-          className={includeTest ? "exec-tab active" : "exec-tab"}
-          onClick={() => setIncludeTest((v) => !v)}
-          title="Test runs don't count towards your quota or health figures, so they're hidden until you show them."
+          type="button"
+          className={drawerCount > 0 || drawer ? "exec-tab active" : "exec-tab"}
+          aria-expanded={drawer}
+          aria-controls="exec-filter-drawer"
+          onClick={() => setDrawer((v) => !v)}
         >
-          Show test runs
+          Filters {drawerCount > 0 && <span className="exec-tab-count" aria-label={`${drawerCount} active`}>{drawerCount}</span>}
         </button>
       </div>
+
+      {drawer && (
+        <div
+          id="exec-filter-drawer"
+          className="exec-drawer"
+          role="group"
+          aria-label="More filters"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setDrawer(false);
+          }}
+        >
+          <label>
+            Namespace
+            <input type="search" value={namespace} onChange={(e) => setNamespace(e.target.value)} />
+          </label>
+          <label title="Matches the start of the name Argo generated, as kubectl get does.">
+            Argo name
+            <input type="search" value={namePrefix} onChange={(e) => setNamePrefix(e.target.value)} />
+          </label>
+          <label className="exec-drawer-check" title="Test runs don't count towards your quota or health figures, so they're hidden until you show them.">
+            <input type="checkbox" checked={includeTest} onChange={(e) => setIncludeTest(e.target.checked)} />
+            Show test runs
+          </label>
+        </div>
+      )}
+
+      {workflow && (
+        <p className="modal-hint exec-filter-chip">
+          Runs of <strong>{rows.find((h) => h.workflowId === workflow)?.workflowName || workflow}</strong>.{" "}
+          <button type="button" className="link-button" onClick={() => onFilter({ phase, connector })}>
+            Show every workflow
+          </button>
+        </p>
+      )}
 
       {connector && (
         <p className="modal-hint exec-filter-chip">
           Runs on <strong>{connectorName || connector}</strong>.{" "}
-          <button type="button" className="link-button" onClick={() => onFilter({ phase })}>
+          <button type="button" className="link-button" onClick={() => onFilter({ phase, workflow })}>
             Show every cluster
           </button>
         </p>
@@ -432,6 +473,8 @@ function GlobalExecutions({
           <RecentRuns
             days={days}
             filter={listFilter}
+            workflow={workflow}
+            query={query}
             onOpenRun={onOpenRun}
             hasConnector={hasConnector}
             onConnectCluster={onConnectCluster}
@@ -439,6 +482,7 @@ function GlobalExecutions({
             onClearFilters={() => {
               setNamespace("");
               setNamePrefix("");
+              setQuery("");
               onFilter({});
             }}
             onFailed={setListFailed}
@@ -550,9 +594,32 @@ function NoRunsYet({
 // metrics feature gets a 403 for the health table and still gets this. It is cut
 // at the window the tiles were taken over once that response lands, which is the
 // instant the server named and not this clock's.
+type RetryState = "busy" | "done";
+type Toast = { id: string; kind: "error" | "ok"; runId: string; text: string };
+type SortKey = "when" | "took";
+
+function runMatches(r: RunSummary, q: string): boolean {
+  const hay = [runLabel(r), r.argoName, r.id, r.rootCauseNode, r.rootCauseMessage, r.actorEmail]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  return hay.includes(q.toLowerCase());
+}
+
+function runTook(r: RunSummary): number {
+  if (!r.startedAt || !r.finishedAt) return -1;
+  return new Date(r.finishedAt).getTime() - new Date(r.startedAt).getTime();
+}
+
+function runWhen(r: RunSummary): number {
+  return new Date(r.startedAt || r.createdAt || 0).getTime();
+}
+
 function RecentRuns({
   days,
   filter,
+  workflow,
+  query,
   onOpenRun,
   hasConnector,
   onConnectCluster,
@@ -563,6 +630,9 @@ function RecentRuns({
   // The window in days, or undefined when there is no window to name.
   days?: number;
   filter: RunListFilter;
+  // A workflow id the list is narrowed to, and a search over what is loaded.
+  workflow?: string;
+  query?: string;
   onOpenRun: (runId: string) => void;
   hasConnector?: boolean;
   onConnectCluster?: () => void;
@@ -580,14 +650,29 @@ function RecentRuns({
   }, [error, onFailed]);
 
   const { phase, connectorId, since, includeTest, namespace, namePrefix, archived } = filter;
-  const filtered = !!(phase || connectorId || namespace || namePrefix);
+  const q = (query ?? "").trim();
+  const filtered = !!(phase || connectorId || namespace || namePrefix || workflow || q);
+
+  // While the pointer or focus is in the table the rows stay where they are: a poll's page waits in
+  // `incoming`, and the new runs in it wait behind a button until the reader asks for them.
+  const holding = useRef(false);
+  const [incoming, setIncoming] = useState<RunSummary[] | null>(null);
+  const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" } | null>(null);
+  const [retries, setRetries] = useState<Record<string, RetryState>>({});
+  const [toasts, setToasts] = useState<Toast[]>([]);
+
   // A poll is quiet: no Loading, and a miss keeps the last page until the next one lands.
   const load = useCallback(
     async (offset: number, poll = false) => {
       if (!poll) setLoading(true);
       try {
         const page = await api.listRuns({ limit: PAGE, offset, phase, connectorId, since, includeTest, namespace, namePrefix, archived });
-        setRuns((prev) => (offset === 0 ? page : [...prev, ...page]));
+        if (poll && holding.current) {
+          setIncoming(page);
+        } else {
+          setRuns((prev) => (offset === 0 ? page : [...prev, ...page]));
+          setIncoming(null);
+        }
         setHasMore(page.length === PAGE);
         setError(null);
         return true;
@@ -627,10 +712,64 @@ function RecentRuns({
     return () => clearInterval(t);
   }, [load, paged]);
 
+  const known = useMemo(() => new Set(runs.map((r) => r.id)), [runs]);
+  const fresh = incoming ? incoming.filter((r) => !known.has(r.id)).length : 0;
+  const release = () => {
+    holding.current = false;
+    // Nothing new to announce: take the page, so a status that changed meanwhile shows.
+    if (incoming && fresh === 0) {
+      setRuns(incoming);
+      setIncoming(null);
+    }
+  };
+  const showNew = () => {
+    if (incoming) setRuns(incoming);
+    setIncoming(null);
+  };
+
+  const retry = async (r: RunSummary) => {
+    setRetries((s) => ({ ...s, [r.id]: "busy" }));
+    try {
+      await api.retryRun(r.id);
+      setRetries((s) => ({ ...s, [r.id]: "done" }));
+      const toast: Toast = { id: `ok-${r.id}`, kind: "ok", runId: r.id, text: `Retrying ${runLabel(r)}.` };
+      setToasts((t) => [...t.filter((x) => x.id !== toast.id), toast]);
+      setTimeout(() => setToasts((t) => t.filter((x) => x.id !== toast.id)), 8000);
+      void load(0, true);
+    } catch (e) {
+      setRetries((s) => {
+        const { [r.id]: _gone, ...rest } = s;
+        return rest;
+      });
+      const toast: Toast = {
+        id: `err-${r.id}`,
+        kind: "error",
+        runId: r.id,
+        text: `Could not retry ${runLabel(r)}. ${errorText(e) ?? ""}`.trim(),
+      };
+      setToasts((t) => [...t.filter((x) => x.id !== toast.id), toast]);
+    }
+  };
+
+  const shown = useMemo(() => {
+    let list = runs;
+    if (workflow) list = list.filter((r) => r.workflowId === workflow);
+    if (q) list = list.filter((r) => runMatches(r, q));
+    if (sort) {
+      const key = sort.key === "when" ? runWhen : runTook;
+      const sign = sort.dir === "asc" ? 1 : -1;
+      list = [...list].sort((x, y) => sign * (key(x) - key(y)));
+    }
+    return list;
+  }, [runs, workflow, q, sort]);
+  const toggleSort = (key: SortKey) =>
+    setSort((s) => (s?.key === key ? (s.dir === "desc" ? { key, dir: "asc" } : null) : { key, dir: "desc" }));
+  const ariaSort = (key: SortKey) => (sort?.key === key ? (sort.dir === "asc" ? "ascending" : "descending") : "none");
+
   return (
     <>
       {error != null && <ErrorState title="Runs didn't load" error={error} onRetry={retryList} recoverFocus=".code-header h2" />}
-      {runs.length === 0 && !loading && !error && filtered ? (
+      {shown.length === 0 && !loading && !error && filtered ? (
         <EmptyRuns
           heading="No runs match"
           action={
@@ -647,14 +786,56 @@ function RecentRuns({
         <NoRunsYet hasConnector={hasConnector} onConnectCluster={onConnectCluster} onStartRun={onStartRun} />
       ) : error != null && runs.length === 0 ? null : (
         <>
-          <p className="modal-hint">
+          <p className="modal-hint exec-list-hint">
             {days ? `Every run in the last ${windowLabel(days)}, newest first.` : "Every run, newest first."}
+            {fresh > 0 && (
+              <button type="button" className="exec-new-runs" onClick={showNew}>
+                {fresh} new {fresh === 1 ? "run" : "runs"}, show
+              </button>
+            )}
           </p>
-          <ul className="workflow-list exec-list">
-            {runs.map((r) => (
-              <RunRow key={r.id} run={r} global onOpen={() => onOpenRun(r.id)} />
-            ))}
-          </ul>
+          <div
+            role="table"
+            aria-label="Runs"
+            className="exec-table"
+            onPointerEnter={() => (holding.current = true)}
+            onPointerLeave={release}
+            onFocus={() => (holding.current = true)}
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) release();
+            }}
+          >
+            <div role="row" className="exec-head">
+              <span role="columnheader">Status</span>
+              <span role="columnheader">Workflow</span>
+              <span role="columnheader">Why</span>
+              <span role="columnheader" className="runs-col-by">Started by</span>
+              <span role="columnheader" aria-sort={ariaSort("when")}>
+                <button type="button" onClick={() => toggleSort("when")} title="Sort by when it started">
+                  When{sort?.key === "when" ? (sort.dir === "asc" ? " \u25B2" : " \u25BC") : ""}
+                </button>
+              </span>
+              <span role="columnheader" aria-sort={ariaSort("took")}>
+                <button type="button" onClick={() => toggleSort("took")} title="Sort by how long it took">
+                  Took{sort?.key === "took" ? (sort.dir === "asc" ? " \u25B2" : " \u25BC") : ""}
+                </button>
+              </span>
+              <span role="columnheader" className="runs-col-act">
+                <span className="sr-only">Action</span>
+              </span>
+            </div>
+            <ul className="workflow-list exec-list runs-grid" role="rowgroup">
+              {shown.map((r) => (
+                <GlobalRunRow
+                  key={r.id}
+                  run={r}
+                  onOpen={() => onOpenRun(r.id)}
+                  retry={retries[r.id]}
+                  onRetry={() => void retry(r)}
+                />
+              ))}
+            </ul>
+          </div>
         </>
       )}
       {hasMore && (
@@ -662,7 +843,193 @@ function RecentRuns({
           {loading ? "Loading…" : "Load more"}
         </button>
       )}
+      {toasts.length > 0 && (
+        <div className="exec-toasts">
+          {toasts.map((t) => (
+            <div key={t.id} role={t.kind === "error" ? "alert" : "status"} className={`exec-toast exec-toast-${t.kind}`}>
+              <span>{t.text}</span>
+              <a href={`/runs/${encodeURIComponent(t.runId)}`} onClick={(e) => openLink(e, () => onOpenRun(t.runId))}>
+                {t.kind === "error" ? "Details" : "Open run"}
+              </a>
+              <button type="button" aria-label="Dismiss" onClick={() => setToasts((s) => s.filter((x) => x.id !== t.id))}>
+                ×
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
     </>
+  );
+}
+
+// A plain click opens the run in the app; a modified one keeps the browser's own behaviour.
+function openLink(e: React.MouseEvent, open: () => void) {
+  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  open();
+}
+
+// The workflow filter: 100 workflows do not fit a select, so it is a search box with the matches listed.
+function WorkflowPicker({
+  rows,
+  workflow,
+  onPick,
+}: {
+  rows: WorkflowHealth[];
+  workflow?: string;
+  onPick: (id?: string) => void;
+}) {
+  const named = rows.filter((h) => h.workflowName);
+  const current = named.find((h) => h.workflowId === workflow)?.workflowName ?? workflow ?? "";
+  const [text, setText] = useState(current);
+  const [seen, setSeen] = useState(current);
+  if (current !== seen) {
+    setSeen(current);
+    setText(current);
+  }
+  return (
+    <>
+      <input
+        type="search"
+        role="combobox"
+        aria-label="Workflow"
+        aria-expanded={false}
+        placeholder="Workflow"
+        list="exec-workflow-options"
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          const hit = named.find((h) => h.workflowName === e.target.value);
+          if (hit) onPick(hit.workflowId);
+          else if (e.target.value === "") onPick(undefined);
+        }}
+      />
+      <datalist id="exec-workflow-options">
+        {named.map((h) => (
+          <option key={h.workflowId} value={h.workflowName} />
+        ))}
+      </datalist>
+    </>
+  );
+}
+
+function GlobalRunRow({
+  run,
+  onOpen,
+  retry,
+  onRetry,
+}: {
+  run: RunSummary;
+  onOpen: () => void;
+  retry?: RetryState;
+  onRetry: () => void;
+}) {
+  useTick(15_000);
+  const failed = run.phase === "FAILED" || run.phase === "ERROR";
+  const label = runLabel(run);
+  const href = `/runs/${encodeURIComponent(run.id)}`;
+  const when = relTime(run);
+  const cause = [run.rootCauseNode ? `${run.rootCauseNode}: ` : "", run.rootCauseMessage ?? ""].join("");
+  const queued = run.phase === "QUEUED" || run.phase === "PENDING";
+  const running = run.phase === "RUNNING";
+  const canRetry = failed && !run.adopted && !run.archived;
+  const source = run.archived ? "Archived" : run.local ? run.local.machine : sourceLabel(run);
+  const took = elapsedSpan(run.startedAt, run.finishedAt) ?? "";
+  return (
+    <li
+      role="row"
+      className={`workflow-name exec-row exec-row-${run.phase} exec-row-global runs-row`}
+      onClick={(e) => {
+        if (!(e.target as HTMLElement).closest("a,button")) onOpen();
+      }}
+    >
+      <span role="cell" className={`phase-tag phase-tag-${run.phase}`} title={phaseTitle(run.phase)}>
+        {phaseWord(run.phase)}
+      </span>
+      <span role="cell" className="runs-name">
+        <span className="exec-wf" title={label}>
+          {run.local && <LocalTag local={run.local} />}
+          <a href={href} onClick={(e) => openLink(e, onOpen)}>
+            {label}
+          </a>
+        </span>
+        <span className="exec-id" title={`Run ${run.id}`}>
+          #{shortId(run.id)}
+        </span>
+      </span>
+      <span
+        role="cell"
+        className={failed ? "exec-cause" : "exec-cause exec-why-note"}
+        title={failed ? cause : queued || running ? run.message : undefined}
+      >
+        {failed ? (
+          cause && (
+            <>
+              {run.rootCauseNode && <strong>{run.rootCauseNode}: </strong>}
+              {run.rootCauseMessage}
+            </>
+          )
+        ) : running ? (
+          <>
+            Running{" "}
+            <a href={href} onClick={(e) => openLink(e, onOpen)}>
+              Logs
+            </a>
+          </>
+        ) : queued ? (
+          <>
+            {run.message || "Waiting for a free slot."}{" "}
+            <a href={href} onClick={(e) => openLink(e, onOpen)}>
+              Details
+            </a>
+          </>
+        ) : null}
+      </span>
+      <span role="cell" className="exec-source-cell runs-col-by" title={source}>
+        {run.archived ? (
+          <span className="archived-badge" title="Read from Argo's workflow archive. Its cluster no longer holds it.">
+            Archived
+          </span>
+        ) : run.local ? (
+          <LocalMachine local={run.local} />
+        ) : (
+          source
+        )}
+      </span>
+      <span role="cell" className="exec-when" title={fmtAt(run.startedAt || run.createdAt)}>
+        {when}
+      </span>
+      <span role="cell" className="exec-dur" title={took}>
+        {took}
+      </span>
+      <span role="cell" className="runs-col-act">
+        {canRetry &&
+          (retry === "done" ? (
+            <a
+              className="exec-retried"
+              href={href}
+              title={`Retried ${label}. Open the run to follow it.`}
+              onClick={(e) => openLink(e, onOpen)}
+            >
+              Retried: #{shortId(run.id)}
+            </a>
+          ) : (
+            <button
+              type="button"
+              className="exec-retry"
+              aria-label={`Retry ${label}, run ${when}`}
+              aria-disabled={retry === "busy" || undefined}
+              aria-busy={retry === "busy" || undefined}
+              title={`Retries ${run.rootCauseNode || "the failed step"}. Steps after it run again; output from steps that passed is reused.`}
+              onClick={() => {
+                if (retry !== "busy") onRetry();
+              }}
+            >
+              {retry === "busy" ? "Retrying…" : "Retry"}
+            </button>
+          ))}
+      </span>
+    </li>
   );
 }
 
@@ -775,7 +1142,9 @@ function WorkspaceTotals({
   phase,
   onRuns,
   onWorkflows,
+  period,
 }: {
+  period: string;
   rows: WorkflowHealth[];
   // The phase the runs list is filtered to, so its tile reads as pressed.
   phase?: string;
@@ -786,7 +1155,10 @@ function WorkspaceTotals({
   const failures = rows.reduce((n, h) => n + failureCount(h), 0);
   const inFlight = rows.reduce((n, h) => n + h.running, 0);
   const active = rows.filter((h) => h.total > 0).length;
+  const succeeded = rows.reduce((n, h) => n + h.succeeded, 0);
+  const finished = succeeded + failures;
   return (
+    <>
     <div className="exec-stats">
       <Stat label="Runs" value={String(runs)} onClick={() => onRuns()} title="Show every run" />
       <Stat
@@ -794,7 +1166,7 @@ function WorkspaceTotals({
         value={String(failures)}
         onClick={() => onRuns("failed")}
         pressed={phase === "failed"}
-        title="Show the failed runs"
+        title="Show the failed runs. Failed plus errored, in the same period as the success rate."
       />
       <Stat
         label="Running"
@@ -810,6 +1182,20 @@ function WorkspaceTotals({
         title="Show each workflow's health"
       />
     </div>
+    <p className="exec-rate">
+      {finished === 0
+        ? `No finished runs in the last ${period}.`
+        : `${finished} finished, ${successPct({ succeeded, failed: failures, errored: 0 } as RunMetrics)} success (${succeeded} of ${finished})`}
+      <button
+        type="button"
+        className="exec-rate-help"
+        aria-label="How the success rate is counted"
+        title={`Succeeded divided by succeeded plus failed, over runs that finished in the last ${period}. Running, queued and cancelled runs are not counted, and a retried run counts once. The chips above use the same period.`}
+      >
+        ?
+      </button>
+    </p>
+    </>
   );
 }
 
