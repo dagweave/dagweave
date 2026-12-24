@@ -400,3 +400,22 @@ Reviewer: the same independent reviewer. Build: dagweave PR 37 at 69849de0 (L2 r
 No real Go API: runs came from the stub, so the server-side filters (phase, namespace, Argo name, test runs) were checked as requests sent, not as results. I did not run the repo's e2e suite (another builder holds the VM for it). The retry link goes to the same run because the retry endpoint continues the run, as the PR says.
 
 R items: R15, R16 (clicks), R17, R19, R20, R21 (sort), R22, R24 (not this PR) as listed. Open after the five fixes: none.
+
+
+## Re-check of a3ad6edb
+
+Reviewer: the same independent reviewer. Build: dagweave PR 37 at a3ad6edb, checked the same way as 69849de0 (stubbed API, Next dev server from the checkout, headless Chromium 159, 1280x720, 1440x900 and 390x844, light and dark). Screenshots are in docs/design/redesign-2026-12/review-shots/pr37-recheck/.
+
+**Verdict: pass.** All five must-fix items are fixed, and nothing that passed before has regressed. The should-fix items from the first check are unchanged and still open (no filters at 390px, no cause on Errored rows, no "N runs ahead" on Queued, the badge label that belongs to L4).
+
+| # | Item | Result | Evidence |
+|---|---|---|---|
+| 1 | Run ids 8 characters | Pass | The two failed ci-example rows read #fail1111 and #fail2222; the title still holds the full id ("Run fail1111aaaa"); the Retried link and the retry toast use the 8 character form (list-light-1280.png, list-dark-1440.png). |
+| 2 | Filters in the URL | Pass | 7d, search, Failed, Namespace, Argo name and Show test runs gave /runs?phase=failed&range=7d&namespace=prod&name=ci-&test=1&q=boom. Opening that URL cold shows 7d pressed, "boom" in the search box, "Filters 3", and the request carried phase, namespace, namePrefix and includeTest. |
+| 3 | Focus after Retry | Pass | Busy: focus stays on the "Retrying..." button. Done: document.activeElement is the "Retried: #fail1111" link (href /runs/fail1111aaaa), no longer the body (retry-done-light-1280.png). |
+| 4 | Loading state | Pass | While the runs request is held, aria-busy is set (1 element) and 6 skeleton rows show, at 1280 dark and 390 light (loading-dark-1280.png, loading-light-390.png); aria-busy is gone once rows arrive. The bars are pale, which is fine, but they are faint in dark. |
+| 5 | By workflow link | Pass | "Runs for this workflow" goes to /runs?workflow=ci-example, no dialog opens, the list is filtered and the chip reads "Runs of ci-example. Show every workflow" (rfw-after-light-1280.png). |
+
+Nothing broke from last time. Same probes as before: tab order and focus rings, retry busy with a double Enter posting once, the failed retry alert that stays, no reorder while the pointer or focus is in the table and merging after it leaves, a running row that fails only changing after the pointer leaves, sort with aria-sort, the Filters drawer (Esc closes it, count on the button), By workflow, empty, error and no-results states, the 390px card list and no sideways scroll at 1280, 1440 and 390 in either theme. All gave the same results as the first check.
+
+Not covered, as before: no real Go API and no run of the e2e suite.
