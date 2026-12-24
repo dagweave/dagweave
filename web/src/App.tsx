@@ -3340,7 +3340,7 @@ export function FlowEditor({
               pushed={gitPushed}
               pushError={gitPushError}
               onPush={() => setShowPublish(true)}
-              onPull={() => linked && void onLoad(linked.workflowId)}
+              onPull={() => (linked ? onLoad(linked.workflowId) : undefined)}
               onUnlink={onUnlinkGit}
               loadChanges={loadGitChanges}
             />

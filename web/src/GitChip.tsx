@@ -33,7 +33,7 @@ type Props = GitChipInput & {
   model: GitChipModel;
   // Opens the Push to Git panel, which is also where a push is retried and a link made.
   onPush: () => void;
-  onPull: () => void;
+  onPull: () => Promise<unknown> | void;
   // Resolves when the link is gone; a throw is shown in the confirm.
   onUnlink: () => Promise<void>;
   // The Git side, what a push would write, and a line saying which is which.
@@ -184,7 +184,7 @@ export function GitChip({ link, model, edited, pushed, pushError, onPush, onPull
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? popId : undefined}
-        title={link ? here : "Not linked to Git"}
+        title={link ? `${model.text} \u00B7 ${here}` : "Not linked to Git"}
         onAnimationEnd={() => setPulse(false)}
         onClick={() => (open ? close(false) : setOpen(true))}
       >
@@ -254,8 +254,11 @@ export function GitChip({ link, model, edited, pushed, pushError, onPush, onPull
                     className={`git-btn${pullPrimary ? " git-btn-primary" : ""}`}
                     title={edited ? "Replaces the changes saved here with the version in Git" : undefined}
                     onClick={() => {
-                      close(false);
-                      onPull();
+                      close(true);
+                      // The reload remounts the header, so focus the chip again once it is back.
+                      void Promise.resolve(onPull()).finally(() =>
+                        requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-testid="git-link-chip"]')?.focus()),
+                      );
                     }}
                   >
                     Pull latest from Git

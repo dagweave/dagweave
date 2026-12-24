@@ -35,7 +35,7 @@ for (const size of SIZES) {
     // In sync.
     await expect(chipOf(page)).toHaveAttribute("data-git-state", "sync");
     await expect(chipOf(page)).toContainText("In sync");
-    await expect(chipOf(page)).toHaveAttribute("title", "acme/flows · main");
+    await expect(chipOf(page)).toHaveAttribute("title", "In sync with Git · acme/flows · main");
     await expect(page.locator(".tb-save")).toHaveText("In sync with Git");
     const pop = await openGitPopover(page);
     await expect(pop).toContainText("This workflow matches Git. Nothing to push.");
@@ -107,7 +107,7 @@ test("a long repo and branch name stay inside 240px and the toolbar keeps its bu
     await expect(chipOf(page)).toBeVisible();
     const box = (await chipOf(page).boundingBox())!;
     expect(box.width).toBeLessThanOrEqual(240);
-    await expect(chipOf(page)).toHaveAttribute("title", `${repo} · ${ref}`);
+    await expect(chipOf(page)).toHaveAttribute("title", new RegExp(`In sync with Git · ${repo} · ${ref}$`));
     const pop = await openGitPopover(page);
     await expect(pop).toContainText(repo);
     await expect(pop).toContainText(ref);
@@ -282,4 +282,13 @@ test("at 1280x720 the header fits with the longest name and a flash message: no 
   expect(report.over).toEqual([]);
   expect(report.clipped).toEqual([]);
   await shot(page, "header-long-name");
+});
+
+test("Pull latest from Git returns focus to the chip, and the name box carries its name as a tooltip", async ({ page }) => {
+  const { name } = await openLinked(page, { image: "alpine:3.20" }, {});
+  await expect(page.locator(".name-input")).toHaveAttribute("title", name);
+  await (await openGitPopover(page)).getByRole("button", { name: "Pull latest from Git" }).click();
+  await expect(popOf(page)).toHaveCount(0);
+  await expect(page.locator(".name-input")).toHaveValue(name);
+  await expect(chipOf(page)).toBeFocused();
 });

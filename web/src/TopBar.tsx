@@ -387,6 +387,7 @@ export function TopBar({
       <span className="tb-name">
         <input
           className="name-input"
+          title={name}
           value={name}
           placeholder="Workflow name"
           onChange={(e) => onNameChange(e.target.value)}
