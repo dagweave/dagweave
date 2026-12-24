@@ -6,7 +6,7 @@ Rules for adding to it: each new report adds rows, never edits an old row's sour
 
 Severity: blocker means the user could not finish the job; painful means they finished it with real effort or by luck, or the screen is wrong; annoying means a detour or a confusing moment; cosmetic means polish or a thing that already works. The rating is my judgement from the report text, and a second person hitting the same problem raises it by at most one step. Source reports are in /home/tim/.local/state/dagweave-user-tests/<persona>/report.md. Tester screenshots are in the same place under shots/ (dana-team-lead, marco-daily-data, priya-platform-eng); they are not copied into the repo. Design-lead screenshots are under docs/design/redesign-2026-12/before/.
 
-Reports read so far: dana-team-lead (29 rows), marco-daily-data (26 rows), priya-platform-eng (26 rows), plus 15 rows from my own walk. Round 2 (about 8 personas on a real cluster) lands in the same directory.
+Reports read so far: dana-team-lead (29 rows), marco-daily-data (26 rows), priya-platform-eng (26 rows), plus 15 rows from my own walk and 13 from the UX review of the run lanes (A16 to A28). Round 2 (about 8 personas on a real cluster) lands in the same directory.
 
 | ID | Source | Severity | Problem | Evidence | Fix | Lane |
 |---|---|---|---|---|---|---|
@@ -20,9 +20,9 @@ Reports read so far: dana-team-lead (29 rows), marco-daily-data (26 rows), priya
 | D08 | Dana | annoying | Four-step tour returns on reload and over a saved workflow | dana-team-lead/shots/04-tour-2.png, 05-tour-4.png | Tour becomes a Workflows empty state; dismissal stored per user | L8 |
 | D09 | Dana | annoying | 'How Dagweave works' is last of 11 items in the gear menu | report | Help and tour in the avatar menu, next to Documentation | L4 |
 | D10 | Dana | cosmetic | Runs page was easy to find and is what a manager wants (works) | dana-team-lead/shots/06-runs.png | Keep Runs as a first-level tab | L4 |
-| D11 | Dana | painful | Empty Runs page cannot show whether the layout works; no sample data | dana-team-lead/shots/06-runs.png | make demo (L0); the empty state offers 'Connect a cluster' and a link to the demo steps | L0, L2 |
+| D11 | Dana | painful | Empty Runs page cannot show whether the layout works; no sample data | dana-team-lead/shots/06-runs.png | make demo (L0); the empty state offers 'Connect a cluster' and a link to the demo steps. Drawn: runs-list-empty.html (two next actions), -no-results, -loading, -error | L0, L2 |
 | D12 | Dana | annoying | Runs page still shows 'Untitled workflow' and a workflow name box in the top bar | dana-team-lead/shots/06-runs.png | Global header carries no editor controls; each page has its own page header | L4 |
-| D13 | Dana | annoying | 'Show test runs', 'Namespace', 'Name prefix' mean nothing to a manager | dana-team-lead/shots/06-runs.png | Under 'More filters' with labels and help text | L2 |
+| D13 | Dana | annoying | 'Show test runs', 'Namespace', 'Name prefix' mean nothing to a manager | dana-team-lead/shots/06-runs.png | Under 'More filters' with labels and help text. Drawn: Filters drawer (Namespace, Argo name, Show test runs) in runs-list-filters.html | L2 |
 | D14 | Dana | painful | No way to mark or see the team's important workflows | dana-team-lead/shots/08-by-workflow.png | Pin (star) a workflow; pinned first on Workflows home and in the Runs workflow filter | L6 |
 | D15 | Dana | annoying | Runs starts on 30d; no 7-day default | dana-team-lead/shots/08-by-workflow.png | Default range 7d, kept in the URL | L2 |
 | D16 | Dana | cosmetic | Two entries to the same runs history (hamburger and the row menu) | dana-team-lead/shots/10-workflows-list.png | Both link to /runs?workflow=<id>; the hamburger menu is retired | L2, L4 |
@@ -38,7 +38,7 @@ Reports read so far: dana-team-lead (29 rows), marco-daily-data (26 rows), priya
 | D26 | Dana | painful | 'Alert when a run fails' is off by default | dana-team-lead/shots/21-notifications.png | Default on, to the owners (product decision, reason: it is the one alert managers want and most never find) | L5 |
 | D27 | Dana | annoying | Alerts page does not say what the alert says or how often | dana-team-lead/shots/21-notifications.png | Preview line of a sample alert, and the rate | L5 |
 | D28 | Dana | annoying | At 1280, workflow title and the 'Deploy schedule' button crowd each other | dana-team-lead/shots/12-loaded.png | Editor page header: breadcrumb, state text, chip and actions on one line at 1280 | L7 |
-| D29 | Dana | annoying | Nothing says what the Runs numbers count (does failed include retries) | report, Couldn't find | Tooltip on each count with the definition | L2 |
+| D29 | Dana | annoying | Nothing says what the Runs numbers count (does failed include retries) | report, Couldn't find | Tooltip on each count with the definition. Drawn: success = succeeded / (succeeded + failed), finished runs only, with a definition tooltip; chips name their period (runs-list.html) | L2 |
 | M01 | Marco | annoying | make not on PATH outside the nix shell; make help missing | report, Getting it running | As D01 | L0 |
 | M02 | Marco | annoying | direnv exec . fails in a fresh workspace (no .envrc) | report, Getting it running | Quickstart names the one working entry | L0 |
 | M03 | Marco | annoying | Fixed ports 8080 and 5173 for docker compose | report, Getting it running | As D02 | L0 |
@@ -55,7 +55,7 @@ Reports read so far: dana-team-lead (29 rows), marco-daily-data (26 rows), priya
 | M14 | Marco | painful | Compare is with the previous run, not the last successful one | marco-daily-data/shots/12-run-detail.png | Changes tab selector: previous, last successful, pick | L1 |
 | M15 | Marco | painful | The diff is one line of connector hashes | marco-daily-data/shots/12-run-detail.png | Show names; group changes by parameters, image, cluster, workflow content | L1 |
 | M16 | Marco | annoying | 'Previous run' swaps the modal contents; only a long id shows it changed | marco-daily-data/shots/15-prev-run.png | Real navigation: URL, title and breadcrumb change | L1 |
-| M17 | Marco | painful | Previous run dated 11:32 for a run that started 11:28 | marco-daily-data/shots/15-prev-run.png | Investigate: likely the link uses finish time or a different run; fix in L1 with a test | L1 |
+| M17 | Marco | painful | Previous run dated 11:32 for a run that started 11:28 | marco-daily-data/shots/15-prev-run.png | Investigate: likely the link uses finish time or a different run; fix in L1 with a test. Cause found by reading the code (not reproduced): api/run_diff.go orders and dates the previous run by CreatedAt (when dagweave read it) while the header shows StartedAt; store/run.go dates archived runs by StartedAt. Fix: PreviousRun orders and dates by the same effective time, in Memory and Postgres, with a test of an archived run read after a newer live one | L1 |
 | M18 | Marco | cosmetic | Short id #9b14 in the list, #9b14c37a in the detail | report | One short id length everywhere (8 characters) | L2 |
 | M19 | Marco | painful | Retry run, Re-run, Retry step: three similar buttons, none explained | marco-daily-data/shots/16-hover-retry.png | One primary 'Retry from <step>', one 'Re-run', tooltips; third removed | L1 |
 | M20 | Marco | annoying | Retry error sits above the red banner and reads as part of it | marco-daily-data/shots/17-after-retry.png | Toast outside the banner | L1 |
@@ -64,9 +64,9 @@ Reports read so far: dana-team-lead (29 rows), marco-daily-data (26 rows), priya
 | M23 | Marco | painful | 'Name prefix' matches the Argo name, not the name shown | marco-daily-data/shots/20-7d-prefix.png | Search matches the display name and the error | L2 |
 | M24 | Marco | annoying | Namespace and Name prefix have only placeholders as labels | marco-daily-data/shots/20-7d-prefix.png | Visible labels, under More filters | L2 |
 | M25 | Marco | painful | No date range picker | report, Couldn't find | As M06 | L2 |
-| M26 | Marco | annoying | Main list cannot be sorted or grouped; grouping is another tab | report, Couldn't find | Sortable columns; Newest or By workflow toggle | L2 |
+| M26 | Marco | annoying | Main list cannot be sorted or grouped; grouping is another tab | report, Couldn't find | Sortable columns; Newest or By workflow toggle. Drawn: sortable headers (aria-sort) and a By workflow view (runs-list-by-workflow.html) | L2 |
 | A01 | Design lead | blocker | Run modal is 76% of the viewport at 1280 and 34% to 50% at 1920 (a 1100px box) | before/11-run-failed-*.png, metrics.json | Run page | L1 |
-| A02 | Design lead | blocker | Log lines are below the fold: 0 visible at 1280 and 1366, 6 at 1440, 15 at 1920 | before/12-run-failed-step-logs-*.png | Log pane at least 50% of the viewport, opens at the first error | L1 |
+| A02 | Design lead | blocker | Log lines are below the fold: 0 visible at 1280 and 1366, 6 at 1440, 15 at 1920 | before/12-run-failed-step-logs-*.png | Log pane at least 50% of the viewport, opens at the first error. Drawn: run-page.html lands on the first error (line 4,098) with 3 lines above, no scripted scroll; log pane 47% at 1280, 49% at 1366, 53% at 1440, 64% at 1920 (the review's 50% target is met from 1440; the toolbar takes two rows below 1440) | L1 |
 | A03 | Design lead | painful | Log box fixed at 320px; all 4,207 lines in the DOM | before/12-run-failed-step-logs-*.png | Windowed log reader that takes the remaining height | L1 |
 | A04 | Design lead | painful | Opening a workflow shows workflow settings in the inspector (about 300px of crowded fields, orange Parameters tint) | before/03-editor-open-workflow-*.png | Inspector opens on Step; Workflow tab leads with Parameters | L7 |
 | A05 | Design lead | annoying | Workflow name box shows 'Untitled workflow' after opening by URL | before/03-editor-open-workflow-*.png | Name loads with the workflow; page header shows it | L7 |
@@ -109,3 +109,16 @@ Reports read so far: dana-team-lead (29 rows), marco-daily-data (26 rows), priya
 | P26 | Priya | cosmetic | The trigger form works well: next-run preview, overlap policy, plain-English help | priya-platform-eng/shots/051-054 | Keep it in the Triggers page | L9 |
 
 Totals: 96 rows. By severity: blocker 7, painful 46, annoying 36, cosmetic 7. Rows with lane none are not product problems or need no change.
+| A16 | UX review | blocker | Copy gave table cells, not lines (timestamp and text on separate lines) | review R5 | Copy handler writes whole lines; Copy visible, Copy step log; truncation announced | L1 |
+| A17 | UX review | blocker | Step list was not a keyboard control; no real Retry from here button | review R3 | List of buttons, arrow keys, aria-current, per-step button | L1 |
+| A18 | UX review | blocker | Search and log load model undefined for large logs | review R7 | Paged tail load, server search with hit count, memory cap 5,000 lines, 500 MB notice; 4k, 50k, 1M fixtures | L1 |
+| A19 | UX review | blocker | Long lines and Wrap undefined | review R6 | Wrap rule, 4,000 char cap, sticky line number | L1 |
+| A20 | UX review | blocker | Only the failed state was drawn | review R12 | One file per state: running, queued, waiting for the cluster, succeeded, cancelled, expired, no archive, step not started, no logs, loading, load failed, partial | L1 |
+| A21 | UX review | blocker | Compare tab not drawn | review R30 | run-page-changes (+ -empty, -none) with log diff of the first failed step | L1 |
+| A22 | UX review | blocker | Rows were not links; Retry had no accessible name | review R15 | Workflow name links to the run; Retry named with workflow and age | L2 |
+| A23 | UX review | painful | Retry gave no state or result link; list could reorder under the pointer | review R16, R17 | Retrying..., Retried: id link, toast alert on failure, 3 new runs button | L2 |
+| A24 | UX review | painful | Running and Queued rows had an empty Why | review R18 | Active step with Logs link; queue reason | L2 |
+| A25 | UX review | painful | Runs list was 626px too wide at 390px | review R23 | Card list at 390; run page and editor say they need 1024px | L2 |
+| A26 | UX review | blocker | Git popover said edits are not saved while the header said Saved | review R34 | One rule: saved here, not in Git; same words in header, chip and popover | L3 |
+| A27 | UX review | painful | Git chip: one state drawn, 207px wide against a 160px spec, no Unlink confirm or Pull | review R33, R35 to R37 | Five states with icons, 240px cap with ellipsis, Pull, Unlink confirm, reduced motion | L3 |
+| A28 | UX review | painful | Log faint text 4.0:1; disabled buttons used no aria-disabled | review R14, R28 | Faint #8a93a4 is 6.1:1; aria-disabled plus reason text | L1 |

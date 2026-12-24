@@ -19,8 +19,10 @@
   "h": 720,
   "hscroll": false,
   "vscroll": false,
-  "logPx": "963x512",
-  "logPct": 53
+  "logPx": "963x454",
+  "logPct": 47,
+  "firstErrorVisible": true,
+  "contextLinesAboveFirstError": 3
  },
  {
   "name": "runs-list",
@@ -49,8 +51,10 @@
   "h": 768,
   "hscroll": false,
   "vscroll": false,
-  "logPx": "1028x560",
-  "logPct": 55
+  "logPx": "1028x502",
+  "logPct": 49,
+  "firstErrorVisible": true,
+  "contextLinesAboveFirstError": 3
  },
  {
   "name": "runs-list",
@@ -79,8 +83,10 @@
   "h": 900,
   "hscroll": false,
   "vscroll": false,
-  "logPx": "1090x692",
-  "logPct": 58
+  "logPx": "1090x634",
+  "logPct": 53,
+  "firstErrorVisible": true,
+  "contextLinesAboveFirstError": 3
  },
  {
   "name": "runs-list",
@@ -109,8 +115,10 @@
   "h": 1080,
   "hscroll": false,
   "vscroll": false,
-  "logPx": "1570x872",
-  "logPct": 66
+  "logPx": "1570x848",
+  "logPct": 64,
+  "firstErrorVisible": true,
+  "contextLinesAboveFirstError": 3
  },
  {
   "name": "runs-list",
@@ -118,5 +126,337 @@
   "h": 1080,
   "hscroll": false,
   "vscroll": false
+ },
+ {
+  "name": "run-page-cancelled",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false,
+  "logPx": "963x454",
+  "logPct": 47,
+  "firstErrorVisible": true,
+  "contextLinesAboveFirstError": 3
+ },
+ {
+  "name": "run-page-changes-empty",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "run-page-changes-none",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "run-page-changes",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "run-page-errors-only",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false,
+  "logPx": "963x454",
+  "logPct": 47,
+  "firstErrorVisible": true,
+  "contextLinesAboveFirstError": 3
+ },
+ {
+  "name": "run-page-expired",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "run-page-hotkeys",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false,
+  "logPx": "963x454",
+  "logPct": 47,
+  "firstErrorVisible": true,
+  "contextLinesAboveFirstError": 3
+ },
+ {
+  "name": "run-page-load-failed",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "run-page-loading",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false,
+  "logPx": "973x454",
+  "logPct": 48,
+  "firstErrorVisible": null,
+  "contextLinesAboveFirstError": null
+ },
+ {
+  "name": "run-page-no-archive",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "run-page-partial",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false,
+  "logPx": "963x454",
+  "logPct": 47,
+  "firstErrorVisible": true,
+  "contextLinesAboveFirstError": 3
+ },
+ {
+  "name": "run-page-queued",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "run-page-rerun",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false,
+  "logPx": "963x454",
+  "logPct": 47,
+  "firstErrorVisible": true,
+  "contextLinesAboveFirstError": 3
+ },
+ {
+  "name": "run-page-running",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false,
+  "logPx": "963x454",
+  "logPct": 47,
+  "firstErrorVisible": null,
+  "contextLinesAboveFirstError": null
+ },
+ {
+  "name": "run-page-search-none",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false,
+  "logPx": "963x454",
+  "logPct": 47,
+  "firstErrorVisible": true,
+  "contextLinesAboveFirstError": 3
+ },
+ {
+  "name": "run-page-search",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false,
+  "logPx": "963x454",
+  "logPct": 47,
+  "firstErrorVisible": true,
+  "contextLinesAboveFirstError": 3
+ },
+ {
+  "name": "run-page-step-no-logs",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "run-page-step-not-started",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "run-page-stop-confirm",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false,
+  "logPx": "963x455",
+  "logPct": 48,
+  "firstErrorVisible": null,
+  "contextLinesAboveFirstError": null
+ },
+ {
+  "name": "run-page-succeeded",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false,
+  "logPx": "963x454",
+  "logPct": 47,
+  "firstErrorVisible": true,
+  "contextLinesAboveFirstError": 3
+ },
+ {
+  "name": "run-page-waiting-cluster",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "run-page-wrap",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false,
+  "logPx": "963x454",
+  "logPct": 47,
+  "firstErrorVisible": true,
+  "contextLinesAboveFirstError": 3
+ },
+ {
+  "name": "runs-list-by-workflow",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "runs-list-empty",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "runs-list-error",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "runs-list-filters",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "runs-list-loading",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "runs-list-new-runs",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "runs-list-no-results",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "runs-list-retry",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "runs-list-since",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "runs-list-workflow-filter",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "workflow-editor-git-conflict",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "workflow-editor-git-long",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "workflow-editor-git-push-failed",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "workflow-editor-git-sync",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "workflow-editor-git-unlink-confirm",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "workflow-editor-git-unlinked",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "runs-list-cards",
+  "w": 390,
+  "h": 844,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "run-page-desktop-only",
+  "w": 390,
+  "h": 844,
+  "hscroll": false,
+  "vscroll": false,
+  "logPx": "0x0",
+  "logPct": 0,
+  "firstErrorVisible": true,
+  "contextLinesAboveFirstError": 0
  }
 ]

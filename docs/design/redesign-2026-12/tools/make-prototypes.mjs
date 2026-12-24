@@ -1,78 +1,210 @@
-// Generates the three static prototypes into ../prototype. Run: node make-prototypes.mjs
+// Generates the static prototypes into ../prototype (one file per state). Run: node make-prototypes.mjs
 import { writeFileSync } from "node:fs";
 const dir = new URL("../prototype/", import.meta.url).pathname;
-const head = (title) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><link rel="stylesheet" href="app.css"></head><body>`;
-const gh = (cur) => `<header class="gh"><a class="logo" href="#"><i></i>dagweave</a>
-<nav class="nav" aria-label="Main"><a href="workflow-editor.html" ${cur === "wf" ? 'aria-current="page"' : ""}>Workflows</a><a href="runs-list.html" ${cur === "runs" ? 'aria-current="page"' : ""}>Runs <span class="n">6</span></a><a href="#">Triggers</a></nav>
-<span class="sp"></span><a class="chip" href="#"><span class="d"></span>prod-eks</a><button class="iconbtn" aria-label="Theme">&#9680;</button><button class="iconbtn" aria-label="Settings">&#9881;</button><span class="avatar">PR</span></header>`;
+const out = (f, html) => writeFileSync(dir + f, html);
+const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const head = (title, extra = "") => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><link rel="stylesheet" href="app.css"></head><body ${extra}><a class="skip" href="#main">Skip to content</a>`;
+const tail = `<script src="proto.js"></script></body></html>`;
+const gh = (cur) => `<header class="gh"><a class="logo" href="runs-list.html"><i></i>dagweave</a>
+<nav class="nav" aria-label="Main"><a href="workflow-editor.html" ${cur === "wf" ? 'aria-current="page"' : ""}>Workflows</a><a href="runs-list.html" ${cur === "runs" ? 'aria-current="page"' : ""} title="3 runs failed in the last 24 hours" aria-label="Runs, 3 failed in the last 24 hours">Runs <span class="n" aria-hidden="true">3</span></a><a href="#">Triggers</a></nav>
+<span class="sp"></span><a class="chip" href="#" title="Cluster prod-eks, reachable"><span class="d"></span>prod-eks</a><button class="iconbtn" aria-label="Theme">&#9680;</button><button class="iconbtn" aria-label="Settings">&#9881;</button><span class="avatar" title="priya@acme.dev">PR</span></header>`;
 
 // ---------- runs list ----------
+// [state, workflow, id, source, ago, took, node, message, params]
 const R = [
- ["failed","ci-example","run-001","Schedule","12m ago","3m24s","build-image","exit code 1: go test ./... failed in pkg/store"],
- ["run","ci-example","run-002","Webhook","2m ago","2m19s"],
- ["wait","data-transformations","run-009","priya@acme.dev","1m ago","queued"],
- ["ok","dag-diamond","run-014","priya@acme.dev","20m ago","1m18s"],
- ["ok","map-reduce","run-006","Schedule","45m ago","12m12s"],
- ["failed","retry-backoff","run-012","API","1h ago","6m00s","flaky","exit code 1 after 5 attempts"],
- ["ok","hello-world","run-018","Schedule","1h ago","12s"],
- ["ok","artifact-passing","run-016","GitHub push","2h ago","2m00s"],
- ["ok","ci-example","run-003","Webhook","3h ago","4m06s"],
- ["failed","ci-example","run-004","Webhook","6h ago","2m54s","build-image","exit code 1: go test ./... failed in pkg/store"],
- ["ok","coinflip","run-021","priya@acme.dev","8h ago","24s"],
- ["failed","map-reduce","run-008","Schedule","1d ago","30s","split","pod deleted: node pressure eviction"],
- ["ok","loops","run-022","priya@acme.dev","15h ago","54s"],
+["failed","ci-example","a3f9c2d1","Schedule","12m ago","3m24s","build-image","exit code 1: go test ./... failed in pkg/store","branch=main"],
+["run","ci-example","7e21c0aa","Webhook","2m ago","2m19s","build-image","","branch=feature/db-pool"],
+["wait","data-transformations","c04d77e2","priya@acme.dev","1m ago","","","waiting: 3 runs ahead on prod-eks","dataset=orders"],
+["ok","dag-diamond","91b2e6f0","priya@acme.dev","20m ago","1m18s","","",""],
+["ok","map-reduce","5ad0c913","Schedule","45m ago","12m12s","","","shards=16"],
+["failed","retry-backoff","2f8e41b7","API","1h ago","6m00s","flaky","exit code 1 after 5 attempts",""],
+["ok","hello-world","e6c55a09","Schedule","1h ago","12s","","",""],
+["ok","artifact-passing","b83d1f64","GitHub push","2h ago","2m00s","","",""],
+["ok","ci-example","3f2a91bc","Webhook","3h ago","4m06s","","","branch=main"],
+["failed","ci-example","d19a7c20","Webhook","6h ago","2m54s","build-image","exit code 1: go test ./... failed in pkg/store","branch=feature/db-pool"],
+["ok","coinflip","08be3d77","priya@acme.dev","8h ago","24s","","",""],
+["failed","map-reduce","f47c0a85","Schedule","2d ago","30s","split","pod deleted: node pressure eviction","shards=16"],
+["ok","loops","6a1d9e32","priya@acme.dev","15h ago","54s","","",""],
 ];
 const bd = { failed: ["b-failed","Failed"], ok: ["b-ok","Succeeded"], run: ["b-run","Running"], wait: ["b-wait","Queued"] };
-const rows = R.map(([p,w,id,src,ago,dur,node,msg]) => `<tr class="${p==="failed"?"f":""}"><td><span class="badge ${bd[p][0]}">${bd[p][1]}</span></td><td class="wf">${w}</td><td class="why">${msg?`<b>${node}</b> ${msg}`:""}</td><td class="muted">${src}</td><td class="muted mut">${ago}</td><td class="num">${dur}</td><td class="row-act">${p==="failed"?'<button class="btn">Retry</button>':""}</td></tr>`).join("");
-writeFileSync(dir + "runs-list.html", head("Runs") + gh("runs") + `<main class="page"><div class="ph"><h1>Runs</h1><span class="muted">Everything that ran in the last 7 days</span></div>
-<div class="rl"><div class="filters">
-<div class="seg" role="group" aria-label="Status"><button aria-pressed="true">All<span class="c">24</span></button><button aria-pressed="false">Failed<span class="c hot">6</span></button><button aria-pressed="false">Running<span class="c">1</span></button><button aria-pressed="false">Queued<span class="c">2</span></button></div>
-<input class="search" type="search" placeholder="Filter by workflow or error" aria-label="Filter runs">
-<div class="seg" role="group" aria-label="Period"><button aria-pressed="false">24h</button><button aria-pressed="true">7d</button><button aria-pressed="false">30d</button></div>
-<div class="seg" role="group" aria-label="Group"><button aria-pressed="true">Newest</button><button aria-pressed="false">By workflow</button></div>
-<span class="stat">24 runs &middot; 6 failed &middot; 75% succeeded</span></div>
-<table class="rt"><colgroup><col style="width:112px"><col style="width:17%"><col><col style="width:13%"><col style="width:84px"><col style="width:78px"><col style="width:96px"></colgroup>
-<thead><tr><th>Status</th><th>Workflow</th><th>Why it failed</th><th>Started by</th><th>When</th><th style="text-align:right">Took</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></main></body></html>`);
+const counts = { all: R.length, failed: R.filter(r=>r[0]==="failed").length, run: 1, wait: 1 };
+const fin = R.filter(r=>r[0]==="ok"||r[0]==="failed").length, okN = R.filter(r=>r[0]==="ok").length;
+const rate = Math.round(okN*100/fin);
+const why = (r) => { const [p,,id,,,,node,msg] = r; if (p==="failed") return `<b>${node}</b> ${esc(msg)}`; if (p==="run") return `<span class="live">running: <b>${node}</b> 2/5</span> <a href="run-page-running.html">Logs</a>`; if (p==="wait") return `<span class="wt">${msg}</span> <a href="run-page-queued.html">Details</a>`; return ""; };
+const retryBtn = (r, mode) => { const [p,w,id,,ago] = r; if (p!=="failed") return ""; const nm = `Retry ${w}, run ${ago}`;
+ if (mode==="retried" && id==="a3f9c2d1") return `<a class="retried" href="run-page-running.html" title="Started run 7e21c0aa">Retried: 7e21c0aa</a>`;
+ if (mode==="retried" && id==="2f8e41b7") return `<button class="btn" aria-disabled="true" aria-busy="true" aria-label="Retrying ${w}">Retrying...</button>`;
+ return `<button class="btn" aria-label="${nm}" title="Retry from ${r[6]} (${ago})">Retry</button>`; };
+const rowsFor = (mode, list = R) => list.map((r) => { const [p,w,id,src,ago,dur,,,params] = r;
+ return `<tr class="${p==="failed"?"f":""}"><td><span class="badge ${bd[p][0]}" title="${bd[p][1]}">${bd[p][1]}</span></td><td class="wf" title="${w} · run ${id}"><a href="run-page.html">${w}</a><span class="sub">${params ? esc(params) : "no parameters"} · ${id}</span></td><td class="why" title="${esc(r[7]||"")}">${why(r)}</td><td class="muted" title="${src}">${src}</td><td class="muted mut" title="${ago}">${ago}</td><td class="num">${dur||"..."}</td><td class="row-act">${retryBtn(r, mode)}</td></tr>`; }).join("");
+const cards = (list = R) => `<ul class="cards" aria-label="Runs">${list.map((r) => { const [p,w,id,,ago,dur] = r; return `<li class="card ${p==="failed"?"f":""}"><a href="run-page.html" class="cw">${w}</a><span class="badge ${bd[p][0]}">${bd[p][1]}</span><span class="cc">${r[7] ? esc(r[7]) : "&nbsp;"}</span><span class="cm">${ago} · ${dur||"not started"} · ${id}</span></li>`; }).join("")}</ul>`;
+const sortTh = (label, sort, right) => `<th aria-sort="${sort||"none"}" ${right?'style="text-align:right"':""}><button class="sortb">${label}<span aria-hidden="true">${sort==="descending"?" ▼":sort==="ascending"?" ▲":""}</span></button></th>`;
+const theadAll = `<colgroup><col style="width:132px"><col style="width:clamp(200px,20vw,280px)"><col><col style="width:130px"><col style="width:100px"><col style="width:84px"><col style="width:130px"></colgroup><thead><tr><th>Status</th><th>Workflow</th><th>Why (first error, or what it is doing)</th><th>Started by</th>${sortTh("When","descending")}${sortTh("Took","none",true)}<th><span class="sr">Actions</span></th></tr></thead>`;
+const statLine = `<span class="stat" id="stat">${counts.all} runs in the last 7 days · ${fin} finished · <b>${rate}% success</b> (${okN} of ${fin}) <button class="info" aria-label="How success is counted" title="Success = succeeded ÷ (succeeded + failed). Running, queued and cancelled runs are not counted. A retried run counts once, by its final outcome.">?</button></span>`;
+const seg = (label, items) => `<div class="fgrp"><span class="fl" id="l-${label}">${label}</span><div class="seg" role="group" aria-labelledby="l-${label}">${items.map(([t,c,on,tip]) => `<button aria-pressed="${on}" ${tip?`title="${tip}"`:""}>${t}${c!=null?`<span class="c ${t==="Failed"?"hot":""}">${c}</span>`:""}</button>`).join("")}</div></div>`;
+const wfChip = `<div class="fgrp"><label class="fl" for="wf">Workflow</label><div class="combo"><input id="wf" role="combobox" aria-expanded="false" aria-controls="wf-list" placeholder="All 112 workflows" aria-label="Workflow"><span class="cb" aria-hidden="true">&#9662;</span></div></div>`;
+const filterBar = (opts = {}) => `<div class="filters">
+${seg("Status",[["All",counts.all,"true","Last 7 days"],["Failed",counts.failed,"false","Failed in the last 7 days"],["Running",counts.run,"false"],["Queued",counts.wait,"false"]])}
+${wfChip}
+<div class="fgrp"><label class="fl" for="q">Search</label><input id="q" class="search" type="search" placeholder="Workflow or error text" aria-label="Search runs"></div>
+${seg("Period",[["24h",null,"false"],["7d",null,"true"],["30d",null,"false"],["Since...",null,"false","Presets: 1h, 6h, 24h, 7d, 30d, custom range"]])}
+<div class="fgrp"><span class="fl">&nbsp;</span><button class="btn" aria-haspopup="dialog" aria-expanded="${opts.drawer?"true":"false"}" id="filters-btn">Filters ${opts.active?`<span class="c hot">${opts.active}</span>`:""}</button></div>
+<div class="fgrp"><span class="fl" id="l-view">View</span><div class="seg" role="group" aria-labelledby="l-view"><button aria-pressed="${opts.byWf?"false":"true"}" onclick="location='runs-list.html'">All runs</button><button aria-pressed="${opts.byWf?"true":"false"}" onclick="location='runs-list-by-workflow.html'">By workflow</button></div></div>
+${opts.hideStat ? "" : statLine}</div>`;
+const toast = (kind, text, link) => `<div class="toast ${kind}" role="${kind==="err"?"alert":"status"}"><span>${text}</span>${link?` <a href="${link[0]}">${link[1]}</a>`:""}<button class="x" aria-label="Dismiss">&times;</button></div>`;
+const listPage = (file, title, body, opts = {}) => out(file, head(title) + gh("runs") + `<main class="page" id="main"><div class="ph"><h1>Runs</h1><span class="muted">Everything that ran in the last 7 days</span><span class="sp"></span><span class="newruns" role="status">${opts.newRuns||""}</span></div><div class="rl">${opts.filterBar ?? filterBar(opts)}${body}</div>${opts.extra||""}</main>` + tail);
+const tbl = (rows) => `<table class="rt" aria-label="Runs">${theadAll}<tbody>${rows}</tbody></table>` + cards();
+const stateBox = (h, p, btns, extra="") => `<div class="empty" role="status"><h2>${h}</h2><p>${p}</p><div class="eb">${btns}</div>${extra}</div>`;
+listPage("runs-list.html", "Runs", tbl(rowsFor("plain")), { newRuns: "" });
+listPage("runs-list-new-runs.html", "Runs", tbl(rowsFor("plain")), { newRuns: `<button class="btn">3 new runs, show</button>` });
+listPage("runs-list-retry.html", "Runs", tbl(rowsFor("retried")), { extra: toast("err", "Could not retry retry-backoff: the cluster rejected the request (namespace quota exceeded).", ["#", "Details"]) + toast("ok", "Started run 7e21c0aa from ci-example.", ["run-page-running.html","Open run"]).replace("toast ok","toast ok t2") });
+listPage("runs-list-filters.html", "Runs", tbl(rowsFor("plain")), { drawer: true, active: 2, extra: `<aside class="drawer" role="dialog" aria-label="Filters"><h2>Filters <button class="x" aria-label="Close">&times;</button></h2>
+<div class="fld"><label for="ns">Namespace</label><select id="ns"><option>argo (default)</option><option>data-prod</option></select></div>
+<div class="fld"><label for="ap">Argo name</label><input id="ap" value="ci-example-" aria-describedby="ap-h"><span class="faint" id="ap-h">Matches the start of the generated run name, as in Argo.</span></div>
+<div class="fld"><label class="chk"><input type="checkbox"> Show test runs</label><span class="faint">Runs started with Test from the editor. Hidden by default.</span></div>
+<div class="fld"><label for="from">Custom range</label><div class="two"><input id="from" value="2026-12-20 09:00"><input aria-label="To" value="2026-12-24 12:00"></div></div>
+<div class="eb"><button class="btn primary">Apply</button><button class="btn">Clear all</button></div></aside>` });
+listPage("runs-list-since.html", "Runs", tbl(rowsFor("plain")), { extra: `<div class="menu" role="menu" aria-label="Since" style="right:var(--page-pad);top:150px"><button role="menuitem">Last hour</button><button role="menuitem">Last 6 hours</button><button role="menuitem">Last 24 hours</button><button role="menuitem">Last 7 days</button><button role="menuitem">Last 30 days</button><button role="menuitem">Custom range...</button></div>` });
+listPage("runs-list-workflow-filter.html", "Runs", tbl(rowsFor("plain")), { extra: `<ul class="menu" role="listbox" id="wf-list" aria-label="Workflows" style="left:300px;top:150px;width:260px"><li role="option" aria-selected="true">ci-ex<mark>ample</mark> (4 runs)</li><li role="option">ci-example-nightly (0)</li><li role="option">ci-example-docs (2)</li><li class="faint">Showing 3 of 112. Keep typing to narrow.</li></ul>` });
+const bw = [["ci-example",4,"50%","3m10s","4m06s","▂▅▇▃▅▂▇","12m ago"],["map-reduce",2,"50%","12m12s","12m12s","▅▅▃▇▅▅▂","45m ago"],["retry-backoff",1,"0%","6m00s","6m00s","▇▅▂▁▁▁▁","1h ago"],["dag-diamond",1,"100%","1m18s","1m18s","▅▅▅▅▅▅▅","20m ago"],["hello-world",1,"100%","12s","12s","▅▅▅▅▅▅▅","1h ago"]];
+const bwRows = bw.map(([w,n,s,a,b,t,l]) => `<tr><td class="wf"><a href="runs-list.html">${w}</a></td><td class="num">${n}</td><td class="num">${s}</td><td class="num">${a}</td><td class="num">${b}</td><td class="spark" aria-label="Last 7 days, one bar per day">${t}</td><td class="muted">${l}</td></tr>`).join("");
+listPage("runs-list-by-workflow.html", "Runs by workflow", `<table class="rt" aria-label="Runs by workflow"><thead><tr><th>Workflow</th>${sortTh("Runs","descending",true)}${sortTh("Success (finished)","none",true)}${sortTh("p50 took","none",true)}${sortTh("p95 took","none",true)}<th>Trend (7d)</th><th>Last run</th></tr></thead><tbody>${bwRows}</tbody></table><p class="faint foot">Success counts finished runs only. p50 and p95 use runs that finished in the period.</p>`, { byWf: true });
+listPage("runs-list-empty.html", "Runs", stateBox("No runs yet", "A run appears here as soon as a workflow starts, from the editor, a trigger or the API.", `<a class="btn primary" href="workflow-editor.html">Open a workflow</a><a class="btn" href="#">Run the sample workflow</a>`), { filterBar: "" });
+listPage("runs-list-no-results.html", "Runs", stateBox("No runs match these filters", "Status Failed, Argo name ci-example-, last 24 hours.", `<button class="btn primary">Clear filters</button><button class="btn">Show the last 30 days</button>`), { active: 2 });
+listPage("runs-list-loading.html", "Runs", `<div class="skel" aria-busy="true" role="status"><span class="sr">Loading runs</span>${"<i></i>".repeat(8)}</div>`, { hideStat: true });
+listPage("runs-list-error.html", "Runs", stateBox("Could not load runs", "The server did not answer in 10 seconds. Your filters are kept.", `<button class="btn primary">Retry</button><a class="btn" href="#">Open Argo</a>`, `<p class="faint">Details: GET /api/runs returned 503 (request 5f1c09). Last loaded 4m ago.</p>`), { hideStat: true });
 
 // ---------- run page ----------
-const steps = [["ok","checkout","38s",0,12],["ok","unit-tests","38s",12,14],["bad","build-image","38s",26,14,1],["wait","push-image","",0,0],["wait","notify","",0,0]];
-const stepHtml = steps.map(([k,n,t,l,w,cur]) => `<div class="step ${k==="bad"?"fail":""}" ${cur?'aria-current="true"':""}><span class="ic ${k}"></span><span class="nm">${n}</span><span class="t">${t||"not run"}</span>${w?`<span class="bar"><i style="left:${l}%;width:${w}%"></i></span>`:""}</div>`).join("");
-const esc = (s) => s.replace(/&/g,"&amp;").replace(/</g,"&lt;");
-const lines = []; const mm = [];
-const T = (s) => { const d = new Date(Date.UTC(2026,11,24,11,16,0) + s*1000); return d.toISOString().slice(11,23); };
-for (let i = 0; i < 118; i++) {
-  const lvl = i % 41 === 7 ? "WARN" : "INFO";
-  const msg = i % 29 === 3 ? "retrying request to registry.acme.dev (attempt " + (1+i%3) + "/3)" : "compiled package pkg/mod" + (i*7%340) + "/svc" + (i%17) + " in " + (20+(i*7)%400) + "ms";
-  lines.push({ no: 3980+i, ts: T(i*1.4), lvl, msg });
-}
-const tail = ["--- FAIL: TestStoreCommit (0.84s)","    store_test.go:212: expected 3 rows, got 2","panic: runtime error: index out of range [2] with length 2","goroutine 41 [running]:","acme/pkg/store.(*Tx).Commit(0xc0001a2000)","\t/src/pkg/store/tx.go:88 +0x1c5","FAIL\tacme/pkg/store\t0.91s","exit code 1"];
-tail.forEach((m,j) => lines.push({ no: 4098+j, ts: T(166+j*0.1), lvl: "ERROR", msg: m, first: j===0 }));
-const lnHtml = lines.map((l) => { const c = l.lvl==="ERROR"?"e":l.lvl==="WARN"?"w":""; let m = esc(l.msg); if (/pkg\/mod1[0-9]\//.test(l.msg) && l.lvl==="INFO" && l.no%9===0) m = m.replace(/(pkg\/mod\d+)/,"<mark>$1</mark>"); return `<div class="ln ${c} ${l.first?"first":""}"><span class="no">${l.no}</span><span class="ts">${l.ts}</span><span class="tx">${l.lvl.padEnd(5)} ${m}</span></div>`; }).join("");
-writeFileSync(dir + "run-page.html", head("Run run-001") + gh("runs") + `<main class="page">
-<div class="ph"><div class="crumbs"><a href="runs-list.html">Runs</a>/<a href="workflow-editor.html">ci-example</a>/<b class="mono">run-001</b></div><span class="badge b-failed">Failed</span>
-<div class="metas"><span><b>3m24s</b> took</span><span>started 12m ago by a schedule</span><span class="opt">on <b>prod-eks</b></span><span class="opt">image=ghcr.io/acme/api &middot; branch=main</span></div><span style="flex:1"></span>
-<button class="btn">Re-run</button><button class="btn primary">Retry from build-image</button></div>
-<div class="cause"><b>build-image failed</b><span class="mono">exit code 1: go test ./... failed in pkg/store</span><span class="sp"></span><button class="btn">Jump to error</button></div>
-<div class="rp"><aside class="steps" aria-label="Steps"><h2>Steps <input class="search" style="width:120px;height:24px" placeholder="Filter" aria-label="Filter steps"></h2>${stepHtml}</aside>
-<section class="reader" aria-label="Logs"><div class="rtabs" role="tablist"><a href="#" aria-current="true">Logs</a><a href="#">Overview</a><a href="#">Parameters</a><a href="#">Outputs</a><a href="#">Changes</a></div>
-<div class="lt"><span class="who">build-image</span><input type="search" placeholder="Search in log" value="pkg/mod1" aria-label="Search log"><span class="hits">1 of 14</span><button class="tg" aria-pressed="false">Errors only</button><button class="tg" aria-pressed="true">Timestamps</button><button class="tg" aria-pressed="false">Wrap</button><span class="sp"></span><button class="tg" aria-pressed="false">Follow</button><button class="tg">All containers</button><button class="tg">Download</button></div>
-<div class="logwrap"><div class="log" tabindex="0" role="log" aria-label="build-image log">${lnHtml}</div><div class="mm" aria-hidden="true"><i style="top:94%;height:5px"></i><i class="w" style="top:6%"></i><i class="w" style="top:36%"></i><i class="w" style="top:66%"></i></div></div>
-</section></div></main></body></html>`);
+const ids = { run: "a3f9c2d1", prev: "3f2a91bc" };
+const STEP = (cls, n, t, o = {}) => ({ cls, n, t, ...o });
+const stepsFor = (st) => {
+ if (st === "running") return [STEP("ok","checkout","4s"),STEP("ok","unit-tests","41s"),STEP("live","build-image","1m34s",{cur:1}),STEP("wait","push-image",""),STEP("wait","notify","")];
+ if (st === "queued") return ["checkout","unit-tests","build-image","push-image","notify"].map((n) => STEP("wait", n, ""));
+ if (st === "ok") return [STEP("ok","checkout","4s"),STEP("ok","unit-tests","41s"),STEP("ok","build-image","2m09s",{cur:1}),STEP("ok","push-image","18s"),STEP("ok","notify","2s")];
+ if (st === "cancelled") return [STEP("ok","checkout","4s"),STEP("ok","unit-tests","41s"),STEP("cx","build-image","1m02s",{cur:1}),STEP("wait","push-image",""),STEP("wait","notify","")];
+ if (st === "notstarted") return [STEP("ok","checkout","4s"),STEP("live","unit-tests","41s"),STEP("wait","build-image","",{cur:1}),STEP("wait","push-image",""),STEP("wait","notify","")];
+ return [STEP("ok","checkout","4s"),STEP("ok","unit-tests","41s"),STEP("bad","build-image","1m02s",{cur:1,fail:1,att:[["Attempt 2 (last)","failed","1m02s"],["Attempt 1","failed","58s"]]}),STEP("wait","push-image","not run"),STEP("wait","notify","not run"),STEP("grp","scan-images","214 x",{grp:"214 steps · 3 failed · 211 passed"})];
+};
+const stepList = (st, retry = true) => { const arr = stepsFor(st);
+ return `<ul class="slist" aria-label="Steps" data-roving><li><button class="sb" aria-current="false"><span class="ic all"></span><span class="nm">All steps</span><span class="t">${arr.length} steps</span></button></li>${arr.map((s) => `<li class="${s.fail?"fail":""}"><button class="sb" ${s.cur?'aria-current="step"':'aria-current="false"'}><span class="ic ${s.cls}"></span><span class="nm">${s.n}${s.grp?` <span class="faint">(${s.grp})</span>`:""}</span><span class="t">${s.t||"not run"}</span></button>${s.fail&&retry?`<button class="rfh" aria-label="Retry from build-image">Retry from here</button>`:""}${s.att?`<ul class="att" aria-label="Attempts of ${s.n}">${s.att.map(([a,r,d],i) => `<li><a href="#" ${i===0?'aria-current="true"':""}>${a}</a><span>${r} · ${d}</span></li>`).join("")}</ul>`:""}</li>`).join("")}</ul>`; };
+const stepsHead = `<div class="sh"><h2>Steps</h2><label class="sel">Order <select aria-label="Step order"><option>Run order</option><option>Failed first</option></select></label><label class="sel">Follow the run <input type="checkbox" aria-label="Follow the run: select the active step as it changes"></label></div>`;
+const logLine = (no, ts, lvl, msg, o = {}) => ({ no, ts, lvl, msg, ...o });
+const T = (s) => new Date(Date.UTC(2026,11,24,11,16,0) + s*1000).toISOString().slice(11,23);
+const logWindow = () => { const L = [];
+ for (let i = 4095; i < 4098; i++) L.push(logLine(i, T(160+(i-4095)*1.3), "INFO", "compiled package pkg/mod" + (i*7%340) + "/svc" + (i%17) + " in " + (20+(i*7)%400) + "ms"));
+ L.push(logLine(4098, T(166), "ERROR", "--- FAIL: TestStoreCommit (0.84s)", { first: 1 }));
+ [" store_test.go:212: expected 3 rows, got 2","panic: runtime error: index out of range [2] with length 2","goroutine 41 [running]:","acme/pkg/store.(*Tx).Commit(0xc0001a2000)","\t/src/pkg/store/tx.go:88 +0x1c5","FAIL\tacme/pkg/store\t0.91s"].forEach((m, j) => L.push(logLine(4099+j, T(166.1+j*0.1), "ERROR", m, { cont: j > 0 })));
+ for (let i = 0; i < 14; i++) L.push(logLine(4105+i, T(167+i*0.4), i === 6 ? "WARN" : "INFO", i === 6 ? "retrying request to registry.acme.dev (attempt 2/3)" : "=== RUN   TestRoute" + (10+i) + "/case" + i));
+ L.push(logLine(4119, T(173), "WARN", "payload " + JSON.stringify({ rows: Array.from({ length: 18 }, (_, k) => ({ id: "row-" + k, state: "pending", checksum: "9f3c" + k + "ab" })) }), { long: 1, more: 3180 }));
+ L.push(logLine(4120, T(174), "ERROR", "exit code 1"));
+ return L; };
+const renderLine = (l, o = {}) => { const c = l.lvl === "ERROR" ? "e" : l.lvl === "WARN" ? "w" : ""; const raw = `${l.ts} ${l.lvl.padEnd(5)} ${l.msg}`; let m = esc(l.msg); if (o.hits) m = m.replace(new RegExp(`(${o.hits})`, "i"), (x) => `<mark class="${l.no === o.cur ? "cur" : ""}">${x}</mark>`);
+ return `<div class="ln ${c} ${l.first?"first":""} ${l.long?"long":""} ${l.cont?"cont":""}" data-no="${l.no}" data-raw="${esc(raw).replace(/"/g,"&quot;")}"><button class="no" aria-label="Copy link to line ${l.no}">${l.no}</button><span class="ts">${l.ts}</span><span class="lv">${l.lvl}</span><span class="tx">${m}${l.more?` <button class="showmore">show 3,180 more characters</button>`:""}</span></div>`; };
+const fullWindow = (o = {}) => logWindow().map((l) => renderLine(l, o)).join("");
+const sep = (n, from, to) => `<button class="gap" aria-label="Show ${n} hidden lines, ${from} to ${to}">... ${n} lines hidden (${from} to ${to}) · click to show</button>`;
+const errorsOnly = () => { const W = logWindow(); const keep = (i) => W[i].lvl === "ERROR"; const show = new Set(); W.forEach((l, i) => { if (keep(i)) for (let k = Math.max(0, i-3); k <= Math.min(W.length-1, i+3); k++) show.add(k); }); let s = "", prev = -1; W.forEach((l, i) => { if (!show.has(i)) return; if (prev >= 0 && i - prev > 1) s += sep(W[i].no - W[prev].no - 1, W[prev].no+1, W[i].no-1); else if (prev < 0) s += sep(4094, 1, 4094); s += renderLine(l); prev = i; }); return s; };
+const sentinel = `<div class="more-above"><button class="gap">4,094 earlier lines · Load earlier (loads 500 at a time)</button></div>`;
+const logTools = (o = {}) => `<div class="lt" role="toolbar" aria-label="Log tools"><span class="who">${o.who||"build-image"}</span>
+<label class="sr" for="ls">Search the whole log</label><input id="ls" type="search" placeholder="Search whole log" value="${o.q||""}"><button class="tg" aria-pressed="false" aria-label="Match case" title="Match case">Aa</button><button class="tg" aria-pressed="false" aria-label="Use regular expression" title="Regular expression">.*</button><span class="hits">${o.hits||""}</span><button class="tg" aria-label="Previous hit">&uarr;</button><button class="tg" aria-label="Next hit">&darr;</button>
+<button class="tg" aria-pressed="${o.errs?"true":"false"}">Errors only</button><button class="tg" aria-pressed="true">Timestamps</button><button class="tg" aria-pressed="${o.wrap?"true":"false"}" title="Wrap is on by default for lines over 240 characters">Wrap</button><span class="sp"></span>
+${o.follow?`<button class="tg" aria-pressed="false">Follow</button>`:""}<label class="sel dk">Container <select aria-label="Container"><option>main (default)</option><option>init</option><option>wait</option><option>proxy (sidecar)</option></select></label><button class="tg">Copy visible</button><button class="tg">Copy step log</button><button class="tg" title="Downloads the full log, 4,205 lines, 612 KB">Download</button><button class="tg" aria-label="Keyboard shortcuts" aria-haspopup="dialog" data-help>?</button></div>`;
+const logPane = (inner, o = {}) => `<div class="logwrap"><div class="log" tabindex="0" role="region" aria-label="Log of ${o.who||"build-image"}" data-land="${o.land||""}">${inner}</div>${o.mm===false?"":`<div class="mm" aria-hidden="true"><i style="top:97%"></i><i class="w" style="top:12%"></i><i class="w" style="top:44%"></i><i class="w" style="top:71%"></i></div>`}${o.banner||""}</div><div class="foot" role="status" aria-live="polite">${o.status||""}</div>`;
+const msgPane = (h, p, btns, extra = "") => `<div class="logwrap"><div class="logmsg" role="status"><h2>${h}</h2><p>${p}</p><div class="eb">${btns}</div>${extra}</div></div><div class="foot" role="status" aria-live="polite"></div>`;
+const tabs = (cur) => `<div class="rtabs"><a href="run-page.html" ${cur==="Logs"?'aria-current="page"':""}>Logs</a><a href="run-page-overview.html">Overview</a><a href="run-page-params.html">Parameters</a><a href="run-page-outputs.html">Outputs</a><a href="run-page-changes.html" ${cur==="Changes"?'aria-current="page"':""}>Changes</a></div>`;
+const strip = (kind, html) => `<div class="strip ${kind}" role="status" aria-live="polite">${html}</div>`;
+const BADGE = { failed: ["b-failed","Failed"], run: ["b-run","Running"], wait: ["b-wait","Queued"], ok: ["b-ok","Succeeded"], cx: ["b-cx","Cancelled"] };
+const runPage = (file, o) => { const b = BADGE[o.badge]; const title = o.title || `ci-example · ${b[1]} · ${ids.run}`;
+ const primary = { retry: `<button class="btn primary" title="Retries build-image. notify re-runs after it. Output from checkout and unit-tests is reused.">Retry failed steps</button>`, stop: `<button class="btn danger">Stop run</button>`, rerun: `<button class="btn primary">Re-run</button>` }[o.primary];
+ const retryOff = o.retryOff ? `<button class="btn" aria-disabled="true" aria-describedby="why-off">Retry failed steps</button>` : "";
+ const rr = o.primary === "rerun" ? "" : `<button class="btn" aria-haspopup="dialog">Re-run</button>`;
+ const html = head(title) + gh("runs") + `<main class="page" id="main"><div class="ph"><div class="crumbs"><a href="runs-list.html">Runs</a>/<a href="runs-list.html?workflow=ci-example" title="All runs of ci-example">ci-example</a>/<b class="mono" title="Run ${ids.run} (full id wf-ci-example-${ids.run})">${ids.run}</b></div><span class="badge ${b[0]}">${b[1]}</span>
+<div class="metas"><span><b>${o.took}</b></span><span>${o.when}</span><span class="opt">on <b>prod-eks</b></span><span class="opt">branch=main · image=ghcr.io/acme/api</span></div><span style="flex:1"></span><a class="btn" href="#" title="Opens this run in the Argo UI in a new tab">Open in Argo &#8599;</a>${rr}${retryOff}${primary}</div>
+${o.strip}
+<div class="rp"><aside class="steps" aria-label="Steps panel">${stepsHead}${stepList(o.st || "failed")}</aside>
+<section class="reader" aria-label="Run detail">${tabs(o.tab||"Logs")}${o.body}</section></div>${o.extra||""}</main>` + tail;
+ out(file, html); };
+const failedStrip = strip("bad", `<b>build-image failed</b><span class="mono">exit code 1: go test ./... failed in pkg/store</span><span class="sp"></span><a class="btn" href="#first">Jump to first error</a><a class="btn" href="run-page-changes.html">Compare with last success</a>`);
+const landed = `Opened at the first error: line 4,098 of 4,205. Search covers the whole log.`;
+const baseOpts = { badge: "failed", took: "3m24s took", when: "started 12m ago by a schedule", primary: "retry", strip: failedStrip };
+const logBody = (inner, o = {}) => logTools(o) + logPane(inner, { land: "first-error", status: landed, ...o });
+runPage("run-page.html", { ...baseOpts, tab: "Logs", body: logBody(sentinel + fullWindow()) });
+runPage("run-page-search.html", { ...baseOpts, body: logBody(sentinel + fullWindow({ hits: "TestRoute1", cur: 4106 }), { q: "TestRoute1", hits: "2 of 6 hits in the whole log (searched on the server)", status: "Search: 6 hits in the whole log. Hit 2 is on line 4,106." }) });
+runPage("run-page-search-none.html", { ...baseOpts, body: logBody(sentinel + fullWindow(), { q: "deadlock", hits: "No matches in the whole log", status: "No matches for deadlock in 4,205 lines." }) });
+runPage("run-page-errors-only.html", { ...baseOpts, body: logBody(errorsOnly(), { errs: true, status: "Errors only: 9 error lines with 3 lines of context each side. 4,196 lines hidden. Line numbers are the original ones." }) });
+runPage("run-page-wrap.html", { ...baseOpts, body: logBody(sentinel + fullWindow().replaceAll('class="ln w  long ', 'class="ln w  long wrapped '), { wrap: true, status: "Wrap on. Wrapped rows count once in n of m. Lines over 4,000 characters are cut with Show more." }) });
+runPage("run-page-loading.html", { ...baseOpts, body: logTools() + `<div class="logwrap"><div class="log skeleton" aria-busy="true" role="region" aria-label="Log of build-image, loading">${"<i></i>".repeat(14)}</div></div><div class="foot" role="status" aria-live="polite">Loading the last 200 lines of build-image. The first lines show in under 1 second; a log of 1,000,000 lines opens the same way.</div>` });
+runPage("run-page-load-failed.html", { ...baseOpts, body: logTools() + msgPane("Could not load this log", "The log service did not answer in 10 seconds. The run itself is fine.", `<button class="btn primary">Retry</button><a class="btn" href="#">Open in Argo</a>`, `<p class="faint">Details: logs for step build-image, request 5f1c09, timed out after 10s.</p>`) });
+runPage("run-page-partial.html", { ...baseOpts, body: logTools() + logPane(`<div class="gapnote" role="note"><b>Part of this log is missing.</b> Lines 1 to 1,800 were lost when the pod was evicted at 11:19 (node pressure). The rest is complete.</div>${sentinel}${fullWindow()}`, { land: "first-error", status: "Partial log: lines 1 to 1,800 missing. Opened at the first error, line 4,098." }) });
+runPage("run-page-expired.html", { ...baseOpts, body: logTools() + msgPane("This log was deleted", "Logs are kept for 14 days and this run is 21 days old. The step status, parameters and outputs are kept.", `<a class="btn primary" href="run-page-outputs.html">See outputs</a><a class="btn" href="#">Open in Argo</a>`) });
+runPage("run-page-no-archive.html", { ...baseOpts, body: logTools() + msgPane("Logs of finished runs need a log archive", "Prod-eks has none connected, so only steps that are running can show logs. Connect one and every new run keeps its logs.", `<a class="btn primary" href="#">Connect a log archive (Settings, Clusters)</a><a class="btn" href="#">Open in Argo</a>`) });
+runPage("run-page-step-not-started.html", { badge: "run", took: "1m20s so far", when: "started 1m ago by a webhook", primary: "stop", st: "notstarted", strip: strip("live", `<b>Running</b><span>1m20s · unit-tests, step 2 of 5</span><span class="sp"></span><a class="btn" href="run-page-running.html">Go to the running step</a>`), title: "ci-example · Running 1m20s · a3f9c2d1", body: logTools({ who: "build-image" }) + msgPane("build-image has not started", "It waits for unit-tests, which is running now. This page shows its log when it starts.", `<a class="btn primary" href="run-page-running.html">Go to unit-tests</a>`) });
+runPage("run-page-step-no-logs.html", { ...baseOpts, body: logTools({ who: "notify" }) + msgPane("notify has no log", "This step sends an HTTP request and runs no container, so no log exists. Its response is on the Outputs tab.", `<a class="btn primary" href="run-page-outputs.html">See outputs</a>`) });
+const liveLines = logWindow().slice(0, 4).map((l) => ({ ...l, lvl: "INFO", first: 0 }));
+runPage("run-page-running.html", { badge: "run", took: "2m19s so far", when: "started 2m ago by a webhook", primary: "stop", st: "running", title: "ci-example · Running 2m19s · 7e21c0aa", strip: strip("live", `<b>Running</b><span>2m19s · build-image, step 3 of 5</span><span class="sp"></span><span class="faint">Updates every second</span>`), body: logTools({ follow: true, hits: "" }) + logPane(sentinel + liveLines.map((l) => renderLine(l)).join(""), { land: "", banner: `<div class="paused" role="status"><span>Paused: you scrolled up. 214 new lines.</span><button class="btn primary">Jump to latest</button></div>`, status: "Showing lines 4,095 to 4,098 of 4,312 and growing. Paused at your position; 214 new lines. The selected step does not change unless Follow the run is on." }) });
+runPage("run-page-stop-confirm.html", { badge: "run", took: "2m19s so far", when: "started 2m ago by a webhook", primary: "stop", st: "running", title: "ci-example · Running 2m19s · 7e21c0aa", strip: strip("live", `<b>Running</b><span>2m19s · build-image, step 3 of 5</span>`), body: logTools({ follow: true }) + logPane(liveLines.map((l) => renderLine(l)).join(""), { land: "" }), extra: `<div class="pop" role="alertdialog" aria-label="Stop this run" style="right:var(--page-pad);top:96px"><b>Stop this run?</b><p>build-image is killed now. Steps that have not started will not run. You can re-run it later.</p><div class="eb"><button class="btn danger">Stop run</button><button class="btn">Keep running</button></div></div>` });
+runPage("run-page-queued.html", { badge: "wait", took: "not started", when: "created 1m ago by priya@acme.dev", primary: "stop", st: "queued", title: "data-transformations · Queued · c04d77e2", strip: strip("wait", `<b>Queued</b><span>3 runs are ahead on prod-eks (limit: 2 at once). It starts by itself.</span><span class="sp"></span><a class="btn" href="runs-list.html">See the queue</a>`), body: logTools({ who: "(not started)" }) + msgPane("Nothing to show yet", "No step has started. The log appears here as soon as the first step runs.", `<button class="btn">Stop run</button>`) });
+runPage("run-page-waiting-cluster.html", { badge: "wait", took: "not started", when: "created 9m ago by a schedule", primary: "stop", st: "queued", title: "ci-example · Waiting for the cluster · 9bd3e0c4", strip: strip("bad", `<b>Waiting for the cluster</b><span>prod-eks has not answered since 11:58 (4 minutes). The run is saved and starts when the cluster is back.</span><span class="sp"></span><button class="btn">Check the cluster</button><a class="btn" href="#">Cluster settings</a>`), body: logTools({ who: "(not started)" }) + msgPane("Nothing to show yet", "The cluster is not reachable, so no step has started.", `<button class="btn primary">Check the cluster</button>`) });
+runPage("run-page-succeeded.html", { badge: "ok", took: "4m06s took", when: "started 3h ago by a webhook", primary: "rerun", retryOff: true, st: "ok", title: "ci-example · Succeeded · 3f2a91bc", strip: strip("ok", `<b>Succeeded</b><span>All 5 steps passed in 4m06s.</span><span class="sp"></span><span id="why-off" class="faint">Retry is off: nothing failed.</span>`), body: logBody(sentinel + fullWindow().replaceAll("ERROR","INFO").replaceAll('class="ln e ','class="ln '), { status: "Opened at the end of the log: this step has no errors.", land: "end" }) });
+runPage("run-page-cancelled.html", { badge: "cx", took: "1m02s before it stopped", when: "started 40m ago by priya@acme.dev", primary: "rerun", retryOff: true, st: "cancelled", title: "ci-example · Cancelled · 60c7ae15", strip: strip("cx", `<b>Cancelled</b><span>priya@acme.dev stopped it 38m ago during build-image. push-image and notify never ran.</span><span class="sp"></span><span id="why-off" class="faint">Retry is off: cancelled steps are not retried. Use Re-run.</span>`), body: logBody(sentinel + fullWindow().replaceAll("ERROR","INFO").replaceAll('class="ln e ','class="ln '), { status: "The log ends at the cancel, line 4,096.", land: "end" }) });
+runPage("run-page-hotkeys.html", { ...baseOpts, body: logBody(sentinel + fullWindow()), extra: `<div class="pop" role="dialog" aria-label="Keyboard shortcuts" style="right:var(--page-pad);top:96px;width:340px"><b>Keyboard shortcuts</b><p>Active when the log has focus. They do not fire while you type in a search box. Esc closes this.</p><table class="dt"><tbody><tr><th scope="row"><kbd>/</kbd></th><td>Search the log (Ctrl+F only while the log has focus; Esc gives the browser's search back)</td></tr><tr><th scope="row"><kbd>n</kbd> <kbd>N</kbd></th><td>Next or previous hit</td></tr><tr><th scope="row"><kbd>e</kbd></th><td>Next error</td></tr><tr><th scope="row"><kbd>g</kbd> <kbd>G</kbd></th><td>Top or bottom</td></tr><tr><th scope="row"><kbd>w</kbd></th><td>Toggle wrap</td></tr><tr><th scope="row"><kbd>[</kbd> <kbd>]</kbd></th><td>Previous or next step</td></tr></tbody></table></div>` });
+// Changes tab
+const diffRow = (k, a, b, ch) => `<tr class="${ch?"chg":""}"><th scope="row">${k}</th><td class="mono">${a}</td><td class="mono">${b}</td><td>${ch ? '<span class="dm">changed</span>' : '<span class="faint">same</span>'}</td></tr>`;
+const cmpBar = (label, sel) => `<div class="cmp"><label for="cmp">Compare with</label><select id="cmp"><option>${label}</option><option>Previous run (d19a7c20, failed 6h ago)</option><option>Pick another run...</option></select>${sel||""}</div>`;
+const chBody = `<div class="cpane">${cmpBar("Last successful run: 3f2a91bc, succeeded 3h ago (ci-example)")}
+<section><h2>Parameters</h2><table class="dt"><thead><tr><th>Name</th><th>3f2a91bc (success)</th><th>a3f9c2d1 (this run)</th><th></th></tr></thead><tbody>${diffRow("branch","main","main",0)}${diffRow("image","ghcr.io/acme/api:1.8.1","ghcr.io/acme/api:1.8.2",1)}</tbody></table></section>
+<section><h2>Image and code</h2><table class="dt"><tbody>${diffRow("build-image","sha256:41c0...","sha256:9a7e...",1)}${diffRow("commit","c1f00db","e8d2a43",1)}</tbody></table></section>
+<section><h2>Cluster</h2><table class="dt"><tbody>${diffRow("cluster","prod-eks","prod-eks",0)}${diffRow("service account","ci-runner","ci-runner",0)}</tbody></table></section>
+<section><h2>Workflow definition</h2><ul class="steps-diff"><li class="chg"><b>build-image</b> command changed: <code class="del">go test ./...</code> <code class="add">go test -race ./...</code></li><li class="add"><b>notify</b> added (after push-image)</li><li class="faint">checkout, unit-tests, push-image unchanged</li></ul></section>
+<section><h2>Log of the first failed step: build-image</h2><div class="ldiff" role="group" aria-label="Log difference, 3f2a91bc against a3f9c2d1"><div><h3>3f2a91bc (success)</h3><pre>=== RUN   TestStoreCommit
+--- PASS: TestStoreCommit (0.22s)
+ok   acme/pkg/store 0.31s</pre></div><div><h3>a3f9c2d1 (this run)</h3><pre class="bad">=== RUN   TestStoreCommit
+--- FAIL: TestStoreCommit (0.84s)
+ store_test.go:212: expected 3 rows, got 2
+FAIL acme/pkg/store 0.91s</pre></div></div><p class="faint">Shows the step's lines that differ. 41 lines are the same and are hidden.</p></section></div>`;
+runPage("run-page-changes.html", { ...baseOpts, tab: "Changes", body: chBody });
+runPage("run-page-changes-empty.html", { ...baseOpts, tab: "Changes", body: `<div class="cpane">${cmpBar("Last successful run: 3f2a91bc, succeeded 3h ago (ci-example)")}<div class="empty" role="status"><h2>Nothing changed between these runs</h2><p>The failure is not caused by a definition or parameter change. Look at the log of the failed step, or at the cluster.</p><div class="eb"><a class="btn primary" href="run-page.html">Open the first error</a></div></div></div>` });
+runPage("run-page-changes-none.html", { ...baseOpts, tab: "Changes", body: `<div class="cpane">${cmpBar("No earlier successful run")}<div class="empty" role="status"><h2>This workflow has not succeeded before</h2><p>There is nothing to compare with by default. Pick any other run of ci-example.</p><div class="eb"><button class="btn primary">Pick a run to compare with</button></div></div></div>` });
+runPage("run-page-rerun.html", { ...baseOpts, body: logBody(sentinel + fullWindow()), extra: `<aside class="drawer" role="dialog" aria-label="Re-run ci-example"><h2>Re-run ci-example <button class="x" aria-label="Close">&times;</button></h2><p class="faint">Starts a new run from the first step. Values start from run a3f9c2d1; a marker shows what you changed.</p>
+<div class="fld"><label for="p1">branch</label><textarea id="p1" rows="2">main</textarea></div><div class="fld changed"><label for="p2">image <span class="dm">changed from ghcr.io/acme/api:1.8.2</span></label><textarea id="p2" rows="2">ghcr.io/acme/api:1.8.3</textarea></div><div class="fld"><label for="p3">notes</label><textarea id="p3" rows="3"></textarea></div>
+<div class="eb"><button class="btn primary">Re-run with changes</button><button class="btn">Re-run with the same inputs</button></div></aside>${toast("ok","Started run 7e21c0aa.",["run-page-running.html","Open run"])}` });
 
 // ---------- editor ----------
 const nodes = [["checkout","git clone &middot; container",60,190,0],["unit-tests","go test &middot; container",330,190,0],["build-image","buildkit &middot; container",600,190,1],["push-image","registry &middot; container",330,330,0],["notify","slack &middot; http",600,330,0]];
 const nh = nodes.map(([n,s,x,y,sel]) => `<div class="node" style="left:${x}px;top:${y}px" ${sel?'aria-selected="true"':""}><div class="k"><i></i>${n}</div><div class="s">${s}</div></div>`).join("");
 const eh = `<div class="edge" style="left:270px;top:222px;border-left:0;border-top:2px solid var(--border-strong);width:60px"></div><div class="edge" style="left:540px;top:222px;border-left:0;border-top:2px solid var(--border-strong);width:60px"></div><div class="edge" style="left:705px;top:262px;height:68px"></div>`;
-writeFileSync(dir + "workflow-editor.html", head("ci-example") + gh("wf") + `<main class="page">
-<div class="ph"><div class="crumbs"><a href="#">Workflows</a>/<b>ci-example</b></div><span class="faint">Saved</span>
-<a class="chip git" href="#" aria-haspopup="dialog" title="This workflow is read from Git. Click for details.">&#9095; From Git &middot; acme/flows &middot; main</a>
-<span style="flex:1"></span><a class="muted" href="runs-list.html">Last run failed 12m ago</a><button class="btn">YAML</button><button class="btn">Test</button><button class="btn primary">Run</button></div>
-<div class="ed"><div class="cv" aria-label="Workflow canvas">${eh}${nh}
-<div class="gitpop" role="dialog" aria-label="From Git"><h4>From Git</h4><p>acme/flows &middot; ci/ci-example.yaml on main at c1f00db. Git owns this file, so edits here are not saved. They go to Git when you push.</p><div style="display:flex;gap:6px"><button class="btn primary">Push to Git</button><button class="btn">See changes</button><button class="btn danger">Unlink</button></div></div>
+// Git rule (design lead's call): edits are saved here as a draft; Git sees them only after Push. One phrase everywhere: "saved here, not in Git".
+const G = {
+ sync: { icon: "&#10003;", text: "In sync", head: "In sync with Git", cls: "ok", pop: "This workflow matches Git. Nothing to push.", push: false },
+ changes: { icon: "&#9679;", text: "2 changes", head: "2 changes saved here, not in Git", cls: "chg", pop: "2 changes are saved here, not in Git yet. Git sees them when you push.", push: true },
+ conflict: { icon: "&#9888;", text: "Conflict", head: "Conflict with Git", cls: "bad", pop: "Git has a newer version (d41e8aa) and so do you. Pull and compare before you push.", push: false, pull: true },
+ failed: { icon: "&#10005;", text: "Push failed", head: "2 changes saved here, not in Git: the push failed", cls: "bad", pop: "The push failed: branch main is protected. Your 2 changes are still saved here, not in Git.", push: true, retry: true },
+ none: { icon: "&#8855;", text: "Not linked", head: "Saved", cls: "none", pop: "This workflow is not linked to Git. It is saved in dagweave only.", link: true },
+};
+const repo = (long) => long ? `<span class="ell"><span class="a">acme-platform/data-pipelines</span><span class="b">&nbsp;&middot; feature/DAG-1234-add-nightly-compaction</span></span>` : `<span class="ell"><span class="a">acme/flows</span><span class="b">&nbsp;&middot; main</span></span>`;
+const chipOf = (k, o = {}) => { const g = G[k]; return `<button class="chip git ${g.cls} ${o.pulse?"pulse":""}" aria-haspopup="dialog" aria-expanded="${o.open?"true":"false"}" aria-controls="gitpop" title="${k==="none"?"Not linked to Git":"acme-platform/data-pipelines · feature/DAG-1234-add-nightly-compaction"}"><span class="gi" aria-hidden="true">${g.icon}</span><span class="gt">${g.text}</span>${k==="none"?"":repo(o.long)}</button>`; };
+const popOf = (k, o = {}) => { const g = G[k]; return `<div class="gitpop" id="gitpop" role="dialog" aria-label="Git status" aria-modal="false"><h4>${g.head}</h4><p>${g.pop}</p>${k==="none"?"":`<p class="faint mono">acme/flows &middot; ci/ci-example.yaml &middot; main at c1f00db &middot; checked 3m ago</p>`}
+<div class="eb">${g.link?`<button class="btn primary">Link to a Git repo...</button>`:`<button class="btn ${g.push?"primary":""}" ${g.push?"":'aria-disabled="true" aria-describedby="why-push"'}>${g.retry?"Retry push":"Push to Git"}</button><button class="btn ${g.pull?"primary":""}">Pull latest from Git</button><button class="btn">See changes</button><button class="btn danger" aria-haspopup="dialog">Unlink...</button>`}</div>
+${g.link||g.push?"":`<p class="faint" id="why-push">Push is off: this file matches Git.</p>`}${o.unlink?`<div class="confirm" role="alertdialog" aria-label="Unlink from Git"><b>Unlink from Git?</b><p>The file stays here as it is now, with its run history. dagweave stops reading and writing acme/flows. You can link it again later.</p><div class="eb"><button class="btn danger">Unlink</button><button class="btn">Cancel</button></div></div>`:""}</div>`; };
+const editor = (file, k, o = {}) => out(file, head("ci-example") + gh("wf") + `<main class="page" id="main"><div class="ph"><div class="crumbs"><a href="workflow-editor.html">Workflows</a>/<b>ci-example</b></div><span class="faint" role="status">${G[k].head}</span>
+${chipOf(k, o)}
+<span style="flex:1"></span><a class="muted" href="run-page.html" title="Run a3f9c2d1, failed 12m ago">Last run failed 12m ago</a><button class="btn">YAML</button><button class="btn">Test</button><button class="btn primary">Run</button></div>
+<div class="ed"><div class="cv" aria-label="Workflow canvas">${eh}${nh}${o.open?popOf(k, o):""}
 <div class="zoom"><button aria-label="Zoom in">+</button><button aria-label="Zoom out">&minus;</button><button aria-label="Fit">&#9635;</button></div>
 <div class="tray"><button class="btn primary">+ Step</button><button class="btn">+ Trigger</button><button class="btn">Undo</button></div></div>
-<aside class="insp" aria-label="Inspector"><div class="tabs"><a href="#" aria-current="true">Step</a><a href="#">Workflow</a></div>
-<div class="sec"><h3>build-image <span class="faint">container</span></h3><div class="fld"><label>Name</label><input value="build-image"></div><div class="fld"><label>Image</label><input value="gcr.io/kaniko-project/executor"></div><div class="fld"><label>Command</label><input value="/kaniko/executor --context ."></div></div>
+<aside class="insp" aria-label="Inspector"><div class="tabs"><a href="workflow-editor.html" aria-current="page">Step</a><a href="#">Workflow</a></div>
+<div class="sec"><h3>build-image <span class="faint">container</span></h3><div class="fld"><label for="n">Name</label><input id="n" value="build-image"></div><div class="fld"><label for="i">Image</label><input id="i" value="gcr.io/kaniko-project/executor"></div><div class="fld"><label for="c">Command</label><input id="c" value="/kaniko/executor --context ."></div></div>
 <div class="sec"><h3>Last run of this step <a href="run-page.html">Open run</a></h3><div class="mini"><span class="ic bad"></span><span>Failed &middot; exit code 1</span><span class="faint">12m ago</span></div><div class="mini"><span class="ic ok"></span><span>Succeeded</span><span class="faint">3h ago</span></div></div>
-<button class="more">Inputs and outputs <span>3</span></button><button class="more">Retries and timeouts <span>&rsaquo;</span></button><button class="more">Resources <span>&rsaquo;</span></button><button class="more">Advanced <span>&rsaquo;</span></button></aside></div></main></body></html>`);
+<button class="more">Inputs and outputs <span>3</span></button><button class="more">Retries and timeouts <span>&rsaquo;</span></button><button class="more">Resources <span>&rsaquo;</span></button><button class="more">Advanced <span>&rsaquo;</span></button></aside></div></main>` + tail);
+editor("workflow-editor.html", "changes");
+editor("workflow-editor-git-details.html", "changes", { open: true });
+editor("workflow-editor-git-sync.html", "sync", { open: true });
+editor("workflow-editor-git-conflict.html", "conflict", { open: true });
+editor("workflow-editor-git-push-failed.html", "failed", { open: true });
+editor("workflow-editor-git-unlinked.html", "none", { open: true });
+editor("workflow-editor-git-unlink-confirm.html", "sync", { open: true, unlink: true });
+editor("workflow-editor-git-long.html", "changes", { long: true, pulse: true });
+// A page for links to screens this design only specifies in the spec.
+out("not-drawn.html", head("Not drawn") + gh("") + `<main class="page" id="main"><div class="ph"><h1>Not drawn in this prototype</h1></div><div class="rl"><p>This screen is described in spec.md and keeps today's content. The prototype draws the screens that change.</p><a class="btn" href="runs-list.html">Back to Runs</a></div></main>` + tail);
+import { readFileSync, readdirSync } from "node:fs";
+for (const f of readdirSync(dir).filter((x) => x.endsWith(".html"))) { let h = readFileSync(dir + f, "utf8"); h = h.replaceAll('href="#"', 'href="not-drawn.html"').replace(/href="run-page-(overview|params|outputs)\.html"/g, 'href="not-drawn.html"'); writeFileSync(dir + f, h); }
 console.log("prototypes written");
