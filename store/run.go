@@ -539,9 +539,11 @@ type RunStore interface {
 	// Runs table cannot describe two different sets of runs. The caller asks for
 	// limit+1 to learn whether the window held more.
 	AnalysisRuns(ownerID string, since time.Time, limit int) ([]Run, error)
-	// PreviousRun returns the newest non-test run of this workflow created strictly
-	// before `before`, owner-scoped. ErrNotFound means this is the oldest run we
-	// hold for the workflow. It is an answer, not a failure.
+	// PreviousRun returns the newest non-test run of this workflow that ran strictly
+	// before `before`, owner-scoped. Runs are ordered by RunTime (StartedAt, else
+	// CreatedAt), so an archived run read back later does not sort as the newest.
+	// ErrNotFound means this is the oldest run we hold for the workflow. It is an
+	// answer, not a failure.
 	PreviousRun(ownerID, workflowID string, before time.Time) (Run, error)
 	// UpdateRunStatus applies a patch to the run matched by command_id or argo_uid,
 	// denormalises the root cause on a terminal FAILED/ERROR phase, and returns the
@@ -1279,6 +1281,16 @@ func (m *Memory) WorkflowsRunSeries(ownerID string, since time.Time, bucket time
 	return out, nil
 }
 
+// RunTime is when a run happened: when it started, else when it was recorded. An archived
+// run is written back long after it ran, so its CreatedAt says nothing about its place in
+// the workflow's history.
+func RunTime(r Run) time.Time {
+	if r.StartedAt != nil {
+		return *r.StartedAt
+	}
+	return r.CreatedAt
+}
+
 func (m *Memory) PreviousRun(ownerID, workflowID string, before time.Time) (Run, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -1290,10 +1302,10 @@ func (m *Memory) PreviousRun(ownerID, workflowID string, before time.Time) (Run,
 		if r.OwnerID != ownerID || r.WorkflowID != workflowID || r.Test || r.Adopted || isQueued(r.Phase) || localPrivate(r) {
 			continue
 		}
-		if !r.CreatedAt.Before(before) {
+		if !RunTime(r).Before(before) {
 			continue
 		}
-		if !found || r.CreatedAt.After(best.CreatedAt) {
+		if !found || RunTime(r).After(RunTime(best)) {
 			best, found = r, true
 		}
 	}

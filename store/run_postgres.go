@@ -553,9 +553,9 @@ func (p *Postgres) WorkflowsRunSeries(ownerID string, since time.Time, bucket ti
 func (p *Postgres) PreviousRun(ownerID, workflowID string, before time.Time) (Run, error) {
 	row := p.pool.QueryRow(context.Background(),
 		`SELECT `+runColumns+` FROM runs
-		 WHERE owner_id = $1 AND workflow_id = $2 AND created_at < $3 AND NOT test AND NOT adopted
+		 WHERE owner_id = $1 AND workflow_id = $2 AND COALESCE(started_at, created_at) < $3 AND NOT test AND NOT adopted
 		   AND upper(phase) <> 'QUEUED' AND `+sqlNotLocalPrivate+`
-		 ORDER BY created_at DESC LIMIT 1`,
+		 ORDER BY COALESCE(started_at, created_at) DESC, created_at DESC LIMIT 1`,
 		ownerID, workflowID, before)
 	r, err := scanRun(row)
 	if errors.Is(err, pgx.ErrNoRows) {

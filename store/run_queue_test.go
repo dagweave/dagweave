@@ -198,6 +198,33 @@ func TestPreviousRunSkipsAQueuedRun(t *testing.T) {
 	}
 }
 
+// TestPreviousRunOrdersByWhenARunRan: an archived run is written back after a newer live
+// run, so its CreatedAt is the latest. Ordered by when it started, it is still the older run.
+func TestPreviousRunOrdersByWhenARunRan(t *testing.T) {
+	m := NewMemory()
+	now := time.Now()
+	ranFirst := now.Add(-3 * time.Hour)
+	ranSecond := now.Add(-2 * time.Hour)
+	// Written back last, so CreatedAt is the newest of the three, yet it ran first.
+	archived, _ := m.CreateRun(Run{OwnerID: GlobalOwner, WorkflowID: "wf", Phase: "SUCCEEDED", CreatedAt: now.Add(-time.Hour), StartedAt: &ranFirst})
+	live, _ := m.CreateRun(Run{OwnerID: GlobalOwner, WorkflowID: "wf", Phase: "SUCCEEDED", CreatedAt: now.Add(-2 * time.Hour), StartedAt: &ranSecond})
+	// No StartedAt: falls back to CreatedAt.
+	noStart, _ := m.CreateRun(Run{OwnerID: GlobalOwner, WorkflowID: "wf", Phase: "SUCCEEDED", CreatedAt: now.Add(-30 * time.Minute)})
+
+	prev, err := m.PreviousRun(GlobalOwner, "wf", now)
+	if err != nil || prev.ID != noStart {
+		t.Fatalf("PreviousRun before now = %s, %v; want the run with no start time, %s", prev.ID, err, noStart)
+	}
+	prev, err = m.PreviousRun(GlobalOwner, "wf", RunTime(Run{CreatedAt: now.Add(-30 * time.Minute)}))
+	if err != nil || prev.ID != live {
+		t.Fatalf("PreviousRun = %s, %v; want the live run %s, not the archived one that was written back later", prev.ID, err, live)
+	}
+	prev, err = m.PreviousRun(GlobalOwner, "wf", ranSecond)
+	if err != nil || prev.ID != archived {
+		t.Fatalf("PreviousRun before the second run = %s, %v; want the archived run %s", prev.ID, err, archived)
+	}
+}
+
 // TestConnectorReportCannotLandOnAQueuedRun: a queued run has no command id and
 // no argo uid, which are the only two things a status report correlates on. There
 // is no way for a cluster to claim one.

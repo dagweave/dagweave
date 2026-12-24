@@ -7,7 +7,8 @@ export type Route =
   // workflow narrows the list to one workflow's runs; group "workflow" shows the by-workflow view.
   | { page: "runs"; phase?: string; connector?: string; workflow?: string; group?: string; range?: string; namespace?: string; name?: string; test?: string; q?: string }
   // step opens the run on one of its steps; /runs/<id>?node=<id> is read the same way.
-  | { page: "run"; runId: string; step?: string }
+  // tab is one of the run page's sections (?tab=changes); absent is the log.
+  | { page: "run"; runId: string; step?: string; tab?: string }
   // workflow opens the team's triggers filtered to that workflow's.
   | { page: "triggers"; workflow?: string }
   | { page: "analysis" }
@@ -25,7 +26,7 @@ export function parseRoute(pathname: string, search = ""): Route {
   const [head, arg, extra] = parts;
   const q = new URLSearchParams(search);
   if (head === "runs" && extra === undefined) {
-    if (arg) return { page: "run", runId: arg, step: q.get("node") ?? q.get("step") ?? undefined };
+    if (arg) return { page: "run", runId: arg, step: q.get("node") ?? q.get("step") ?? undefined, tab: q.get("tab") ?? undefined };
     return {
       page: "runs",
       phase: q.get("phase") ?? undefined,
@@ -64,7 +65,13 @@ export function routePath(r: Route): string {
       return qs ? `/runs?${qs}` : "/runs";
     }
     case "run":
-      return `/runs/${encodeURIComponent(r.runId)}${r.step ? `?step=${encodeURIComponent(r.step)}` : ""}`;
+    {
+      const q = new URLSearchParams();
+      if (r.step) q.set("step", r.step);
+      if (r.tab) q.set("tab", r.tab);
+      const qs = q.toString();
+      return `/runs/${encodeURIComponent(r.runId)}${qs ? `?${qs}` : ""}`;
+    }
     case "triggers":
       return r.workflow ? `/triggers?workflow=${encodeURIComponent(r.workflow)}` : "/triggers";
     case "analysis":

@@ -4617,6 +4617,8 @@ export function FlowEditor({
               flashStatus("Run cancelled before it reached a cluster.");
             }}
             initialStep={route.page === "run" ? route.step : undefined}
+            tab={route.page === "run" ? route.tab : undefined}
+            onRoute={(to) => navigate({ page: "run", runId: viewingRunId, ...to }, true)}
             onOpenWorkflow={openWorkflow}
             onWorkflowRuns={(id, wfName) => {
               leave(under);
