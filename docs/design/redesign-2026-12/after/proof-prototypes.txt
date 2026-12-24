@@ -72,6 +72,33 @@ PASS arrow keys: Down from build-image -> push-image, Up twice -> unit-tests, En
 PASS copy 3 lines: "11:18:46.000 ERROR --- FAIL: TestStoreCommit (0.84s)\n11:18:46.100 ERROR  store_test.go:212: expected 3 rows, got 2\n11:18:46.200 ERROR panic: runtime error: index out of range [2] with length 2"
 PASS ? opens, Esc closes and returns focus to the ? button, ? in the search box does nothing: {"h1":{"shown":true,"exp":"true"},"h2":{"shown":false,"focus":true},"h3":false}
 PASS Git chip: Esc closes and focuses the chip, click reopens, Esc again: {"g1":{"shown":false,"exp":"false","focus":true},"g2":true,"g3":{"shown":false,"focus":true}}
+PASS popover left edge on the chip's left edge, just below it: workflow-editor-git-conflict.html {"cl":314,"pl":314,"gap":4,"inView":true}
+PASS Tab from the open chip lands in the popover: workflow-editor-git-conflict.html 'Push to Git'
+PASS click outside closes the popover: workflow-editor-git-conflict.html {"shown":false,"exp":"false"}
+PASS popover left edge on the chip's left edge, just below it: workflow-editor-git-details.html {"cl":422,"pl":422,"gap":4,"inView":true}
+PASS Tab from the open chip lands in the popover: workflow-editor-git-details.html 'Push to Git'
+PASS click outside closes the popover: workflow-editor-git-details.html {"shown":false,"exp":"false"}
+PASS popover left edge on the chip's left edge, just below it: workflow-editor-git-long.html {"cl":422,"pl":422,"gap":4,"inView":true}
+PASS Tab from the open chip lands in the popover: workflow-editor-git-long.html 'Push to Git'
+PASS click outside closes the popover: workflow-editor-git-long.html {"shown":false,"exp":"false"}
+PASS popover left edge on the chip's left edge, just below it: workflow-editor-git-push-failed.html {"cl":528,"pl":528,"gap":4,"inView":true}
+PASS Tab from the open chip lands in the popover: workflow-editor-git-push-failed.html 'Retry push'
+PASS click outside closes the popover: workflow-editor-git-push-failed.html {"shown":false,"exp":"false"}
+PASS popover left edge on the chip's left edge, just below it: workflow-editor-git-sync.html {"cl":311,"pl":311,"gap":4,"inView":true}
+PASS Tab from the open chip lands in the popover: workflow-editor-git-sync.html 'Push to Git'
+PASS click outside closes the popover: workflow-editor-git-sync.html {"shown":false,"exp":"false"}
+PASS popover left edge on the chip's left edge, just below it: workflow-editor-git-unlink-confirm.html {"cl":311,"pl":311,"gap":4,"inView":true}
+PASS Tab from the open chip lands in the popover: workflow-editor-git-unlink-confirm.html 'Push to Git'
+PASS click outside closes the popover: workflow-editor-git-unlink-confirm.html {"shown":false,"exp":"false"}
+PASS popover left edge on the chip's left edge, just below it: workflow-editor-git-unlinked.html {"cl":251,"pl":251,"gap":4,"inView":true}
+PASS Tab from the open chip lands in the popover: workflow-editor-git-unlinked.html 'Link to a Git repo..'
+PASS click outside closes the popover: workflow-editor-git-unlinked.html {"shown":false,"exp":"false"}
+PASS popover left edge on the chip's left edge, just below it: workflow-editor.html {"cl":422,"pl":422,"gap":4,"inView":true}
+PASS Tab from the open chip lands in the popover: workflow-editor.html 'Push to Git'
+PASS click outside closes the popover: workflow-editor.html {"shown":false,"exp":"false"}
+PASS long fixture: one repo and one branch in chip, tooltip and popover: {"repo":"acme-platform/data-pipelines","br":"feature/DAG-1234-add-nightly-compaction","pop":"acme-platform/data-pipelines · ci/ci-example.yaml · feature/DAG-1234-add-nightly-compaction at c1f00db · checked 3m ago","other":false}
+PASS unlink confirm: aria-modal, focus on Cancel, Tab stays inside, Esc closes it and returns focus to Unlink: {"u1":{"modal":"true","role":"alertdialog","focus":"Cancel"},"u2":"Cancel","u3":{"confirmShown":false,"focusUnlink":true,"popShown":true}}
+PASS Unlink... opens the confirm with focus on Cancel: {"shown":true,"focus":"Cancel"}
 PASS Conflict popover reason: 'Push is off: Git has a newer version. Pull first.'
 PASS chip tooltip names the chip's repo: workflow-editor-git-conflict.html 'acme/flows · main'
 PASS chip tooltip names the chip's repo: workflow-editor-git-details.html 'acme/flows · main'
@@ -158,6 +185,33 @@ PASS arrow keys: Down from build-image -> push-image, Up twice -> unit-tests, En
 PASS copy 3 lines: "11:18:46.000 ERROR --- FAIL: TestStoreCommit (0.84s)\n11:18:46.100 ERROR  store_test.go:212: expected 3 rows, got 2\n11:18:46.200 ERROR panic: runtime error: index out of range [2] with length 2"
 PASS ? opens, Esc closes and returns focus to the ? button, ? in the search box does nothing: {"h1":{"shown":true,"exp":"true"},"h2":{"shown":false,"focus":true},"h3":false}
 PASS Git chip: Esc closes and focuses the chip, click reopens, Esc again: {"g1":{"shown":false,"exp":"false","focus":true},"g2":true,"g3":{"shown":false,"focus":true}}
+PASS popover left edge on the chip's left edge, just below it: workflow-editor-git-conflict.html {"cl":314,"pl":314,"gap":4,"inView":true}
+PASS Tab from the open chip lands in the popover: workflow-editor-git-conflict.html 'Push to Git'
+PASS click outside closes the popover: workflow-editor-git-conflict.html {"shown":false,"exp":"false"}
+PASS popover left edge on the chip's left edge, just below it: workflow-editor-git-details.html {"cl":422,"pl":422,"gap":4,"inView":true}
+PASS Tab from the open chip lands in the popover: workflow-editor-git-details.html 'Push to Git'
+PASS click outside closes the popover: workflow-editor-git-details.html {"shown":false,"exp":"false"}
+PASS popover left edge on the chip's left edge, just below it: workflow-editor-git-long.html {"cl":422,"pl":422,"gap":4,"inView":true}
+PASS Tab from the open chip lands in the popover: workflow-editor-git-long.html 'Push to Git'
+PASS click outside closes the popover: workflow-editor-git-long.html {"shown":false,"exp":"false"}
+PASS popover left edge on the chip's left edge, just below it: workflow-editor-git-push-failed.html {"cl":528,"pl":528,"gap":4,"inView":true}
+PASS Tab from the open chip lands in the popover: workflow-editor-git-push-failed.html 'Retry push'
+PASS click outside closes the popover: workflow-editor-git-push-failed.html {"shown":false,"exp":"false"}
+PASS popover left edge on the chip's left edge, just below it: workflow-editor-git-sync.html {"cl":311,"pl":311,"gap":4,"inView":true}
+PASS Tab from the open chip lands in the popover: workflow-editor-git-sync.html 'Push to Git'
+PASS click outside closes the popover: workflow-editor-git-sync.html {"shown":false,"exp":"false"}
+PASS popover left edge on the chip's left edge, just below it: workflow-editor-git-unlink-confirm.html {"cl":311,"pl":311,"gap":4,"inView":true}
+PASS Tab from the open chip lands in the popover: workflow-editor-git-unlink-confirm.html 'Push to Git'
+PASS click outside closes the popover: workflow-editor-git-unlink-confirm.html {"shown":false,"exp":"false"}
+PASS popover left edge on the chip's left edge, just below it: workflow-editor-git-unlinked.html {"cl":251,"pl":251,"gap":4,"inView":true}
+PASS Tab from the open chip lands in the popover: workflow-editor-git-unlinked.html 'Link to a Git repo..'
+PASS click outside closes the popover: workflow-editor-git-unlinked.html {"shown":false,"exp":"false"}
+PASS popover left edge on the chip's left edge, just below it: workflow-editor.html {"cl":422,"pl":422,"gap":4,"inView":true}
+PASS Tab from the open chip lands in the popover: workflow-editor.html 'Push to Git'
+PASS click outside closes the popover: workflow-editor.html {"shown":false,"exp":"false"}
+PASS long fixture: one repo and one branch in chip, tooltip and popover: {"repo":"acme-platform/data-pipelines","br":"feature/DAG-1234-add-nightly-compaction","pop":"acme-platform/data-pipelines · ci/ci-example.yaml · feature/DAG-1234-add-nightly-compaction at c1f00db · checked 3m ago","other":false}
+PASS unlink confirm: aria-modal, focus on Cancel, Tab stays inside, Esc closes it and returns focus to Unlink: {"u1":{"modal":"true","role":"alertdialog","focus":"Cancel"},"u2":"Cancel","u3":{"confirmShown":false,"focusUnlink":true,"popShown":true}}
+PASS Unlink... opens the confirm with focus on Cancel: {"shown":true,"focus":"Cancel"}
 PASS Conflict popover reason: 'Push is off: Git has a newer version. Pull first.'
 PASS chip tooltip names the chip's repo: workflow-editor-git-conflict.html 'acme/flows · main'
 PASS chip tooltip names the chip's repo: workflow-editor-git-details.html 'acme/flows · main'

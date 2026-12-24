@@ -125,7 +125,9 @@ mark{background:var(--log-hit);color:inherit;border-radius:2px}
 .fld input{height:28px;border:1px solid var(--border-strong);border-radius:var(--r-md);padding:0 var(--sp-4);background:var(--surface)}
 .more{width:100%;text-align:left;background:none;border:0;padding:var(--sp-4) var(--sp-5);color:var(--text-muted);display:flex;justify-content:space-between;border-bottom:1px solid var(--border);font-weight:550}
 .mini{display:grid;grid-template-columns:14px 1fr auto;gap:var(--sp-3);align-items:center;padding:var(--sp-2) 0;font-size:var(--fs-sm)}
-.gitpop{position:absolute;top:var(--sp-4);left:var(--sp-5);width:330px;background:var(--surface);border:1px solid var(--border-strong);border-radius:var(--r-lg);box-shadow:0 12px 30px rgba(16,24,40,.16);padding:var(--sp-5);z-index:5}
+.gitwrap{position:relative;display:flex;min-width:0;max-width:240px;flex:0 1 auto;z-index:6}
+.gitpop{position:absolute;top:calc(100% + var(--sp-2));left:0;width:330px;background:var(--surface);border:1px solid var(--border-strong);border-radius:var(--r-lg);box-shadow:0 12px 30px rgba(16,24,40,.16);padding:var(--sp-5);z-index:5}
+.gitpop .gl{overflow-wrap:anywhere}
 .gitpop h4{margin:0 0 var(--sp-3);font-size:var(--fs-md)}
 .gitpop p{margin:0 0 var(--sp-4);color:var(--text-muted);font-size:var(--fs-sm)}
 @media (max-width:1100px){.search{width:160px}.stat{display:none}.metas .opt{display:none}}
@@ -138,7 +140,7 @@ mark{background:var(--log-hit);color:inherit;border-radius:2px}
 .b-cx{color:var(--text-muted);background:var(--surface-3)}
 .btn[aria-disabled=true]{opacity:.55;cursor:not-allowed}
 a.btn{text-decoration:none;color:var(--text)}a.btn.primary{color:var(--accent-fg)}
-.chip.git{height:26px;max-width:240px;min-width:0;flex:0 1 240px;cursor:pointer;gap:5px}
+.chip.git{height:26px;max-width:100%;min-width:0;flex:0 1 auto;cursor:pointer;gap:5px}
 .chip .ell{display:flex;min-width:0;flex:1 1 auto}.chip .ell .a,.chip .ell .b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.chip .ell .a{flex:0 1 auto}.chip .ell .b{flex:0 100 auto}
 .chip.git.ok{color:var(--success-text);background:rgba(26,127,55,.08);border-color:rgba(26,127,55,.35)}
 .chip.git.chg{color:var(--warn-text);background:rgba(154,103,0,.1);border-color:rgba(154,103,0,.4)}

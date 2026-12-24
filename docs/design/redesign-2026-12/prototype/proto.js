@@ -22,10 +22,19 @@ function setOpen(btn,open){btn.setAttribute("aria-expanded",open?"true":"false")
 $$("[aria-controls][aria-expanded]").forEach(function(btn){if(!document.getElementById(btn.getAttribute("aria-controls")))return;
 btn.addEventListener("click",function(){setOpen(btn,btn.getAttribute("aria-expanded")!=="true");});});
 document.addEventListener("keydown",function(e){var t=e.target,typing=t&&/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
-if(e.key==="Escape"){var open=$$("[aria-controls][aria-expanded=true]");
+if(e.key==="Escape"){var cf=document.querySelector(".gitpop .confirm:not([hidden])");
+if(cf){closeConfirm(cf);return;}
+var open=$$("[aria-controls][aria-expanded=true]");
 open.forEach(function(b){setOpen(b,false);});if(open.length)open[0].focus();return;}
 if(typing||e.ctrlKey||e.metaKey||e.altKey)return;
 if(e.key==="?"){var h=document.querySelector("[data-help]");if(h){setOpen(h,h.getAttribute("aria-expanded")!=="true");}}});
+// R36, R37: a click outside the Git popover closes it. Unlink asks first: focus goes to Cancel, Esc closes the question and returns focus to Unlink.
+function closeConfirm(cf){cf.hidden=true;var u=document.querySelector("[data-unlink]");if(u){u.setAttribute("aria-expanded","false");u.focus();}}
+document.addEventListener("click",function(e){$$(".gitwrap").forEach(function(w){var c=w.querySelector(".chip.git[aria-expanded=true]");if(c&&!w.contains(e.target))setOpen(c,false);});});
+$$("[data-unlink]").forEach(function(u){u.addEventListener("click",function(){var cf=document.getElementById("unlinkdlg");cf.hidden=false;u.setAttribute("aria-expanded","true");cf.querySelector("[data-cancel]").focus();});});
+$$(".gitpop .confirm").forEach(function(cf){var bs=$$("button",cf);cf.querySelector("[data-cancel]").addEventListener("click",function(){closeConfirm(cf);});
+cf.addEventListener("keydown",function(e){if(e.key!=="Tab")return;var f=bs[0],l=bs[bs.length-1];if(e.shiftKey&&document.activeElement===f){l.focus();e.preventDefault();}else if(!e.shiftKey&&document.activeElement===l){f.focus();e.preventDefault();}});
+if(!cf.hidden)cf.querySelector("[data-cancel]").focus();});
 // R28: a disabled-looking button stays focusable but does nothing.
 $$("[aria-disabled=true]").forEach(function(b){b.addEventListener("click",function(e){e.preventDefault();});});
 })();

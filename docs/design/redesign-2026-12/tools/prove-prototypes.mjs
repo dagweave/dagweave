@@ -60,7 +60,34 @@ for (const [w, h] of [[1280, 720], [1440, 900]]) {
   await page.locator("#gitpop .btn").nth(0).focus(); await page.keyboard.press("Escape");
   const g3 = await page.evaluate(() => ({ shown: !document.getElementById("gitpop").hidden, focus: document.activeElement.classList.contains("git") }));
   ok(!g1.shown && g1.exp === "false" && g1.focus && g2 && !g3.shown && g3.focus, "Git chip: Esc closes and focuses the chip, click reopens, Esc again: " + JSON.stringify({ g1, g2, g3 }));
+  // L3 (re-check of 1f5d26f8): popover anchored to its chip, in the Tab path, closed by an outside click, one repo in the long fixture, unlink confirm focus
+  for (const f of pages.filter((x) => x.startsWith("workflow-editor"))) {
+    await open(page, f);
+    if ((await page.locator(".chip.git").getAttribute("aria-expanded")) !== "true") await page.locator(".chip.git").click();
+    const a = await page.evaluate(() => { const c = document.querySelector(".chip.git").getBoundingClientRect(), p = document.getElementById("gitpop").getBoundingClientRect(); return { cl: Math.round(c.left), pl: Math.round(p.left), gap: Math.round(p.top - c.bottom), inView: p.right <= innerWidth && p.bottom <= innerHeight }; });
+    ok(Math.abs(a.cl - a.pl) <= 1 && a.gap >= 0 && a.gap <= 12 && a.inView, "popover left edge on the chip's left edge, just below it: " + f + " " + JSON.stringify(a));
+    await page.locator(".chip.git").focus(); await page.keyboard.press("Tab");
+    const t = await page.evaluate(() => ({ inPop: document.getElementById("gitpop").contains(document.activeElement), tag: document.activeElement.textContent.trim().slice(0, 20) }));
+    ok(t.inPop, "Tab from the open chip lands in the popover: " + f + " '" + t.tag + "'");
+    await page.mouse.click(w - 150, h - 150);
+    const o = await page.evaluate(() => ({ shown: !document.getElementById("gitpop").hidden, exp: document.querySelector(".chip.git").getAttribute("aria-expanded") }));
+    ok(!o.shown && o.exp === "false", "click outside closes the popover: " + f + " " + JSON.stringify(o));
+  }
+  await open(page, "workflow-editor-git-long.html");
+  const lg = await page.evaluate(() => { const c = document.querySelector(".chip.git"), p = document.getElementById("gitpop"); const repo = c.querySelector(".a").textContent, br = c.querySelector(".b").textContent.replace(/\u00a0/g, " ").replace(/^ · /, ""); return { repo, br, pop: p.querySelector(".gl").textContent, other: /acme\/flows/.test(document.body.textContent) }; });
+  ok(lg.pop.includes(lg.repo) && lg.pop.includes(lg.br) && !lg.other, "long fixture: one repo and one branch in chip, tooltip and popover: " + JSON.stringify(lg));
+  await open(page, "workflow-editor-git-unlink-confirm.html");
+  const u1 = await page.evaluate(() => { const c = document.querySelector(".confirm"); return { modal: c.getAttribute("aria-modal"), role: c.getAttribute("role"), focus: document.activeElement.textContent.trim() }; });
+  await page.keyboard.press("Tab"); await page.keyboard.press("Tab");
+  const u2 = await page.evaluate(() => document.activeElement.textContent.trim());
+  await page.keyboard.press("Escape");
+  const u3 = await page.evaluate(() => ({ confirmShown: !document.querySelector(".confirm").hidden, focusUnlink: document.activeElement.hasAttribute("data-unlink"), popShown: !document.getElementById("gitpop").hidden }));
+  ok(u1.modal === "true" && u1.role === "alertdialog" && u1.focus === "Cancel" && u2 === "Cancel" && !u3.confirmShown && u3.focusUnlink && u3.popShown, "unlink confirm: aria-modal, focus on Cancel, Tab stays inside, Esc closes it and returns focus to Unlink: " + JSON.stringify({ u1, u2, u3 }));
+  await page.locator("[data-unlink]").click();
+  const u4 = await page.evaluate(() => ({ shown: !document.querySelector(".confirm").hidden, focus: document.activeElement.textContent.trim() }));
+  ok(u4.shown && u4.focus === "Cancel", "Unlink... opens the confirm with focus on Cancel: " + JSON.stringify(u4));
   // L3: the Conflict popover reason, the chip tooltip
+  await open(page, "workflow-editor-git-conflict.html");
   const why = await page.evaluate(() => { document.querySelector(".chip.git").click(); return document.getElementById("why-push").textContent; });
   ok(/Git has a newer version/.test(why) && !/matches Git/.test(why), "Conflict popover reason: '" + why + "'");
   for (const f of pages.filter((x) => x.startsWith("workflow-editor"))) {
