@@ -160,3 +160,67 @@ Severity: B blocks the job, P painful, A annoying.
 4. Redraw the Git chip in all five states plus Not linked, and the popover with Pull (R33 to R37).
 5. Keep a unit test for each: copy text (R5), windowing with Wrap on (R6), follow pausing (R10), error navigation (R2), aria-disabled and the reason text (R28).
 6. Do not start L2 before L1 is merged only because the rows link to the page; L2's keyboard and retry work (R15 to R17) can be built on the old modal's route if L1 slips.
+
+
+## Re-check of d2c6094d
+
+Reviewer: the same independent reviewer. Checked against the spec text and the prototypes in prototype/, not against the mapping in spec.md section 12. Method: every state file opened in headless Chromium 159 (Playwright), one browser at a time, at 1280x720 and 1440x900, plus 390x844 for the list and the run page. Probes: page-scroll flags, console errors, the first-error position, the tab and link attributes, the roles and live regions, the cell titles, the strip height in all 23 run-page states, computed colours, a selection and copy test, and screenshots of 15 states. Probe scripts are not committed.
+
+### Finding that touches several items: proto.js does not run
+
+prototype/proto.js ends with an unclosed `if(log){` block, so every page logs `Uncaught SyntaxError: Unexpected token ')'` and none of the file executes (`node --check proto.js` fails at line 15). The spec says proto.js supplies the arrow keys, the copy rule, the "?" hotkey, Esc on the Git chip and the click guard on aria-disabled buttons. None of them works in any prototype. The first error is still in view at both sizes with 3 context lines above it, but only because the markup is a 26-line window that starts at line 4,095, not because anything scrolled. A selection of three log lines still copies timestamp and text on separate lines. This is a one-brace fix, but the mapping in section 12 claims it works, and R3, R5 and R37 are affected.
+
+### Verdict per R item
+
+| R | Verdict | Basis |
+|---|---|---|
+| R1 | Met | First error in view at 1280x720 and 1440x900, 3 lines above, no scripted scroll in the capture. The after/ shots match what I measured. |
+| R2 | Met | Defined in order (ERROR, FATAL, panic, Traceback, non-zero exit; else last 50 lines of that step), decided server side, and "Jump to first error" is always live. |
+| R3 | Partly met | Steps are buttons in one list with aria-current, and each failed step has a real button named "Retry from build-image". The arrow-key handler never runs (proto.js), so the keyboard model is not shown. |
+| R4 | Met | "Skip to content" is the first link (#main), the log is a labelled region, one polite status line, tabs are links to real files, no href="#" in any page. |
+| R5 | Partly met | Spec rule, buttons and the unit test are right. The prototype's copy handler is dead: copying three lines still returns "11:18:46.000\n--- FAIL ...". |
+| R6 | Met | Wrap on by default over 240 characters, line number stays left, one row per line number, "show 3,180 more characters" on a 3,300-character line, 4,000 cap and the count rule written down. |
+| R7 | Met | Range and tail API, first 200 lines under 1 s, 5,000-line memory cap, server-side search, "4,312 and growing" and "14+", 500 MB notice, 4k, 50k and 1M fixtures listed. |
+| R8 | Met | Drawn: 9 error lines, 3 lines of context each side, "... 9 lines hidden (4108 to 4116) click to show", original line numbers, continuation lines kept with their level. |
+| R9 | Met | Marked hits, stronger current hit, "No matches in the whole log" state, Aa and regex decided, query kept out of the URL, Ctrl+F only with focus. Nit: the search file says "6 hits" but 9 lines are marked on screen; fix the fixture. |
+| R10 | Met | Running state drawn with Follow and the paused banner; Follow is absent on finished steps; "Follow the run" is a separate box, off by default. |
+| R11 | Met | The status strip is 40px in all 23 run-page states at both sizes. |
+| R12 | Met | Queued, waiting for the cluster, running, succeeded, cancelled, expired, no archive, step not started, step with no logs, loading, load failed and partial are all drawn. Each has a next action except partial and loading, which need none. Nit: the loading state prints design text ("a log of 1,000,000 lines opens the same way"); cut it. |
+| R13 | Met | "All steps" first, Order select, group row "scan-images (214 steps, 3 failed)", attempts list with a log per attempt, labelled Container select defaulting to main. The expanded group is not drawn, and the group row is cut at 1280 with no title. |
+| R14 | Partly met | Decided: ANSI, carriage returns, timestamp source and zone, faint colour #8a93a4 (6.0:1, was 4.0:1), the 8-character id, q= kept out of the URL. Hotkey popover drawn, but hotkeys cannot work (proto.js). Not met inside the prototypes: the breadcrumb says a3f9c2d1 in all 23 states while the tab titles say 3f2a91bc, 7e21c0aa, c04d77e2, 60c7ae15 and 9bd3e0c4, and the queued page is titled "data-transformations" under a "ci-example" breadcrumb. The "one id everywhere" rule is contradicted by its own fixtures. |
+| R15 | Met | 13 of 13 rows have a link to the run, and each Retry is named "Retry ci-example, run 12m ago". |
+| R16 | Met | "Retrying..." (aria-busy, aria-disabled), "Retried: 7e21c0aa" link, error toast with role=alert and Details, success toast with role=status. Nit: that id belongs to the feature/db-pool row, not the retried branch=main row. |
+| R17 | Met | "3 new runs, show" next to the title; no reordering rule stated. |
+| R18 | Met | "running: build-image 2/5 Logs" and "waiting: 3 runs ahead on prod-eks Details". |
+| R19 | Met | Filters drawer (Namespace, Argo name, Show test runs, Custom range) with a count on the button; empty, loading, error and no-results states are drawn, and the error carries no raw status text beyond a details line. Nit: the "Show test runs" label sits below its checkbox. |
+| R20 | Met | "11 finished, 64% success (7 of 11)" matches the 13 rows (7 succeeded, 4 failed, 1 running, 1 queued); the "?" carries the definition. |
+| R21 | Met | Since presets and Custom range, the Workflow combobox ("Showing 3 of 112"), sortable When and Took with aria-sort, By workflow with success, p50, p95, trend and last run, parameters under each name, and the id. Nit: the Since menu opens under "View", not under "Since...", and covers the summary line. |
+| R22 | Partly met | Status column fits at 132px, and truncated Why and Started by cells carry titles. Still no title on "Retried: 7e21c0aa", which is cut at 1280 and 1440. The spec says Started by is hidden under 1366, but it is drawn at 1280. |
+| R23 | Met | At 390 the list is a card list with workflow, status, cause, When, took and id, no sideways scroll; the run page shows the 1024px notice. Nit: the cause strip's buttons are clipped behind the notice at 390. |
+| R24 | Met | The Runs nav link has the accessible name and tooltip "3 runs failed in the last 24 hours". |
+| R25 | Met | "Retry failed steps" primary, "Retry from here" per failed step, tooltip rule and re-run semantics written down. |
+| R26 | Met | Stop run with a confirm (alertdialog), Re-run primary on Succeeded and Cancelled, Resume and Errored written for the build. Resume and Errored are not drawn. |
+| R27 | Met | Side drawer, full-width multi-line fields, "changed from ..." marker, two buttons. Focus return is a rule only (proto.js). |
+| R28 | Met | On the run page: aria-disabled and focusable, reason as text in the strip ("Retry is off: nothing failed", "cancelled steps are not retried, use Re-run"). The Git popover breaks the same rule, see R35. |
+| R29 | Met | Toasts carry role=status and role=alert, link to the new run, errors persist, no retry text in the cause strip. |
+| R30 | Met | Changes tab drawn with the compare selector (status and time of the picked run), four groups, a step-level definition diff, the "nothing changed" state and the "no earlier success" state. |
+| R31 | Met | Log diff of the first failed step is in the tab (below the fold at 1280x720, inside the scrolling pane) and the spec says L1 includes it. |
+| R32 | Met | Cause found in code: PreviousRun is called with run.CreatedAt (api/run_diff.go:69) while the header uses StartedAt, and store/run.go dates archived runs by StartedAt. Fix and test are specified and recorded as M17 in findings.md. It is read from code and not reproduced, and the spec says so. Moving to another run changing URL, title and breadcrumb is a rule only. |
+| R33 | Met | Five states drawn, each with icon and text: check "In sync", dot "2 changes", warning "Conflict", cross "Push failed", dashed "Not linked". |
+| R34 | Met | One phrase in header, chip and popover: "saved here, not in Git". The old contradiction is gone. |
+| R35 | Partly met | Push is primary only with local changes, aria-disabled otherwise, "Pull latest from Git" is always there. In the Conflict popover the reason text under the disabled Push reads "Push is off: this file matches Git.", which is false in that state (copied from In sync). |
+| R36 | Met | Unlink opens an alertdialog that says what happens to the file and the run history. |
+| R37 | Partly met | The chip is a button with aria-haspopup and aria-expanded, max width 240px with ellipsis, no overflow of YAML, Test and Run at 1280, and the pulse sits behind prefers-reduced-motion: no-preference. Esc and focus return cannot be shown (proto.js). The chip's tooltip names acme-platform/data-pipelines on every page whose chip says acme/flows. |
+| R38 | Met | "Last run failed 12m ago" links to the run; the breadcrumb workflow name links to runs-list.html?workflow=ci-example. |
+
+### Overall verdict per lane
+
+| Lane | Verdict |
+|---|---|
+| L1 run page and log reader | **Change these things**, all small. (1) Fix proto.js (close the `if(log){` block, then show arrow keys, the copy rule, "?", Esc working) so R3 and R5 are shown, not claimed. (2) Make one run id and one workflow name per page across breadcrumb, tab title and toasts in every state file (R14, R32). (3) Fix the search fixture so the hit count equals the marked lines. (4) Cut the design text from the loading state. The layout, the states and the load model are signed off. |
+| L2 runs list | **Signed off.** Fix these in the build and the files, none needs a redraw: a title on "Retried: ..." and on the group row of the run page (R22), hide Started by under 1366 as the spec says, open the Since menu under its button, and use the right id in the Retried link. |
+| Retry | **Signed off.** R25 to R29 are met in spec and prototype. |
+| Compare (Changes tab) | **Signed off.** R30 to R32 are met. Build the M17 fix with the archived-run test as written. |
+| L3 Git chip | **Change these things.** (1) Conflict popover: the reason under Push must say why it is off in that state (for example "Push is off: Git has a newer version. Pull first."). (2) The chip's tooltip must match the chip's repo and branch. (3) Keyboard (Esc, focus return) must be shown once proto.js runs. |
+
+R items not met: none. Partly met: R3, R5, R14, R22, R35, R37.
