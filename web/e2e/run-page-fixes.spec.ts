@@ -60,6 +60,74 @@ test("a running step's log keeps reloading while the run is polled", async ({ pa
   await expect.poll(() => pane(page).locator(".rp-line").count()).toBeGreaterThan(before + 1);
 });
 
+// The window the log reloads is a fixed tail, so its row count stops growing: the line numbers and the total are what move.
+const growing = () => {
+  let calls = 0;
+  return () => {
+    calls++;
+    return Array.from({ length: 800 + calls * 10 }, (_, i) => "INFO line " + i).join("\n");
+  };
+};
+
+test("the pause banner counts the lines that arrived since the reader scrolled up", async ({ page }) => {
+  await mock(page, { phase: "RUNNING" }, growing());
+  await page.goto("/runs/" + RUN_ID + "?step=pod-2");
+  await expect(pane(page).locator(".rp-line").first()).toBeVisible();
+  await page.getByLabel("Follow").check();
+  await pane(page).evaluate((el) => {
+    el.scrollTop = 0;
+    el.dispatchEvent(new Event("scroll"));
+  });
+  const banner = page.locator(".rp-paused");
+  await expect(banner).toContainText("Paused: you scrolled up. 0 new lines.");
+  await expect(banner).toContainText(/Paused: you scrolled up\. (?!0 new)[\d,]+ new lines\./, { timeout: 15_000 });
+});
+
+test("the status line keeps the line count of a running step current, also after Jump to latest", async ({ page }) => {
+  await mock(page, { phase: "RUNNING" }, growing());
+  await page.goto("/runs/" + RUN_ID + "?step=pod-2");
+  const status = page.locator(".rp-status");
+  await expect(status).toContainText(/^Opened at the end of the log, [\d,]+ lines\.$/);
+  const read = async () => Number(((await status.innerText()).match(/([\d,]+) lines\.$/) ?? ["", "0"])[1].replace(/,/g, ""));
+  const first = await read();
+  await expect.poll(read, { timeout: 15_000 }).toBeGreaterThan(first);
+  await page.getByLabel("Follow").check();
+  await pane(page).evaluate((el) => {
+    el.scrollTop = 0;
+    el.dispatchEvent(new Event("scroll"));
+  });
+  await page.locator(".rp-paused").getByRole("button", { name: "Jump to latest" }).click();
+  await expect(status).toContainText("Jumped to the latest line");
+  const jumped = await read();
+  await expect.poll(read, { timeout: 15_000 }).toBeGreaterThan(jumped);
+});
+
+test("a retried step has one name in the list, the log heading and the strip, and the retry counts steps", async ({ page }) => {
+  await mock(
+    page,
+    {
+      phase: "FAILED",
+      nodes: [
+        { id: "b0", name: "build(0)", phase: "FAILED" },
+        { id: "b1", name: "build(1)", phase: "FAILED" },
+        { id: "b2", name: "build(2)", phase: "SUCCEEDED" },
+        { id: "t", name: "test", phase: "FAILED" },
+        { id: "l", name: "lint", phase: "FAILED" },
+      ],
+    },
+    () => "INFO x",
+  );
+  await page.goto("/runs/" + RUN_ID + "?step=b1");
+  await expect(page.getByRole("region", { name: "Log of build, attempt 2 of 3" })).toBeVisible();
+  await expect(page.locator(".rp-steps .rp-step-name").getByText("build, attempt 2 of 3")).toBeVisible();
+  await expect(page.locator(".rp-strip-text")).toContainText("build, attempt 1 of 3 failed");
+  await expect(page.getByRole("button", { name: "Retry 2 failed steps" })).toBeVisible();
+  const retry = page.locator(".rp-retry").first();
+  const visible = (await retry.innerText()).trim();
+  await expect(page.getByRole("button", { name: visible, exact: true }).first()).toBeVisible();
+  expect(visible).toBe("Retry from build, attempt 1 of 3");
+});
+
 test("a step that finishes while open says so in the status line", async ({ page }) => {
   const state: State = { phase: "RUNNING" };
   await mock(page, state, () => "INFO working\nINFO working more");

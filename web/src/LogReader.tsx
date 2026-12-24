@@ -371,6 +371,13 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
       setStatus("The step finished. " + (result.total ?? 0).toLocaleString() + " lines.");
     }
   }, [result]);
+  // A running step keeps growing: the count in the status line follows it.
+  useEffect(() => {
+    if (!running) return;
+    setStatus((s) =>
+      /^(Opened at the end of the log|Jumped to the latest line), /.test(s) ? s.replace(/[\d,]+ lines\.$/, total.toLocaleString() + " lines.") : s,
+    );
+  }, [running, total]);
   const hadQuery = useRef(false);
   useEffect(() => {
     if (query) hadQuery.current = true;
@@ -394,7 +401,7 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
     const p = pane.current;
     if (!p || !follow || !running) return;
     const atEnd = p.scrollHeight - p.scrollTop - p.clientHeight < 40;
-    if (!atEnd && pausedAt === null) setPausedAt(lines.length);
+    if (!atEnd && pausedAt === null) setPausedAt(lastLoaded);
     if (atEnd && pausedAt !== null) setPausedAt(null);
   };
   useEffect(() => {
@@ -825,12 +832,13 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
       </div>
       {follow && running && pausedAt !== null && (
         <div className="rp-paused" role="status">
-          Paused: you scrolled up. {Math.max(0, lines.length - pausedAt).toLocaleString()} new lines.{" "}
+          Paused: you scrolled up. {Math.max(0, lastLoaded - pausedAt).toLocaleString()} new lines.{" "}
           <button
             className="rp-btn"
             onClick={() => {
               setPausedAt(null);
               scrollToEnd();
+              setStatus("Jumped to the latest line, " + total.toLocaleString() + " lines.");
             }}
           >
             Jump to latest

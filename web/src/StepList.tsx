@@ -3,7 +3,7 @@ import type { KeyboardEvent, ReactNode } from "react";
 import type { RunNode } from "./types";
 import { elapsedSpan } from "./runOverlay";
 import { phaseWord } from "./runWords";
-import { groupSteps, isFailedNode, type StepEntry } from "./stepGroups";
+import { groupSteps, isFailedNode, stepTitle, type StepEntry } from "./stepGroups";
 
 type Props = {
   nodes: RunNode[];
@@ -116,8 +116,8 @@ export function StepList({ nodes, selectedId, onSelect, onRetry }: Props) {
                   </>,
                 )}
                 {onRetry && failedNode(n) && (
-                  <button className="rp-retry" onClick={() => onRetry(n.id)} aria-label={"Retry from " + name}>
-                    Retry from here
+                  <button className="rp-retry" onClick={() => onRetry(n.id)}>
+                    Retry from {label ?? name}
                   </button>
                 )}
               </li>
@@ -153,8 +153,8 @@ export function StepList({ nodes, selectedId, onSelect, onRetry }: Props) {
                 </button>
                 {expanded && (
                   <ul className="rp-group-list">
-                    {childrenOf(e).map((n, i) =>
-                      stepItem(n, true, e.what === "attempts" ? "Attempt " + (i + 1) + " of " + e.nodes.length : undefined),
+                    {childrenOf(e).map((n) =>
+                      stepItem(n, true, e.what === "attempts" ? stepTitle(e.nodes, n) : undefined),
                     )}
                   </ul>
                 )}

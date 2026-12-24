@@ -16,6 +16,7 @@ import { RunTree } from "./RunTree";
 import { LogReader } from "./LogReader";
 import { RerunDrawer } from "./RerunDrawer";
 import { StepList } from "./StepList";
+import { failedStepCount, stepTitle } from "./stepGroups";
 import { timeAgo } from "./timeAgo";
 import { StepExtras } from "./StepExtras";
 import {
@@ -567,7 +568,7 @@ export function RunViewer({
   const selectedNode = selectedStep ? stepNodes.find((n) => n.id === selectedStep) : undefined;
   const id8 = (run?.id ?? runId).slice(0, 8);
   const live = !!run && !TERMINAL.includes(run.phase);
-  const failedCount = stepNodes.filter((n) => n.phase === "FAILED" || n.phase === "ERROR").length;
+  const failedCount = failedStepCount(stepNodes);
   const retryReason = !run
     ? ""
     : run.controlsUnavailable
@@ -600,7 +601,7 @@ export function RunViewer({
             ? "Succeeded" + (durationLabel ? " in " + durationLabel : "") + ". " + retryReason
             : run.phase === "SUPERSEDED"
               ? "A newer push replaced this run before any step started. Retry is off, use Re-run."
-              : (failedNode?.name ? failedNode.name + " failed" : run.phase === "ERROR" ? "Run hit an error" : "Run failed") +
+              : (failedNode ? stepTitle(podLogNodes(run?.nodes ?? []), failedNode) + " failed" : run.phase === "ERROR" ? "Run hit an error" : "Run failed") +
                 (causeMessage ? ": " + causeMessage : "") +
                 (retryReason ? " " + retryReason : "");
 
@@ -928,7 +929,7 @@ export function RunViewer({
                 <LogReader
                   runId={run.id}
                   nodes={selectedNodes}
-                  label={selectedNode ? selectedNode.name || selectedNode.id : "All steps"}
+                  label={selectedNode ? stepTitle(stepNodes, selectedNode) : "All steps"}
                   failedStepId={failedNodeId}
                   jumpTick={jumpTick}
                   onStep={stepBy}

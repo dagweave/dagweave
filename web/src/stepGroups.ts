@@ -8,6 +8,29 @@ export type StepEntry =
   | { kind: "step"; node: RunNode }
   | { kind: "group"; key: string; label: string; what: "fan-out" | "attempts"; nodes: RunNode[] };
 
+// One name for a node wherever it is shown: a retried step reads "build, attempt 2 of 3", anything else keeps its name.
+export function stepTitle(nodes: RunNode[], n: RunNode): string {
+  const name = n.name || n.id;
+  const a = ATTEMPT.exec(name);
+  if (!a) return name;
+  const tries = nodes.filter((m) => ATTEMPT.exec(m.name || m.id)?.[1] === a[1]);
+  return tries.length < 2 ? name : a[1] + ", attempt " + (tries.findIndex((m) => m.id === n.id) + 1) + " of " + tries.length;
+}
+
+// Steps that failed and were not retried to success: a step whose last attempt succeeded is not counted.
+export function failedStepCount(nodes: RunNode[]): number {
+  return groupSteps(nodes).reduce(
+    (c, e) =>
+      c +
+      (e.kind === "step"
+        ? Number(isFailedNode(e.node))
+        : e.what === "attempts"
+          ? Number(isFailedNode(e.nodes[e.nodes.length - 1]))
+          : e.nodes.filter(isFailedNode).length),
+    0,
+  );
+}
+
 export const isFailedNode = (n: RunNode) => n.phase === "FAILED" || n.phase === "ERROR";
 
 const plural = (n: number, one: string, many: string) => n + " " + (n === 1 ? one : many);
