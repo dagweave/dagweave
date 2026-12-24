@@ -21,6 +21,7 @@ var routeGateWaivers = map[string]string{
 	"Server.LogSource":        "nil is the ArtifactLogSource default; the logs route mounts either way",
 	"Server.Archive":          "nil answers 501 on the archive sync route, which mounts either way",
 	"Server.PodEvents":        "nil answers 501 on the step events route, which mounts either way",
+	"Server.PodLogs":          "nil leaves the logs route on the artifact default; the route mounts either way",
 	"Server.GitHubApp":        "a credential source for git routes that mount regardless",
 	"Server.SNSHTTPClient":    "test seam for the SNS receiver's outbound GETs",
 	"Server.githubRepos":      "test seam over the App-repo source",

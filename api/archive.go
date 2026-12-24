@@ -32,6 +32,7 @@ type ArchiveQuery struct {
 const (
 	featureArchive   = "archive"
 	featurePodEvents = "podEvents"
+	featurePodLogs   = "podLogs"
 )
 
 var (

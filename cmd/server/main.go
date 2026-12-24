@@ -602,6 +602,7 @@ func main() {
 	// embedded and remote connectors share.
 	srv.Archive = api.ConnectorSources{Dispatcher: dispatcher}
 	srv.PodEvents = api.ConnectorSources{Dispatcher: dispatcher}
+	srv.PodLogs = api.ConnectorSources{Dispatcher: dispatcher}
 
 	// Log source selection. The default is ArtifactLogSource, so
 	// GET /api/runs/{id}/nodes/{nodeId}/logs serves the stored LogRef pointer. When

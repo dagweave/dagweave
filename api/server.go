@@ -153,6 +153,10 @@ type Server struct {
 	// pod events; the routes then answer 501.
 	Archive   ArchiveSource
 	PodEvents PodEventSource
+	// PodLogs reads a step's pod log through the cluster's connector. With no
+	// LogSource set (no Loki) it is what answers a step's logs, so a default
+	// install shows them. Nil falls back to the stored artifact reference.
+	PodLogs PodLogReader
 	// LogIngest is the write half of the same Loki, and the only way a user's
 	// cluster is meant to reach it once dagweave has a public address. Nil, the
 	// default, mounts no ingest route at all and leaves shipping to whatever

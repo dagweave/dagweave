@@ -23,7 +23,7 @@ Installs the dagweave server and the web app. The server runs the connector in i
     - {kind: ServiceAccount, name: default, namespace: argo}
   ```
 - A Postgres database dagweave can own.
-- Loki, if run logs should outlive their pods. The server writes each team's logs under its own `X-Scope-OrgID` tenant.
+- Nothing for run logs: the connector reads a step's log from its pod, so it shows while the step runs and until the pod is deleted. Add Loki if run logs should outlive their pods. The server writes each team's logs under its own `X-Scope-OrgID` tenant.
 - An S3-compatible bucket for artifacts.
 - An ingress controller, and TLS for two hostnames: `appUrl` and `artifactUrl`. They must be different hosts, and the chart refuses one host for both. A subdomain of your own domain is fine, such as `your-content.dagweave.com` next to `dagweave.com`. Artifacts can be untrusted HTML. On a host of their own, their scripts cannot act as the app.
 - A sibling host is still the same site, so an artifact page can send the app requests with its cookies and can set cookies on the parent domain. The app covers both. Every request that changes something needs the `X-Requested-With` header. A page on another host can only send it after a CORS preflight, and only `appUrl` passes that. The sign-in and session cookies carry the `__Host-` prefix, so no other host can set or replace them.

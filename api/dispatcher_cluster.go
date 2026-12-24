@@ -266,7 +266,8 @@ func isReply(msg *connectorv1.StatusUpdate) bool {
 		msg.GetConnectorLogsResult() != nil || msg.GetRunIdentityResult() != nil ||
 		msg.GetNamespaceResult() != nil || msg.GetUploadRunArtifactResult() != nil ||
 		msg.GetFetchArtifactResult() != nil || msg.GetRenewArtifactLinkResult() != nil ||
-		msg.GetPodEventsResult() != nil || msg.GetListArchivedWorkflowsResult() != nil
+		msg.GetPodEventsResult() != nil || msg.GetListArchivedWorkflowsResult() != nil ||
+		msg.GetPodLogsResult() != nil
 }
 
 // resolveLocal hands a reply to a waiter in this process, if one is registered here.
@@ -299,6 +300,8 @@ func (d *Dispatcher) resolveLocal(msg *connectorv1.StatusUpdate) bool {
 		return offer(d.pendingEvents[id], msg.GetPodEventsResult())
 	case msg.GetListArchivedWorkflowsResult() != nil:
 		return offer(d.pendingArchive[id], msg.GetListArchivedWorkflowsResult())
+	case msg.GetPodLogsResult() != nil:
+		return offer(d.pendingPodLogs[id], msg.GetPodLogsResult())
 	}
 	return false
 }
