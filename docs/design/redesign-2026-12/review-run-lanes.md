@@ -224,3 +224,34 @@ prototype/proto.js ends with an unclosed `if(log){` block, so every page logs `U
 | L3 Git chip | **Change these things.** (1) Conflict popover: the reason under Push must say why it is off in that state (for example "Push is off: Git has a newer version. Pull first."). (2) The chip's tooltip must match the chip's repo and branch. (3) Keyboard (Esc, focus return) must be shown once proto.js runs. |
 
 R items not met: none. Partly met: R3, R5, R14, R22, R35, R37.
+
+
+## Re-check of 1f5d26f8
+
+Reviewer: the same independent reviewer. Method: one headless Chromium 159 (Playwright, `--no-sandbox`), one browser at a time, at 1280x720 and 1440x900. I did not use tools/prove-prototypes.mjs as evidence. I drove the pages with my own probes (not committed): all 23 run-page states and all 8 Git-chip states for console errors, page scroll, title, breadcrumb and ids, strip height and landing position; then real key presses (Tab, Enter, Space, arrows, Home, End, `?`, Esc), a real Ctrl+C read back through the clipboard, mouse clicks inside and outside the popovers, and screenshots of the Git chip open on a normal and on a long repo name.
+
+### What the previous verdict asked for
+
+| Asked for | Result |
+|---|---|
+| proto.js runs | Met. No console error on any of the 31 run-page and editor files at either size. |
+| Arrow keys, R3 | Met. Down and Up move focus between the 7 steps, Enter marks the step current. Nit for the build: the list is not one tab stop (all 7 buttons have tabindex 0, the comment in proto.js says one), and Home and End do nothing. |
+| Copy rule, R5 | Met. Selecting three lines and pressing Ctrl+C gives `11:18:46.000 ERROR --- FAIL: ...` per line with no line numbers. A selection starting mid-line gives whole lines. Select-all in the log gives 205 clean lines. |
+| `?` hotkey and Esc, R14 | Met. `?` opens the popover, Esc closes it and puts focus on the "Keyboard shortcuts" button, typing `?` in the search box does nothing. Nit: the popover says the keys work "when the log has focus", but `?` also fires with focus on the page body, and focus does not move into the popover, so after Esc a user who was in the log lands on the button, not back in the log. The other keys listed there (`/`, n, e, g, w, [ ]) do nothing in the prototype, which the spec says (section 13). |
+| One run id and one workflow name per page, R14 and R32 | Met. In all 23 states the breadcrumb, tab title and header carry the same id and workflow (checked, e.g. queued is now "data-transformations" in both, succeeded is 3f2a91bc in both). |
+| Search fixture | Met. "9 hits" and 9 marked lines. The current hit lands 63px below the top of the log pane, in view at both sizes. |
+| Loading state design text | Met. Cut. |
+| First error in view, R1 | Still met at both sizes: 63px from the top of a 454px (1280x720) and 634px (1440x900) pane, no page scroll, strip 40px in all states. |
+| R35, Conflict reason | Met. Reads "Push is off: Git has a newer version. Pull first." In sync still says "this file matches Git". |
+| R37, tooltip | Met for the chip: the tooltip equals the chip's repo and branch on all 8 files, including the long name. |
+| R37, Esc and focus return | Met on the chip: Tab to the chip, Enter opens, Esc closes and focus stays on the chip; Space reopens it. |
+| R22 | Not in these lanes; it belongs to L2 and is not re-checked here. |
+
+### Overall verdict per lane
+
+| Lane | Verdict |
+|---|---|
+| L1 run page and log reader | **Signed off.** R3, R5, R14 and the ids, search and loading findings are met and shown working. Fix these in the build, none needs a redraw: (1) make the step list one tab stop (roving tabindex) and add Home and End; (2) make the shortcuts popover text match what the keys do (`?` works anywhere outside a text field) and, when `?` was pressed in the log, return focus to the log on Esc. |
+| L3 Git chip | **Needs changes.** The Conflict reason, the tooltip and chip Esc are fixed, but the popover itself is not right. (1) Anchor the popover under its chip. In both sizes the chip is at x 422 to 662 and the popover opens at x 12 to 342, at the far left under the breadcrumb, 410px from the button that opened it (see `gitopen-1280` behaviour in workflow-editor-git-*.html; the popover is placed by app.css, not by the chip). Draw it with its left edge on the chip's left edge and in the same place in all 8 files. (2) Put the popover where Tab reaches it. Tab from the open chip goes to "Last run failed 12m ago", then YAML, then Test, so Push, Pull, See changes and Unlink are out of the keyboard path. Place it directly after the chip in the DOM, or move focus to its first button on open and return it on Esc. (3) Close on a click outside. A click on the canvas leaves it open with aria-expanded true; only Esc closes it. (4) Fix the long-name fixture: workflow-editor-git-long.html shows the chip "acme-platform/data-pipelines · feature/DAG-1234-add-nightly-compaction" but its popover says "acme/flows · ci/ci-example.yaml · main at c1f00db". The popover must carry the same repo and branch as the chip and tooltip, with the full branch name in a title or wrapped. (5) Unlink confirm (workflow-editor-git-unlink-confirm.html): the alertdialog has no aria-modal, focus stays on the page (not on Cancel), and Esc does not close it. Put initial focus on Cancel, close on Esc and return focus to the Unlink button, as R36 says. |
+
+R items not met: none. Partly met after this check: R37 (popover placement, keyboard path and outside click) and R36 (focus and Esc in the confirm). Everything else in L1 and L3 is met.
