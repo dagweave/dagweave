@@ -1,0 +1,162 @@
+# Independent UX review: run lanes
+
+Reviewer: independent, did not write the spec. Scope: L1 (run page and log reader at /runs/:id), L2 (runs list), retry and compare (part of L1, reviewed separately here), L3 (Git chip). Other lanes wait for round 2.
+
+Method: prototype/run-page.html, runs-list.html and workflow-editor.html opened in headless Chromium 159 via Playwright at 1280x720, 1366x768, 1440x900, 1920x1080 and 390x844, plus a keyboard-only tab walk, DOM probes (copy selection, a 20,000-character line, computed contrast, focusability) and a replay of the three testers' tasks. The three reports in ~/.local/state/dagweave-user-tests were read in full. Probe scripts and screenshots are not committed.
+
+## Verdicts
+
+| Lane | Verdict |
+|---|---|
+| L1 run page and log reader | Change these things. The layout is right and the size claims hold. The log reader as drawn cannot do what the spec says it does (R1 to R14). |
+| L2 runs list | Change these things (R15 to R24). The cause column and row Retry are good; the list is not keyboard-operable and drops filters people use. |
+| Retry | Change these things (R25 to R29). Two buttons is right; the labels, the DAG meaning and the disabled-state rule are not. |
+| Compare (Changes tab) | Rethink before building. Nothing of it is prototyped, and Marco's task 3 and Priya's P13 hang on it (R30 to R32). |
+| L3 Git chip | Change these things (R33 to R38). The placement is right; the states, the copy and the destructive button need work. |
+
+## What holds
+
+- At all four sizes there is no page scroll; the log pane is 963x512 (1280), 1028x560 (1366), 1090x692 (1440) and 1570x872 (1920), as metrics.json says.
+- Run page header is one line at 1280. Failed rows in the runs list carry the step and the error text. A1, A13, A10, D12, M08, D15 are fixed in the prototype.
+- Dark log pane, aria-pressed on toggles, a labelled search box and filter groups, native focus rings on every control.
+
+## Ledger rows: claimed fixed vs shown in the prototype
+
+"Shown" means a reviewer can see it in the prototype. "Spec only" means the spec says it and the prototype cannot show it. "Not fixed" means the prototype contradicts the claim.
+
+| Rows | Status |
+|---|---|
+| A01, A13, A14 (meta strip), D10, D12, M08, D15, A10, M13 | Shown |
+| M09 (a failing step has a log) | Shown, but see R1: the log does not open on the error |
+| A02 (log opens at first error) | **Not fixed.** On load the log is scrolled to line 3980; the first error (4098) is 2,248px below the top of a 512px pane. The after/ screenshots were taken after capture-after.mjs scrolled the log to the bottom, so they show something a user does not get |
+| A03 (windowed, remaining height) | Spec only. The prototype has 126 lines, all in the DOM |
+| M10 (search) | Partial. A box says "1 of 14" and the query matches visible lines, but there are zero highlights (no mark elements) |
+| M11 (download, open in Argo) | Partial. A Download button; no "Open in Argo" |
+| M12, P12 (three explained empty states, Loki named) | Spec only. No empty, loading or error state exists in any prototype |
+| M14, M15, P13 (compare with last successful, names not hashes) | Spec only. The Changes tab is a label, not a page |
+| M16 (real navigation between runs) | Spec only. The breadcrumb shows the run id; nothing shows a previous run |
+| M17 (previous run dated after the run) | Spec only. The ledger says "likely the link uses finish time". That is a guess; it needs the cause found, not assumed |
+| M19 (two buttons, tooltips) | Partial. Two buttons; no tooltip, no per-step "Retry from here" |
+| M20 (toast, not in the banner) | Spec only |
+| P09, P10 (explanation follows the reason, disabled has a reason) | Spec only. See R28 on tooltips for disabled buttons |
+| P11 (live bar Logs goes to the run page) | Spec only. No running state is drawn |
+| P14 (Re-run opens a parameter popover) | Spec only |
+| P17 (waiting for the cluster, latest event) | Spec only. No running or pending state is drawn |
+| D11, D13 (empty runs page, labelled "More filters") | **Not fixed in the prototype.** There is no More filters, no namespace, no "Show test runs", no empty state. Where test runs appear is undefined |
+| D29 (what the counts mean) | **Not fixed.** "24 runs, 6 failed, 75% succeeded" has no definition, and 75% is 18 of 24, so the 1 running and 2 queued runs are counted as succeeded |
+| M06, M25 (custom range, "since" presets) | Spec only. Period is 24h, 7d, 30d |
+| M07 (workflow never truncates, params under the name, id in tooltip) | Partial. The name column is not cut, but the two failed ci-example/build-image rows differ only by "When"; there is no parameter summary and no title attribute on any cell |
+| M18 (one short id length) | Not shown. The list shows no run id at all; the page shows "run-001" |
+| M21, M22 (workflow filter chip, range kept in URL) | Spec only. There is no workflow filter in the list |
+| M23, M24 (search matches the shown name; labels) | Partial. The placeholder says "workflow or error". It is the only label, which is what M24 complained about |
+| M26 (sortable columns, grouping) | **Not fixed.** No header is a button; the By workflow view (the part Marco liked: success %, p50, p95, trend) is not drawn |
+| D16 | Spec only |
+| A09 (Git pill findable) | Shown |
+| P20, P21 (chip when not linked, Push inside the popover) | Spec only. Only the linked state is drawn |
+
+## Replay of the testers' tasks
+
+**Marco (1440x900).** Task 1 (what ran overnight): better, still stuck on "since 6pm": no custom range, and the list is 7d rolling. He cannot tell two ci-example failures apart except by When. Task 2 (read the failing step's log, search "error"): he lands on the failed step and sees a log, a big win. He then types "error" and sees "1 of 14", but nothing is highlighted, Enter does nothing in a static page, and the next hit is unknown. In the real build the first-error heuristic decides whether he trusts it (R2). Task 3 (compare with last successful): stuck. No page to judge. Task 4 (retry what failed): he finds "Retry from build-image", but unit-tests and checkout are not described, and with a DAG "from" is ambiguous (R25). Task 5 (last week's runs of one workflow): stuck. No workflow filter and no date range in the prototype.
+
+**Priya (1366x768).** Task 2 (why did it fail): improved. A bad repo URL still needs P09's text to be right, and her top blocker (no log, no reason) rests on empty states that are not drawn. Task 3 (fix and re-run): Re-run is "starts at once"; the spec says a parameter popover, but the popover is not drawn, nor how it looks with 20 parameters or a multi-line value. The run that sat at "Running" with no steps (P17) has no screen. Task 4 (Git): she would find the chip only if the unlinked state exists; it is not drawn.
+
+**Dana (1280x720).** Her run-related ask is "how are things this week". Runs list answers it. She still cannot tell what "75% succeeded" counts (D29), and "Show test runs" is gone with no word on where test runs went. At 390 wide the list shows Status, When and Took only, with no workflow name (she checks on her phone). The prototype puts her on a Retry button with no confirmation and no result.
+
+## Problems and required changes
+
+Severity: B blocks the job, P painful, A annoying.
+
+### L1 run page and log reader
+
+**R1 (B). The log does not open at the first error.** Measured above. The spec's "opens at the first error" is the single biggest promise of the redesign (A02, M09). Required: the prototype must load scrolled so the first error line is in view with at least 8 lines of context above it, and the after/ screenshots must be retaken without scripting the scroll. The spec must say what the first error is (R2).
+
+**R2 (B). "First error" is undefined.** The spec highlights WARN and ERROR by token. Real logs are Go test output (`--- FAIL`), Python tracebacks (continuation lines with no level), stderr with no level, and messages such as "0 errors". A level-token heuristic will land on the wrong line or on none. Required: define the order: (1) lines from stderr if the log keeps the stream, (2) level token ERROR/FATAL/PANIC at line start or after the timestamp, (3) the known failure patterns the product already parses for the cause banner, (4) if none, jump to the last 20 lines of the failed step and say "no error line found, showing the end". Never leave "Jump to error" dead.
+
+**R3 (B). Keyboard: the step list cannot be reached.** The steps are `div` elements with tabindex -1, no role, no handler. Keyboard-only users cannot switch steps, which is the main navigation of the page. Required: steps are a listbox or a list of buttons, arrow keys move, Enter selects, `aria-current` kept; each failed step row has a real "Retry from here" button in the tab order.
+
+**R4 (P). Keyboard: 7 stops before the content, no skip link, and the log is `role="log"`.** The tab walk is 7 header stops, then breadcrumb, then actions, before the first step. `role="log"` has an implicit live region, so a screen reader would read 50k lines while following. Required: a "Skip to log" link; `role="region"` with a label on the log, and one `aria-live="polite"` status line that reports "Run failed" or "Step finished", not lines. The reader tabs are `<a href="#">` inside `role="tablist"`: make them real tabs (role tab, arrow keys, `aria-selected`) or plain links with no tablist role. Every `href="#"` in the prototype (8 on the run page) must be a real URL in the build.
+
+**R5 (B). Copy is broken.** Selecting three lines and copying returns the timestamp and the text on separate lines (`"11:16:00.000\nINFO ..."`), because each line is a three-cell grid. Line numbers are correctly excluded. Required: a line copies as one line, in the same text the user sees (with or without timestamps per the toggle). Add "Copy line", "Copy visible", "Copy step log" and a unit test on the selection text. Because the list is windowed, a plain drag-select across more than the rendered rows will copy only the rendered rows; the pane must intercept copy and take the range from the data, and say so when it truncates.
+
+**R6 (B). Long lines and Wrap.** A single 20,000-character line makes the pane scroll 150,712px wide. The line number scrolls off (left edge at -2,693px after scrolling), and the error background stops at the viewport width, so the highlighted line becomes unmarked halfway across. Wrap cannot work as drawn (`white-space: pre` on a grid). Required: wrap on by default for lines over a limit, with the line number sticky; a hard cap per rendered line (for example 4,000 characters, then "... 16,000 more characters, show" which loads the rest); the full-width highlight must follow the scroll (the line is as wide as its content). Windowing must handle variable row height when Wrap is on. Say how the minimap and "n of m" count wrapped rows.
+
+**R7 (B). 50k-line logs: the spec has no load model.** The spec says "windowed" but not where the data comes from. Required (a design decision before L1 starts): the API serves a log by line range and has a total count; search is either server-side or the client has the whole log, and the spec says which and the size limit. Specify: time to first line (progressive: the visible window loads first, then the minimap); what is shown for a 500 MB log (a size notice, the tail, and Download); memory cap; and that "n of m" for a streaming log is "14+" until the load ends. A 50k-line fixture and a 1-million-line fixture are needed in the e2e as well as the 4,000 line one.
+
+**R8 (P). Errors only has no context.** Filtering to WARN and ERROR lines hides the lines before them, which is what a person reads. Required: errors only shows each error with 3 lines of context either side and a separator "... 212 lines hidden", keeps original line numbers, and a click expands the gap. Fix the filter's behaviour for multi-line traces (continuation lines belong to the previous level).
+
+**R9 (P). Search is drawn with no highlighted hits, no empty result, and no state.** Required in the prototype: highlighted hits (the spec's mark colour), the current hit stronger, "No matches" in the box, a regex/case toggle decision (state it, even if "no"), the query's `#L` and `q=` in the URL. In errors-only mode, search applies to the filtered view or to all lines; say which and show it. Ctrl+F interception only when the pane has focus, with Esc to release it, or a keyboard user cannot use the browser's find on the rest of the page.
+
+**R10 (P). Follow mode is specced and not drawn.** On the finished run the toolbar shows "Follow" off, which is a control that does nothing. Required: hide Follow on finished steps; on a running step, draw it on with a pause banner ("Paused, 214 new lines, Jump to latest") that never moves the scroll. Draw the running and the pending run page (see R12). Decide and write down: selected step never changes by itself after the page opened, unless "Follow the run" (a separate toggle) is on. Otherwise a late failure steals the user's place.
+
+**R11 (P). Layout shift when the cause banner appears.** The page has a cause banner row between header and panes. On a running run it does not exist; when the run fails it appears and pushes the log down 48px, mid-read. Required: reserve the row (status strip that reads "Running, 2m19s" and becomes the cause) or overlay it, so the pane never moves.
+
+**R12 (B). There is only one state.** There is no running, queued, waiting for the cluster (P17), succeeded, cancelled, expired-log, no-archive, step-not-started, step-has-no-logs, loading, load-failed, or partial (some steps loaded) state. The spec's three dead-end states (M12) carry Marco's and Priya's blockers (P11, P12). Required: draw every one of these before L1 is estimated; each empty state gets a next action; a load failure is "Could not load this log, Retry" with the HTTP reason in a details line (no raw 404 text, per D21); a running run has a Stop button (see R26) and elapsed time that ticks in the title and in the tab title.
+
+**R13 (P). Steps column does not scale.** Withitems and loops produce hundreds of pods; a retry produces several attempts per step ("5 attempts" in the list). The prototype shows five steps and a filter box. Required: group repeated steps ("process x 214, 3 failed") with expand; show attempts as a sub-list with a log per attempt; steps keep original order; the failed ones can be shown first. The spec's "All steps" merged stream is in the text but not in the steps column; add it as the first row. "All containers" is a toggle button in the prototype but a select in the spec; init, wait and sidecar containers need a labelled select with the default being the main container.
+
+**R14 (A). Smaller reader items.** ANSI colour codes and carriage-return progress bars (docker pulls) are not mentioned: strip or render, state which. Timestamps: source and timezone, and lines without one. `--log-faint` (#6b7483) on #0f1218 is 4.0:1, under 4.5:1, for 12.5px line numbers and timestamps; lighten it. The "?" hotkey popover is specced and absent; hotkeys e, f and / must not fire while typing in the search box. A line number click copying a link must show a toast. Sharing `q=` in the URL puts what the user typed into history and logs; do not put it in the URL by default, only in "Copy link". The run title is "run-001" in the prototype and an 8-character id in M18; use the same one in the list tooltip, breadcrumb, tab title and toasts.
+
+### L2 runs list
+
+**R15 (B). Rows are not keyboard-operable.** No row has a link, a tabindex or a handler (0 links in tbody). The only tab stops are the four Retry buttons, and all four are named just "Retry" with no workflow or run. Required: the workflow name in each row is a real link to /runs/:id (so middle-click and copy-link work); the row click is an addition, not the only way. Retry buttons get an accessible name "Retry ci-example, run 12m ago".
+
+**R16 (P). Retry on a row has no confirmation, no result and no double-click guard.** Clicking starts a run. Nothing shows where it went; the old row keeps its button, so a second click starts a second run. Required: after click the button becomes "Retrying..." and then "Retried: run-002" as a link; the old row says so; a failure is a toast with the reason. If the retry is "from the failed step" or "re-run" is not stated on the row; the tooltip must say "Retry from build-image" so that Marco's M19 is not rebuilt in the list.
+
+**R17 (P). Live lists move under the cursor.** Running and queued rows exist; new runs arrive on top. A row that jumps while a person moves to Retry causes a wrong click. Required: do not reorder or insert while the pointer or keyboard focus is in the table; show "3 new runs" at the top instead; no auto-refresh of counts that makes the chips jump.
+
+**R18 (P). Running and queued rows say nothing.** No current step, no progress, no "Cancel". Required: Running shows the active step name in the Why column ("running: build-image 2/5"), with a link to the log; Queued shows why (cluster busy, waiting for a slot).
+
+**R19 (P). D13 and D11: a filter and an empty state were dropped.** "Show test runs", Namespace and Name prefix are gone with no "More filters". Test runs mixed into the list is a defect Dana called out; deleting the toggle without saying where test runs live is a regression for the people who ran Test. Required: a "More filters" popover with labelled Namespace, Name prefix (renamed "Argo name"), Show test runs; and draw the empty, loading, error and no-results states of the list.
+
+**R20 (P). D29: counts.** "75% succeeded" counts 3 non-terminal runs as succeeded. Required: success rate = succeeded / (succeeded + failed) over finished runs; each chip has a tooltip stating its definition (including whether retries count once); the footer line and the chips use the same period.
+
+**R21 (P). M06, M07, M21 to M26 are specced but not drawn.** Custom range and "since" presets; the workflow filter chip; sortable headers with aria-sort; the By workflow view; labelled filters. Two rows read the same (ci-example, build-image, same error) and differ only by When; Marco's M07 is not fixed until a parameter summary (for example "branch=main") sits under the name and the run id is in a tooltip. Required: draw these, including a workflow filter with 100+ workflows (combobox with search).
+
+**R22 (A). Truncated values with no tooltip.** The spec rule is "never a truncated value without a tooltip". The prototype has no title on any cell; the status badge ("Succeeded") overflows its 112px column at 1280 by a few pixels. Required: set a title (or an accessible disclosure) on every cell that can truncate, and widen the status column or shorten the badge.
+
+**R23 (P). The 390 layout hides the workflow.** Under 700px the list shows Status, When, Took, Retry and nothing that says which workflow failed. The page also scrolls sideways (626px wide in a 390px viewport) because the header nav does not wrap. The spec says under 1280 is "supported, not designed for". People look at "did the nightly fail" on a phone. Required: either declare the web app desktop only and say so on the page, or make the 390 list a card (workflow, status, cause, When) and let the header collapse; do not ship a table that hides its identifying column.
+
+**R24 (A). A running list needs a status strip.** The "Runs 6" nav badge is a failed count in every period and the "Failed 6" chip changes with the period; the two will disagree. Say what the badge counts (failed in the last 24h) and label it ("6 failed in 24h" in the title attribute and accessible name).
+
+### Retry
+
+**R25 (P). "Retry from build-image" is ambiguous in a DAG.** Steps are a DAG; checkout and unit-tests may run in parallel with build-image. "From" implies a line. Two failed branches would need two buttons. Required: the primary reads "Retry failed steps" and names them in the tooltip (and "Retry 2 failed steps" with two); a per-step "Retry from here" stays on each failed step row for the targeted case. State what happens to downstream steps (they re-run) and what happens to outputs of passed steps (reused).
+
+**R26 (P). Missing controls.** No Stop for a running run, no Resume for a suspended one, no hint for a run that cannot be retried (expired workflow, deleted cluster). Required: Stop (with a confirm) for Running; the primary is hidden or replaced for non-failed states; the spec says "Re-run when nothing failed", and the rule is written for Succeeded only, so say it for Running, Cancelled, Errored.
+
+**R27 (P). Re-run with parameters (P14).** Spec says a pre-filled popover. A workflow with 20 parameters or a multi-line value needs a drawer, not a popover (P15, P16 say the fields are cramped). Required: Re-run opens a side drawer with full-width, multi-line fields and a diff marker on every changed value, and a "Re-run with the same inputs" button at the bottom for the one-click case. Keyboard focus returns to Re-run.
+
+**R28 (B). Tooltips cannot carry the reason for a disabled button.** P10 (Retry greyed with no reason) is "fixed" with a tooltip. A native disabled button receives no focus and no tooltip on keyboard or touch. Required: use `aria-disabled` with focus kept, and print the reason as text under the button row or in a one-line status ("Retry is off: the cluster prod-eks is offline, Connect"), not only in a title.
+
+**R29 (P). Retry result.** The toast (M20) must contain a link to the new run and must outlive 5 seconds on failure; it is not an `aria-live` message in the prototype. Required: `role="status"` for success, `role="alert"` for failure, and the cause banner stays free of retry messages.
+
+### Compare (Changes tab)
+
+**R30 (B). Nothing to review.** The Changes tab is one word in a tab bar. The three testers' complaint (M14, M15, P13) is about what the comparison shows, and the spec's only content is "names, not hashes". Required before L1 is estimated: a prototype of the tab with: the compare selector (previous, last successful, pick a run, with the picked run's status and time next to it); a result with groups (Parameters, Image/code, Cluster, Workflow definition) where a definition change is a readable step-level diff, not a hash; an empty result ("Nothing changed between these runs. The failure is not caused by a definition or parameter change.") because that is what a person wants to know; and what is shown when there is no earlier successful run.
+
+**R31 (P). Compare the logs, not only the inputs.** For "why did it start failing" the useful view is the failed step's log against the same step's log in the last good run. Required: decide whether L1 includes "compare logs for this step" (side by side, first differing line); if not, say so in the spec so round 2 does not log it again.
+
+**R32 (A). M16/M17.** Moving to another run must change the URL, title and breadcrumb. M17 (a previous run dated later than the run) is an unexplained data bug. The spec calls it "likely finish time"; read the code and find the cause, add a test, and record the cause in the ledger.
+
+### L3 Git chip
+
+**R33 (P). The chip has no state.** The spec says the dot is blue, amber or red; the prototype chip has no dot and one blue background. Colour alone is not enough either. Required: draw in sync, local changes not pushed ("2 changes"), conflict, push failed, and "Not linked", each with an icon and text, and a non-colour cue.
+
+**R34 (B). The popover contradicts itself.** The prototype says "Git owns this file, so edits here are not saved. They go to Git when you push." The header next to it says "Saved". The spec says "edits here go to Git when you push". An edit is either kept in dagweave until pushed (then the header should say "Unsaved, not pushed") or it is lost (then the editor must be read-only or say so before the first edit). Required: pick one and make the header state text, the chip and the popover use the same words.
+
+**R35 (P). "Push to Git" is the primary in the in-sync state.** With the blue (in sync) dot there is nothing to push; a primary button with nothing to do is a trap. Required: Push to Git is primary only when there are local changes; otherwise it is disabled with the reason. Say where "pull the latest from Git" lives: the popover has Push, See changes, Unlink and no Pull or Refresh, and a repo edited elsewhere is the common case.
+
+**R36 (P). Unlink is destructive and one click.** It is styled as a danger button and has no confirm. Required: a confirm that says what happens to the file and to run history, or a two-step.
+
+**R37 (A). The chip is an anchor.** It is `<a href="#">` with `aria-haspopup="dialog"`. Required: a button with `aria-expanded`, Esc to close, focus returns to the chip; the popover is not a modal and does not block the canvas. The spec says 160px; the drawn chip is about 207px at 1280. With a long repo and branch (`acme-platform/data-pipelines · feature/DAG-1234-add-nightly-compaction`) it will push YAML, Test and Run off the line; give the label a max width with a middle ellipsis and the full text in the popover. The "pulse once" animation must respect prefers-reduced-motion, and the count must stay after the pulse ends.
+
+**R38 (A). Links in the header.** "Last run failed 12m ago" links to the runs list in the prototype, not to that run as the spec says; the breadcrumb workflow name on the run page links to the editor, not to that workflow's runs, so the way back to "what else ran for this workflow" is missing.
+
+## Required changes, in order
+
+1. Before L1 starts: decide the log API (R7), the first-error definition (R2), the retry vocabulary (R25), the edit-vs-save rule for Git workflows (R34), and prototype the Changes tab (R30).
+2. Redraw run-page.html with: load at the first error (R1), step list as a real control (R3), highlighted search with a no-match state (R9), the running, pending and finished states (R10 to R12), the three empty states, a loading state and an error state, wrap and a long line, and the 4,000, 50,000 line limits written in the spec. Retake the screenshots without scripted scrolling.
+3. Redraw runs-list.html with row links, More filters, sortable headers, By workflow, the workflow filter and a custom range, the empty, loading, error and no-results states, tooltips and the retry confirmation states; fix the 75% (R15 to R24).
+4. Redraw the Git chip in all five states plus Not linked, and the popover with Pull (R33 to R37).
+5. Keep a unit test for each: copy text (R5), windowing with Wrap on (R6), follow pausing (R10), error navigation (R2), aria-disabled and the reason text (R28).
+6. Do not start L2 before L1 is merged only because the rows link to the page; L2's keyboard and retry work (R15 to R17) can be built on the old modal's route if L1 slips.
