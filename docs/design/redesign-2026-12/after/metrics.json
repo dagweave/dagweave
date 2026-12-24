@@ -1,0 +1,122 @@
+[
+ {
+  "name": "editor",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "editor-step-selected-git-details",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "run-page-logs",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false,
+  "logPx": "963x512",
+  "logPct": 53
+ },
+ {
+  "name": "runs-list",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "editor",
+  "w": 1366,
+  "h": 768,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "editor-step-selected-git-details",
+  "w": 1366,
+  "h": 768,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "run-page-logs",
+  "w": 1366,
+  "h": 768,
+  "hscroll": false,
+  "vscroll": false,
+  "logPx": "1028x560",
+  "logPct": 55
+ },
+ {
+  "name": "runs-list",
+  "w": 1366,
+  "h": 768,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "editor",
+  "w": 1440,
+  "h": 900,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "editor-step-selected-git-details",
+  "w": 1440,
+  "h": 900,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "run-page-logs",
+  "w": 1440,
+  "h": 900,
+  "hscroll": false,
+  "vscroll": false,
+  "logPx": "1090x692",
+  "logPct": 58
+ },
+ {
+  "name": "runs-list",
+  "w": 1440,
+  "h": 900,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "editor",
+  "w": 1920,
+  "h": 1080,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "editor-step-selected-git-details",
+  "w": 1920,
+  "h": 1080,
+  "hscroll": false,
+  "vscroll": false
+ },
+ {
+  "name": "run-page-logs",
+  "w": 1920,
+  "h": 1080,
+  "hscroll": false,
+  "vscroll": false,
+  "logPx": "1570x872",
+  "logPct": 66
+ },
+ {
+  "name": "runs-list",
+  "w": 1920,
+  "h": 1080,
+  "hscroll": false,
+  "vscroll": false
+ }
+]

@@ -1,0 +1,534 @@
+[
+ {
+  "state": "01-first-run",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "modalPct": 10
+ },
+ {
+  "state": "02-editor-empty",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "03-editor-open-workflow",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "04-editor-step-selected",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "05-editor-from-git-banner",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "06-editor-from-git-dismissed",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "07-workflow-menu",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "08-settings-menu",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "09-workflows-modal",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "10-runs-list",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "11-run-failed",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "modalPct": 76
+ },
+ {
+  "state": "12-run-failed-step-logs",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "modalPct": 76
+ },
+ {
+  "state": "13-run-running",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "modalPct": 76
+ },
+ {
+  "state": "14-run-succeeded",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "modalPct": 76
+ },
+ {
+  "state": "15-run-queued",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "modalPct": 68
+ },
+ {
+  "state": "16-triggers",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "modalPct": 59
+ },
+ {
+  "state": "17-settings",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "18-analysis",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "19-resources",
+  "w": 1280,
+  "h": 720,
+  "hscroll": false,
+  "modalPct": 10
+ },
+ {
+  "state": "01-first-run",
+  "w": 1366,
+  "h": 768,
+  "hscroll": false,
+  "modalPct": 9
+ },
+ {
+  "state": "02-editor-empty",
+  "w": 1366,
+  "h": 768,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "03-editor-open-workflow",
+  "w": 1366,
+  "h": 768,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "04-editor-step-selected",
+  "w": 1366,
+  "h": 768,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "05-editor-from-git-banner",
+  "w": 1366,
+  "h": 768,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "06-editor-from-git-dismissed",
+  "w": 1366,
+  "h": 768,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "07-workflow-menu",
+  "w": 1366,
+  "h": 768,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "08-settings-menu",
+  "w": 1366,
+  "h": 768,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "09-workflows-modal",
+  "w": 1366,
+  "h": 768,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "10-runs-list",
+  "w": 1366,
+  "h": 768,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "11-run-failed",
+  "w": 1366,
+  "h": 768,
+  "hscroll": false,
+  "modalPct": 71
+ },
+ {
+  "state": "12-run-failed-step-logs",
+  "w": 1366,
+  "h": 768,
+  "hscroll": false,
+  "modalPct": 71
+ },
+ {
+  "state": "13-run-running",
+  "w": 1366,
+  "h": 768,
+  "hscroll": false,
+  "modalPct": 66
+ },
+ {
+  "state": "14-run-succeeded",
+  "w": 1366,
+  "h": 768,
+  "hscroll": false,
+  "modalPct": 66
+ },
+ {
+  "state": "15-run-queued",
+  "w": 1366,
+  "h": 768,
+  "hscroll": false,
+  "modalPct": 59
+ },
+ {
+  "state": "16-triggers",
+  "w": 1366,
+  "h": 768,
+  "hscroll": false,
+  "modalPct": 54
+ },
+ {
+  "state": "17-settings",
+  "w": 1366,
+  "h": 768,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "18-analysis",
+  "w": 1366,
+  "h": 768,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "19-resources",
+  "w": 1366,
+  "h": 768,
+  "hscroll": false,
+  "modalPct": 9
+ },
+ {
+  "state": "01-first-run",
+  "w": 1440,
+  "h": 900,
+  "hscroll": false,
+  "modalPct": 7
+ },
+ {
+  "state": "02-editor-empty",
+  "w": 1440,
+  "h": 900,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "03-editor-open-workflow",
+  "w": 1440,
+  "h": 900,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "04-editor-step-selected",
+  "w": 1440,
+  "h": 900,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "05-editor-from-git-banner",
+  "w": 1440,
+  "h": 900,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "06-editor-from-git-dismissed",
+  "w": 1440,
+  "h": 900,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "07-workflow-menu",
+  "w": 1440,
+  "h": 900,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "08-settings-menu",
+  "w": 1440,
+  "h": 900,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "09-workflows-modal",
+  "w": 1440,
+  "h": 900,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "10-runs-list",
+  "w": 1440,
+  "h": 900,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "11-run-failed",
+  "w": 1440,
+  "h": 900,
+  "hscroll": false,
+  "modalPct": 67
+ },
+ {
+  "state": "12-run-failed-step-logs",
+  "w": 1440,
+  "h": 900,
+  "hscroll": false,
+  "modalPct": 62
+ },
+ {
+  "state": "13-run-running",
+  "w": 1440,
+  "h": 900,
+  "hscroll": false,
+  "modalPct": 54
+ },
+ {
+  "state": "14-run-succeeded",
+  "w": 1440,
+  "h": 900,
+  "hscroll": false,
+  "modalPct": 54
+ },
+ {
+  "state": "15-run-queued",
+  "w": 1440,
+  "h": 900,
+  "hscroll": false,
+  "modalPct": 48
+ },
+ {
+  "state": "16-triggers",
+  "w": 1440,
+  "h": 900,
+  "hscroll": false,
+  "modalPct": 48
+ },
+ {
+  "state": "17-settings",
+  "w": 1440,
+  "h": 900,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "18-analysis",
+  "w": 1440,
+  "h": 900,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "19-resources",
+  "w": 1440,
+  "h": 900,
+  "hscroll": false,
+  "modalPct": 7
+ },
+ {
+  "state": "01-first-run",
+  "w": 1920,
+  "h": 1080,
+  "hscroll": false,
+  "modalPct": 4
+ },
+ {
+  "state": "02-editor-empty",
+  "w": 1920,
+  "h": 1080,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "03-editor-open-workflow",
+  "w": 1920,
+  "h": 1080,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "04-editor-step-selected",
+  "w": 1920,
+  "h": 1080,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "05-editor-from-git-banner",
+  "w": 1920,
+  "h": 1080,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "06-editor-from-git-dismissed",
+  "w": 1920,
+  "h": 1080,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "07-workflow-menu",
+  "w": 1920,
+  "h": 1080,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "08-settings-menu",
+  "w": 1920,
+  "h": 1080,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "09-workflows-modal",
+  "w": 1920,
+  "h": 1080,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "10-runs-list",
+  "w": 1920,
+  "h": 1080,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "11-run-failed",
+  "w": 1920,
+  "h": 1080,
+  "hscroll": false,
+  "modalPct": 50
+ },
+ {
+  "state": "12-run-failed-step-logs",
+  "w": 1920,
+  "h": 1080,
+  "hscroll": false,
+  "modalPct": 39
+ },
+ {
+  "state": "13-run-running",
+  "w": 1920,
+  "h": 1080,
+  "hscroll": false,
+  "modalPct": 34
+ },
+ {
+  "state": "14-run-succeeded",
+  "w": 1920,
+  "h": 1080,
+  "hscroll": false,
+  "modalPct": 34
+ },
+ {
+  "state": "15-run-queued",
+  "w": 1920,
+  "h": 1080,
+  "hscroll": false,
+  "modalPct": 30
+ },
+ {
+  "state": "16-triggers",
+  "w": 1920,
+  "h": 1080,
+  "hscroll": false,
+  "modalPct": 30
+ },
+ {
+  "state": "17-settings",
+  "w": 1920,
+  "h": 1080,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "18-analysis",
+  "w": 1920,
+  "h": 1080,
+  "hscroll": false,
+  "modalPct": null
+ },
+ {
+  "state": "19-resources",
+  "w": 1920,
+  "h": 1080,
+  "hscroll": false,
+  "modalPct": 5
+ }
+]
