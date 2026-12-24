@@ -552,3 +552,48 @@ With the fixture where the last attempt succeeds, the strip for the selected fai
 ### Not covered
 
 No real API, no e2e or unit suites, no screen reader, and the dark theme only for 390px.
+
+
+## Build check of PR 39
+
+Reviewer: the same independent reviewer. Build: dagweave PR 39 at 04247b9a (L4, the global header, jj workspace l4-header), checked against the Global header section of spec.md (lines 64 to 73), the sizing table (289 to 296), and the findings tagged L4: D12, M08, A06, A08, and the nav failed-runs badge. Method as before: the checkout's Next dev server, one headless Chromium 159 from nixpkgs, one browser at a time, at 1280x720, 1440x900 and 390x844, light and dark, on the editor, /runs and /triggers. The browser calls are stubbed (metrics for the badge, connectors); the sign-in state comes from a small stand-in API on the port the server reads it from (the boot reads /api/auth/me on the server, so a browser stub cannot set it), once as an instance admin, once as an ordinary user, once with auth off. Screenshots are in docs/design/redesign-2026-12/review-shots/pr39/. The "1 Issue" pill is the Next dev overlay from stub 404s.
+
+**Verdict: needs changes.** Four must-fix items. The structure is right and the L4 findings are met; the four items are the chip, the skip link, a menu that cannot scroll, and a leftover Back to editor.
+
+### What is met
+
+| Spec line or finding | Result |
+|---|---|
+| Three tabs, 44px header (spec 64 to 67) | Met. Workflows, Runs, Triggers, then New workflow, the cluster text and the avatar; the header is 44px at 1280 and 1440 on the editor, /runs and /triggers, light and dark, with no overflow and no sideways or vertical page scroll (docs/design/redesign-2026-12/review-shots/pr39/header-editor-light-1280.png, header-runs-dark-1440.png). |
+| D12, M08 no editor controls in the header | Met. The header has no name box, no Saved text, no Test and no Run; those sit in the editor's own bar under it (44px, nothing outside the window). /runs and /triggers have no editor bar. |
+| A06 hamburger and gear gone | Met. No Workflow menu button and no gear anywhere in the header; the only menu left on the editor bar is "Workflow actions" (Workflow settings, Runs for this workflow, Publish as WorkflowTemplate). |
+| A08 Import, Templates, Library | Met. The New workflow menu is Blank workflow, Import, WorkflowTemplates, Library; each opens its dialog and Esc returns focus to the New workflow button (docs/design/redesign-2026-12/review-shots/pr39/new-workflow-menu-light-1280.png). |
+| Team and admin still reachable | Met. As an instance admin the avatar menu lists Clusters, Analysis, Resources, Git integration, Team settings, Security, API tokens, Audit log, Admin stats, Setup, Help and tour, Documentation, three theme radios, Sign out; an ordinary user does not get Admin stats or Setup; with auth off there is no account, Team settings, Security, tokens, audit or Sign out. Every entry I opened (Clusters, Resources, Git integration, Team settings, Security, API tokens, Audit log, Admin stats, Setup) opens its existing modal and Esc returns focus to the Account menu button. Analysis opens /analysis. (docs/design/redesign-2026-12/review-shots/pr39/avatar-menu-admin-light-1280.png) |
+| Failed-runs badge | Met. "Runs" with a red 6 and the name "6 failed runs in the last 30d"; the 6 is the same sum the Runs screen shows as Failed; clicking it goes to /runs?phase=failed with the Failed filter pressed (docs/design/redesign-2026-12/review-shots/pr39/failed-badge-runs-light-1280.png). The number is capped at 99+. |
+| Tabs mark the page | Met on /runs and /triggers: aria-current="page" and a filled tab; the editor has none. Workflows is a button that opens the workflows list (L6 later). |
+| Keyboard | Met except 2. Tab walks Workflows, Runs, the badge, Triggers, New workflow, the cluster, Account menu, every stop with a 2px ring; each menu opens with Enter, moves with the arrow keys, Home and End, and Esc closes it and returns focus to its button; the theme radios work and leave the menu open (docs/design/redesign-2026-12/review-shots/pr39/tab-focus-runs-light-1280.png). |
+| 390px | Acceptable. The header keeps the logo, Runs, the badge and the avatar (56px, no overflow) and the page says "The editor needs a bigger screen. See your runs." (docs/design/redesign-2026-12/review-shots/pr39/header-390-light.png). |
+| Regressions: runs list (#37) | Rows are links to /runs/:id, Retry is present on the failed run only, no sideways scroll (docs/design/redesign-2026-12/review-shots/pr39/runs-list-light-1280.png). |
+| Regressions: run page (#38) | The page sits under the new header with its own bar, the 40px strip, steps, log tabs and Retry from build-image unchanged (docs/design/redesign-2026-12/review-shots/pr39/run-page-light-1280.png). |
+
+### Must fix
+
+| # | Finding | Evidence | Spec line |
+|---|---|---|---|
+| 1 | **The cluster chip is plain text and opens the wrong thing.** It reads "prod-cluster" as bare text beside the avatar: no chip shape, no health dot, so a down cluster looks like an up one. It carries aria-haspopup="dialog" and opens the "Where this runs" ranking dialog, not a small popover to switch cluster with a "Manage clusters" link. At 1280 it also shows the full name, where the sizing table says it drops to a dot from 1280 to 1439. | docs/design/redesign-2026-12/review-shots/pr39/header-editor-light-1280.png, docs/design/redesign-2026-12/review-shots/pr39/cluster-chip-open-light-1280.png | spec.md 71 (shows the active cluster and its health; opens a popover: switch cluster, Manage clusters), 293 |
+| 2 | **No skip link on the editor, Runs and Triggers.** The first Tab on each lands on "Workflows", so seven header stops come before the page. The run page has its own skip link; the global header, the only place common to all pages, has none. | docs/design/redesign-2026-12/review-shots/pr39/tab-focus-runs-light-1280.png (first Tab is Workflows; 0 links named "Skip to" on /, /runs, /triggers) | spec.md 400 (R4: all pages carry the skip link) |
+| 3 | **The avatar menu cannot scroll.** It is a flat list of up to 16 items with no max-height and no overflow, 640px tall for an instance admin. At 1280x720 it ends at 683, which fits; in a window 500px high it ends at 683 with Sign out and the theme radios off the screen and unreachable by mouse. Real browser windows on a 1280x720 screen are shorter than 720. | docs/design/redesign-2026-12/review-shots/pr39/avatar-menu-500px-light-1280.png (overflow visible, max-height none) | spec.md 289 (nothing clipped; scrolling happens inside the content region) |
+| 4 | **"Back to editor" is still a button on Runs and Analysis.** The spec says nothing is a Back to editor any more because Runs and Triggers are peers of the editor. /runs and /analysis both still carry it, so the page header says Runs while a button offers to leave it. | docs/design/redesign-2026-12/review-shots/pr39/header-runs-dark-1440.png, docs/design/redesign-2026-12/review-shots/pr39/analysis-light-1280.png | spec.md 73 |
+
+### Should fix, not blocking
+
+1. **The Runs tab is not marked on a run page.** On /runs/:id no tab has aria-current, so the reader does not see which section they are in; mark Runs.
+2. **Tabs shift between pages.** Runs, the badge, Triggers and New workflow sit at x 233, 290, 322, 404 on the editor and 233, 295, 327, 408 on /runs, and 412 on /triggers, because the current tab is bold. Keep the width fixed.
+3. **No Settings entry in the avatar menu yet.** Spec 72 lists Settings first; ten admin and team entries are flat in the menu until L5. Expected for now, but a divider or group label would help.
+4. **Modals opened from the New workflow menu (Import, WorkflowTemplates) leave focus on the New workflow button under the dialog.** Library moves focus into its search box; Git integration does the same as Import. I did not check whether this came with the PR.
+5. **The browser tab is "Dagweave" on every page**, including /runs and /triggers.
+6. **With auth off the avatar is three dots** and a signed-in user's is the initial; an account-less icon would say what it is.
+
+### Not covered
+
+The Git chip (#35): its code (GitChip in the editor bar) is not in the diff, but it needs the Go API to be shown linked, so I did not see it. No e2e or unit suites, no screen reader, no real cluster health data, and no 1366x768. Dark theme was checked for the header on all three pages and not for each modal.
