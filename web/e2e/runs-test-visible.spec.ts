@@ -144,8 +144,8 @@ test("the global run list reaches test runs too, and hides them until asked", as
   const rows = page.locator(".exec-fullscreen .exec-list .exec-row");
   await expect(rows).toHaveCount(1);
 
-  const toggle = page.locator(".exec-fullscreen").getByRole("button", { name: "Show test runs" });
-  await toggle.click();
+  await page.locator(".exec-fullscreen").getByRole("button", { name: /^Filters/ }).click();
+  await page.locator(".exec-fullscreen").getByLabel("Show test runs").check();
   await expect(rows).toHaveCount(2);
   await expect(rows.first().locator(".exec-source-cell")).toHaveText("Test run");
 });

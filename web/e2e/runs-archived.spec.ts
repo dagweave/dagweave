@@ -58,14 +58,15 @@ for (const scheme of ["light", "dark"] as const) {
     expect(asked.some((q) => q.includes("archived=include"))).toBe(true);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/runs-archived-list-${scheme}.png` });
 
+    await page.getByRole("button", { name: /^Filters/ }).click();
     await page.getByLabel("Namespace").fill("data");
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText("data/etl-nightly-x1");
     await page.getByLabel("Namespace").fill("");
-    await page.getByLabel("Name prefix").fill("report");
+    await page.getByLabel("Argo name").fill("report");
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText("ops/report-y2");
-    await page.getByLabel("Name prefix").fill("");
+    await page.getByLabel("Argo name").fill("");
     await page.getByRole("button", { name: /^Failed/ }).first().click();
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText("report-y2");

@@ -3397,6 +3397,13 @@ export function FlowEditor({
             onStartRun={() => setShowStartRun(true)}
             phase={under.page === "runs" ? under.phase : undefined}
             connector={under.page === "runs" ? under.connector : undefined}
+            workflow={under.page === "runs" ? under.workflow : undefined}
+            group={under.page === "runs" ? under.group : undefined}
+            range={under.page === "runs" ? under.range : undefined}
+            ns={under.page === "runs" ? under.namespace : undefined}
+            argoName={under.page === "runs" ? under.name : undefined}
+            test={under.page === "runs" ? under.test : undefined}
+            q={under.page === "runs" ? under.q : undefined}
             connectorName={
               under.page === "runs" && under.connector
                 ? [...connectors, ...machines].find((c) => c.id === under.connector)?.name
@@ -3404,7 +3411,6 @@ export function FlowEditor({
             }
             onFilter={(f) => navigate({ page: "runs", ...f })}
             onOpenWorkflow={openWorkflow}
-            onWorkflowRuns={(id, wfName) => setExecutionsFor({ id, name: wfName })}
             onConnectCluster={() => {
               // Back to the editor first: that is where Run lives afterwards.
               navigate({ page: "editor" });
