@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openHeaderItem } from "./support/header";
 
 // Connecting a cluster is one helm command. The chart also renders the
 // ArgoConnection, which would otherwise be a second, hand-applied manifest;
@@ -27,8 +28,7 @@ test("adding a cluster shows one helm command and no manifest", async ({ page })
   });
   await page.goto("/");
   await expect(page.locator(".name-input")).toBeVisible();
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Clusters", exact: true }).click();
+  await openHeaderItem(page, "Clusters");
 
   const modal = page.locator(".modal.mid");
   await modal.locator(".workflow-rename input").fill("first-cluster");
@@ -78,8 +78,7 @@ test("an old install is told to upgrade the chart", async ({ page }) => {
   );
   await page.goto("/");
   await expect(page.locator(".name-input")).toBeVisible();
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Clusters", exact: true }).click();
+  await openHeaderItem(page, "Clusters");
 
   const hint = page.locator(".modal.mid .connector-hint-unserved");
   await expect(hint).toContainText("older chart");

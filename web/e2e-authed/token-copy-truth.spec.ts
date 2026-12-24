@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { freshEmail, signUp, signIn, openEditor } from "./authed";
+import { openHeaderItem } from "../e2e/support/header";
 
 // An API token is shown once. A browser that refuses the clipboard write must
 // not leave somebody reading a confirmation of a copy they do not have. The token
@@ -20,11 +21,7 @@ test("a clipboard that refuses does not get reported as a copy", async ({
   });
   await openEditor(page);
 
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: "API tokens", exact: true })
-    .click();
+  await openHeaderItem(page, "API tokens");
   await expect(page.getByRole("heading", { name: "API tokens" })).toBeVisible();
 
   await page.getByPlaceholder("What is this token for?").fill("copy truth");

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { freshEmail, signUp, signIn, openEditor, withACluster } from "./authed";
+import { openHeaderItem } from "../e2e/support/header";
 
 // Opens every surface a new user reaches in their first session and fails on
 // any 4xx the app asked for that is not named below. It catches requests like
@@ -22,9 +23,8 @@ const BY_DESIGN: Array<[string, string]> = [
 
 const CLICK = { timeout: 8000 };
 
-async function menu(page: Page, button: string, item: string) {
-  await page.getByRole("button", { name: button }).click(CLICK);
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: item, exact: true }).click(CLICK);
+async function menu(page: Page, _button: string, item: string) {
+  await openHeaderItem(page, item, CLICK);
   await page.waitForTimeout(700);
   // Not every modal closes on Escape, and a leftover backdrop eats the next
   // click and not this one, which reads as a missing menu item.
@@ -78,8 +78,7 @@ test("a new user's first session asks for nothing the server refuses", async ({
   }
 
   // Team settings. Signup mints the account its own personal team, membership row and all, so the rail already has a team in it and the create form sits there and not on an empty state.
-  await page.getByRole("button", { name: "Settings" }).click(CLICK);
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Team settings", exact: true }).click(CLICK);
+  await openHeaderItem(page, "Team settings", CLICK);
   const rail = page.locator(".team-rail");
   await expect(rail).toBeVisible({ timeout: 10_000 });
   // A shared team as well, because that is the usual case and the panes below are swept on it and not on the personal one.
@@ -101,8 +100,7 @@ test("a new user's first session asks for nothing the server refuses", async ({
   await page.waitForLoadState("domcontentloaded");
   // Settings has its own URL, so the reload after switching usually brings it back open.
   if (!new URL(page.url()).pathname.startsWith("/settings")) {
-    await page.getByRole("button", { name: "Settings" }).click(CLICK);
-    await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Team settings", exact: true }).click(CLICK);
+    await openHeaderItem(page, "Team settings", CLICK);
   }
   await expect(rail).toBeVisible({ timeout: 10_000 });
   await rail.locator(".team-nav-item", { hasText: "Sweep Co" }).click(CLICK);

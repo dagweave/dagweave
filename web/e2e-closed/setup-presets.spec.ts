@@ -4,13 +4,13 @@
 // resolves the session during SSR, which a browser route mock cannot reach.
 import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
 import { SEEDED, SEEDED_PASSWORD, call } from "./closed";
+import { openHeaderItem } from "../e2e/support/header";
 
 async function openSignIn(page: Page, request: APIRequestContext) {
   await call(request, "post", "/api/auth/login", { email: SEEDED, password: SEEDED_PASSWORD });
   await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
   await page.goto("/");
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Setup", exact: true }).click();
+  await openHeaderItem(page, "Setup");
   const setup = page.getByRole("dialog", { name: "Setup" });
   await expect(setup.getByLabel("Issuer URL")).toBeVisible({ timeout: 30_000 });
   return setup;

@@ -149,8 +149,7 @@ async function openWorkflowNamed(page: Page, name: string) {
     localStorage.removeItem("dagweave:draft:v1");
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Workflows", exact: true }).click();
+  await page.getByRole("button", { name: "Workflows", exact: true }).click();
   await page.locator(".ws-item").filter({ hasText: name }).locator(".ws-item-open").click();
   await expect(page.locator(".name-input")).toHaveValue(name);
 }
@@ -200,7 +199,7 @@ test.describe("status flashes", () => {
       localStorage.removeItem("dagweave:draft:v1");
     });
     await page.goto("/");
-    await page.getByRole("button", { name: "Workflow menu" }).click();
+    await page.getByRole("button", { name: "New workflow" }).click();
     await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Import", exact: true }).click();
     const modal = page.locator(".modal.code");
     await modal.locator("textarea").fill(manifest(name));

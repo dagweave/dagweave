@@ -57,11 +57,7 @@ test("the workflows list and the modal it opens agree with both of them", async 
   );
   await openApp(page);
 
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: "Workflows", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Workflows", exact: true }).click();
   await page
     .locator(".ws-item")
     .filter({ hasText: "nightly-load" })

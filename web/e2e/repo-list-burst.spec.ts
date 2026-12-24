@@ -7,6 +7,7 @@
 // ask. The list is answered from page.route, so none of this depends on the e2e
 // server's auth.
 import { test, expect, type Page } from "@playwright/test";
+import { openHeaderItem } from "./support/header";
 
 const REPO = { owner: "acme", name: "widget", fullName: "acme/widget", defaultBranch: "main" };
 
@@ -92,11 +93,7 @@ async function closeModal(page: Page) {
 }
 
 async function openTriggerForm(page: Page) {
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: "Triggers", exact: true })
-    .click();
+  await openHeaderItem(page, "Triggers");
   const modal = page.locator(".modal");
   await expect(modal.getByRole("heading", { name: "Triggers" })).toBeVisible();
   await modal.getByRole("button", { name: "New trigger" }).click();
@@ -114,11 +111,8 @@ test("Import, Publish and Triggers opened over one running load share it", async
   await page.locator(".name-input").fill(`burst-${Date.now()}`);
   await expect(page.locator(".tb-save")).toContainText("Saved");
 
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: "Import", exact: true })
-    .click();
+  await page.getByRole("button", { name: "New workflow" }).click();
+  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Import", exact: true }).click();
   await expect(page.locator(".modal")).toBeVisible();
   await expect.poll(() => loads.asked).toBeGreaterThan(0);
   await closeModal(page);

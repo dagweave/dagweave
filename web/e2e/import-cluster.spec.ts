@@ -57,11 +57,8 @@ const readOnlyOneOfOne = {
 
 // Everything up to the cluster tab being open, so a test can spend itself on what it says.
 async function openClusterTab(page: Page) {
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: "Import", exact: true })
-    .click();
+  await page.getByRole("button", { name: "New workflow" }).click();
+  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Import", exact: true }).click();
   const modal = page.locator(".modal.code");
   await expect(modal).toBeVisible();
   await modal.getByRole("button", { name: "From cluster" }).click();

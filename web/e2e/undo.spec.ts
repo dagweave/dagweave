@@ -127,7 +127,7 @@ async function openWithTwoSteps(page: Page) {
     return list.find((e) => e.name.toLowerCase().includes("dag"))?.yaml ?? null;
   });
   if (!yaml) throw new Error("no DAG example");
-  await page.getByRole("button", { name: "Workflow menu" }).click();
+  await page.getByRole("button", { name: "New workflow" }).click();
   await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Import", exact: true }).click();
   const modal = page.locator(".modal.code");
   await modal.locator(".import-input").fill(yaml);

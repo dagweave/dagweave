@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openHeaderItem } from "./support/header";
 
 // podResources and pendingTimeout only survive on some clusters: both need Argo
 // 4.1, and podResources also needs the Kubernetes PodLevelResources gate, on by
@@ -59,11 +60,7 @@ async function openBlank(page: Page) {
 }
 
 async function gearMenu(page: Page, label: string) {
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: label, exact: true })
-    .click();
+  await openHeaderItem(page, label);
 }
 
 // The workflow-level Pod resources section's verdict line.

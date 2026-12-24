@@ -59,7 +59,7 @@ for (const theme of THEMES) {
       });
 
       test("a mouse click leaves no ring", async ({ page }) => {
-        const btn = page.getByRole("button", { name: "Settings" });
+        const btn = page.getByRole("button", { name: "Account menu" });
         await btn.click();
         const ring = await btn.evaluate((el) => ({
           visible: el.matches(":focus-visible"),

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openHeaderItem } from "./support/header";
 
 // Escape closes every modal. useDialog provides it; a modal that rolls a bare
 // backdrop with onClick={onClose} would not.
@@ -18,13 +19,11 @@ async function openBlank(page: Page) {
 }
 
 async function wfMenu(page: Page, label: string) {
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: label, exact: true }).click();
+  await openHeaderItem(page, label);
 }
 
 async function gear(page: Page, label: string) {
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: label, exact: true }).click();
+  await openHeaderItem(page, label);
 }
 
 const MODALS = [

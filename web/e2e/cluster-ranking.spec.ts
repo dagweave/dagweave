@@ -248,6 +248,7 @@ async function saveAs(page: Page, name: string) {
 
 async function openPicker(page: Page) {
   await page.locator(".tb-where").click();
+  await page.getByRole("menuitem", { name: "Run order", exact: true }).click();
   await expect(page.locator(".modal.cluster-rank")).toBeVisible();
 }
 

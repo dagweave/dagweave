@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openHeaderItem } from "./support/header";
 
 // Runs, one run and Triggers each own a path, so a refresh keeps the page up and
 // Back closes it.
@@ -95,8 +96,7 @@ test("Triggers keeps its page through a refresh, and Back closes it", async ({ p
   await stubRuns(page);
   await page.goto("/");
   await expect(page.locator(".name-input")).toBeVisible();
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Triggers", exact: true }).click();
+  await openHeaderItem(page, "Triggers");
   const heading = page.locator(".modal").getByRole("heading", { name: "Triggers" });
   await expect(heading).toBeVisible();
   expect(path(page)).toBe("/triggers");
@@ -163,7 +163,6 @@ test("/settings/clusters opens Clusters, not Team settings, and Close leaves it"
   await expect(modal.getByRole("heading", { name: "Clusters", exact: true })).toHaveCount(0);
   expect(path(page)).toBe("/");
 
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Clusters", exact: true }).click();
+  await openHeaderItem(page, "Clusters");
   expect(path(page)).toBe("/settings/clusters");
 });

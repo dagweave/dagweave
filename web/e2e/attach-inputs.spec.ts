@@ -187,11 +187,7 @@ async function openAttachDialog(page: Page, features?: Feature[], uploadRoute = 
   );
 
   // The artifact argument only reaches the canvas on a load, never on an edit.
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: "Workflows", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Workflows", exact: true }).click();
   await page
     .locator(".ws-item")
     .filter({ hasText: "reads-a-file" })

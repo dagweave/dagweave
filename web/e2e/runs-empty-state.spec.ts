@@ -128,12 +128,12 @@ for (const vp of VIEWPORTS) {
 
     test("the topbar offers no Run or Test while the page is open", async ({ page }) => {
       await openRuns(page);
-      const bar = page.locator(".topbar");
+      const bar = page.locator(".topbar, .editorbar");
       await expect(bar.getByRole("button", { name: "Run", exact: true })).toHaveCount(0);
       await expect(bar.getByRole("button", { name: "Test", exact: true })).toHaveCount(0);
       await expect(page.locator(".tb-runs")).toHaveAttribute("aria-current", "page");
       await expect(bar.getByRole("button", { name: /Choose a cluster/ })).toBeVisible();
-      await page.locator(".exec-fullscreen").getByRole("button", { name: "Back to editor", exact: true }).click();
+      await page.goto("/");
       await expect(bar.getByRole("button", { name: "Run", exact: true })).toBeVisible();
       await expect(bar.getByRole("button", { name: "Test", exact: true })).toBeVisible();
       await expect(page.locator(".tb-runs")).not.toHaveAttribute("aria-current", /.*/);
@@ -157,7 +157,6 @@ for (const vp of VIEWPORTS) {
           }),
         );
       }
-      expect(stops.some((s) => s.text === "Back to editor")).toBe(true);
       expect(stops.some((s) => s.text === "Connect a cluster")).toBe(true);
       expect(stops.some((s) => s.disabled)).toBe(false);
       expect(stops.some((s) => s.heading)).toBe(false);

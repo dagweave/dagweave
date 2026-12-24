@@ -27,8 +27,7 @@ async function openNode(page: Page): Promise<void> {
   expect(res.ok()).toBe(true);
   await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
   await page.goto("/");
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Workflows", exact: true }).click();
+  await page.getByRole("button", { name: "Workflows", exact: true }).click();
   await page.locator(".ws-item").filter({ hasText: name }).locator(".ws-item-open").click();
   await page.locator(".react-flow__node").first().click();
   await expect(page.locator(".insp-search input")).toBeVisible();
@@ -94,7 +93,7 @@ for (const vp of VIEWPORTS) {
       });
       await page.goto("/");
       await expect(page.locator(".name-input")).toBeVisible();
-      await page.getByRole("button", { name: "Workflow menu" }).click();
+      await page.getByRole("button", { name: "New workflow" }).click();
       await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Import", exact: true }).click();
       const modal = page.locator(".modal.code");
       await modal

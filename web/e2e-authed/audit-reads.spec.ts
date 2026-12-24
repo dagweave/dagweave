@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { test, expect } from "@playwright/test";
 import { AUTHED_API_ORIGIN, apiFetch, call, freshEmail, openEditor, signIn, signUp } from "./authed";
+import { openHeaderItem } from "../e2e/support/header";
 
 // A token's read shows up in the audit log. The Reads filter can show only reads
 // or hide them, and the export uses the same filter.
@@ -21,8 +22,7 @@ test("a token's read is in the audit log, and the Reads filter finds it", async 
   expect(read.status()).toBe(200);
 
   await openEditor(page);
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Audit log", exact: true }).click();
+  await openHeaderItem(page, "Audit log");
   const log = page.getByRole("dialog", { name: "Audit log" });
   const readRow = log.locator(".audit-row", { hasText: "workflow.list" });
   const createRow = log.locator(".audit-row", { hasText: "apitoken.create" });
@@ -59,8 +59,7 @@ test("a row opens to its details, and the export is every row", async ({ page, c
   }
 
   await openEditor(page);
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Audit log", exact: true }).click();
+  await openHeaderItem(page, "Audit log");
   const log = page.getByRole("dialog", { name: "Audit log" });
   await log.getByLabel("Action").selectOption("workflow.delete");
   const row = log.locator(".audit-row", { hasText: "workflow.delete" });

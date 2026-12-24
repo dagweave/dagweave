@@ -2,6 +2,7 @@
 // api/grants.go takes objType=connector, so the share modal must offer it
 // for a cluster as well as for a workflow. This covers that path.
 import { test, expect, type Page } from "@playwright/test";
+import { openHeaderItem } from "./support/header";
 
 const CONNECTOR = { id: "conn-1", name: "prod-eu-west", status: "online", lastSeenAt: new Date().toISOString() };
 
@@ -16,11 +17,7 @@ async function open(page: Page, connector: Record<string, unknown> = CONNECTOR) 
   });
   await page.goto("/");
   await expect(page.locator(".name-input")).toBeVisible();
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: "Clusters", exact: true })
-    .click();
+  await openHeaderItem(page, "Clusters");
   await expect(page.locator(".modal.mid")).toBeVisible();
 }
 

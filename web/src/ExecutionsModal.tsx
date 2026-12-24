@@ -145,7 +145,6 @@ export function ExecutionsModal({
   if (workflowId == null)
     return (
       <GlobalExecutions
-        onClose={onClose}
         onOpenRun={onOpenRun}
         hasConnector={hasConnector}
         onConnectCluster={onConnectCluster}
@@ -199,7 +198,6 @@ const RUN_PHASES: { phase?: string; label: string; title: string }[] = [
 // the figures cannot disagree. The Runs list is a second population and publishes
 // no count.
 function GlobalExecutions({
-  onClose,
   onOpenRun,
   hasConnector,
   onConnectCluster,
@@ -217,7 +215,6 @@ function GlobalExecutions({
   onFilter,
   onOpenWorkflow,
 }: {
-  onClose: () => void;
   onOpenRun: (runId: string) => void;
   hasConnector?: boolean;
   onConnectCluster?: () => void;
@@ -357,7 +354,6 @@ function GlobalExecutions({
               Start a run
             </button>
           )}
-          <button className="exec-back" onClick={onClose}>Back to editor</button>
         </div>
       </div>
 

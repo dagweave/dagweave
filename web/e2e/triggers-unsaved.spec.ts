@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openHeaderItem } from "./support/header";
 
 // Opening Triggers before the first autosave must not fire
 // GET /api/workflows//triggers, which the router reads as /api/workflows/triggers
@@ -19,8 +20,7 @@ async function openBlank(page: Page) {
 }
 
 async function openTriggers(page: Page) {
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Triggers", exact: true }).click();
+  await openHeaderItem(page, "Triggers");
   await expect(page.locator(".modal.wide")).toBeVisible();
 }
 

@@ -116,12 +116,10 @@ test("the badge is the figure the Runs screen shows, not a count of one page", a
   ).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => asked.includes("failed")).toBe(true);
 
-  // The Runs button beside it still opens the whole history.
-  await page.locator(".tb-runs").click();
-  await expect(page.locator(".exec-fullscreen")).toHaveCount(0);
+  // The Runs tab beside it still opens the whole history, unfiltered.
   await page.locator(".tb-runs").click();
   await expect(page.locator(".exec-fullscreen")).toBeVisible();
-  expect(new URL(page.url()).search).toBe("");
+  await expect.poll(() => new URL(page.url()).search).toBe("");
 });
 
 test("a failed run carrying no timestamps does not sit in the badge forever", async ({
@@ -152,4 +150,14 @@ test("the tooltip and the accessible name make the same claim", async ({ page })
     "title",
     "Run history and logs. 2 failed in the last 30d",
   );
+});
+
+test("the badge reads 99+ past ninety-nine and its label keeps the real count", async ({ page }) => {
+  await loadEditor(
+    page,
+    [row({ workflowId: "etl", workflowName: "nightly-etl", total: 150, failed: 150, recentTerminal: 150, recentFailed: 150 })],
+    [],
+  );
+  await expect(page.locator(".tb-runs-badge")).toHaveText("99+");
+  await expect(page.locator(".tb-runs-badge")).toHaveAttribute("aria-label", "150 failed runs in the last 30d");
 });

@@ -3,6 +3,7 @@
 // as the screen that says the user has none of the thing, which would be a claim
 // about their account made on the strength of a request that failed on the way there.
 import { test, expect, type Page } from "@playwright/test";
+import { openHeaderItem } from "./support/header";
 
 const NO_CONNECTORS = "No clusters yet.";
 
@@ -28,11 +29,7 @@ async function connectorList(page: Page, answer: (route: Route) => unknown) {
 }
 
 async function openConnectors(page: Page) {
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: "Clusters", exact: true })
-    .click();
+  await openHeaderItem(page, "Clusters");
   const modal = page.locator(".modal.mid");
   await expect(modal).toBeVisible();
   return modal;
@@ -70,11 +67,8 @@ test("pressing Run on a list that never answered is not told to connect a cluste
     return list.find((e) => e.name.toLowerCase().includes("hello world"))?.yaml ?? null;
   });
   if (!yaml) throw new Error("no hello world example");
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: "Import", exact: true })
-    .click();
+  await page.getByRole("button", { name: "New workflow" }).click();
+  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Import", exact: true }).click();
   const importModal = page.locator(".modal.code");
   await expect(importModal).toBeVisible();
   await importModal.locator(".import-input").fill(yaml);
@@ -108,11 +102,7 @@ test("a team with no connectors still hears that it has none", async ({ page }) 
 });
 
 async function openShare(page: Page) {
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: "Workflows", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Workflows", exact: true }).click();
   const row = page.locator(".ws-item").first();
   await expect(row).toBeVisible();
   await row.getByRole("button", { name: "Actions" }).click();
@@ -176,11 +166,7 @@ test("a workflow list that will not load never reads as an account with none", a
     await route.fulfill({ status: 500, json: { error: "boom" } });
   });
   await open(page);
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: "Workflows", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Workflows", exact: true }).click();
   const modal = page.locator(".ws-panel");
   await expect(modal).toBeVisible();
   await expect(modal.getByTestId("workflows-unread")).toBeVisible();

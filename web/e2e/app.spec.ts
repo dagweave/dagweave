@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openHeaderItem } from "./support/header";
 
 // Open the app on a clean slate: onboarding dismissed, no restored draft. Confirms
 // and prompts are the app's own panels, so each test answers its own.
@@ -15,18 +16,10 @@ async function openBlank(page: Page) {
 // Workflows, Import, Templates, Library) and a settings gear (Workflow
 // settings, Connectors, Triggers, Run history). These open the menu, then the item.
 async function wfMenu(page: Page, label: string) {
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: label, exact: true })
-    .click();
+  await openHeaderItem(page, label);
 }
 async function gearMenu(page: Page, label: string) {
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: label, exact: true })
-    .click();
+  await openHeaderItem(page, label);
 }
 // The redesigned Workflows workspace hangs each row's actions off a kebab menu.
 // Open the row's "Actions" menu, then click one of its items (Rename, Duplicate,
@@ -270,9 +263,10 @@ test("the Audit log gear item is hidden when not signed in", async ({ page }) =>
   await openBlank(page);
   // Runs is a standing top-bar button, not a gear item.
   await expect(page.locator(".tb-runs")).toBeVisible();
-  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Account menu" }).click();
   const menu = page.locator(".tb-dropdown");
-  await expect(menu.getByRole("menuitem", { name: "Triggers" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Team settings" })).toHaveCount(0);
+  await expect(menu.getByRole("menuitem", { name: "Clusters" })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Audit log" })).toHaveCount(0);
 });
 
@@ -733,7 +727,7 @@ test("the first-run walkthrough is non-blocking and Esc-dismissible", async ({ p
   // The full-screen backdrop must not gate the app: opening the Workflow menu (top
   // bar, stacked beneath the backdrop) works and leaves the walkthrough up. A
   // blocking backdrop would swallow the click and dismiss the walkthrough instead.
-  await page.getByRole("button", { name: "Workflow menu" }).click();
+  await page.getByRole("button", { name: "New workflow" }).click();
   await expect(page.locator(".tb-dropdown")).toBeVisible();
   await expect(modal).toBeVisible();
 
@@ -2818,7 +2812,7 @@ test("run history stays reachable from the first-class Runs button", async ({ pa
   const runs = page.locator(".exec-fullscreen");
   await expect(runs.getByRole("heading", { name: "Runs", exact: true })).toBeVisible();
   await page.screenshot({ path: "../scratch-ui/phaseD-d-run-history.png", fullPage: true });
-  await runs.getByRole("button", { name: "Back to editor" }).click();
+  await page.goto("/");
   await expect(page.locator(".exec-fullscreen")).toHaveCount(0);
 });
 

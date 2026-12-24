@@ -30,7 +30,7 @@ async function saveCaller(page: Page, name: string, wft: { name: string; entrypo
 
 async function openList(page: Page) {
   await page.goto("/");
-  await page.getByRole("button", { name: "Workflow menu" }).click();
+  await page.getByRole("button", { name: "New workflow" }).click();
   await page.locator(".tb-dropdown").getByRole("menuitem", { name: "WorkflowTemplates", exact: true }).click();
   await expect(page.locator(".modal.workspace")).toBeVisible();
 }
@@ -140,8 +140,7 @@ test("a step shows which version it calls and moves to the newest with one click
   const v2 = await publish(page, base, "echo bye");
 
   await page.goto("/");
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Workflows", exact: true }).click();
+  await page.getByRole("button", { name: "Workflows", exact: true }).click();
   await page.locator(".ws-item").filter({ hasText: `pinned-caller-${base}` }).locator(".ws-item-open").click();
 
   const step = page.locator(".wf-node");

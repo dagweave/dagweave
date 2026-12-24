@@ -66,7 +66,7 @@ async function open(page: Page) {
   });
   await page.goto("/");
   await expect(page.locator(".name-input")).toBeVisible();
-  await page.getByRole("button", { name: "Workflow menu" }).click();
+  await page.getByRole("button", { name: "New workflow" }).click();
   await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Import", exact: true }).click();
   const modal = page.locator(".modal.code");
   await modal.locator(".import-input").fill(MANIFEST);
@@ -233,7 +233,7 @@ test("each step of an imported sub-workflow has the builder on its when", async 
     localStorage.removeItem("dagweave:draft:v1");
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Workflow menu" }).click();
+  await page.getByRole("button", { name: "New workflow" }).click();
   await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Import", exact: true }).click();
   const modal = page.locator(".modal.code");
   await modal.locator(".import-input").fill(RECURSIVE);

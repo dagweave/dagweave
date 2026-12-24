@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openHeaderItem } from "../e2e/support/header";
 import {
   AUTHED_API_ORIGIN,
   addMember,
@@ -11,11 +12,7 @@ import {
 } from "./authed";
 
 async function openTeamTokens(page: Page) {
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: "API tokens", exact: true })
-    .click();
+  await openHeaderItem(page, "API tokens");
   await expect(page.getByRole("heading", { name: "API tokens" })).toBeVisible();
   await page.getByRole("tab", { name: "Team" }).click();
 }

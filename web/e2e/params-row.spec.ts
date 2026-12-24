@@ -1,13 +1,13 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { VIEWPORTS, openEditor, prepare } from "./a11y-helpers";
+import { openHeaderItem } from "./support/header";
 
 // F14: a workflow parameter's row is two fixed lines (name, value, remove / Required,
 // description), and Required is a 24px target whose box and word share a centre line.
 
 async function oneParam(page: Page): Promise<Locator> {
   await openEditor(page);
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Workflow settings", exact: true }).click();
+  await openHeaderItem(page, "Workflow settings");
   const section = page
     .locator(".insp-section")
     .filter({ has: page.locator(".insp-section-title", { hasText: /^Parameters$/ }) });
@@ -102,8 +102,7 @@ for (const vp of VIEWPORTS) {
 
     test("other parameter rows keep their flex layout", async ({ page }) => {
       await openEditor(page);
-      await page.getByRole("button", { name: "Settings" }).click();
-      await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Workflow settings", exact: true }).click();
+      await openHeaderItem(page, "Workflow settings");
       const displays = await page.$$eval(".params-row:not(:has(.params-required))", (els) =>
         els.map((e) => getComputedStyle(e).display),
       );

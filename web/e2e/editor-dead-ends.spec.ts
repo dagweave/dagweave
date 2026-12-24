@@ -20,7 +20,7 @@ async function openBlank(page: Page) {
 
 async function importExample(page: Page, file: string) {
   await openBlank(page);
-  await page.getByRole("button", { name: "Workflow menu" }).click();
+  await page.getByRole("button", { name: "New workflow" }).click();
   await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Import", exact: true }).click();
   const modal = page.locator(".modal.code");
   await modal.locator(".import-input").fill(readFileSync(UPSTREAM + file, "utf8"));

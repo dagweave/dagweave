@@ -7,7 +7,6 @@ import { timeAgo } from "./timeAgo";
 import type { Analysis, AnalysisCell, AnalysisStep, AnalysisTemplate } from "./types";
 
 type Props = {
-  onClose: () => void;
   // Opens a run, whose viewer shows what changed since the run before it.
   onOpenRun: (runId: string) => void;
 };
@@ -130,7 +129,7 @@ function StepTable({
   );
 }
 
-export function AnalysisPage({ onClose, onOpenRun }: Props) {
+export function AnalysisPage({ onOpenRun }: Props) {
   const [days, setDays] = useState(14);
   const [gridFor, setGridFor] = useState<string | undefined>(undefined);
   const [data, setData] = useState<Analysis | null>(null);
@@ -164,9 +163,6 @@ export function AnalysisPage({ onClose, onOpenRun }: Props) {
               </button>
             ))}
           </div>
-          <button className="exec-back" onClick={onClose}>
-            Back to editor
-          </button>
         </div>
       </div>
 

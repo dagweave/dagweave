@@ -259,7 +259,7 @@ test("at 1280x720 the header fits with the longest name and a flash message: no 
     await expect(chipOf(page)).toHaveAttribute("data-git-state", "changes");
     await expect(page.locator(".status")).toBeVisible();
     const report = await page.evaluate(() => {
-      const bar = document.querySelector(".topbar")!;
+      const bar = document.querySelector(".editorbar")!;
       const vw = window.innerWidth;
       const boxes: { name: string; l: number; r: number; t: number; b: number }[] = [];
       const clipped: string[] = [];

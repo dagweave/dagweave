@@ -132,7 +132,7 @@ import { TRIGGER_TYPES, rankSteps } from "./triggerMeta";
 import { Inspector } from "./Inspector";
 import { clusterReport, uploadsRefused as clusterUploadsRefused } from "./clusterCapability";
 import type { Viewer } from "./runWords";
-import { TopBar, type SaveState } from "./TopBar";
+import { EditorBar, TopBar, type SaveState } from "./TopBar";
 import { YamlDrawer } from "./YamlDrawer";
 import { VerifyBanner } from "./VerifyBanner";
 import { ImpersonationBanner } from "./ImpersonationBanner";
@@ -2542,12 +2542,8 @@ export function FlowEditor({
     [workflowId],
   );
 
-  // Toggle the full-screen global Runs view (it fetches its own runs). The Runs
-  // button doubles as the way back to the editor.
-  const openRuns = useCallback(() => {
-    if (under.page === "runs") leave({ page: "editor" });
-    else navigate({ page: "runs" });
-  }, [under.page, leave, navigate]);
+  // The Runs tab: a page of its own, a peer of the editor and not an overlay with a way back.
+  const openRuns = useCallback(() => navigate({ page: "runs" }), [navigate]);
 
   // Keep a light poll of the same aggregate the Runs screen draws, so the button
   // can badge failures (including unattended webhook/cron fires) while you edit.
@@ -2860,6 +2856,26 @@ export function FlowEditor({
     const cluster = clusters.find((c) => c.id === t.connectorId)?.name ?? "your cluster";
     return t.namespace && t.namespace !== "argo" ? `${cluster} · ${t.namespace}` : cluster;
   }, [clusterRanking, clusters]);
+  const activeClusterId = useMemo(
+    () => clusterRanking?.[0]?.connectorId ?? clusters.find((c) => c.status === "online")?.id ?? null,
+    [clusterRanking, clusters],
+  );
+  // The header chip's switch: that cluster goes first, the rest of the ranking follows it.
+  const pickCluster = useCallback(
+    (id: string) => {
+      const c = clusters.find((x) => x.id === id);
+      if (!c) return;
+      const served = c.servedInstances?.[0];
+      const rest = clusterRanking ?? [];
+      const own = rest.find((t) => t.connectorId === id) ?? {
+        connectorId: id,
+        argoInstanceId: served?.argoInstanceId,
+        namespace: served?.namespace || "argo",
+      };
+      setClusterRanking([own, ...rest.filter((t) => t !== own)]);
+    },
+    [clusters, clusterRanking],
+  );
   useEffect(() => {
     if (workflowId) void runRanking();
     // Only a different workflow needs its ranking fetched; runRanking changes with the ranking itself.
@@ -3277,38 +3293,64 @@ export function FlowEditor({
 
   return (
     <div className="app">
-      {viewingRunId !== null && (
-        // First in the page, ahead of the top bar, so Tab reaches it before anything else.
-        <a
-          className="rp-skip"
-          href="#rp-content"
-          onClick={(e) => {
-            e.preventDefault();
-            document.getElementById("rp-content")?.focus();
-          }}
-        >
-          Skip to content
-        </a>
-      )}
+      {/* First in the page, ahead of the top bar, so Tab reaches it before anything else. */}
+      <a
+        className="rp-skip"
+        href={viewingRunId !== null ? "#rp-content" : "#main-content"}
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById(viewingRunId !== null ? "rp-content" : "main-content")?.focus();
+        }}
+      >
+        Skip to content
+      </a>
       <TopBar
+        page={under.page === "runs" || under.page === "triggers" ? under.page : null}
+        onNew={onNew}
+        onWorkflowsClick={() => setShowWorkflows(true)}
+        onImportClick={() => setShowImport(true)}
+        onTemplatesClick={() => setShowTemplates(true)}
+        onLibraryClick={() => setShowLibrary(true)}
+        onRunsClick={openRuns}
+        onTriggersClick={() => navigate({ page: "triggers" })}
+        onFailedRunsClick={() => navigate({ page: "runs", phase: "failed" })}
+        runsFailedCount={runsFailedCount}
+        runsFailedWindow={windowLabel(RUNS_WINDOW_DAYS)}
+        onRankClusters={() => setShowClusterRank(true)}
+        runWhere={runWhere}
+        clusters={clusters.map((c) => ({ id: c.id, name: c.name, status: c.status }))}
+        activeClusterId={activeClusterId}
+        onPickCluster={pickCluster}
+        onConnectorsClick={openClusters}
+        onAnalysisClick={() => navigate({ page: "analysis" })}
+        onResourcesClick={() => navigate({ page: "resources" })}
+        onGitIntegrationClick={() => setShowGitIntegration(true)}
+        onAuditClick={() => setShowAudit(true)}
+        onAdminClick={() => setShowAdmin(true)}
+        onSetupClick={() => setShowSetup(true)}
+        onTeamsClick={() => navigate({ page: "settings" })}
+        onSecurityClick={() => setShowSecurity(true)}
+        onApiTokensClick={() => setShowApiTokens(true)}
+        onHelpClick={() => setShowOnboarding(true)}
+        themeMode={themeMode}
+        onThemeChange={setThemeMode}
+        user={auth.mode === "authed" ? auth.user : null}
+        onLogout={auth.logout}
+      />
+      {/* The workflow's own controls sit under the global header, and only on the editor. */}
+      {view === "editor" && under.page !== "triggers" && (
+      <EditorBar
         tourRing={showOnboarding && tourStep === 3}
         name={name}
         onNameChange={setName}
         saveState={saveState}
         onRetrySave={() => void autosave()}
-        onNew={onNew}
         onCloseWorkflow={workflowId || hasCanvasContent ? onCloseWorkflow : undefined}
-        onWorkflowsClick={() => setShowWorkflows(true)}
-        onImportClick={() => setShowImport(true)}
-        onTemplatesClick={() => setShowTemplates(true)}
         onPublishTemplate={onPublishTemplate}
-        onLibraryClick={() => setShowLibrary(true)}
         onGetYaml={() => setShowYaml(true)}
         onSyncToGit={() => setShowPublish(true)}
         onRun={() => void startCanvasRun()}
         hideRun={workflowMissing || (viewingRunId !== null && missingRun === viewingRunId)}
-        onRankClusters={() => setShowClusterRank(true)}
-        runWhere={runWhere}
         machines={machines.map((m) => ({ id: m.id, name: m.name, online: m.status === "online" }))}
         onRunOnMachine={(id) => void startCanvasRun(id)}
         machineRunBlockedReason={machineRunBlockedReason}
@@ -3322,24 +3364,8 @@ export function FlowEditor({
         runBlockedReason={runBlockedReason}
         runInvalidReason={validityError}
         onWorkflowSettingsClick={openWorkflowSettings}
-        onConnectorsClick={openClusters}
-        onTriggersClick={() => navigate({ page: "triggers" })}
-        onAnalysisClick={() => navigate({ page: "analysis" })}
-        onResourcesClick={() => navigate({ page: "resources" })}
-        onGitIntegrationClick={() => setShowGitIntegration(true)}
-        onRunsClick={openRuns}
-        onFailedRunsClick={() => navigate({ page: "runs", phase: "failed" })}
-        runsFailedCount={runsFailedCount}
-        onWorkflowRunsClick={() => setExecutionsFor({ id: workflowId, name })}
+        onWorkflowRunsClick={() => navigate({ page: "runs", workflow: workflowId })}
         hasSavedWorkflow={!!workflowId}
-        runsFailedWindow={windowLabel(RUNS_WINDOW_DAYS)}
-        onAuditClick={() => setShowAudit(true)}
-        onAdminClick={() => setShowAdmin(true)}
-        onSetupClick={() => setShowSetup(true)}
-        onTeamsClick={() => navigate({ page: "settings" })}
-        onSecurityClick={() => setShowSecurity(true)}
-        onApiTokensClick={() => setShowApiTokens(true)}
-        onHelpClick={() => setShowOnboarding(true)}
         status={status}
         statusTitle={statusTitle}
         gitStatusText={linked ? gitModel.text : null}
@@ -3359,13 +3385,11 @@ export function FlowEditor({
             />
           ) : undefined
         }
-        onRunsPage={route.page === "runs"}
         onDismissStatus={() => setStatus(null)}
-        themeMode={themeMode}
-        onThemeChange={setThemeMode}
-        user={auth.mode === "authed" ? auth.user : null}
-        onLogout={auth.logout}
       />
+      )}
+      {/* Where the skip link lands: focus here, and the next Tab is the page itself. */}
+      <div id="main-content" tabIndex={-1} className="main-anchor" />
 
       {emailVerificationEnabled &&
         auth.mode === "authed" &&
@@ -3391,7 +3415,7 @@ export function FlowEditor({
               />
             }
           >
-            <AnalysisPage onClose={() => leave({ page: "editor" })} onOpenRun={openRun} />
+            <AnalysisPage onOpenRun={openRun} />
           </ErrorBoundary>
         ) : view === "runs" ? (
           <ErrorBoundary

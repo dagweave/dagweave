@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openHeaderItem } from "./support/header";
 
 // The name typed into the publish prompt; its sanitized form is the picker label.
 const TEMPLATE_NAME = "e2e my template";
@@ -41,10 +42,7 @@ test("publish a canvas as a reusable template, then reference it from My Templat
 
   // Publish via Workflow menu -> "Publish as template", leaving the first choice
   // so the template stays with the publisher's team.
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page
-    .getByRole("menuitem", { name: "Publish as WorkflowTemplate", exact: true })
-    .click();
+  await openHeaderItem(page, "Publish as WorkflowTemplate");
   const publish = page.locator(".confirm-dialog");
   // Each choice says who sees it; the marketplace one names the team alone, not the whole deployment.
   await expect(publish.getByRole("radio", { name: /^Only / })).toBeChecked();
@@ -100,19 +98,12 @@ test("a cluster template publishes as one and is referenced cluster-scoped", asy
   await pickItem(page, "Suspend").click();
   await expect(page.locator(".wf-node")).toHaveCount(1);
 
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: "Workflow settings", exact: true })
-    .click();
+  await openHeaderItem(page, "Workflow settings");
   const output = page.locator("#sec-output");
   await expect(output).toBeVisible();
   await output.locator("select").first().selectOption("ClusterWorkflowTemplate");
 
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page
-    .getByRole("menuitem", { name: "Publish as WorkflowTemplate", exact: true })
-    .click();
+  await openHeaderItem(page, "Publish as WorkflowTemplate");
   const publish = page.locator(".confirm-dialog");
   await publish.locator(".confirm-field").fill(CLUSTER_NAME);
   await publish.getByRole("button", { name: "Publish", exact: true }).click();
@@ -120,8 +111,7 @@ test("a cluster template publishes as one and is referenced cluster-scoped", asy
   await expect(page.locator(".status")).toContainText("Published");
 
   // Start over, so what follows references the published template and does not edit it.
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page.getByRole("menuitem", { name: "New", exact: true }).click();
+  await openHeaderItem(page, "New");
   const confirm = page.locator(".confirm-dialog");
   await confirm.getByRole("button", { name: "Start new", exact: true }).click();
   await expect(confirm).toHaveCount(0);
@@ -183,8 +173,7 @@ test("a template can be published for the team's members in their other teams", 
   await openBlank(page);
   await page.locator(".canvas-empty").getByRole("button", { name: "Add a step" }).click();
   await pickItem(page, "Suspend").click();
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page.getByRole("menuitem", { name: "Publish as WorkflowTemplate", exact: true }).click();
+  await openHeaderItem(page, "Publish as WorkflowTemplate");
   const publish = page.locator(".confirm-dialog");
   await expect(publish.getByRole("radio", { name: /^Only Acme/ })).toBeChecked();
   await publish.getByRole("radio", { name: /Acme's members, in their other teams too/ }).check();

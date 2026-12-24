@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openHeaderItem } from "./support/header";
 
 // Every panel App.tsx mounts needs a boundary like the run view's, or one bad
 // connectors reply blanks the editor as thoroughly as one bad diff would. What a
@@ -26,19 +27,11 @@ async function openBlank(page: Page) {
 }
 
 async function gearMenu(page: Page, label: string) {
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: label, exact: true })
-    .click();
+  await openHeaderItem(page, label);
 }
 
 async function wfMenu(page: Page, label: string) {
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: label, exact: true })
-    .click();
+  await openHeaderItem(page, label);
 }
 
 test("a panel that throws names itself, and the editor behind it stands", async ({ page }) => {

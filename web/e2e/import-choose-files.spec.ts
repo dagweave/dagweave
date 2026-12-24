@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openHeaderItem } from "./support/header";
 
 // Bulk import has two doors. app.spec.ts covers pasting a multi-document YAML;
 // this covers "Choose files...".
@@ -33,8 +34,7 @@ test("choosing files fills the list and imports them", async ({ page }) => {
     localStorage.removeItem("dagweave:draft:v1");
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page.getByRole("menuitem", { name: "Import" }).click();
+  await openHeaderItem(page, "Import");
   const modal = page.locator(".modal.code");
   await modal.getByRole("button", { name: "Save many as workflows" }).click();
 

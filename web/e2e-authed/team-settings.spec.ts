@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openHeaderItem } from "../e2e/support/header";
 import {
   addMember,
   asNewOwner,
@@ -18,7 +19,7 @@ test("a signed-in user is offered Team settings, which nothing could open before
   page,
 }) => {
   await asNewOwner(context, page, "Reachable");
-  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Account menu" }).click();
   await expect(
     page.locator(".tb-dropdown").getByRole("menuitem", { name: "Team settings", exact: true }),
   ).toBeVisible();
@@ -54,11 +55,7 @@ test("the panes an editor may not manage are not offered to one", async ({
   await switchTeam(context.request, teamId);
   await openEditor(page);
 
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: "Team settings", exact: true })
-    .click();
+  await openHeaderItem(page, "Team settings");
   await expect(page.locator(".team-panel")).toBeVisible();
   // People and Groups are everybody's, so their presence is what tells a missing
   // Notifications from a rail that never rendered.

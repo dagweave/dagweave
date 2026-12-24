@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { GIT, openLinked } from "./support/canvas-banners";
 import { VIEWPORTS, box, clickFit, expectFitted, intersects, nodeBoxes, openGrid, paneInfo, settled, viewportState } from "./support/canvas-draft";
+import { openHeaderItem } from "./support/header";
 
 // First run: the tour (a prompt over the top of the pane) and then the getting-started checklist
 // (beside the zoom controls). Neither may sit over the cards or the buttons they describe.
@@ -57,8 +58,7 @@ for (const size of VIEWPORTS) {
     await page.setViewportSize(size);
     // Opens the Git-linked workflow; the tour is then reopened from the Help item.
     await openLinked(page);
-    await page.getByRole("button", { name: "Settings" }).click();
-    await page.getByRole("menuitem", { name: "How Dagweave works" }).click();
+    await openHeaderItem(page, "How Dagweave works");
     await expect(page.locator(TOUR)).toBeVisible();
     await expect(page.locator(GIT)).toBeVisible();
     expect(intersects(await box(page, TOUR), await box(page, ".canvas-banners"))).toBe(false);

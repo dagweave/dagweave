@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { addMember, apiFetch, createTeam, freshEmail, signIn, signOut, signUp, switchTeam } from "./authed";
+import { openHeaderItem } from "../e2e/support/header";
 
 // The colleague's first session. no-unexpected-4xx.spec.ts does this for the
 // person who signed up; this does it for the person they invited.
@@ -18,9 +19,8 @@ const BY_DESIGN: Array<[string, string]> = [
 
 const CLICK = { timeout: 8000 };
 
-async function menu(page: Page, button: string, item: string) {
-  await page.getByRole("button", { name: button }).click(CLICK);
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: item, exact: true }).click(CLICK);
+async function menu(page: Page, _button: string, item: string) {
+  await openHeaderItem(page, item, CLICK);
   await page.waitForTimeout(700);
   // Skip the top bar's Close: it closes the workflow, not the panel.
   const close = page
@@ -85,8 +85,7 @@ test("an invited editor's first session asks for nothing the server refuses", as
 
   // Team settings, every pane offered to a member. An editor sees the team they
   // were added to, so the rail is not empty the way a solo account's is.
-  await page.getByRole("button", { name: "Settings" }).click(CLICK);
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Team settings", exact: true }).click(CLICK);
+  await openHeaderItem(page, "Team settings", CLICK);
   await expect(page.locator(".team-panel")).toBeVisible();
   // The panel is visible before its rail is populated, and allInnerTexts reads once
   // and does not retry the way an expect does. Reading straight after the panel

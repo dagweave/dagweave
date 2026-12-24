@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openHeaderItem } from "./support/header";
 
 // Attaching a device to a step: Argo 4.1's resourceClaims survive a round trip,
 // so the editor has to be able to set one. These drive the two controls that do
@@ -16,11 +17,7 @@ async function openBlank(page: Page) {
 }
 
 async function gearMenu(page: Page, label: string) {
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: label, exact: true })
-    .click();
+  await openHeaderItem(page, label);
 }
 
 async function openYaml(page: Page) {
@@ -42,11 +39,8 @@ async function yamlDoc(page: Page): Promise<string> {
 
 // The Import modal closes only once the decompile has landed on the canvas.
 async function importToCanvas(page: Page, yaml: string) {
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: "Import", exact: true })
-    .click();
+  await page.getByRole("button", { name: "New workflow" }).click();
+  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Import", exact: true }).click();
   const modal = page.locator(".modal.code");
   await expect(modal).toBeVisible();
   await modal.locator(".import-input").fill(yaml);

@@ -20,7 +20,7 @@ async function openBlank(page: Page) {
 }
 
 async function scopedRuns(page: Page) {
-  await page.getByRole("button", { name: "Workflow menu" }).click();
+  await page.getByRole("button", { name: "Workflow actions" }).click();
   return page
     .locator(".tb-dropdown")
     .getByRole("menuitem", { name: "Runs for this workflow" });
@@ -50,18 +50,14 @@ test("the editor reaches its own workflow's runs without the workflows list", as
 
   await (await scopedRuns(page)).click();
 
-  // The per-workflow modal named for this canvas, not the global destination.
-  const dialog = page.locator('.modal[role="dialog"][aria-label="Runs"]');
-  await expect(dialog).toBeVisible();
-  await expect(dialog.locator(".code-header h2")).toContainText(NAME);
-  await expect(page.locator(".exec-fullscreen")).toHaveCount(0);
-  // The editor is still underneath it, so nothing was navigated away from.
-  await expect(page.locator(".wf-node")).toHaveCount(1);
+  // The runs page filtered to this workflow: the same address the row menu opens.
+  await expect(page).toHaveURL(/\/runs\?workflow=/);
+  await expect(page.locator(".exec-fullscreen")).toBeVisible();
 
-  // Runs still means every workflow.
-  await dialog.getByRole("button", { name: "Close" }).click();
+  // The Runs tab still means every workflow.
   await page.locator(".tb-runs").click();
   await expect(page.locator(".exec-fullscreen")).toBeVisible();
+  await expect.poll(() => new URL(page.url()).search).toBe("");
 });
 
 test("an unsaved canvas offers the control and says why it is off", async ({ page }) => {

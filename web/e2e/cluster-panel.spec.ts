@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openHeaderItem } from "./support/header";
 
 // The Clusters panel lists what the team has. Adding one is a button away, and a
 // row's logs open under that row and close back to exactly what was there.
@@ -38,11 +39,7 @@ async function openClusters(page: Page, width: number, sources: unknown[] = []) 
   });
   await page.goto("/");
   // A phone gets no editor, but the gear and its Clusters entry are still there.
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: "Clusters", exact: true })
-    .click();
+  await openHeaderItem(page, "Clusters");
   const modal = page.locator(".modal.mid");
   await expect(modal.locator(".connector-item")).toHaveCount(CLUSTERS.length);
   // Machines load separately, and their empty state is a line taller than the loading text.

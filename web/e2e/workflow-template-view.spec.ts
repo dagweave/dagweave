@@ -37,8 +37,7 @@ async function save(page: Page, workflow: object): Promise<string> {
 async function openSaved(page: Page, workflow: object & { name: string }) {
   await save(page, workflow);
   await page.goto("/");
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Workflows", exact: true }).click();
+  await page.getByRole("button", { name: "Workflows", exact: true }).click();
   await page
     .locator(".ws-item")
     .filter({ hasText: workflow.name, hasNot: page.locator(".ws-item-tag") })
@@ -86,7 +85,7 @@ test.beforeEach(async ({ page }) => {
 test("a WorkflowTemplate in the registry list opens to show its steps", async ({ page }) => {
   const { name } = await publishTwoStepWft(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "Workflow menu" }).click();
+  await page.getByRole("button", { name: "New workflow" }).click();
   await page.locator(".tb-dropdown").getByRole("menuitem", { name: "WorkflowTemplates", exact: true }).click();
   await page
     .locator(".workspace-row")
@@ -178,7 +177,7 @@ test("a Workflow named after a template Dagweave doesn't have says so instead of
   await expect(viewer(page)).toContainText(
     `The WorkflowTemplate ${ir.name} lives on your cluster, and Dagweave doesn't have a copy of it, so it can't show its steps.`,
   );
-  await expect(viewer(page)).toContainText("use Import in the Workflow menu");
+  await expect(viewer(page)).toContainText("use Import in the New workflow menu");
   await expect(viewer(page).locator(".wf-node")).toHaveCount(0);
   await expect(viewer(page).locator(".react-flow")).toHaveCount(0);
   await shot(page, "wft-not-in-dagweave-no-cluster");
