@@ -90,7 +90,7 @@ test("a run is on screen without expanding a workflow", async ({ page }) => {
   await expect(rows).toHaveCount(2);
   // Newest first, and the workflow is a column rather than a row you open.
   await expect(rows.nth(0).locator(".exec-wf")).toHaveText("nightly-etl");
-  await expect(rows.nth(0).locator(".exec-id")).toHaveText("#aaaa");
+  await expect(rows.nth(0).locator(".exec-id")).toHaveText("#aaaa1111");
   await expect(rows.nth(1).locator(".exec-wf")).toHaveText("customer-export");
 
   // Nothing was expanded to get here, because there was nothing to expand.
@@ -235,9 +235,10 @@ test("a health row opens on the runs its filter counted, and on its workflow", a
   await expect.poll(() => drillPhase).toBe("failed");
 
   await page.locator(".wf-health-acts").getByRole("button", { name: "Runs for this workflow" }).click();
-  const own = page.getByRole("dialog", { name: "Runs" });
-  await expect(own).toContainText("nightly-etl");
-  await expect(own.getByRole("button", { name: "Open workflow" })).toBeVisible();
+  // It is the runs list filtered to that workflow, not a second dialog.
+  await expect(page).toHaveURL(/\/runs\?workflow=etl/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".exec-filter-chip")).toContainText("nightly-etl");
 });
 
 // A machine's row in Clusters links here, and the list says whose runs these are.

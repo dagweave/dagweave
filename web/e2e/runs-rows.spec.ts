@@ -60,6 +60,8 @@ type Stub = {
   runs: Row[];
   workflows?: Row[];
   retry?: (route: Route) => Promise<void> | void;
+  // Holds the runs request until this settles, to look at the list while it loads.
+  hold?: Promise<void>;
 };
 
 async function open(page: Page, stub: Stub, url = "/runs") {
@@ -70,6 +72,7 @@ async function open(page: Page, stub: Stub, url = "/runs") {
       const u = new URL(route.request().url());
       if (u.pathname === "/api/runs") {
         state.asked.push(u.searchParams);
+        if (stub.hold) await stub.hold;
         return route.fulfill({ json: state.runs });
       }
       if (u.pathname === "/api/metrics/workflows") {
@@ -129,7 +132,7 @@ test("Retry shows it is working, then where it went, and cannot be sent twice", 
   await expect(button).toHaveText(/Retrying/);
   await button.click({ force: true });
   release();
-  const done = rows(page).first().getByRole("link", { name: /^Retried: #fail$/ });
+  const done = rows(page).first().getByRole("link", { name: /^Retried: #fail1111$/ });
   await expect(done).toHaveAttribute("href", "/runs/fail1111");
   await expect(page.getByRole("status")).toContainText("ci-example");
   expect(state.retries).toEqual(["fail1111"]);
@@ -223,10 +226,10 @@ test("the workflow, search and sort narrow and order what is loaded", async ({ p
   await expect(took).toHaveAttribute("aria-sort", "none");
   await took.getByRole("button").click();
   await expect(took).toHaveAttribute("aria-sort", "descending");
-  await expect(rows(page).first().locator(".exec-id")).toHaveText("#bbbb");
+  await expect(rows(page).first().locator(".exec-id")).toHaveText("#bbbb2222");
   await took.getByRole("button").click();
   await expect(took).toHaveAttribute("aria-sort", "ascending");
-  await expect(rows(page).first().locator(".exec-id")).toHaveText("#aaaa");
+  await expect(rows(page).first().locator(".exec-id")).toHaveText("#aaaa1111");
   await took.getByRole("button").click();
   await expect(took).toHaveAttribute("aria-sort", "none");
 });
@@ -266,6 +269,89 @@ test("By workflow is in the address, so a reload and a shared link open it", asy
   await expect(page).toHaveURL(/group=workflow/);
   await page.reload();
   await expect(page.locator(".wf-health-row")).toHaveCount(1);
+});
+
+test("two failed runs of one workflow differ by their 8-character ids", async ({ page }) => {
+  await open(page, {
+    runs: [
+      run({ ...FAILED, id: "ab12cd34-0000" }),
+      run({ ...FAILED, id: "ab12ef56-0000" }),
+    ],
+  });
+  await expect(rows(page).first().locator(".exec-id")).toHaveText("#ab12cd34");
+  await expect(rows(page).nth(1).locator(".exec-id")).toHaveText("#ab12ef56");
+  await expect(rows(page).first().locator(".exec-id")).toHaveAttribute("title", /ab12cd34-0000/);
+});
+
+test("the period and the other filters are in the address and survive a reload", async ({ page }) => {
+  const state = await open(page, { runs: [FAILED] });
+  await page.getByRole("button", { name: "7d", exact: true }).click();
+  await expect(page).toHaveURL(/range=7d/);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "7d", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "30d", exact: true })).toHaveAttribute("aria-pressed", "false");
+
+  await page.getByLabel("Search runs").fill("exit");
+  await expect(page).toHaveURL(/q=exit/);
+  await page.getByRole("button", { name: /^Filters/ }).click();
+  await page.getByLabel("Namespace").fill("ci");
+  await page.getByLabel("Argo name").fill("build-");
+  await page.getByLabel("Show test runs").check();
+  await expect(page).toHaveURL(/namespace=ci/);
+  await expect(page).toHaveURL(/name=build-/);
+  await expect(page).toHaveURL(/test=1/);
+
+  // A shared link opens the same list: the drawer is open with its three values, the search and the period are set.
+  await page.reload();
+  await expect(page.getByLabel("Search runs")).toHaveValue("exit");
+  await expect(page.getByLabel("Namespace")).toHaveValue("ci");
+  await expect(page.getByLabel("Argo name")).toHaveValue("build-");
+  await expect(page.getByLabel("Show test runs")).toBeChecked();
+  await expect(page.getByRole("button", { name: "7d", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => state.asked.at(-1)?.get("namespace")).toBe("ci");
+  await expect.poll(() => state.asked.at(-1)?.get("namePrefix")).toBe("build-");
+
+  // Clear filters drops them from the address but keeps the period.
+  await page.getByLabel("Search runs").fill("zzz-nothing");
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page).toHaveURL(/\/runs\?range=7d$/);
+});
+
+test("keyboard focus stays on the row's control when Retry becomes Retried", async ({ page }) => {
+  await open(page, { runs: [FAILED] });
+  const button = rows(page).first().getByRole("button", { name: /^Retry ci-example/ });
+  await button.focus();
+  await page.keyboard.press("Enter");
+  const done = rows(page).first().getByRole("link", { name: /^Retried:/ });
+  await expect(done).toBeFocused();
+});
+
+test("the list shows a skeleton and says it is busy while it loads", async ({ page }) => {
+  let release: () => void = () => {};
+  const hold = new Promise<void>((r) => (release = r));
+  const opened = open(page, { runs: [FAILED], hold });
+  const table = page.getByRole("table", { name: "Runs" });
+  await expect(table).toHaveAttribute("aria-busy", "true");
+  await expect(page.locator(".runs-skel").first()).toBeVisible();
+  release();
+  await opened;
+  await expect(rows(page)).toHaveCount(1);
+  await expect(table).not.toHaveAttribute("aria-busy", "true");
+  await expect(page.locator(".runs-skel")).toHaveCount(0);
+});
+
+test("Runs for this workflow goes to the list filtered to it, not to a dialog", async ({ page }) => {
+  await open(
+    page,
+    { runs: [FAILED], workflows: [health("ci-example", { total: 3, succeeded: 2, failed: 1 })] },
+    "/runs?group=workflow",
+  );
+  await page.locator(".wf-health-row").click();
+  await page.locator(".wf-health-acts").getByRole("button", { name: "Runs for this workflow" }).click();
+  await expect(page).toHaveURL(/\/runs\?workflow=ci-example$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".exec-filter-chip")).toContainText("ci-example");
+  await expect(rows(page)).toHaveCount(1);
 });
 
 for (const [width, height] of [

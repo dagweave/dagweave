@@ -244,3 +244,21 @@
     display: none;
   }
 }
+
+/* The list while it loads: grey rows where the runs will be, so the table never reads as empty. */
+.exec-table .runs-skel {
+  height: 44px;
+  border-bottom: 1px solid var(--border, #e5e7eb);
+  background: linear-gradient(90deg, transparent, rgba(128, 128, 128, 0.12), transparent) 0 0 / 200% 100%;
+  animation: runs-skel 1.4s linear infinite;
+}
+@keyframes runs-skel {
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .exec-table .runs-skel {
+    animation: none;
+  }
+}
