@@ -22,6 +22,10 @@
             pkgs.shellcheck
             # The release chart script and its test package and render the chart.
             pkgs.kubernetes-helm
+            # make demo: a local cluster to run the stack on.
+            pkgs.k3d
+            pkgs.kubectl
+            pkgs.openssl
             pkgs.buf
             pkgs.protoc-gen-go
             pkgs.protoc-gen-connect-go

@@ -2,6 +2,8 @@
 # use "nix develop --command make <target>" or "direnv exec . make <target>".
 
 # At file scope so that it also refuses a single target such as "make test".
+# make help is the one target that needs no tools, so it runs anywhere.
+ifneq ($(MAKECMDGOALS),help)
 ifeq ($(IN_NIX_SHELL)$(DAGWEAVE_CI_IMAGE),)
 define NOT_IN_DEV_SHELL
 
@@ -15,8 +17,9 @@ A CI job that runs in a pinned image instead sets DAGWEAVE_CI_IMAGE to that imag
 endef
 $(error $(NOT_IN_DEV_SHELL))
 endif
+endif
 
-.PHONY: check check-shell check-go check-web all preflight test integration-test build tidy fmt fmt-check vet \
+.PHONY: help demo demo-down check check-shell check-go check-web all preflight test integration-test build tidy fmt fmt-check vet \
 	shellcheck flake-check editor-split web-build lint e2e e2e-authed e2e-verify e2e-closed e2e-api e2e-dev e2e-pdf \
 	scale loadtest security security-go security-web smoke proto-drift recipe-drift straight-quotes \
 	space-before-comma prose-dash failopen failopen-baseline script-tests catalog-drift catalog-site catalog-pack sync-catalog catalog/bundle.json
@@ -25,8 +28,20 @@ CHECK_SHELL = shellcheck script-tests
 CHECK_GO = fmt-check vet failopen straight-quotes space-before-comma prose-dash test
 CHECK_WEB = web-build lint
 
+# Lists the targets that carry a "##" comment.
+help:
+	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/^([a-zA-Z_-]+):.*## (.*)/  \1\t\2/' | expand -t 14
+
+# A local k3d cluster with Argo Workflows, dagweave built from this checkout and a
+# week of seeded history. Needs docker. See scripts/demo.sh.
+demo: ## Run dagweave on a local k3d cluster with seeded runs and logs. Needs docker.
+	./scripts/demo.sh up
+
+demo-down: ## Remove the cluster make demo created.
+	./scripts/demo.sh down
+
 # The fast gate: formatting, vet, Go tests, the web build and lint. No browser.
-check: flake-check editor-split $(CHECK_SHELL) $(CHECK_GO) $(CHECK_WEB)
+check: flake-check editor-split $(CHECK_SHELL) $(CHECK_GO) $(CHECK_WEB) ## The fast gate: format, vet, Go tests, web build and lint. No browser.
 check-shell: $(CHECK_SHELL)
 check-go: $(CHECK_GO)
 check-web: $(CHECK_WEB)
@@ -35,7 +50,7 @@ check-web: $(CHECK_WEB)
 all: check e2e
 
 # Run this before opening a pull request. integration-test needs docker.
-preflight: check e2e integration-test security
+preflight: check e2e integration-test security ## Everything to run before opening a pull request.
 
 # govulncheck and npm audit --audit-level=high. Separate from check because new
 # advisories fail it without any change here. See SECURITY.md.
@@ -50,10 +65,10 @@ security-web:
 
 # Brings compose.yaml up and checks the README quickstart serves the app. Needs
 # docker and the host's ports 8080 and 5173.
-smoke: catalog/bundle.json
+smoke: catalog/bundle.json ## docker compose up, curl the quickstart, tear down.
 	./scripts/smoke-compose.sh
 
-test: catalog/bundle.json
+test: catalog/bundle.json ## go test ./...
 	go test ./...
 
 # The Postgres and OpenFGA suites. Needs docker, and fails rather than skips without it.
@@ -162,7 +177,7 @@ lint: | web/node_modules
 CHROMIUM = $${CHROMIUM_BIN:-$$(nix build --no-link --print-out-paths nixpkgs\#chromium)/bin/chromium}
 FONTS = $${FONTCONFIG_FILE:-$$(../scripts/e2e-fonts.sh)}
 
-e2e: e2e-authed e2e-verify e2e-closed
+e2e: e2e-authed e2e-verify e2e-closed ## Playwright against a production build and the Go API.
 	./scripts/free-e2e-ports.sh
 	cd web && CHROMIUM_BIN="$(CHROMIUM)" FONTCONFIG_FILE="$(FONTS)" npm run e2e
 
