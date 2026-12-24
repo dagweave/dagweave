@@ -91,7 +91,7 @@ vet: catalog/bundle.json
 # A clone of dagweave/connector next to this one, and the connector commit
 # proto/dagweave was copied from. Move CONNECTOR_REF in the commit that copies.
 CONNECTOR_DIR ?= $(dir $(shell git rev-parse --git-common-dir 2>/dev/null))../connector
-CONNECTOR_REF ?= 9413f50768721d76dacc5a25295965a38fc4b56f
+CONNECTOR_REF ?= de33767721ed499974ab72e752f6537a06967481
 
 # The connector owns proto/dagweave/**, and the copy here must match it byte for
 # byte. See proto/README.md.
