@@ -255,3 +255,34 @@ Reviewer: the same independent reviewer. Method: one headless Chromium 159 (Play
 | L3 Git chip | **Needs changes.** The Conflict reason, the tooltip and chip Esc are fixed, but the popover itself is not right. (1) Anchor the popover under its chip. In both sizes the chip is at x 422 to 662 and the popover opens at x 12 to 342, at the far left under the breadcrumb, 410px from the button that opened it (see `gitopen-1280` behaviour in workflow-editor-git-*.html; the popover is placed by app.css, not by the chip). Draw it with its left edge on the chip's left edge and in the same place in all 8 files. (2) Put the popover where Tab reaches it. Tab from the open chip goes to "Last run failed 12m ago", then YAML, then Test, so Push, Pull, See changes and Unlink are out of the keyboard path. Place it directly after the chip in the DOM, or move focus to its first button on open and return it on Esc. (3) Close on a click outside. A click on the canvas leaves it open with aria-expanded true; only Esc closes it. (4) Fix the long-name fixture: workflow-editor-git-long.html shows the chip "acme-platform/data-pipelines · feature/DAG-1234-add-nightly-compaction" but its popover says "acme/flows · ci/ci-example.yaml · main at c1f00db". The popover must carry the same repo and branch as the chip and tooltip, with the full branch name in a title or wrapped. (5) Unlink confirm (workflow-editor-git-unlink-confirm.html): the alertdialog has no aria-modal, focus stays on the page (not on Cancel), and Esc does not close it. Put initial focus on Cancel, close on Esc and return focus to the Unlink button, as R36 says. |
 
 R items not met: none. Partly met after this check: R37 (popover placement, keyboard path and outside click) and R36 (focus and Esc in the confirm). Everything else in L1 and L3 is met.
+
+## Re-check of 652e77a8
+
+Reviewer: the same independent reviewer. Method: one headless Chromium 159 (nix build, Playwright, `--no-sandbox`), one browser at a time, at 1280x720 and 1440x900, over all 8 editor pages (workflow-editor.html and the 7 workflow-editor-git-*.html files). I did not use tools/prove-prototypes.mjs. I drove the pages with my own probes (not committed): bounding boxes of chip and popover, real Tab and Shift+Tab presses, real mouse clicks outside, Esc with focus on the chip and inside the popover, and screenshots of the long-name page.
+
+### The five L3 problems
+
+| Problem | Result |
+|---|---|
+| 1. Popover anchored under its chip | Met. On all 8 files at both sizes the popover's left edge equals the chip's left edge (e.g. chip x 422, popover x 422; conflict 314/314; unlinked 251/251) and it opens 4px below the chip. It never overflows the viewport and the page does not scroll sideways. |
+| 2. Popover in the Tab path | Met. Tab from the chip goes Push (or Retry push), Pull, See changes, Unlink..., then on to "Last run failed". Shift+Tab from the first popover button returns to the chip. Unlinked: chip, then "Link to a Git repo...". |
+| 3. Click outside closes | Met. A click on the canvas closes it and sets aria-expanded false on all 8 files. A click inside the popover keeps it open; a click on the chip toggles it. |
+| 4. Long-name fixture | Met. The chip is clipped with an ellipsis, its tooltip and the popover both carry "acme-platform/data-pipelines" and the full branch "feature/DAG-1234-add-nightly-compaction", wrapped over three lines in the popover. Screenshot checked. |
+| 5. Unlink confirm | Mostly met. role alertdialog, aria-modal true, aria-label "Unlink from Git", initial focus on Cancel (also on page load), Tab and Shift+Tab cycle between Unlink and Cancel only once focus is inside, Esc closes the confirm only (the popover stays open) and focus returns to "Unlink...". See nits 1 and 2. |
+
+R36 and R37: met for the chip, the popover and the confirm. Chip Esc from the chip and from inside the popover both put focus back on the chip.
+
+### Nits for the build (none needs a redraw)
+
+1. The confirm says aria-modal true but is not modal. With it open, Tab from the chip still reaches Push, Pull, See changes and Unlink... behind it, and the confirm is last in the order. Either make the rest of the popover inert while the confirm is open, or drop aria-modal and keep the focus loop. Also add aria-describedby pointing at the confirm's sentence so a screen reader reads what Unlink does.
+2. Close the popover with the confirm open (click outside) and reopen it: the confirm is still showing, aria-expanded on "Unlink..." is still true, and focus is on the chip, not Cancel. Closing the popover should also dismiss the confirm.
+3. Tabbing out of the last popover button leaves the popover open over the canvas while focus is on "Last run failed". Close it when focus leaves the popover and the chip.
+4. The Unlink button in the confirm does nothing in the prototype (the confirm stays). Fine for a prototype; the build must unlink and show the Not linked chip.
+
+### Verdict per lane
+
+| Lane | Verdict |
+|---|---|
+| L3 Git chip | **Signed off.** All five problems from the previous check are fixed and shown working. Fix nits 1 to 3 in the build. |
+
+R items not met: none.
