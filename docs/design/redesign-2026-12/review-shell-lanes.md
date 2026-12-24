@@ -271,4 +271,4 @@ Before any of these lanes is built:
 
 ## Re-check
 
-Pending. The design lead's revisions will be checked against H1 to H14, S1 to S14, W1 to W11, E1 to E14, F1 to F8, T1 to T9 and X1 to X4, and signed off here once every item is met or answered with a reason.
+Pending. Correction: the commit message of the first push said 87 findings; the count is 74 (H14, S14, W11, E14, F8, T9, X4). The designer's revisions will be checked against H1 to H14, S1 to S14, W1 to W11, E1 to E14, F1 to F8, T1 to T9 and X1 to X4, and signed off here once every item is met or answered with a reason.
