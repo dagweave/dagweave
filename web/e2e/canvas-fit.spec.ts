@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { GIT, expectStacked, openLinked, startRun } from "./support/canvas-banners";
+import { expectStacked, openLinked, startRun } from "./support/canvas-banners";
 import {
   VIEWPORTS,
   box,
@@ -130,6 +130,9 @@ test("the notice stack height is 0 with no banner and the column's bottom with o
   });
   const { id } = (await res.json()) as { id: string };
   await openLinked(page, { image: "alpine:3.20" }, {}, { id, name });
+  // The Git chip lives in the header, so it adds nothing to the stack over the canvas.
+  expect((await paneInfo(page)).notice).toBe(0);
+  await startRun(page, id, "SUCCEEDED");
   const col = await box(page, ".canvas-banners");
   const info = await paneInfo(page);
   close(info.notice, col.y + col.height - info.box.y, 1);
@@ -150,12 +153,12 @@ async function bigWorkflow(page: Page, config: Record<string, unknown>) {
   return { id: ((await res.json()) as { id: string }).id, name };
 }
 
-test("a banner and a running run push the fit down, and dismissing it refits", async ({ page }) => {
+test("a finished run rail pushes the fit down, and closing it refits", async ({ page }) => {
   await page.setViewportSize(VIEWPORTS[1]);
   const wf = await bigWorkflow(page, { image: "alpine:3.20" });
   await openLinked(page, { image: "alpine:3.20" }, {}, wf);
-  await startRun(page, wf.id, "RUNNING");
-  await expectStacked(page, [GIT, ".canvas-run-rail"]);
+  await startRun(page, wf.id, "SUCCEEDED");
+  await expectStacked(page, [".canvas-run-rail"]);
   await settled(page);
   const col = await box(page, ".canvas-banners");
   const info = await paneInfo(page);
@@ -163,8 +166,8 @@ test("a banner and a running run push the fit down, and dismissing it refits", a
   for (const n of await nodeBoxes(page)) expect(intersects(n, col)).toBe(false);
   await expectFitted(page);
   const before = await viewportState(page);
-  await page.locator(".git-link-dismiss").click();
-  await expect(page.locator(GIT)).toHaveCount(0);
+  await page.getByRole("button", { name: "Close run view" }).click();
+  await expect(page.locator(".canvas-run-rail")).toHaveCount(0);
   // A height-limited fit keeps y at the top padding and changes the scale instead.
   await expect.poll(async () => { const v = await viewportState(page); return `${v.x}/${v.y}/${v.scale}`; }).not.toBe(`${before.x}/${before.y}/${before.scale}`);
   await settled(page);

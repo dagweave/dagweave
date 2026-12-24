@@ -122,5 +122,29 @@ export async function expectStacked(page: Page, selectors: string[]) {
   }
 }
 
+// The Git chip's popover, opened if it is closed. Focus leaving the chip closes it, so a test that
+// typed elsewhere calls this again.
+export async function openGitPopover(page: Page) {
+  const chip = page.getByTestId("git-link-chip");
+  if ((await chip.getAttribute("aria-expanded")) !== "true") await chip.click();
+  const pop = page.getByRole("dialog", { name: "Git status" });
+  await expect(pop).toBeVisible();
+  return pop;
+}
+
 export const GIT = '[data-testid="git-link"]';
+
+// The Git chip is in the header, above the canvas, so what stacks over the canvas must also stay clear of it.
+export async function expectStackedUnderChip(page: Page, selectors: string[]) {
+  await expectStacked(page, selectors);
+  const chip = await page.locator(GIT).boundingBox();
+  expect(chip).not.toBeNull();
+  const wrap = (await page.locator(".canvas-wrap").boundingBox())!;
+  expect(chip!.y + chip!.height, "the chip is above the canvas").toBeLessThanOrEqual(wrap.y + 0.5);
+  for (const sel of selectors) {
+    const b = (await page.locator(sel).first().boundingBox())!;
+    const overlap = chip!.x < b.x + b.width && b.x < chip!.x + chip!.width && chip!.y < b.y + b.height && b.y < chip!.y + chip!.height;
+    expect(overlap, `the chip overlaps ${sel}`).toBe(false);
+  }
+}
 export const RAIL = ".canvas-run-rail";

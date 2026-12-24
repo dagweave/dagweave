@@ -137,8 +137,8 @@ import { YamlDrawer } from "./YamlDrawer";
 import { VerifyBanner } from "./VerifyBanner";
 import { ImpersonationBanner } from "./ImpersonationBanner";
 import { PublishModal } from "./PublishModal";
-import { GitLinkBanner } from "./GitLinkBanner";
-import { shortSha } from "./gitLink";
+import { GitChip } from "./GitChip";
+import { gitChipModel, shortSha } from "./gitLink";
 import { GitIntegrationModal } from "./GitIntegrationModal";
 import { ConnectorsModal } from "./ConnectorsModal";
 import { ClusterRankModal } from "./ClusterRankModal";
@@ -717,6 +717,10 @@ export function FlowEditor({
   // The document the last pull request carried, so the banner knows the canvas is already in it.
   const gitPushedRef = useRef<string | null>(null);
   const [gitPushed, setGitPushed] = useState(false);
+  // Why the last push failed, until one works or the file is reloaded.
+  const [gitPushError, setGitPushError] = useState<string | null>(null);
+  // The workflow whose Git link has been looked up, so "Not linked" never flashes before a link arrives.
+  const [gitLookedUp, setGitLookedUp] = useState("");
   // The id in the URL (or a stale link) names a workflow the API has no row for.
   const [workflowMissing, setWorkflowMissing] = useState(false);
   // The open call failed for a reason other than "no such workflow".
@@ -812,6 +816,7 @@ export function FlowEditor({
             let link = await api.workflowGitLink(id).catch(() => null);
             if (link) link = await api.syncWorkflowGitLink(id).catch(() => link);
             if (alive && link) adoptGitLink(link);
+            if (alive) setGitLookedUp(id);
           })();
         }
       } catch (e) {
@@ -2023,6 +2028,7 @@ export function FlowEditor({
         const c = await api.createWorkflow(ir);
         workflowIdRef.current = c.id;
         setWorkflowId(c.id);
+        setGitLookedUp(c.id);
         noteServerCopy({ id: c.id, version: c.version, workflowId: "" });
       };
       if (id) {
@@ -2115,6 +2121,8 @@ export function FlowEditor({
         const { nodes: n, edges: ed } = fromIR(ir, typesMap, catalogMap);
         gitLinkedRef.current = !!link;
         setGitLink(link);
+        setGitLookedUp(id);
+        setGitPushError(null);
         setGitOpenedHash(link?.contentHash ?? "");
         setGitEdited(false);
         gitPushedRef.current = null;
@@ -2429,10 +2437,12 @@ export function FlowEditor({
             setGitPushed(true);
             refreshLink();
           }
+          setGitPushError(null);
           return url;
         } catch (e) {
           // The server re-read the file before refusing, so show the newer one now and not at the next poll.
           if (e instanceof GateError && e.code === "git_changed") refreshLink();
+          else setGitPushError(e instanceof Error ? e.message : String(e));
           throw e;
         }
       }
@@ -2464,19 +2474,17 @@ export function FlowEditor({
     };
   }, [workflowId, name, params, settings, kind, cron, generateName, carried]);
 
-  const onUnlinkGit = useCallback(() => {
+  // The chip asks first, so this only does it. A refusal throws back to the chip's confirm.
+  const onUnlinkGit = useCallback(async () => {
     if (!linked) return;
-    setConfirming({
-      title: "Unlink from Git?",
-      body: "The workflow stays here and you can edit it again, but it stops following the file in Git.",
-      action: "Unlink",
-      run: async () => {
-        await api.unlinkWorkflowGit(linked.workflowId);
-        setGitLink(null);
-        flashStatus("Unlinked.");
-      },
-    });
+    await api.unlinkWorkflowGit(linked.workflowId);
+    gitLinkedRef.current = false;
+    setGitLink(null);
+    setGitPushError(null);
+    flashStatus("Unlinked.");
   }, [linked, flashStatus]);
+  const gitModel = gitChipModel({ link: linked, openedHash: gitOpenedHash, edited: gitEdited, pushed: gitPushed, pushError: gitPushError });
+  const showGitChip = !!workflowId && !workflowMissing && (!!linked || gitLookedUp === workflowId);
 
   // Git moves on without us; check for a newer file now and then while it is open.
   const linkedId = linked?.workflowId;
@@ -3321,6 +3329,23 @@ export function FlowEditor({
         onHelpClick={() => setShowOnboarding(true)}
         status={status}
         statusTitle={statusTitle}
+        gitStatusText={linked ? gitModel.text : null}
+        gitChip={
+          showGitChip ? (
+            <GitChip
+              link={linked}
+              model={gitModel}
+              openedHash={gitOpenedHash}
+              edited={gitEdited}
+              pushed={gitPushed}
+              pushError={gitPushError}
+              onPush={() => setShowPublish(true)}
+              onPull={() => (linked ? onLoad(linked.workflowId) : undefined)}
+              onUnlink={onUnlinkGit}
+              loadChanges={loadGitChanges}
+            />
+          ) : undefined
+        }
         onRunsPage={route.page === "runs"}
         onDismissStatus={() => setStatus(null)}
         themeMode={themeMode}
@@ -3853,19 +3878,6 @@ export function FlowEditor({
                 }
               />
               </ErrorBoundary>
-            )}
-
-            {linked && (
-              <GitLinkBanner
-                link={linked}
-                openedHash={gitOpenedHash}
-                edited={gitEdited}
-                onReload={() => void onLoad(linked.workflowId)}
-                onPush={() => setShowPublish(true)}
-                onUnlink={onUnlinkGit}
-                pushed={gitPushed}
-                loadChanges={loadGitChanges}
-              />
             )}
 
 

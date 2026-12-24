@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { AuthUser } from "./api";
 import { ThemeToggle } from "./ThemeToggle";
 import { Logo } from "./Logo";
@@ -103,6 +103,9 @@ type Props = {
   onHelpClick: () => void;
 
   status: string | null;
+  // The Git chip and the sentence that stands in for the autosave label beside the name.
+  gitChip?: ReactNode;
+  gitStatusText?: string | null;
   onDismissStatus: () => void;
   // The whole message when `status` shows a shortened one.
   statusTitle?: string | null;
@@ -175,6 +178,8 @@ export function TopBar({
   onApiTokensClick,
   onHelpClick,
   status,
+  gitChip,
+  gitStatusText,
   onDismissStatus,
   statusTitle,
   themeMode,
@@ -311,8 +316,9 @@ export function TopBar({
     (a) => a !== primary && (a !== "deploy" || isCron),
   );
 
-  const saveLabel =
-    saveState === "saving"
+  const saveLabel = gitStatusText
+    ? gitStatusText
+    : saveState === "saving"
       ? "Saving…"
       : saveState === "saved"
         ? "Saved"
@@ -381,6 +387,7 @@ export function TopBar({
       <span className="tb-name">
         <input
           className="name-input"
+          title={name}
           value={name}
           placeholder="Workflow name"
           onChange={(e) => onNameChange(e.target.value)}
@@ -401,17 +408,19 @@ export function TopBar({
         )}
         {saveLabel && (
           <span
-            className={`tb-save tb-save-${saveState}`}
+            className={`tb-save tb-save-${gitStatusText ? "saved tb-save-git" : saveState}`}
             aria-live="polite"
             title={
-              saveState === "blocked"
+              gitStatusText
+                ? gitStatusText
+                : saveState === "blocked"
                 ? "Verify your email to keep saving. Until then you can save one workflow of up to ten steps."
                 : undefined
             }
           >
             <span className="tb-save-dot" />
             {saveLabel}
-            {saveState === "error" && (
+            {saveState === "error" && !gitStatusText && (
               <button type="button" className="link-button" onClick={onRetrySave}>
                 Retry
               </button>
@@ -419,6 +428,8 @@ export function TopBar({
           </span>
         )}
       </span>
+
+      {gitChip}
 
       <span className="topbar-spacer" />
       {status && (
