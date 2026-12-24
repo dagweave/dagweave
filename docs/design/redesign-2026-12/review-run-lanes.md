@@ -514,3 +514,41 @@ Reviewer: the same independent reviewer. Build: dagweave PR 38 at 78f6092f (jj w
 ### Not covered
 
 No real API, no e2e or unit suites, no re-probe of 1440 light, no screen reader. Items 2 to 5 and 7 were checked in light at 1280 (and 390 in both themes); dark at 1440 was checked for the runs list only.
+
+
+## Re-check of 30bdd1f7
+
+Reviewer: the same independent reviewer. Build: dagweave PR 38 at 30bdd1f7 (jj workspace l1-run-page, @- is 30bdd1f7). Same method and stubs as the earlier checks, 1280x720 in light for the probes, with the 390px and dark runs repeated for the spot-checks. Screenshots are in docs/design/redesign-2026-12/review-shots/pr38-recheck2/.
+
+**Verdict: pass.** Both must-fix items are fixed, the two should-fix items are fixed, and the five spot-checked items still hold. One nit below, not blocking.
+
+### Must-fix from the last check
+
+| # | Item | Result | Evidence |
+|---|---|---|---|
+| A | Pause banner counts new lines | Fixed. On a running step with Follow on, scrolling up shows "Paused: you scrolled up. 0 new lines.", then "50 new lines" after 50 more were appended and loaded; in the finish probe it read "40 new lines". Jump to latest goes to the last row (290). | docs/design/redesign-2026-12/review-shots/pr38-recheck2/running-paused-banner-light-1280.png |
+| B | Status line count stays current | Fixed. While following it reads "Opened at the end of the log, 240 lines.", then 260, then 300 as the log grows, "290 lines" while paused, "Jumped to the latest line, 290 lines." after Jump to latest, and "The step finished. 301 lines." when the step ends. | same screenshot |
+
+### Also checked
+
+- **Retry from <name>.** Fixed. The visible text is the name: "Retry from build-image", with no separate aria-label, so label and name match.
+- **Attempt naming.** Fixed. The list says "build, attempt 1 of 3", the log region is "Log of build, attempt 1 of 3", the strip says "build, attempt 1 of 3 failed", and the retry buttons are "Retry from build, attempt 1 of 3" and "... 2 of 3". The group header is "build, 3 attempts, 2 failed", and the top button now reads "Retry failed steps" (no attempt count). (docs/design/redesign-2026-12/review-shots/pr38-recheck2/attempts-light-1280.png)
+
+### Spot-checks that still pass
+
+| Item | Result |
+|---|---|
+| #L deep link | /runs/a3f9c2d1e5b7?step=n2#L250 opens on line 250, marked current, "Opened at line 250 of 4,312." |
+| ANSI | Spans ansi-fg-31, ansi-fg-32, ansi-bold; no escape characters in the text. |
+| Run load error and loading | "Could not load this run." with Retry and "Reason: boom"; loading is a skeleton with aria-busy. |
+| Row tab stops | Line-number buttons are tabindex -1; Tab leaves the pane after "Load earlier". |
+| 390px | Desktop sentence shown, steps and log kept, scrollWidth 390, light and dark. |
+| Status after search | "No matches in the whole log.", then "Showing lines 4,095 to 4,312 of 4,312." after clearing, 111 matches and 11 marks for "batch 25", minimap and errors-only texts as before. |
+
+### Nit, not blocking
+
+With the fixture where the last attempt succeeds, the strip for the selected failed attempt reads "build, attempt 1 of 3 failed Retry is off: nothing failed." in one block: the second sentence is about the run-level button and contradicts the first when read together. A fixture of mine has the run Failed with no failed final step, which a real run would not, so it may not occur; if it can, name what the Retry-failed-steps state covers ("no step is failed now").
+
+### Not covered
+
+No real API, no e2e or unit suites, no screen reader, and the dark theme only for 390px.
