@@ -138,6 +138,8 @@ button.tb-runs-badge {
   color: var(--text-muted);
   font-size: var(--fs-sm);
   min-width: 0;
+  /* A flash gives up room before the workflow name does: the name is what the person is editing. */
+  flex-shrink: 20;
 }
 
 .status-text {
@@ -817,7 +819,8 @@ button.tb-runs-badge {
 .git-wrap {
   position: relative;
   display: flex;
-  min-width: 0;
+  /* Room for the chip's own padding and border, so a squeezed bar clips the text and never the chip's box. */
+  min-width: 28px;
   max-width: 240px;
   flex: 0 1 auto;
 }
@@ -832,6 +835,8 @@ button.tb-runs-badge {
   border-radius: 13px;
   font-size: var(--fs-sm);
   white-space: nowrap;
+  /* A squeezed chip clips itself; its text must not paint past the wrapper. */
+  overflow: hidden;
 }
 .git-chip-icon,
 .git-chip-label {

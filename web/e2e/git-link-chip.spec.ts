@@ -247,41 +247,46 @@ test("an unlink the server refuses stays in the confirm with the reason", async 
 
 test("at 1280x720 the header fits with the longest name and a flash message: no overlap, no clipped text", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
-  const long = "A very long workflow name that someone really did type into the box ".repeat(2).slice(0, 120);
+  const long = "A very long workflow name that someone really did write into the box ".repeat(2).slice(0, 120);
   const created = await page.request.post("/api/workflows", {
     data: { name: long, kind: "WorkflowTemplate", nodes: [{ id: "n1", typeId: "run-container", config: { image: "alpine:3.20" } }], edges: [] },
   });
   const { id } = (await created.json()) as { id: string };
-  await openLinked(page, { image: "alpine:3.20" }, { repo: "acme-platform/data-pipelines", ref: "feature/DAG-1234-add-nightly-compaction" }, { id, name: long });
-  await page.locator(".name-input").fill(`${long} edited`);
-  await expect(chipOf(page)).toHaveAttribute("data-git-state", "changes");
-  await expect(page.locator(".status")).toBeVisible();
-  const report = await page.evaluate(() => {
-    const bar = document.querySelector(".topbar")!;
-    const vw = window.innerWidth;
-    const boxes: { name: string; l: number; r: number; t: number; b: number }[] = [];
-    const clipped: string[] = [];
-    for (const el of Array.from(bar.querySelectorAll("button, input, .status-text, .tb-save:not(.tb-save-git), .brand"))) {
-      const r = el.getBoundingClientRect();
-      if (r.width === 0 || (el as HTMLElement).closest(".git-pop")) continue;
-      const name = el.className?.toString().split(" ")[0] || el.tagName;
-      boxes.push({ name, l: r.left, r: r.right, t: r.top, b: r.bottom });
-      // Inputs scroll by nature, the chip's repo and branch and the flash shrink with a tooltip by design.
-      if (el.tagName !== "INPUT" && !el.matches(".git-chip, .status-text") && el.scrollWidth > el.clientWidth + 1) clipped.push(name);
-    }
-    const overlaps: string[] = [];
-    for (let i = 0; i < boxes.length; i++)
-      for (let j = i + 1; j < boxes.length; j++) {
-        const a = boxes[i], c = boxes[j];
-        if (a.l < c.r - 0.5 && c.l < a.r - 0.5 && a.t < c.b - 0.5 && c.t < a.b - 0.5) overlaps.push(a.name + "/" + c.name);
+  // The name is longer than any other in the suite, so it must not stay in the shared store for the specs after this one.
+  try {
+    await openLinked(page, { image: "alpine:3.20" }, { repo: "acme-platform/data-pipelines", ref: "feature/DAG-1234-add-nightly-compaction" }, { id, name: long });
+    await page.locator(".name-input").fill(`${long} edited`);
+    await expect(chipOf(page)).toHaveAttribute("data-git-state", "changes");
+    await expect(page.locator(".status")).toBeVisible();
+    const report = await page.evaluate(() => {
+      const bar = document.querySelector(".topbar")!;
+      const vw = window.innerWidth;
+      const boxes: { name: string; l: number; r: number; t: number; b: number }[] = [];
+      const clipped: string[] = [];
+      for (const el of Array.from(bar.querySelectorAll("button, input, .status-text, .tb-save:not(.tb-save-git), .brand"))) {
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || (el as HTMLElement).closest(".git-pop")) continue;
+        const name = el.className?.toString().split(" ")[0] || el.tagName;
+        boxes.push({ name, l: r.left, r: r.right, t: r.top, b: r.bottom });
+        // Inputs scroll by nature, the chip's repo and branch and the flash shrink with a tooltip by design.
+        if (el.tagName !== "INPUT" && !el.matches(".git-chip, .status-text") && el.scrollWidth > el.clientWidth + 1) clipped.push(name);
       }
-    const over = boxes.filter((b) => b.r > vw + 0.5 || b.l < -0.5).map((b) => b.name);
-    return { overlaps, clipped, over, texts: Array.from(bar.querySelectorAll(".tb-save")).map((e) => e.textContent) };
-  });
-  expect(report.overlaps).toEqual([]);
-  expect(report.over).toEqual([]);
-  expect(report.clipped).toEqual([]);
-  await shot(page, "header-long-name");
+      const overlaps: string[] = [];
+      for (let i = 0; i < boxes.length; i++)
+        for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i], c = boxes[j];
+          if (a.l < c.r - 0.5 && c.l < a.r - 0.5 && a.t < c.b - 0.5 && c.t < a.b - 0.5) overlaps.push(a.name + "/" + c.name);
+        }
+      const over = boxes.filter((b) => b.r > vw + 0.5 || b.l < -0.5).map((b) => b.name);
+      return { overlaps, clipped, over, texts: Array.from(bar.querySelectorAll(".tb-save")).map((e) => e.textContent) };
+    });
+    expect(report.overlaps).toEqual([]);
+    expect(report.over).toEqual([]);
+    expect(report.clipped).toEqual([]);
+    await shot(page, "header-long-name");
+  } finally {
+    await page.request.delete(`/api/workflows/${id}`);
+  }
 });
 
 test("Pull latest from Git returns focus to the chip, and the name box carries its name as a tooltip", async ({ page }) => {
