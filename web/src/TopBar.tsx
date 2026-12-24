@@ -12,6 +12,7 @@ import {
   type RefObject,
 } from "react";
 import type { AuthUser } from "./api";
+import type { ConnectorStatus } from "./types";
 import { Logo } from "./Logo";
 import { routePath } from "./route";
 import type { ThemeMode } from "./useTheme";
@@ -579,6 +580,10 @@ type TopBarProps = {
   onRankClusters: () => void;
   // The cluster runs go to first: its name, or "Choose a cluster".
   runWhere: string;
+  // The clusters the chip's popover switches between, and the one runs go to first.
+  clusters: { id: string; name: string; status: ConnectorStatus }[];
+  activeClusterId: string | null;
+  onPickCluster: (id: string) => void;
   onConnectorsClick: () => void;
   onAnalysisClick: () => void;
   onResourcesClick: () => void;
@@ -619,6 +624,9 @@ export function TopBar({
   runsFailedWindow,
   onRankClusters,
   runWhere,
+  clusters,
+  activeClusterId,
+  onPickCluster,
   onConnectorsClick,
   onAnalysisClick,
   onResourcesClick,
@@ -635,7 +643,7 @@ export function TopBar({
   user,
   onLogout,
 }: TopBarProps) {
-  const [open, setOpen] = useState<"new" | "account" | null>(null);
+  const [open, setOpen] = useState<"new" | "cluster" | "account" | null>(null);
   const barRef = useRef<HTMLElement>(null);
   const close = useCallback(() => setOpen(null), []);
 
@@ -662,6 +670,8 @@ export function TopBar({
     close();
     fn();
   };
+  const active = clusters.find((c) => c.id === activeClusterId);
+  const health = active?.status ?? "none";
   const failedLabel = runsFailedCount + " failed runs in the last " + runsFailedWindow;
 
   return (
@@ -744,9 +754,44 @@ export function TopBar({
 
       <span className="topbar-spacer" />
 
-      <button type="button" className="tb-where" title="Where this runs" aria-haspopup="dialog" onClick={onRankClusters}>
-        {runWhere}
-      </button>
+      <span className="tb-menu">
+        {/* At 1280 the name drops out of the box and the dot stays, so the label carries both. */}
+        <button
+          type="button"
+          className="tb-where"
+          title="Where this runs"
+          aria-label={"Cluster " + runWhere + (active ? ", " + active.status : "")}
+          aria-haspopup="menu"
+          aria-expanded={open === "cluster"}
+          onClick={() => setOpen(open === "cluster" ? null : "cluster")}
+        >
+          <span className="tb-dot" data-health={health} aria-hidden="true" />
+          <span className="tb-where-name">{runWhere}</span>
+        </button>
+        {open === "cluster" && (
+          <div className="tb-dropdown tb-dropdown-right" role="menu" onKeyDown={menuKeys}>
+            {clusters.map((c) => (
+              <button
+                key={c.id}
+                role="menuitemradio"
+                aria-checked={c.id === activeClusterId}
+                title={c.status}
+                onClick={() => run(() => onPickCluster(c.id))}
+              >
+                <span className="tb-dot" data-health={c.status} aria-hidden="true" />
+                {c.name}
+              </button>
+            ))}
+            {clusters.length > 0 && <div className="tb-dropdown-sep" role="separator" />}
+            <button role="menuitem" onClick={() => run(onRankClusters)}>
+              Run order
+            </button>
+            <button role="menuitem" onClick={() => run(onConnectorsClick)}>
+              Manage clusters
+            </button>
+          </div>
+        )}
+      </span>
 
       <span className="tb-menu">
         <button

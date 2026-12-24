@@ -140,3 +140,83 @@ test("1280x720: both bars fit the window and nothing spills sideways", async ({ 
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
+
+async function mockClusters(page: Page) {
+  await page.route("**/api/connectors", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    await route.fulfill({
+      json: [
+        { id: "conn-prod", name: "prod-cluster", status: "online", servedInstances: [{ argoInstanceId: "default", namespace: "argo", healthy: true }] },
+        { id: "conn-dr", name: "dr-cluster", status: "offline", servedInstances: [{ argoInstanceId: "default", namespace: "argo", healthy: true }] },
+      ],
+    });
+  });
+}
+
+test("the cluster chip shows health, opens a switch popover with Manage clusters, and drops to a dot at 1280", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockClusters(page);
+  await openBlank(page);
+  const chip = page.locator(".topbar .tb-where");
+  await expect(chip).toHaveAttribute("aria-label", "Cluster prod-cluster, online");
+  await expect(chip.locator(".tb-dot")).toHaveAttribute("data-health", "online");
+  await expect(chip.locator(".tb-where-name")).toBeVisible();
+
+  await chip.click();
+  await expect(chip).toHaveAttribute("aria-haspopup", "menu");
+  await expect(page.getByRole("dialog", { name: "Where this runs" })).toHaveCount(0);
+  const pop = menu(page);
+  await expect(pop.getByRole("menuitemradio")).toHaveText(["prod-cluster", "dr-cluster"]);
+  await expect(pop.getByRole("menuitemradio", { name: /prod-cluster/ })).toHaveAttribute("aria-checked", "true");
+  await pop.getByRole("menuitemradio", { name: /dr-cluster/ }).click();
+  await expect(chip).toHaveAttribute("aria-label", "Cluster dr-cluster, offline");
+  await expect(chip.locator(".tb-dot")).toHaveAttribute("data-health", "offline");
+
+  await chip.click();
+  await menu(page).getByRole("menuitem", { name: "Manage clusters", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings/);
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(chip.locator(".tb-where-name")).toBeHidden();
+  await expect(chip.locator(".tb-dot")).toBeVisible();
+  await expect(chip).toHaveAttribute("aria-label", /dr-cluster/);
+});
+
+test("Skip to content is the first Tab stop on the editor, Runs and Triggers, and moves past the header", async ({ page }) => {
+  await openBlank(page);
+  for (const path of ["/", "/runs", "/triggers"]) {
+    await page.goto(path);
+    await expect(page.locator(".topbar")).toBeVisible();
+    await page.keyboard.press("Tab");
+    const skip = page.getByRole("link", { name: "Skip to content" });
+    await expect(skip).toBeFocused();
+    await page.keyboard.press("Enter");
+    const inHeader = await page.evaluate(() => !!document.activeElement?.closest(".topbar"));
+    expect(inHeader, path).toBe(false);
+    expect(await page.evaluate(() => document.activeElement?.id), path).toBe("main-content");
+  }
+});
+
+test("the avatar menu scrolls inside a short window so its last items stay reachable", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 320 });
+  await openBlank(page);
+  await page.getByRole("button", { name: "Account menu" }).click();
+  const dd = menu(page);
+  await expect(dd).toBeVisible();
+  const box = (await dd.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(320);
+  expect(await dd.evaluate((el) => getComputedStyle(el).overflowY)).toMatch(/auto|scroll/);
+  const last = dd.getByRole("menuitemradio", { name: "System theme" });
+  await last.scrollIntoViewIfNeeded();
+  const lb = (await last.boundingBox())!;
+  expect(lb.y + lb.height).toBeLessThanOrEqual(320);
+});
+
+test("Runs and Analysis offer no Back to editor, because they are peers of the editor", async ({ page }) => {
+  await openBlank(page);
+  for (const path of ["/runs", "/analysis"]) {
+    await page.goto(path);
+    await expect(page.locator(".exec-fullscreen")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Back to editor" })).toHaveCount(0);
+  }
+});

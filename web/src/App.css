@@ -5927,10 +5927,47 @@ button.audit-when {
   z-index: 80;
 }
 .tb-where {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
   max-width: 14rem;
+  white-space: nowrap;
+}
+.tb-where-name {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+/* Health: green online, amber pending, red offline, grey when no cluster is chosen. */
+.tb-dot {
+  flex: none;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: var(--sp-2);
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+.tb-where .tb-dot {
+  margin-right: 0;
+}
+.tb-dot[data-health="online"] {
+  background: var(--success);
+}
+.tb-dot[data-health="pending"] {
+  background: var(--warn);
+}
+.tb-dot[data-health="offline"] {
+  background: var(--danger);
+}
+/* The 1280 to 1439 target: the chip keeps its dot and drops the name. */
+@media (max-width: 1439px) {
+  .tb-where-name {
+    display: none;
+  }
+}
+.main-anchor {
+  height: 0;
+  outline: none;
 }
 .attach-where {
   display: flex;
@@ -8398,6 +8435,9 @@ button.workspace-meta {
   left: 0;
   z-index: 60;
   min-width: 184px;
+  /* A short window scrolls the menu instead of clipping Sign out and the theme options. */
+  max-height: calc(100vh - var(--topbar-h) - var(--sp-4));
+  overflow-y: auto;
   padding: var(--sp-2);
   display: flex;
   flex-direction: column;

@@ -2856,6 +2856,26 @@ export function FlowEditor({
     const cluster = clusters.find((c) => c.id === t.connectorId)?.name ?? "your cluster";
     return t.namespace && t.namespace !== "argo" ? `${cluster} · ${t.namespace}` : cluster;
   }, [clusterRanking, clusters]);
+  const activeClusterId = useMemo(
+    () => clusterRanking?.[0]?.connectorId ?? clusters.find((c) => c.status === "online")?.id ?? null,
+    [clusterRanking, clusters],
+  );
+  // The header chip's switch: that cluster goes first, the rest of the ranking follows it.
+  const pickCluster = useCallback(
+    (id: string) => {
+      const c = clusters.find((x) => x.id === id);
+      if (!c) return;
+      const served = c.servedInstances?.[0];
+      const rest = clusterRanking ?? [];
+      const own = rest.find((t) => t.connectorId === id) ?? {
+        connectorId: id,
+        argoInstanceId: served?.argoInstanceId,
+        namespace: served?.namespace || "argo",
+      };
+      setClusterRanking([own, ...rest.filter((t) => t !== own)]);
+    },
+    [clusters, clusterRanking],
+  );
   useEffect(() => {
     if (workflowId) void runRanking();
     // Only a different workflow needs its ranking fetched; runRanking changes with the ranking itself.
@@ -3273,19 +3293,17 @@ export function FlowEditor({
 
   return (
     <div className="app">
-      {viewingRunId !== null && (
-        // First in the page, ahead of the top bar, so Tab reaches it before anything else.
-        <a
-          className="rp-skip"
-          href="#rp-content"
-          onClick={(e) => {
-            e.preventDefault();
-            document.getElementById("rp-content")?.focus();
-          }}
-        >
-          Skip to content
-        </a>
-      )}
+      {/* First in the page, ahead of the top bar, so Tab reaches it before anything else. */}
+      <a
+        className="rp-skip"
+        href={viewingRunId !== null ? "#rp-content" : "#main-content"}
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById(viewingRunId !== null ? "rp-content" : "main-content")?.focus();
+        }}
+      >
+        Skip to content
+      </a>
       <TopBar
         page={under.page === "runs" || under.page === "triggers" ? under.page : null}
         onNew={onNew}
@@ -3300,6 +3318,9 @@ export function FlowEditor({
         runsFailedWindow={windowLabel(RUNS_WINDOW_DAYS)}
         onRankClusters={() => setShowClusterRank(true)}
         runWhere={runWhere}
+        clusters={clusters.map((c) => ({ id: c.id, name: c.name, status: c.status }))}
+        activeClusterId={activeClusterId}
+        onPickCluster={pickCluster}
         onConnectorsClick={openClusters}
         onAnalysisClick={() => navigate({ page: "analysis" })}
         onResourcesClick={() => navigate({ page: "resources" })}
@@ -3367,6 +3388,8 @@ export function FlowEditor({
         onDismissStatus={() => setStatus(null)}
       />
       )}
+      {/* Where the skip link lands: focus here, and the next Tab is the page itself. */}
+      <div id="main-content" tabIndex={-1} className="main-anchor" />
 
       {emailVerificationEnabled &&
         auth.mode === "authed" &&
@@ -3392,7 +3415,7 @@ export function FlowEditor({
               />
             }
           >
-            <AnalysisPage onClose={() => leave({ page: "editor" })} onOpenRun={openRun} />
+            <AnalysisPage onOpenRun={openRun} />
           </ErrorBoundary>
         ) : view === "runs" ? (
           <ErrorBoundary

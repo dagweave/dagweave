@@ -2812,7 +2812,7 @@ test("run history stays reachable from the first-class Runs button", async ({ pa
   const runs = page.locator(".exec-fullscreen");
   await expect(runs.getByRole("heading", { name: "Runs", exact: true })).toBeVisible();
   await page.screenshot({ path: "../scratch-ui/phaseD-d-run-history.png", fullPage: true });
-  await runs.getByRole("button", { name: "Back to editor" }).click();
+  await page.goto("/");
   await expect(page.locator(".exec-fullscreen")).toHaveCount(0);
 });
 

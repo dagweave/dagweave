@@ -188,7 +188,8 @@ test("reaches the page from the menu and returns to the editor", async ({ page }
   await expect(page.locator(".name-input")).toBeVisible();
   await openHeaderItem(page, "Analysis");
   await expect(page).toHaveURL(/\/analysis$/);
-  await page.getByRole("button", { name: "Back to editor" }).click();
+  await expect(page.getByRole("button", { name: "Back to editor" })).toHaveCount(0);
+  await page.goto("/");
   await expect(page.locator(".name-input")).toBeVisible();
 });
 
