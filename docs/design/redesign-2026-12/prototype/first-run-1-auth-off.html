@@ -1,0 +1,81 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Workflows, dagweave</title><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="shell.css"><style>
+.page{position:relative}
+.ph .cnt{color:var(--text-muted)}.ph .sp2{flex:1}
+.relw{position:relative;display:inline-flex;align-items:center}
+.relw .menu{top:calc(100% + 4px)}
+.split{display:inline-flex}
+.split .btn:first-child{border-radius:var(--r-md) 0 0 var(--r-md)}
+.split .btn:last-child{border-radius:0 var(--r-md) var(--r-md) 0;border-left-color:rgba(255,255,255,.45);padding:0 var(--sp-4)}
+.gsb b{font-weight:650;color:var(--accent-text)}
+.ph .reason{white-space:normal}
+.fstrip{flex:none;display:flex;align-items:center;gap:var(--sp-5);height:36px;padding:0 var(--page-pad);background:rgba(207,34,46,.07);border-bottom:1px solid rgba(207,34,46,.25);color:var(--danger-text);overflow:hidden;white-space:nowrap}
+.fstrip .chips{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;display:block;color:var(--text-muted)}
+.fstrip .chips a{color:var(--danger-text);font-weight:600;text-decoration:none}
+.fstrip a.all{flex:none;font-weight:650;color:var(--danger-text)}
+.wfl{display:grid;grid-template-columns:200px minmax(0,1fr);gap:var(--sp-6);align-items:start}
+.fold h2{margin:var(--sp-5) 0 var(--sp-2);padding:0 var(--sp-4);font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:.04em;color:var(--text-faint);font-weight:600}
+.fold h2:first-child{margin-top:0}
+.fold a{display:flex;justify-content:space-between;gap:var(--sp-3);padding:5px var(--sp-4);border-radius:var(--r-sm);color:var(--text);text-decoration:none;min-width:0}
+.fold a span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fold a[aria-current=true]{background:var(--accent-subtle);color:var(--accent-text);font-weight:650}
+.fold .c{color:var(--text-faint);font-size:var(--fs-sm)}
+.foldsel{display:none;width:100%;height:28px;border:1px solid var(--border-strong);border-radius:var(--r-md);padding:0 var(--sp-4);background:var(--surface);margin-bottom:var(--sp-4)}
+.tb{display:flex;align-items:center;gap:var(--sp-4);flex-wrap:wrap;margin-bottom:var(--sp-5)}
+.tb .search{flex:1;min-width:150px;max-width:380px;width:auto}
+.tb select,.sel{height:28px;border:1px solid var(--border-strong);border-radius:var(--r-md);padding:0 var(--sp-4);background:var(--surface)}
+.tb .lab{color:var(--text-muted);font-size:var(--fs-sm);display:inline-flex;align-items:center;gap:var(--sp-3)}
+.tb .stat{margin-left:auto}
+.wt .nm{white-space:normal;overflow-wrap:anywhere;line-height:1.3;padding-top:var(--sp-3);padding-bottom:var(--sp-3)}
+.wt .nm a{font-weight:650;color:var(--text);text-decoration:none}.wt .nm a:hover{text-decoration:underline}
+.wt .sub{color:var(--text-faint);font-size:var(--fs-sm);font-weight:400;margin-top:1px}
+.pin{display:inline-block;width:8px;height:8px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--accent);margin-right:6px;vertical-align:baseline}
+.wt td.act,.tt td.act{overflow:visible;position:relative;text-align:right;padding-right:var(--sp-3)}
+.wt .lr{text-decoration:none;color:var(--text-muted)}
+.mopen{overflow:visible}
+.menu .reasonrow{padding:var(--sp-3) var(--sp-4);color:var(--text-muted);font-size:var(--fs-sm);white-space:normal}
+.menu [role=menuitem].dng{color:var(--danger-text)}
+.menu [aria-disabled=true]{opacity:.55;cursor:not-allowed}
+.rowm{position:relative;display:inline-block}
+.rowm .menu{top:calc(100% - 2px);min-width:210px;text-align:left}
+.pager{display:flex;align-items:center;gap:var(--sp-4);margin-top:var(--sp-5);flex-wrap:wrap}
+.pager .pos{color:var(--text-muted)}
+.scrim{position:absolute;inset:0;background:rgba(16,24,40,.45);display:grid;place-items:center;z-index:60;padding:var(--sp-5)}
+.dlg{background:var(--surface);border-radius:var(--r-lg);box-shadow:0 16px 48px rgba(16,24,40,.3);width:min(460px,100%);padding:var(--sp-6);display:flex;flex-direction:column;gap:var(--sp-4)}
+.dlg h2{margin:0;font-size:var(--fs-xl);overflow-wrap:anywhere}.dlg p{margin:0;color:var(--text-muted)}
+.dlg .acts{display:flex;gap:var(--sp-4);justify-content:flex-end;flex-wrap:wrap;margin-top:var(--sp-3)}
+.dlg ul{margin:0;padding-left:18px;color:var(--text-muted)}
+.btn.danger.fill{background:var(--danger);border-color:var(--danger);color:#fff}
+.sw{width:32px;height:18px;border-radius:9px;border:1px solid var(--border-strong);background:var(--border-strong);position:relative;cursor:pointer;padding:0;flex:none}
+.sw i{position:absolute;top:1px;left:1px;width:14px;height:14px;border-radius:50%;background:#fff}
+.sw[aria-checked=true]{background:var(--accent);border-color:var(--accent)}.sw[aria-checked=true] i{left:15px}
+.sw[aria-disabled=true]{opacity:.55;cursor:not-allowed}
+.wt .skelrow td{height:48px}
+.hint{color:var(--text-muted);font-size:var(--fs-sm)}
+.dnote{margin-top:var(--sp-6);border:1px dashed var(--border-strong);border-radius:var(--r-lg);padding:var(--sp-4) var(--sp-5);color:var(--text-muted);font-size:var(--fs-sm);background:var(--surface)}
+.dnote b{color:var(--text)}
+@media (max-width:1180px){.wt .c-tag{display:none}}
+@media (max-width:980px){.wt .c-kind,.wt .c-by{display:none}}
+@media (max-width:900px){.wfl{grid-template-columns:minmax(0,1fr)}.fold{display:none}.foldsel{display:block}}
+@media (max-width:720px){
+ .fstrip .chips{display:none}.fstrip .sp3{flex:1}
+ .tbl.stack tr{position:relative;padding-right:44px}
+ .tbl.stack td[data-l]::before{content:attr(data-l) ": ";color:var(--text-faint)}
+ .tbl.stack td.nm{padding-top:2px;font-size:var(--fs-lg)}
+ .tbl.stack td.act{position:absolute;right:6px;top:6px;width:auto;padding:0}
+ .wt .c-kind,.wt .c-by,.wt .c-tag{display:block}
+ .tb .stat{margin-left:0;flex-basis:100%}
+ .rowm .menu{right:0}
+}
+.gspop{width:360px;right:auto;left:0}
+ol.cl{list-style:none;margin:0 0 var(--sp-3);padding:0;display:grid;gap:var(--sp-3)}
+ol.cl li{display:grid;grid-template-columns:20px 1fr;gap:var(--sp-4);align-items:start}
+ol.cl .ck{width:18px;height:18px;border-radius:50%;border:2px solid var(--border-strong);display:grid;place-items:center;font-size:11px;color:#fff;margin-top:1px}
+ol.cl li.done .ck{background:var(--success);border-color:var(--success)}
+ol.cl li.done b{color:var(--text-muted);font-weight:600}
+@media (max-width:720px){.gspop{position:fixed;left:12px;right:12px;top:100px;width:auto}}</style></head><body><a class="skip" href="#main">Skip to content</a><header class="gh"><a class="logo" href="workflows-home.html"><i></i>dagweave</a>
+<nav class="nav" aria-label="Main"><a href="workflows-home.html" aria-current="page">Workflows</a><a href="runs-list.html"  class="">Runs</a><a href="triggers.html" >Triggers</a></nav>
+<span class="sp"></span>
+<button class="btn sm navtoggle" type="button" aria-expanded="false" aria-controls="mpanel">Menu</button>
+<div class="wrap"><button class="chip chipbtn cta" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="No cluster connected"><span class="d none"></span><span class="nm" title="No cluster">No cluster</span><span class="caret">&#9662;</span></button></div>
+<div class="wrap"><button class="avatarbtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Menu">&#9776;</button></div>
+</header><main class="page" id="main"><div class="ph"><h1>Workflows</h1><span class="cnt">14 in Platform</span><span class="sp2"></span><span class="relw"><button type="button" class="btn sm gsb" aria-haspopup="dialog" aria-expanded="false">Get started <b>0 of 4</b></button></span><span class="relw"><span class="split"><a class="btn primary" href="workflow-editor.html">New workflow</a><button type="button" class="btn primary" aria-haspopup="menu" aria-expanded="false" aria-label="More ways to create a workflow">&#9662;</button></span></span></div><div class="pgbody"><div class="in"><div class="empty" style="margin-top:8px"><h2>No workflows yet</h2><p>Sign-in is off on this server, so everyone who opens it sees the same workflows. Start with one of these.</p><div class="cards3"><div class="card"><h3>Start from a template</h3><p>Begin with a build and test pipeline, a data job or a fan-out, then change it to fit.</p><a class="btn" href="library.html">Browse templates</a></div><div class="card"><h3>Import YAML</h3><p>Paste or upload an Argo Workflow you already have. It opens as a graph.</p><a class="btn" href="#">Import YAML</a></div><div class="card"><h3>Build from blank</h3><p>Start with an empty graph and add your first step.</p><a class="btn primary" href="workflow-editor.html">New workflow</a></div></div><div class="note warn" style="margin-top:16px;text-align:left"><span><b>No cluster connected.</b> You can build workflows now. Connect a cluster to run them, from the cluster chip in the header or in <a href="settings-connect.html">Settings</a>.</span></div></div></div></div></main></body></html>

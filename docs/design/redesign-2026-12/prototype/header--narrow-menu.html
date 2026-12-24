@@ -1,0 +1,44 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Menu, phone, dagweave</title><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="shell.css"><style>
+.ph{position:relative;z-index:10}
+.menu{width:300px;max-width:calc(100vw - 16px)}
+.menu .who{margin-bottom:var(--sp-3)}
+.menu [aria-disabled=true]{opacity:.6;cursor:not-allowed}
+.menu .k{white-space:nowrap}
+.menu .danger{color:var(--danger-text)}
+.nav .nf a{text-decoration:none}
+.specwrap{padding:var(--sp-6) var(--page-pad) var(--sp-7);overflow:auto;flex:1;min-height:0}
+.specwrap>.in{max-width:1760px;margin:0 auto}
+.grid{display:grid;gap:var(--sp-6);grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));align-items:start}
+.sp-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:var(--sp-5);min-width:0}
+.sp-card h2,.sp-card h3{margin:0 0 var(--sp-3);font-size:var(--fs-lg)}
+.sp-card .cap{color:var(--text-muted);font-size:var(--fs-sm);margin:0 0 var(--sp-4)}
+.sec2{margin:var(--sp-7) 0 var(--sp-4);font-size:var(--fs-xl)}
+.stage{position:relative;min-height:60px}
+.stage .pop,.stage .menu{position:static;width:auto;max-width:100%;box-shadow:none}
+.stage .chipwrap{margin-bottom:var(--sp-4)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px var(--sp-5);margin:0}.kv dt{color:var(--text-muted)}.kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.in p{max-width:78ch}
+ul.plain{margin:0;padding-left:18px}ul.plain li{margin:3px 0}
+ol.tabord{margin:0;padding:0;list-style:none;counter-reset:s;display:grid;gap:var(--sp-3)}
+ol.tabord li{counter-increment:s;display:flex;gap:var(--sp-5);align-items:baseline;padding:var(--sp-3) var(--sp-4);border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface)}
+ol.tabord li::before{content:counter(s);font-weight:700;min-width:22px;color:var(--accent-text)}
+ol.tabord b{white-space:nowrap}.tabord span{color:var(--text-muted)}
+.avatarbtn.focus{outline:2px solid var(--accent);outline-offset:2px}
+.nfstrip{display:flex;align-items:center;height:36px;gap:2px;padding:0 var(--sp-4);border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface)}
+.nfstrip a{color:var(--text-muted);text-decoration:none;font-weight:500;padding:0 var(--sp-4)}
+.nfstrip .nf{display:flex;align-items:center;margin-right:var(--sp-3)}
+.nfstrip .nf a{background:var(--danger);color:#fff;border-radius:9px;font-size:var(--fs-xs);font-weight:700;line-height:16px;padding:0 6px}
+@media (min-width:721px) and (max-width:1439px){.gh .chipbtn .nm,.gh .chipbtn .caret{display:none}.gh .chipbtn{padding:0 8px}}
+@media (max-width:720px){.gh .logo{font-size:var(--fs-lg)}}
+@media (min-width:721px){body{max-width:390px;margin:0 auto;border:1px solid var(--border-strong)}
+.gh .nav,.gh .chip,.gh>.wrap .chipbtn{display:none}.gh .navtoggle{display:inline-flex}
+.mpanel{display:block;position:absolute;left:0;right:0;top:100%;background:var(--surface);border-bottom:1px solid var(--border-strong);box-shadow:0 8px 24px rgba(16,24,40,.16);padding:var(--sp-4) var(--page-pad)}
+.mpanel a,.mpanel .row{display:flex;align-items:center;gap:var(--sp-4);height:40px;color:var(--text);text-decoration:none;border-bottom:1px solid var(--border)}}
+.mpanel a[aria-current=page]{font-weight:650;color:var(--accent-text)}</style></head><body><a class="skip" href="#main">Skip to content</a><header class="gh"><a class="logo" href="workflows-home.html"><i></i>dagweave</a>
+<nav class="nav" aria-label="Main"><a href="workflows-home.html" >Workflows</a><a href="runs-list.html" aria-current="page">Runs</a><span class="nf"><a href="runs-list.html?status=failed" aria-label="6 failed, 6 failed runs in the last 24 hours. Show them">6 failed</a></span><a href="triggers.html" >Triggers</a></nav>
+<span class="sp"></span>
+<button class="btn sm navtoggle" type="button" aria-haspopup="true" aria-expanded="true" aria-controls="mpanel">Menu</button>
+<div class="wrap"><button title="prod-eks" class="chip chipbtn " type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Cluster prod-eks, connected"><span class="d "></span><span class="nm" title="prod-eks">prod-eks</span><span class="caret">&#9662;</span></button></div>
+<div class="wrap"><button class="avatarbtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Account, dana@example.test">DR</button></div><div class="mpanel" id="mpanel"><a href="workflows-home.html" >Workflows</a><a href="runs-list.html" aria-current="page">Runs</a><a href="runs-list.html?status=failed" class="row"><span class="d" style="width:7px;height:7px;border-radius:50%;background:var(--danger)"></span>6 failed runs, last 24 hours</a><a href="triggers.html" >Triggers</a><div class="row"><span class="d" style="width:7px;height:7px;border-radius:50%;background:var(--success)"></span><span>prod-eks, connected</span><span class="spacer"></span><a href="settings-clusters.html" style="border:0;height:auto">Change</a></div><a href="settings-notifications.html">Settings</a></div></header><main class="page" id="main"><div class="pgbody" style="padding-top:300px"><div class="in"><h1>Run run-001</h1>
+<p class="muted">Phones get the one-row header: logo, a Menu button with the three tabs, the cluster and Settings, and the account button. The page behind keeps working.</p>
+<div class="note info" style="flex-direction:column"><b>Phone rules</b><ul class="plain"><li>The failed-run alert opens /runs/:id, which works read only on a phone: steps, logs, the cause.</li><li>Run and Retry stay, as buttons the size of a thumb.</li><li>Editing the canvas is not designed for a phone: the editor shows the canvas and an Inspector button.</li><li>Esc or a tap outside closes the panel and puts focus back on Menu.</li></ul></div></div></div></main></body></html>

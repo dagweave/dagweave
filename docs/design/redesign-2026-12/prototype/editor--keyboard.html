@@ -1,0 +1,107 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Keyboard, editor, dagweave</title><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="shell.css"><style>
+.ph{position:relative;z-index:10}
+.menu{width:300px;max-width:calc(100vw - 16px)}
+.menu .who{margin-bottom:var(--sp-3)}
+.menu [aria-disabled=true]{opacity:.6;cursor:not-allowed}
+.menu .k{white-space:nowrap}
+.menu .danger{color:var(--danger-text)}
+.nav .nf a{text-decoration:none}
+.specwrap{padding:var(--sp-6) var(--page-pad) var(--sp-7);overflow:auto;flex:1;min-height:0}
+.specwrap>.in{max-width:1760px;margin:0 auto}
+.grid{display:grid;gap:var(--sp-6);grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));align-items:start}
+.sp-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:var(--sp-5);min-width:0}
+.sp-card h2,.sp-card h3{margin:0 0 var(--sp-3);font-size:var(--fs-lg)}
+.sp-card .cap{color:var(--text-muted);font-size:var(--fs-sm);margin:0 0 var(--sp-4)}
+.sec2{margin:var(--sp-7) 0 var(--sp-4);font-size:var(--fs-xl)}
+.stage{position:relative;min-height:60px}
+.stage .pop,.stage .menu{position:static;width:auto;max-width:100%;box-shadow:none}
+.stage .chipwrap{margin-bottom:var(--sp-4)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px var(--sp-5);margin:0}.kv dt{color:var(--text-muted)}.kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.in p{max-width:78ch}
+ul.plain{margin:0;padding-left:18px}ul.plain li{margin:3px 0}
+ol.tabord{margin:0;padding:0;list-style:none;counter-reset:s;display:grid;gap:var(--sp-3)}
+ol.tabord li{counter-increment:s;display:flex;gap:var(--sp-5);align-items:baseline;padding:var(--sp-3) var(--sp-4);border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface)}
+ol.tabord li::before{content:counter(s);font-weight:700;min-width:22px;color:var(--accent-text)}
+ol.tabord b{white-space:nowrap}.tabord span{color:var(--text-muted)}
+.avatarbtn.focus{outline:2px solid var(--accent);outline-offset:2px}
+.nfstrip{display:flex;align-items:center;height:36px;gap:2px;padding:0 var(--sp-4);border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface)}
+.nfstrip a{color:var(--text-muted);text-decoration:none;font-weight:500;padding:0 var(--sp-4)}
+.nfstrip .nf{display:flex;align-items:center;margin-right:var(--sp-3)}
+.nfstrip .nf a{background:var(--danger);color:#fff;border-radius:9px;font-size:var(--fs-xs);font-weight:700;line-height:16px;padding:0 6px}
+@media (min-width:721px) and (max-width:1439px){.gh .chipbtn .nm,.gh .chipbtn .caret{display:none}.gh .chipbtn{padding:0 8px}}
+@media (max-width:720px){.gh .logo{font-size:var(--fs-lg)}}
+
+.ph.edh{flex-wrap:nowrap;gap:var(--sp-4);min-height:48px;position:relative;z-index:10}
+.edh .crumbs{flex:0 1 auto;min-width:0}.edh .crumbs>a,.edh .crumbs>span{flex:none}
+.ttlbox{display:flex;align-items:center;gap:2px;min-width:0}
+h1.ttlh{font-size:var(--fs-xl);font-weight:650;margin:0;display:flex;min-width:0}
+.ttl{field-sizing:content;font:inherit;font-weight:650;border:1px solid transparent;border-radius:var(--r-md);background:none;height:28px;padding:0 6px;min-width:70px;max-width:100%;text-overflow:ellipsis;color:var(--text)}
+.ttlbox:hover .ttl{border-color:var(--border-strong);background:var(--surface)}
+.ttl:focus,.ttl.focus{border-color:var(--accent);background:var(--surface);outline:2px solid var(--accent-subtle)}
+.ttl[aria-invalid=true]{border-color:var(--danger);background:var(--surface)}
+.ttl[readonly]{cursor:default}
+.pen{color:var(--text-faint);font-size:var(--fs-md);opacity:.55;flex:none}.ttlbox:hover .pen,.ttlbox:focus-within .pen,.ttlbox.editing .pen{opacity:1;color:var(--accent-text)}
+.edh .save{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-faint)}
+.save.bad{color:var(--danger-text)}.save.warn{color:var(--warn-text)}
+.gitbtn{cursor:pointer;font:inherit;font-size:var(--fs-sm);max-width:260px;min-width:0;flex:0 1 auto}.gitbtn .nm{overflow:hidden;text-overflow:ellipsis}
+.gitbtn:not(.git){color:var(--text-muted)}
+.gitbtn[aria-expanded=true]{box-shadow:0 0 0 2px var(--accent-subtle)}
+.edh .spacer{flex:1 1 0;min-width:0}
+.lastrun{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-muted);text-decoration:none}.lastrun:hover{text-decoration:underline}
+.lastrun .d{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--danger);margin-right:6px}
+.edh .wrap{height:auto;flex:none;position:relative}
+.edh .menu{top:calc(100% + 4px)}
+.split{display:inline-flex}.split .btn:first-child{border-top-right-radius:0;border-bottom-right-radius:0}
+.split .caret{border-radius:0 var(--r-md) var(--r-md) 0;padding:0 7px;border-left:1px solid rgba(255,255,255,.45)}
+.btn[aria-expanded=true]{box-shadow:0 0 0 2px var(--accent-subtle)}
+.iconb{width:28px;padding:0;justify-content:center;font-size:16px;line-height:1}
+.schedst{white-space:nowrap;color:var(--success-text);font-size:var(--fs-sm);display:inline-flex;align-items:center;gap:6px}.schedst .d{width:7px;height:7px;border-radius:50%;background:var(--success)}
+.rpop,.gp{position:absolute;top:calc(100% + 4px);right:0;width:400px;max-width:calc(100vw - 16px);max-height:calc(100vh - 110px);display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--border-strong);border-radius:var(--r-lg);box-shadow:0 12px 30px rgba(16,24,40,.18);z-index:30;text-align:left;font-weight:400}
+.gp{left:0;right:auto;width:340px;padding:var(--sp-5)}.gp h4{margin:0 0 var(--sp-3);font-size:var(--fs-md)}.gp p{margin:0 0 var(--sp-4);color:var(--text-muted)}
+.rpop .hd{padding:var(--sp-5) var(--sp-6);border-bottom:1px solid var(--border);display:flex;gap:var(--sp-4);align-items:center}.rpop .hd b{font-size:var(--fs-lg)}
+.rpop .bd{padding:var(--sp-5) var(--sp-6);overflow:auto;min-height:0;flex:1}
+.rpop .ft{padding:var(--sp-5) var(--sp-6);border-top:1px solid var(--border);display:flex;gap:var(--sp-4);align-items:center;flex-wrap:wrap;background:var(--surface);border-radius:0 0 var(--r-lg) var(--r-lg)}
+.where{display:flex;align-items:center;gap:var(--sp-4);padding:var(--sp-4) var(--sp-5);margin-bottom:var(--sp-5);background:var(--surface-3);border-radius:var(--r-md);min-width:0}
+.where .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto}.where .d{width:7px;height:7px;border-radius:50%;background:var(--success);flex:none}.where .d.off{background:var(--danger)}
+.where a{margin-left:auto;flex:none}
+.plabel{font-size:var(--fs-sm);color:var(--text-muted);font-weight:600;margin:0 0 var(--sp-4)}
+.req{color:var(--danger-text);font-weight:400;font-size:var(--fs-xs);margin-left:4px}
+.fld textarea{min-height:30px;width:100%}.fld .cnt{color:var(--text-muted);font-size:var(--fs-sm)}
+.prm{margin-bottom:var(--sp-4)}
+.ed{position:relative}
+.cvin{position:absolute;inset:0}
+.insp .itabs{display:flex;border-bottom:1px solid var(--border);flex:none;align-items:stretch}
+.itabs [role=tab]{flex:1;border:0;background:none;padding:var(--sp-4) 0;color:var(--text-muted);font-weight:550;border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer}
+.itabs [role=tab][aria-selected=true]{color:var(--text);border-bottom-color:var(--accent)}
+.itabs .iexp{flex:none;width:34px;border:0;border-left:1px solid var(--border);background:none;cursor:pointer;color:var(--text-muted)}
+.insp .more{cursor:pointer}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-4)}
+.argrow{display:grid;grid-template-columns:20px 1fr 28px;gap:var(--sp-3);align-items:center;margin-bottom:var(--sp-3)}.argrow .idx{color:var(--text-faint);font-size:var(--fs-xs);text-align:right}
+.argrow input{font-family:var(--font-mono);font-size:var(--fs-sm)}.argrow .x{height:28px;border:1px solid var(--border);border-radius:var(--r-md);background:none;cursor:pointer}
+.mono-ta{font-family:var(--font-mono)!important;font-size:var(--fs-sm)!important;line-height:1.5;white-space:pre;overflow:auto}
+.spec-note{position:absolute;left:var(--sp-5);top:var(--sp-5);max-width:340px;z-index:2;background:var(--surface);border:1px solid var(--border-strong);border-radius:var(--r-lg);padding:var(--sp-4) var(--sp-5);box-shadow:var(--shadow);font-size:var(--fs-sm)}
+.spec-note b{display:block;margin-bottom:2px}.spec-note p{margin:2px 0;color:var(--text-muted)}.spec-note ul{margin:2px 0;padding-left:16px}
+.node:focus-visible,.node.kfocus{outline:2px solid var(--accent);outline-offset:3px}
+.drawer{position:absolute;right:0;top:0;bottom:0;width:min(640px,64%);background:var(--surface);border-left:1px solid var(--border-strong);box-shadow:-8px 0 24px rgba(16,24,40,.12);display:flex;flex-direction:column;z-index:8}
+.drawer .dh{display:flex;align-items:center;gap:var(--sp-4);padding:var(--sp-4) var(--sp-5);border-bottom:1px solid var(--border)}.drawer .dh h2{margin:0;font-size:var(--fs-lg)}
+.yaml{margin:0;flex:1;min-height:0;overflow:auto;background:var(--log-bg);color:var(--log-text);font:var(--fs-sm)/1.6 var(--font-mono);padding:var(--sp-4) 0}.yaml span.l{display:block;padding:0 var(--sp-5) 0 52px;position:relative;white-space:pre}.yaml span.l::before{content:attr(data-n);position:absolute;left:0;width:38px;text-align:right;color:var(--log-faint)}
+.bd{position:fixed;inset:0;background:rgba(16,24,40,.45);display:grid;place-items:center;z-index:60;padding:24px}
+.dlg{width:min(520px,100%);max-height:calc(100vh - 48px);display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--border-strong);border-radius:var(--r-lg);box-shadow:0 16px 48px rgba(16,24,40,.3)}
+.dlg .dh{display:flex;align-items:center;gap:var(--sp-4);padding:var(--sp-5) var(--sp-6);border-bottom:1px solid var(--border);flex:none}.dlg .dh h2{margin:0;font-size:var(--fs-xl);flex:1;min-width:0}
+.dlg .db{padding:var(--sp-5) var(--sp-6);overflow:auto;min-height:0;flex:1}
+.dlg .df{display:flex;gap:var(--sp-4);align-items:center;justify-content:flex-end;flex-wrap:wrap;padding:var(--sp-5) var(--sp-6);border-top:1px solid var(--border);flex:none}
+.dlg .df .reason{margin-right:auto}
+.hint{position:absolute;top:calc(100% + 2px);left:0;z-index:12;background:var(--surface);border:1px solid var(--border-strong);border-radius:var(--r-md);padding:var(--sp-3) var(--sp-5);font-size:var(--fs-sm);color:var(--text-muted);box-shadow:var(--shadow);white-space:nowrap}
+.hint.bad{color:var(--danger-text);border-color:rgba(207,34,46,.4);white-space:normal;width:360px;max-width:80vw}
+.ic{display:inline-block;width:8px;height:8px;border-radius:50%}.ic.ok{background:var(--success)}.ic.bad{background:var(--danger)}
+@media (max-width:1100px){.ed,.ed.wide{grid-template-columns:1fr}.ed .insp{display:none}.ed.drawer-open .insp{display:flex;position:absolute;inset:0;z-index:6}.drawer{width:100%}}
+@media (max-width:720px){.ph.edh{flex-wrap:wrap}.edh .wrap{position:static}.edh .rpop,.edh .menu,.edh .gp{left:12px;right:12px;width:auto;top:100%;max-width:none}.edh .spacer{flex-basis:100%;height:0}.spec-note{position:static;max-width:none;margin:8px}.cvin{top:0}}
+</style></head><body><a class="skip" href="#main">Skip to content</a><header class="gh"><a class="logo" href="workflows-home.html"><i></i>dagweave</a>
+<nav class="nav" aria-label="Main"><a href="workflows-home.html" aria-current="page">Workflows</a><a href="runs-list.html" >Runs</a><span class="nf"><a href="runs-list.html?status=failed" aria-label="6 failed, 6 failed runs in the last 24 hours. Show them">6 failed</a></span><a href="triggers.html" >Triggers</a></nav>
+<span class="sp"></span>
+<button class="btn sm navtoggle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="mpanel">Menu</button>
+<div class="wrap"><button title="prod-eks" class="chip chipbtn " type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Cluster prod-eks, connected"><span class="d "></span><span class="nm" title="prod-eks">prod-eks</span><span class="caret">&#9662;</span></button></div>
+<div class="wrap"><button class="avatarbtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Account, dana@example.test">DR</button></div></header><main class="page" id="main"><div class="ph edh"><div class="crumbs"><a href="workflows-home.html">Workflows</a><span aria-hidden="true">/</span><div class="ttlbox " style="position:relative"><h1 class="ttlh"><input class="ttl " id="wfname" type="text" aria-label="Workflow name" value="ci-example" placeholder="" title="ci-example"  ></h1><span class="pen" aria-hidden="true">&#9998;</span></div></div>
+<span class="save " aria-live="polite" title="Saved">Saved</span><span class="wrap"><button class="chip gitbtn " type="button" aria-haspopup="dialog" aria-expanded="false" title="Not linked"><span aria-hidden="true">&#9095;</span><span class="nm">Not linked</span></button></span><span class="spacer"></span><a class="lastrun" href="run-page.html"><span class="d"></span>Last run failed 12m ago</a><button class="btn" type="button" aria-expanded="false" aria-controls="yaml-drawer">YAML</button><button class="btn " type="button" >Test</button><span class="wrap"><span class="split"><button class="btn primary" type="button"  aria-haspopup="dialog" aria-expanded="false">Run</button><button class="btn primary caret" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="More run actions">&#9662;</button></span></span><span class="wrap"><button class="btn iconb" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Workflow actions" title="Workflow actions">&#8943;</button></span></div><div class="ed "><div class="cv scrollx" aria-label="Workflow canvas"><div class="cvin" role="listbox" aria-label="Workflow steps"><div class="edge" aria-hidden="true" style="left:270px;top:222px;border-left:0;border-top:2px solid var(--border-strong);width:60px"></div><div class="edge" aria-hidden="true" style="left:540px;top:222px;border-left:0;border-top:2px solid var(--border-strong);width:60px"></div><div class="edge" aria-hidden="true" style="left:705px;top:262px;height:68px"></div><div class="node " role="option" tabindex="-1" aria-selected="false" aria-label="Step checkout, git clone" style="left:60px;top:190px"><div class="k"><i></i>checkout</div><div class="s">git clone &middot; container</div></div><div class="node kfocus" role="option" tabindex="-1" aria-selected="false" aria-label="Step unit-tests, go test" style="left:330px;top:190px"><div class="k"><i></i>unit-tests</div><div class="s">go test &middot; container</div></div><div class="node " role="option" tabindex="0" aria-selected="true" aria-label="Step build-image, buildkit" style="left:600px;top:190px"><div class="k"><i></i>build-image</div><div class="s">buildkit &middot; container</div></div><div class="node " role="option" tabindex="-1" aria-selected="false" aria-label="Step push-image, registry" style="left:330px;top:330px"><div class="k"><i></i>push-image</div><div class="s">registry &middot; container</div></div><div class="node " role="option" tabindex="-1" aria-selected="false" aria-label="Step notify, slack" style="left:600px;top:330px"><div class="k"><i></i>notify</div><div class="s">slack &middot; http</div></div></div><div class="spec-note"><b>Keyboard model</b><ul><li>Tab enters the canvas once, on the selected step. Arrows move to the connected step.</li><li>Enter selects the step and opens it in the inspector. Space does the same.</li><li>Delete asks "Delete step push-image?" and removes it only on Enter in the dialog.</li><li>Tab leaves the canvas for the inspector tab list. Left and Right switch Step and Workflow. Esc closes any popover and returns focus to its button.</li></ul></div><div class="zoom"><button type="button" aria-label="Zoom in">+</button><button type="button" aria-label="Zoom out">&minus;</button><button type="button" aria-label="Fit to screen">&#9635;</button></div><div class="tray"><button class="btn primary" type="button">+ Step</button><button class="btn" type="button">+ Trigger</button><button class="btn" type="button">Undo</button></div></div><aside class="insp" aria-label="Inspector"><div class="itabs" role="tablist" aria-label="Inspector"><button role="tab" id="t-step" aria-selected="true" aria-controls="tp" tabindex="0">Step</button><button role="tab" id="t-wf" aria-selected="false" aria-controls="tp" tabindex="-1">Workflow</button><button class="iexp" type="button" aria-pressed="false" aria-label="Widen the inspector" title="Widen the inspector">&#8646;</button></div><div role="tabpanel" id="tp" aria-labelledby="t-step"><div class="sec"><h3>build-image <span class="faint">container</span></h3><div class="fld"><label for="s-name">Name</label><input id="s-name" value="build-image"></div><div class="fld"><label for="s-img">Image</label><input id="s-img" value="gcr.io/kaniko-project/executor"></div><div class="fld"><label for="s-cmd">Command</label><input id="s-cmd" class="mono" value="/kaniko/executor --context ."></div></div>
+<div class="sec"><h3>Last run of this step <a href="run-page.html">Open run</a></h3><div class="mini"><span class="ic bad"></span><span>Failed &middot; exit code 1</span><span class="faint">12m ago</span></div><div class="mini"><span class="ic ok"></span><span>Succeeded</span><span class="faint">3h ago</span></div></div>
+<button class="more" type="button" aria-expanded="false">Inputs and outputs <span>3</span></button><button class="more" type="button" aria-expanded="false">Retries and timeouts <span>&rsaquo;</span></button><button class="more" type="button" aria-expanded="false">Resources <span>&rsaquo;</span></button><button class="more" type="button" aria-expanded="false">Advanced <span>&rsaquo;</span></button></div></aside></div></main></body></html>

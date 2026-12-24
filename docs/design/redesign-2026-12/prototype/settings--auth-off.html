@@ -1,0 +1,64 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Clusters, Settings, dagweave</title><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="shell.css"><style>
+.ph{justify-content:flex-start}.ph .back{margin-left:auto;display:inline-flex;gap:6px;max-width:min(46ch,60vw);color:var(--accent-text);text-decoration:none;min-width:0}
+.ph .back span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.set{display:grid;grid-template-columns:clamp(200px,16vw,240px) minmax(0,1fr);gap:var(--sp-7);align-items:start}
+.sl{position:sticky;top:0;min-width:0}
+.me{padding:var(--sp-4) var(--sp-5);margin-bottom:var(--sp-5);border:1px solid var(--border);background:var(--surface);border-radius:var(--r-lg);display:flex;flex-direction:column;gap:2px;min-width:0}
+.me b,.me>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}.me>span{color:var(--text-muted);font-size:var(--fs-sm)}.me .tag{align-self:flex-start;margin-top:var(--sp-2)}
+.sl .gl{margin:var(--sp-5) var(--sp-5) var(--sp-2);font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:.04em;color:var(--text-faint)}
+.sl ul{list-style:none;margin:0;padding:0}
+.sl a{display:flex;align-items:center;gap:var(--sp-3);height:30px;padding:0 var(--sp-5);border-radius:var(--r-md);color:var(--text);text-decoration:none;border-left:3px solid transparent}
+.sl a>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sl a:hover{background:var(--surface-3)}.sl a[aria-current=page]{background:var(--accent-subtle);border-left-color:var(--accent);font-weight:650}
+.dirty{width:8px;height:8px;border-radius:50%;background:var(--warn);flex:none}
+.pane{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);min-width:0}
+.pane>.hd{padding:var(--sp-6) var(--sp-7) var(--sp-5);border-bottom:1px solid var(--border)}
+.pane h2{margin:0 0 2px;font-size:var(--fs-2xl);font-weight:650;overflow-wrap:anywhere}.pane .hd p{margin:0;color:var(--text-muted);max-width:78ch}
+.pane>.bd{padding:var(--sp-6) var(--sp-7)}
+.ps{margin-bottom:var(--sp-7)}.ps:last-child{margin-bottom:0}.ps h3{margin:0 0 var(--sp-3);font-size:var(--fs-lg)}.ps>p{margin:0 0 var(--sp-5);color:var(--text-muted);max-width:78ch}
+.form{max-width:640px}
+.fld{margin-bottom:var(--sp-5)}
+.fld input[disabled],.chk input[disabled]{cursor:not-allowed}
+.foot2{display:flex;gap:var(--sp-5);align-items:center;flex-wrap:wrap;padding-top:var(--sp-5);border-top:1px solid var(--border);margin-top:var(--sp-6)}
+.dis{display:inline-flex;gap:var(--sp-4);align-items:center;flex-wrap:wrap}
+.rowbtns{display:flex;gap:var(--sp-3);flex-wrap:wrap;align-items:center}
+.kv{display:grid;grid-template-columns:minmax(120px,200px) 1fr;gap:var(--sp-3) var(--sp-5);margin:0}.kv dt{color:var(--text-muted)}.kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.alertcard{border:1px solid var(--border-strong);border-left:3px solid var(--danger);border-radius:var(--r-md);padding:var(--sp-5);background:var(--bg);max-width:560px}
+.alertcard b{display:block}.alertcard .m{color:var(--text-muted);font-size:var(--fs-sm)}.alertcard ul{margin:var(--sp-3) 0 0;padding-left:18px}
+.urlbox{display:flex;gap:var(--sp-4);align-items:center;min-width:0}.urlbox code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:5px 8px}
+.scrim{position:fixed;inset:0;background:rgba(16,24,40,.35);display:grid;place-items:center;z-index:60;padding:var(--sp-6)}
+.dlg{background:var(--surface);border:1px solid var(--border-strong);border-radius:var(--r-lg);box-shadow:0 12px 30px rgba(16,24,40,.25);padding:var(--sp-6);width:min(440px,100%)}
+.dlg h2{margin:0 0 var(--sp-3);font-size:var(--fs-xl)}.dlg p{margin:0 0 var(--sp-5);color:var(--text-muted)}.dlg .acts{display:flex;gap:var(--sp-4);justify-content:flex-end;flex-wrap:wrap}
+.spin{width:14px;height:14px;border:2px solid var(--border-strong);border-top-color:var(--accent);border-radius:50%;animation:rot 1s linear infinite;flex:none}@keyframes rot{to{transform:rotate(360deg)}}
+.steps3{list-style:none;margin:0 0 var(--sp-6);padding:0;display:grid;gap:var(--sp-5)}
+.steps3 li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:var(--sp-5);align-items:start}
+.steps3 .n{width:24px;height:24px;border-radius:50%;border:1px solid var(--border-strong);display:grid;place-items:center;font-weight:700;font-size:var(--fs-sm);background:var(--surface-3)}
+.steps3 .n.done{background:var(--success);border-color:var(--success);color:#fff}
+.steps3 h3{margin:2px 0 var(--sp-2);font-size:var(--fs-lg)}.steps3 p{margin:0 0 var(--sp-3);color:var(--text-muted)}
+.cmdrow{display:flex;gap:var(--sp-4);align-items:flex-start}.cmdrow pre{flex:1;min-width:0}
+.status{display:flex;gap:var(--sp-5);align-items:center;padding:var(--sp-5);border:1px solid var(--border-strong);border-radius:var(--r-lg);background:var(--surface-3);flex-wrap:wrap}
+.status.ok{background:rgba(26,127,55,.07);border-color:rgba(26,127,55,.3)}.status.bad{background:rgba(154,103,0,.08);border-color:rgba(154,103,0,.3)}
+.status .sp2{flex:1;min-width:120px}
+.checks{display:grid;gap:var(--sp-5);margin:0 0 var(--sp-5);padding:0;list-style:none}.checks li{border:1px solid var(--border);border-radius:var(--r-md);padding:var(--sp-5)}.checks b{display:block}.checks p{margin:2px 0 0;color:var(--text-muted)}
+.skelrow{display:grid;gap:var(--sp-4)}
+.pill{display:inline-flex;align-items:center;gap:6px}.pill i{width:7px;height:7px;border-radius:50%;background:var(--success);display:block}.pill i.off{background:var(--danger)}
+.rank{list-style:none;margin:0;padding:0;border:1px solid var(--border);border-radius:var(--r-lg);overflow:hidden}.rank li{display:flex;gap:var(--sp-5);align-items:center;padding:var(--sp-4) var(--sp-5);border-bottom:1px solid var(--border);min-width:0}.rank li:last-child{border:0}.rank .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rank .no{width:22px;color:var(--text-faint);font-variant-numeric:tabular-nums}
+.scrollx{overflow-x:auto}
+.tbl td>span[title]{display:block;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:720px){
+ .set{grid-template-columns:minmax(0,1fr);gap:var(--sp-5)}.sl{position:static}
+ .sl .scrollx ul{display:flex;gap:2px;white-space:nowrap}.sl .scrollx{display:flex}.sl .gl{display:none}.sl a{border-left:0;border-bottom:2px solid transparent;border-radius:0}.sl a[aria-current=page]{border-bottom-color:var(--accent)}
+ .ph .back{margin-left:0;max-width:100%}
+ .pane>.hd,.pane>.bd{padding:var(--sp-5)}
+ .kv{grid-template-columns:1fr}.cmdrow{flex-direction:column}.tbl.stack td[data-l]::before{content:attr(data-l) ": ";color:var(--text-faint)}
+ .rank li{flex-wrap:wrap}.urlbox{flex-wrap:wrap}
+}
+</style></head><body><a class="skip" href="#main">Skip to content</a><header class="gh"><a class="logo" href="workflows-home.html"><i></i>dagweave</a>
+<nav class="nav" aria-label="Main"><a href="workflows-home.html" >Workflows</a><a href="runs-list.html"  class="">Runs</a><a href="triggers.html" >Triggers</a></nav>
+<span class="sp"></span>
+<button class="btn sm navtoggle" type="button" aria-expanded="false" aria-controls="mpanel">Menu</button>
+<div class="wrap"><button class="chip chipbtn " type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Cluster prod-eks, connected"><span class="d "></span><span class="nm" title="prod-eks">prod-eks</span><span class="caret">&#9662;</span></button></div>
+<div class="wrap"><button class="avatarbtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Menu">&#9776;</button></div>
+</header><main class="page" id="main"><div class="ph"><h1>Settings</h1><a class="back" href="workflow-editor.html" title="Back to nightly-etl"><span aria-hidden="true">&#8592;</span><span>Back to nightly-etl</span></a></div>
+<div class="pgbody"><div class="in"><div class="set"><nav class="sl" aria-label="Settings panes"><div class="me"><b>No sign-in</b><span>Anyone who can reach this server has full access.</span></div><div class="scrollx"><p class="gl" id="g-Workspace">Workspace</p><ul aria-labelledby="g-Workspace"><li><a href="settings-clusters.html" title="Clusters" aria-current="page"><span>Clusters</span></a></li><li><a href="settings-live-objects.html" title="Live objects"><span>Live objects</span></a></li><li><a href="settings-git.html" title="Git"><span>Git</span></a></li><li><a href="settings-tokens.html" title="API tokens"><span>API tokens</span></a></li><li><a href="settings-server.html" title="Server"><span>Server</span></a></li></ul></div></nav>
+<section class="pane" aria-labelledby="pt"><div class="hd"><h2 id="pt">Clusters</h2><p>Where runs execute.</p></div><div class="bd"><div class="note info" role="note"><div><b>This server has no sign-in.</b> With no accounts, the panes about people do not exist here: People, Groups, Sign-in, Notifications, Team, Organisation and Audit log. To get them, turn on sign-in in the server's setup. Everything below is open to anyone who can reach the server.</div></div><div style="height:var(--sp-5)"></div><section class="ps"><h3>Clusters</h3><div class="bar2"><a class="btn primary" href="settings-connect.html" style="text-decoration:none">Connect a cluster</a></div><table class="tbl stack" aria-label="Clusters"><colgroup><col style="width:30%"><col style="width:120px"><col style="width:120px"><col style="width:100px"><col style="width:auto"></colgroup><thead><tr><th>Cluster</th><th>Status</th><th>Last seen</th><th>Version</th><th>Used by</th></tr></thead><tbody><tr><td>prod-eks</td><td data-l="Status"><span class="pill"><i class=""></i>Connected</span></td><td data-l="Last seen">Just now</td><td data-l="Version">0.1.6</td><td data-l="Used by">11 workflows</td></tr><tr><td>dev-kind</td><td data-l="Status"><span class="pill"><i class="off"></i>Offline</span></td><td data-l="Last seen">3 days ago</td><td data-l="Version">0.1.5</td><td data-l="Used by">No workflows</td></tr></tbody></table></section></div></section></div></div></div></main></body></html>
