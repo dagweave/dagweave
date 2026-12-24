@@ -10,7 +10,7 @@ require (
 	github.com/Masterminds/sprig/v3 v3.3.0
 	github.com/argoproj/argo-workflows/v4 v4.1.8
 	github.com/crewjam/saml v0.6.3
-	github.com/dagweave/connector v0.17.0
+	github.com/dagweave/connector v0.17.1
 	github.com/expr-lang/expr v1.18.2
 	github.com/go-logr/logr v1.4.4
 	github.com/go-webauthn/webauthn v0.18.2

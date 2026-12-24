@@ -216,7 +216,7 @@ connector:
       app.kubernetes.io/component: server
   # The image for a connector Deployment, from the same connector commit the server embeds.
   image:
-    tag: v0.17.0
+    tag: v0.17.1
   logForwarder:
     enabled: true
   logs:

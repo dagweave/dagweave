@@ -8,6 +8,6 @@ appVersion: ""
 kubeVersion: ">=1.25.0-0"
 dependencies:
   - name: connector
-    version: 0.17.0
+    version: 0.17.1
     repository: oci://ghcr.io/dagweave/oss
     condition: installConnector
