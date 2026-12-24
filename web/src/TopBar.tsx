@@ -78,6 +78,8 @@ type EditorBarProps = {
   onWorkflowSettingsClick: () => void;
   // Opens the same runs view, cut to the workflow on the canvas.
   onWorkflowRunsClick: () => void;
+  // Who changed this workflow, and when.
+  onWorkflowHistoryClick: () => void;
   // A canvas that has never autosaved has no id, so there are no runs to ask for.
   hasSavedWorkflow: boolean;
 
@@ -126,6 +128,7 @@ export function EditorBar({
   runInvalidReason,
   onWorkflowSettingsClick,
   onWorkflowRunsClick,
+  onWorkflowHistoryClick,
   hasSavedWorkflow,
   status,
   gitChip,
@@ -349,6 +352,9 @@ export function EditorBar({
             <button role="menuitem" onClick={() => run(onWorkflowRunsClick)} disabled={!hasSavedWorkflow}>
               Runs for this workflow
             </button>
+            <button role="menuitem" onClick={() => run(onWorkflowHistoryClick)} disabled={!hasSavedWorkflow}>
+              History
+            </button>
             {!hasSavedWorkflow && <p className="tb-dropdown-why">{UNSAVED_RUNS}</p>}
             <button role="menuitem" onClick={() => run(onPublishTemplate)}>
               Publish as WorkflowTemplate
@@ -562,8 +568,8 @@ function appLink(go: () => void) {
 }
 
 type TopBarProps = {
-  // The page that is up, so its tab says so. Workflows is a modal until its page lands.
-  page: "runs" | "triggers" | null;
+  // The page that is up, so its tab says so.
+  page: "workflows" | "runs" | "triggers" | null;
   onNew: () => void;
   onWorkflowsClick: () => void;
   onImportClick: () => void;
@@ -682,9 +688,14 @@ export function TopBar({
       </span>
 
       <nav className="tb-nav" aria-label="Main">
-        <button type="button" className="tb-tab tb-workflows" onClick={onWorkflowsClick}>
+        <a
+          className="tb-tab tb-workflows"
+          href={routePath({ page: "workflows" })}
+          aria-current={page === "workflows" ? "page" : undefined}
+          onClick={appLink(onWorkflowsClick)}
+        >
           Workflows
-        </button>
+        </a>
         {/* Runs and its failure count are two links in one box: the count opens the Failed filter. */}
         <span className="tb-runs-group">
           <a

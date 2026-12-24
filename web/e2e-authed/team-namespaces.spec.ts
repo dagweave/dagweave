@@ -10,6 +10,7 @@ import {
   signOut,
   signUp,
   switchTeam,
+  toEditor,
 } from "./authed";
 
 // The last of the seven Team settings panes.
@@ -88,7 +89,7 @@ test("a scope's namespace is picked from the cluster, and an empty scope can be 
   });
   // The editor read the cluster list before the route was there.
   await page.reload();
-  await expect(page.locator(".name-input")).toBeVisible();
+  await toEditor(page);
 
   await openHeaderItem(page, "Clusters");
   const row = page.locator(".connector-item", { hasText: "prod" });

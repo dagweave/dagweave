@@ -27,7 +27,7 @@ async function openNode(page: Page): Promise<void> {
   expect(res.ok()).toBe(true);
   await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
   await page.goto("/");
-  await page.getByRole("button", { name: "Workflows", exact: true }).click();
+  await page.getByRole("link", { name: "Workflows", exact: true }).click();
   await page.locator(".ws-item").filter({ hasText: name }).locator(".ws-item-open").click();
   await page.locator(".react-flow__node").first().click();
   await expect(page.locator(".insp-search input")).toBeVisible();

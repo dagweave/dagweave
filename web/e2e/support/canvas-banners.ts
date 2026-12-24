@@ -59,7 +59,7 @@ export async function openLinked(
   await page.route(`**/api/workflows/${id}/git/sync`, (route) => route.fulfill({ json: linkFor(id, extra) }));
   await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
   await page.goto("/");
-  await page.getByRole("button", { name: "Workflows", exact: true }).click();
+  await page.getByRole("link", { name: "Workflows", exact: true }).click();
   await page.locator(".ws-item").filter({ hasText: name }).locator(".ws-item-open").click();
   await expect(page.locator(".name-input")).toHaveValue(name);
   await expect(page.getByTestId("git-link")).toBeVisible();

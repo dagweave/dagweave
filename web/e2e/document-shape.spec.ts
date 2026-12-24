@@ -157,7 +157,7 @@ test("a saved workflow the store never checked loads instead of blanking", async
   });
   await expect(page.locator(".wf-node")).toHaveCount(1);
 
-  await page.getByRole("button", { name: "Workflows", exact: true }).click();
+  await page.getByRole("link", { name: "Workflows", exact: true }).click();
   await page
     .locator(".ws-item")
     .filter({ hasText: "poisoned" })

@@ -2657,30 +2657,130 @@ a.tb-runs-badge {
    A wide two-pane panel: left rail of facet nav, main list of
    workflow rows. Shares the node-card / dropdown visual language.
    ============================================================ */
-.ws-overlay {
-  position: fixed;
-  inset: 0;
-  background: var(--backdrop);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
+.ws-page {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
   display: flex;
-  align-items: center;
   justify-content: center;
-  z-index: 50;
   padding: var(--sp-6);
+  background: var(--bg);
 }
 
 .ws-panel {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--r-xl);
-  box-shadow: var(--shadow-lg);
-  padding: var(--sp-6);
-  width: min(960px, 96vw);
-  height: min(660px, 90vh);
+  width: min(1200px, 100%);
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: var(--sp-5);
+}
+
+/* The strip never takes more than 120px of the first screen. */
+.ws-failed {
+  max-height: 120px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--danger, #d64545);
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+  padding: var(--sp-3) var(--sp-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.ws-failed-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-4);
+}
+.ws-failed-head a {
+  margin-left: auto;
+}
+.ws-failed-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  font-size: var(--fs-sm);
+}
+.ws-failed-list li {
+  display: flex;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.ws-failed-wf {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.ws-failed-cause {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.ws-cols,
+.ws-item {
+  --ws-by: 200px;
+  --ws-at: 130px;
+}
+.ws-cols {
+  display: flex;
+  gap: var(--sp-4);
+  padding: 0 calc(var(--sp-4) + 1px);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+.ws-col-name {
+  flex: 1 1 auto;
+  padding-left: var(--sp-3);
+}
+.ws-col-by,
+.ws-item-by {
+  flex: none;
+  width: var(--ws-by);
+}
+.ws-col-at,
+.ws-item-at {
+  flex: none;
+  width: var(--ws-at);
+}
+.ws-cols::after {
+  content: "";
+  flex: none;
+  width: 32px;
+}
+.ws-cell {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-more {
+  align-self: center;
+}
+
+.ws-history-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.ws-history-table th,
+.ws-history-table td {
+  text-align: left;
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+}
+.ws-history-when {
+  white-space: nowrap;
+  width: 15em;
 }
 
 .ws-head {
@@ -2689,6 +2789,7 @@ a.tb-runs-badge {
   justify-content: space-between;
   gap: var(--sp-4);
 }
+.ws-head h1,
 .ws-head h2 {
   margin: 0;
   font-size: var(--fs-2xl);
@@ -2892,8 +2993,10 @@ a.tb-runs-badge {
   font-weight: 600;
   color: var(--text);
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
   max-width: 100%;
 }
 .ws-item-id {

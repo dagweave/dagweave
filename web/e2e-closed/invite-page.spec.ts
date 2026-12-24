@@ -44,7 +44,8 @@ test("the emailed invite link, opened signed out, makes the account and lands in
   await card.getByLabel("Password").fill("a-partner-password-1");
   await card.getByRole("button", { name: "Create account and join" }).click();
   await page.waitForURL((u) => u.pathname === "/", { timeout: 20_000 });
-  await expect(page.locator(".name-input")).toBeVisible({ timeout: 30_000 });
+  // Signed in at "/", the app opens on the workflows list.
+  await expect(page.getByRole("heading", { level: 1, name: "Workflows" })).toBeVisible({ timeout: 30_000 });
 
   const mine = await call<Teams>(mate.request, "get", "/api/teams");
   expect(mine.teams.map((t) => t.id), "landed, and the roster disagrees").toContain(teamId);

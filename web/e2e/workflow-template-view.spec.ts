@@ -37,7 +37,7 @@ async function save(page: Page, workflow: object): Promise<string> {
 async function openSaved(page: Page, workflow: object & { name: string }) {
   await save(page, workflow);
   await page.goto("/");
-  await page.getByRole("button", { name: "Workflows", exact: true }).click();
+  await page.getByRole("link", { name: "Workflows", exact: true }).click();
   await page
     .locator(".ws-item")
     .filter({ hasText: workflow.name, hasNot: page.locator(".ws-item-tag") })

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { createTeam, freshEmail, openTeamPane, signIn, signUp } from "./authed";
+import { createTeam, freshEmail, openTeamPane, signIn, signUp, toEditor } from "./authed";
 
 // The Log storage pane's card. This harness hosts no logs, so the usage route is
 // stubbed; what is tested is what the card says about it.
@@ -22,7 +22,7 @@ test("the log storage card says what was sent and who sets retention", async ({ 
   await page.route("**/api/usage", (route) => route.fulfill({ json: sentLogs }));
 
   await page.goto("/");
-  await expect(page.locator(".name-input")).toBeVisible();
+  await toEditor(page);
   const pane = await openTeamPane(page, "Log storage");
   const card = pane.getByRole("region", { name: "Log storage" });
 

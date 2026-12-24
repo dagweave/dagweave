@@ -17,7 +17,7 @@ const menu = (page: Page) => page.locator(".tb-dropdown");
 
 test("the header carries three tabs, a cluster chip and the avatar, and no editor controls", async ({ page }) => {
   await openBlank(page);
-  await expect(nav(page).getByRole("button", { name: "Workflows", exact: true })).toBeVisible();
+  await expect(nav(page).getByRole("link", { name: "Workflows", exact: true })).toBeVisible();
   await expect(nav(page).getByRole("link", { name: "Runs", exact: true })).toHaveAttribute("href", "/runs");
   await expect(nav(page).getByRole("link", { name: "Triggers", exact: true })).toHaveAttribute("href", "/triggers");
   await expect(page.locator(".topbar .tb-where")).toBeVisible();
@@ -45,10 +45,15 @@ test("the Runs and Triggers tabs mark the page you are on and the header sheds t
   await expect(page.locator(".editorbar")).toHaveCount(0);
 });
 
-test("the Workflows tab opens the workflows list", async ({ page }) => {
+test("the Workflows tab opens the workflows page and marks it", async ({ page }) => {
   await openBlank(page);
-  await nav(page).getByRole("button", { name: "Workflows", exact: true }).click();
-  await expect(page.locator(".ws-overlay")).toBeVisible();
+  const tab = nav(page).getByRole("link", { name: "Workflows", exact: true });
+  await expect(tab).toHaveAttribute("href", "/workflows");
+  await tab.click();
+  await expect(page).toHaveURL(/\/workflows$/);
+  await expect(tab).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading", { level: 1, name: "Workflows" })).toBeVisible();
+  await expect(page.locator(".editorbar")).toHaveCount(0);
 });
 
 test("the New workflow menu holds Blank workflow, Import, WorkflowTemplates and Library", async ({ page }) => {
@@ -83,6 +88,7 @@ test("the editor's Workflow actions menu holds workflow settings, runs and publi
   await expect(menu(page).getByRole("menuitem")).toHaveText([
     "Workflow settings",
     "Runs for this workflow",
+    "History",
     "Publish as WorkflowTemplate",
   ]);
 });
@@ -90,7 +96,7 @@ test("the editor's Workflow actions menu holds workflow settings, runs and publi
 test("keyboard: Tab walks the tabs in order and each menu opens, moves and closes from the keys", async ({ page }) => {
   await openBlank(page);
   await page.locator(".brand").first().focus().catch(() => {});
-  await nav(page).getByRole("button", { name: "Workflows", exact: true }).focus();
+  await nav(page).getByRole("link", { name: "Workflows", exact: true }).focus();
   await page.keyboard.press("Tab");
   await expect(nav(page).getByRole("link", { name: "Runs", exact: true })).toBeFocused();
   await page.keyboard.press("Tab");

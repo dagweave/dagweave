@@ -127,7 +127,7 @@ async function openWorkflow(page: Page, params?: unknown[]) {
         body: `event: run\ndata: ${JSON.stringify({ id: "run-par", phase: "SUCCEEDED", progress: "1/1", nodes: [] })}\n\n`,
       }),
   );
-  await page.getByRole("button", { name: "Workflows", exact: true }).click();
+  await page.getByRole("link", { name: "Workflows", exact: true }).click();
   await page.locator(".ws-item").filter({ hasText: "has-params" }).locator(".ws-item-open").click();
   await expect(page.locator(".name-input")).toHaveValue("has-params");
   return sent;

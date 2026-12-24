@@ -140,7 +140,7 @@ test("a step shows which version it calls and moves to the newest with one click
   const v2 = await publish(page, base, "echo bye");
 
   await page.goto("/");
-  await page.getByRole("button", { name: "Workflows", exact: true }).click();
+  await page.getByRole("link", { name: "Workflows", exact: true }).click();
   await page.locator(".ws-item").filter({ hasText: `pinned-caller-${base}` }).locator(".ws-item-open").click();
 
   const step = page.locator(".wf-node");

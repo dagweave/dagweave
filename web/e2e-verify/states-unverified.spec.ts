@@ -73,6 +73,8 @@ for (const vp of VIEWPORTS) {
     );
     await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
     await page.goto("/");
+    // Signed in, "/" opens the workflows list: start a blank workflow from it.
+    await page.locator(".ws-head").getByRole("button", { name: "New workflow" }).click({ timeout: 30_000 });
     const runBtn = page.getByRole("button", { name: "Run", exact: true });
     await expect(runBtn).toBeVisible({ timeout: 30_000 });
     await expect(runBtn).toHaveAttribute("aria-disabled", "true");
