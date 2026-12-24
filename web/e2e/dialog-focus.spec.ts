@@ -5,8 +5,7 @@ import { THEMES, VIEWPORTS, openEditor, prepare } from "./a11y-helpers";
 // on Escape, with focus returning to what opened them. Both viewports, both themes.
 
 async function openWorkflows(page: Page) {
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Workflows", exact: true }).click();
+  await page.getByRole("button", { name: "Workflows", exact: true }).click();
   await expect(page.locator(".ws-overlay")).toBeVisible();
 }
 
@@ -33,7 +32,7 @@ for (const theme of THEMES) {
         expect(await inside(page, ".ws-panel")).toBe(true);
         await page.keyboard.press("Escape");
         await expect(page.locator(".ws-overlay")).toHaveCount(0);
-        await expect(page.getByRole("button", { name: "Workflow menu" })).toBeFocused();
+        await expect(page.getByRole("button", { name: "Workflows", exact: true })).toBeFocused();
       });
 
       test("Workflows closes on Escape when its list failed to load", async ({ page }) => {

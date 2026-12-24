@@ -13,7 +13,7 @@ test("the gear menu offers the documentation, and it leaves the app", async ({ p
   await page.goto("/");
   await expect(page.locator(".name-input")).toBeVisible();
 
-  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Account menu" }).click();
   const docs = page
     .locator(".tb-dropdown")
     .getByRole("menuitem", { name: "Documentation", exact: true });

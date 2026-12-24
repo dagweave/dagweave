@@ -17,6 +17,7 @@
 import type { APIRequestContext, BrowserContext, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { derivePortBase } from "../playwright.config";
+import { openHeaderItem } from "../e2e/support/header";
 
 // Its own seed, so this pair never lands on the ports e2e or the shots use.
 const PORT_BASE = derivePortBase(`${process.cwd()}:authed`);
@@ -189,11 +190,7 @@ export async function openTeamPane(page: Page, pane: string) {
   // Settings has its own URL, so a reload on /settings comes back with it open.
   await page.waitForLoadState("domcontentloaded");
   if (!new URL(page.url()).pathname.startsWith("/settings")) {
-    await page.getByRole("button", { name: "Settings" }).click();
-    await page
-      .locator(".tb-dropdown")
-      .getByRole("menuitem", { name: "Team settings", exact: true })
-      .click();
+    await openHeaderItem(page, "Team settings");
   }
   await expect(page.locator(".team-panel")).toBeVisible();
   await page.locator(".team-nav-item", { hasText: pane }).click();

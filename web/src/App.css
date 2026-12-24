@@ -7,17 +7,25 @@
 /* ============================================================
    Top bar
    ============================================================ */
-.topbar {
+:root {
+  --topbar-h: 44px;
+}
+.topbar,
+.editorbar {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  height: 50px;
+  height: var(--topbar-h);
   padding: 0 var(--sp-5);
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.04);
   position: relative;
   z-index: 10;
+}
+/* The global header's menus hang over the editor's own bar. */
+.topbar {
+  z-index: 11;
 }
 
 .topbar .brand {
@@ -48,6 +56,7 @@
 /* Topbar buttons are quiet ghost controls so the busy menu reads calm; the
    primary (View YAML) and the accent gate buttons keep their fill. */
 .topbar > button,
+.editorbar > button,
 .tb-runs-group > .tb-runs {
   background: transparent;
   border-color: transparent;
@@ -57,6 +66,7 @@
 }
 
 .topbar > button:hover:not(:disabled):not([aria-disabled="true"]),
+.editorbar > button:hover:not(:disabled):not([aria-disabled="true"]),
 .tb-runs-group > .tb-runs:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--surface-3);
   border-color: transparent;
@@ -92,7 +102,7 @@
   font-weight: 600;
   line-height: 1;
 }
-/* The badge is its own button, opening the failed runs, drawn where it always sat: inside Runs. */
+/* The badge is its own link, opening the failed runs, drawn where it always sat: inside Runs. */
 .tb-runs-group {
   position: relative;
   display: inline-flex;
@@ -102,7 +112,7 @@
   padding-right: 44px;
 }
 /* The button is only the pill's hit area, so a phone can make it a full-size target. */
-button.tb-runs-badge {
+a.tb-runs-badge {
   position: absolute;
   right: 6px;
   top: 50%;
@@ -116,14 +126,16 @@ button.tb-runs-badge {
   cursor: pointer;
 }
 
-.topbar > button.primary {
+.topbar > button.primary,
+.editorbar > button.primary {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-fg);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
 }
 
-.topbar > button.primary:hover:not(:disabled):not([aria-disabled="true"]) {
+.topbar > button.primary:hover:not(:disabled):not([aria-disabled="true"]),
+.editorbar > button.primary:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
   color: var(--accent-fg);
@@ -163,6 +175,62 @@ button.tb-runs-badge {
 
 .topbar-spacer {
   margin-left: auto;
+}
+
+/* The three tabs. Workflows is still a button (it opens its list); Runs and Triggers are links to their pages. */
+.tb-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.tb-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 5px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.tb-tab:hover,
+.tb-tab[aria-current="page"] {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.tb-tab[aria-current="page"] {
+  font-weight: 600;
+}
+.tb-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.tb-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--accent-subtle);
+  border-color: transparent;
+  color: var(--text);
+  font-weight: 600;
+}
+.tb-dropdown [aria-checked="true"] {
+  background: var(--surface-3);
+  font-weight: 600;
 }
 
 /* Theme toggle: small segmented control */
@@ -8392,8 +8460,8 @@ button.workspace-meta {
   box-shadow: none;
 }
 /* Blocked Run and Test stay focusable and opaque; a dashed edge is what says "not now". */
-.topbar .tb-test[aria-disabled="true"],
-.topbar .tb-cta-main.primary[aria-disabled="true"] {
+.editorbar .tb-test[aria-disabled="true"],
+.editorbar .tb-cta-main.primary[aria-disabled="true"] {
   background: var(--surface-3) !important;
   border: 1px dashed var(--text-faint) !important;
   color: var(--text-muted);
@@ -9505,15 +9573,20 @@ button.workspace-meta {
   }
 
   /* The bar keeps what a phone can use: Runs, settings and sign out. */
+  :root {
+    --topbar-h: 56px;
+  }
   .topbar {
     padding: 0 var(--sp-4);
-    height: 56px;
   }
   .topbar .brand {
     font-size: 0;
     gap: 0;
   }
-  .tb-wf-menu,
+  .tb-new-menu,
+  .tb-workflows,
+  .tb-triggers,
+  .editorbar,
   .tb-name,
   .tb-test,
   .tb-where,
@@ -10089,7 +10162,7 @@ button.workspace-meta {
 /* A not-found card over the whole viewport, for a run that has no editor under it. */
 .state-overlay.fixed {
   position: fixed;
-  top: 50px;
+  top: var(--topbar-h);
   z-index: 40;
 }
 .canvas-empty .error-state.compact {
@@ -10120,7 +10193,7 @@ button.workspace-meta {
 /* ---- Run page (/runs/:id): header, a 40px status strip, the steps and the log reader ---- */
 .rp {
   position: fixed;
-  inset: 50px 0 0 0;
+  inset: var(--topbar-h) 0 0 0;
   z-index: 40;
   display: flex;
   flex-direction: column;

@@ -59,7 +59,7 @@ test("a passkey is a real second factor, not a row in a list", async ({
   const { email } = await asNewOwner(context, page, "Holds a passkey");
 
   await attachDevice(page);
-  await page.getByLabel("Settings").click();
+  await page.getByLabel("Account menu").click();
   await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Security" }).click();
   const panel = page.locator(".mfa-passkeys");
   await expect(panel).toBeVisible();
@@ -131,7 +131,7 @@ async function addPasskeyThroughPanel(
 }
 
 async function openSecurity(page: Page) {
-  await page.getByLabel("Settings").click();
+  await page.getByLabel("Account menu").click();
   await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Security" }).click();
   return page.getByRole("dialog", { name: "Security" });
 }

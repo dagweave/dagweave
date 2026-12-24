@@ -1,5 +1,6 @@
 // A schedule's "if the last run is still going" choice: what the form offers, what it posts, and how a row reads.
 import { test, expect, type Page } from "@playwright/test";
+import { openHeaderItem } from "./support/header";
 
 const TRIGGERS = [
   {
@@ -61,8 +62,7 @@ async function openTriggers(page: Page) {
   await page.locator(".node-picker-item").first().click();
   await expect(page.locator(".react-flow__node")).toHaveCount(1);
   await page.waitForTimeout(1800);
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Triggers", exact: true }).click();
+  await openHeaderItem(page, "Triggers");
   const modal = page.locator(".modal");
   await expect(modal.getByRole("heading", { name: "Triggers" })).toBeVisible();
   return modal;

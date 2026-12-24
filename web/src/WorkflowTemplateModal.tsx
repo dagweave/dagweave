@@ -244,7 +244,7 @@ export function WorkflowTemplateModal({
             <p className="modal-hint">
               {onImportFromCluster
                 ? "Import it from your cluster to see them here."
-                : "To see them here, use Import in the Workflow menu to bring in its YAML."}
+                : "To see them here, use Import in the New workflow menu to bring in its YAML."}
             </p>
             {onImportFromCluster && (
               <button className="primary" onClick={onImportFromCluster}>

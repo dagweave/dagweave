@@ -1,9 +1,19 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import type { AuthUser } from "./api";
-import { ThemeToggle } from "./ThemeToggle";
 import { Logo } from "./Logo";
+import { routePath } from "./route";
 import type { ThemeMode } from "./useTheme";
 
 // The autosave indicator shown beside the workflow name.
@@ -15,7 +25,7 @@ export type SaveState = "idle" | "saving" | "saved" | "error" | "blocked";
 // rest live under the caret so nothing is lost.
 type ActionKey = "yaml" | "git" | "run" | "deploy";
 
-type Props = {
+type EditorBarProps = {
   // The first-run tour is pointing at the Run caret.
   tourRing?: boolean;
   name: string;
@@ -24,18 +34,10 @@ type Props = {
   // text beside the name.
   saveState: SaveState;
   onRetrySave: () => void;
-
-  // Quiet "my workflows" menu.
-  onNew: () => void;
   // Absent when nothing is open.
   onCloseWorkflow?: () => void;
-  onWorkflowsClick: () => void;
-  onImportClick: () => void;
-  onTemplatesClick: () => void;
   // Publish the current canvas as a named, reusable WorkflowTemplate.
   onPublishTemplate: () => void;
-  // Browse the one library: blueprints and marketplace listings.
-  onLibraryClick: () => void;
 
   // The one contextual primary action (+ its caret alternatives).
   onGetYaml: () => void;
@@ -43,10 +45,6 @@ type Props = {
   onRun: () => void;
   // The screen shows a not-found card: no workflow to run or test, so neither is offered.
   hideRun?: boolean;
-  // Opens the ranked cluster picker: first choice, second, third.
-  onRankClusters: () => void;
-  // Where Run goes first, beside Run itself: a cluster name, or "Choose a cluster".
-  runWhere: string;
   // The caller's own machines running Dagweave Local. One that isn't listening
   // is listed and can't be picked.
   machines: { id: string; name: string; online: boolean }[];
@@ -77,30 +75,10 @@ type Props = {
 
   // Settings gear.
   onWorkflowSettingsClick: () => void;
-  onConnectorsClick: () => void;
-  onTriggersClick: () => void;
-  onResourcesClick: () => void;
-  onGitIntegrationClick: () => void;
-  onAnalysisClick: () => void;
-  onRunsClick: () => void;
-  // The Runs page is open: Run and Test, which act on the editor underneath, step aside.
-  onRunsPage?: boolean;
-  // Opens Runs on its Failed filter: the list the badge counted.
-  onFailedRunsClick: () => void;
-  runsFailedCount: number;
   // Opens the same runs view, cut to the workflow on the canvas.
   onWorkflowRunsClick: () => void;
   // A canvas that has never autosaved has no id, so there are no runs to ask for.
   hasSavedWorkflow: boolean;
-  // The window the count is over, in the Runs screen's own words.
-  runsFailedWindow: string;
-  onAuditClick: () => void;
-  onAdminClick: () => void;
-  onSetupClick: () => void;
-  onTeamsClick: () => void;
-  onSecurityClick: () => void;
-  onApiTokensClick: () => void;
-  onHelpClick: () => void;
 
   status: string | null;
   // The Git chip and the sentence that stands in for the autosave label beside the name.
@@ -109,11 +87,6 @@ type Props = {
   onDismissStatus: () => void;
   // The whole message when `status` shows a shortened one.
   statusTitle?: string | null;
-  themeMode: ThemeMode;
-  onThemeChange: (mode: ThemeMode) => void;
-  // Present only when auth is enabled and signed in; null when auth is off.
-  user: AuthUser | null;
-  onLogout: () => void;
 };
 
 // Why the scoped half is off before the first autosave.
@@ -126,25 +99,18 @@ const ACTION_LABEL: Record<ActionKey, string> = {
   deploy: "Deploy schedule",
 };
 
-export function TopBar({
+export function EditorBar({
   tourRing,
   name,
   onNameChange,
   saveState,
   onRetrySave,
-  onNew,
   onCloseWorkflow,
-  onWorkflowsClick,
-  onImportClick,
-  onTemplatesClick,
   onPublishTemplate,
-  onLibraryClick,
   onGetYaml,
   onSyncToGit,
   onRun,
   hideRun,
-  onRankClusters,
-  runWhere,
   machines,
   onRunOnMachine,
   machineRunBlockedReason,
@@ -158,38 +124,17 @@ export function TopBar({
   runBlockedReason,
   runInvalidReason,
   onWorkflowSettingsClick,
-  onConnectorsClick,
-  onTriggersClick,
-  onResourcesClick,
-  onGitIntegrationClick,
-  onAnalysisClick,
-  onRunsClick,
-  onRunsPage,
-  onFailedRunsClick,
-  runsFailedCount,
   onWorkflowRunsClick,
   hasSavedWorkflow,
-  runsFailedWindow,
-  onAuditClick,
-  onAdminClick,
-  onSetupClick,
-  onTeamsClick,
-  onSecurityClick,
-  onApiTokensClick,
-  onHelpClick,
   status,
   gitChip,
   gitStatusText,
   onDismissStatus,
   statusTitle,
-  themeMode,
-  onThemeChange,
-  user,
-  onLogout,
-}: Props) {
+}: EditorBarProps) {
   // Only one dropdown is open at a time.
-  const [open, setOpen] = useState<"wf" | "cta" | "gear" | null>(null);
-  const barRef = useRef<HTMLElement>(null);
+  const [open, setOpen] = useState<"act" | "cta" | null>(null);
+  const barRef = useRef<HTMLDivElement>(null);
 
   const close = useCallback(() => setOpen(null), []);
 
@@ -276,7 +221,11 @@ export function TopBar({
     const onDown = (e: MouseEvent) => {
       if (barRef.current && !barRef.current.contains(e.target as Node)) close();
     };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      barRef.current?.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus();
+      close();
+    };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
     return () => {
@@ -284,6 +233,8 @@ export function TopBar({
       document.removeEventListener("keydown", onKey);
     };
   }, [open, close]);
+
+  useMenuFocus(barRef, open);
 
   const run = (fn: () => void) => {
     close();
@@ -329,61 +280,7 @@ export function TopBar({
             : "";
 
   return (
-    <header className="topbar" ref={barRef}>
-      <span className="brand">
-        <Logo className="brand-logo" />
-        dagweave
-      </span>
-
-      {/* Quiet "my workflows" menu. */}
-      <div className="tb-menu tb-wf-menu">
-        <button
-          className="tb-icon-btn"
-          aria-label="Workflow menu"
-          aria-haspopup="menu"
-          aria-expanded={open === "wf"}
-          onClick={() => setOpen(open === "wf" ? null : "wf")}
-        >
-          <MenuGlyph />
-        </button>
-        {open === "wf" && (
-          <div className="tb-dropdown" role="menu">
-            <button role="menuitem" onClick={() => run(onNew)}>
-              New
-            </button>
-            {onCloseWorkflow && (
-              <button role="menuitem" onClick={() => run(onCloseWorkflow)}>
-                Close workflow
-              </button>
-            )}
-            <button role="menuitem" onClick={() => run(onWorkflowsClick)}>
-              Workflows
-            </button>
-            {/* The open canvas's own runs. */}
-            <button
-              role="menuitem"
-              onClick={() => run(onWorkflowRunsClick)}
-              disabled={!hasSavedWorkflow}
-            >
-              Runs for this workflow
-            </button>
-            {!hasSavedWorkflow && <p className="tb-dropdown-why">{UNSAVED_RUNS}</p>}
-            <button role="menuitem" onClick={() => run(onImportClick)}>
-              Import
-            </button>
-            <button role="menuitem" onClick={() => run(onTemplatesClick)}>
-              WorkflowTemplates
-            </button>
-            <button role="menuitem" onClick={() => run(onPublishTemplate)}>
-              Publish as WorkflowTemplate
-            </button>
-            <button role="menuitem" onClick={() => run(onLibraryClick)}>
-              Library
-            </button>
-          </div>
-        )}
-      </div>
-
+    <div className="editorbar" ref={barRef}>
       <span className="tb-name">
         <input
           className="name-input"
@@ -431,6 +328,34 @@ export function TopBar({
 
       {gitChip}
 
+      <span className="tb-menu">
+        <button
+          type="button"
+          className="tb-icon-btn"
+          aria-label="Workflow actions"
+          aria-haspopup="menu"
+          aria-expanded={open === "act"}
+          onClick={() => setOpen(open === "act" ? null : "act")}
+        >
+          <MoreGlyph />
+        </button>
+        {open === "act" && (
+          <div className="tb-dropdown" role="menu" onKeyDown={menuKeys}>
+            <button role="menuitem" onClick={() => run(onWorkflowSettingsClick)}>
+              Workflow settings
+            </button>
+            {/* The open canvas's own runs. */}
+            <button role="menuitem" onClick={() => run(onWorkflowRunsClick)} disabled={!hasSavedWorkflow}>
+              Runs for this workflow
+            </button>
+            {!hasSavedWorkflow && <p className="tb-dropdown-why">{UNSAVED_RUNS}</p>}
+            <button role="menuitem" onClick={() => run(onPublishTemplate)}>
+              Publish as WorkflowTemplate
+            </button>
+          </div>
+        )}
+      </span>
+
       <span className="topbar-spacer" />
       {status && (
         <span className="status" role="status">
@@ -448,39 +373,10 @@ export function TopBar({
         </span>
       )}
 
-      {/* Runs is a first-class, always-visible control next to Run: past runs and
-          their logs are how you debug, so they must not hide in a menu (njv.14). */}
-      <span className="tb-runs-group">
-        <button
-          className="tb-runs"
-          aria-current={onRunsPage ? "page" : undefined}
-          onClick={onRunsClick}
-          title={
-            runsFailedCount > 0
-              ? `Run history and logs. ${runsFailedCount} failed in the last ${runsFailedWindow}`
-              : "Run history and logs"
-          }
-        >
-          <HistoryGlyph />
-          Runs
-        </button>
-        {/* The badge clamps at 99+, so its label carries the count the screen shows. */}
-        {runsFailedCount > 0 && (
-          <button
-            className="tb-runs-badge"
-            onClick={onFailedRunsClick}
-            aria-label={`${runsFailedCount} failed runs in the last ${runsFailedWindow}`}
-            title="Show the failed runs"
-          >
-            <span className="tb-runs-badge-pill">{runsFailedCount > 99 ? "99+" : runsFailedCount}</span>
-          </button>
-        )}
-      </span>
-
       {/* Test with sample data: a secondary action beside Run on
           a one-shot workflow. A CronWorkflow's verb is Deploy schedule, not a sample
           test, so it is hidden there. */}
-      {!isCron && !onRunsPage && !hideRun && (
+      {!isCron && !hideRun && (
         <button className="tb-test" {...gateProps(onTest)}>
           Test
         </button>
@@ -488,20 +384,8 @@ export function TopBar({
 
       {!hideRun && (
       <>
-      {/* Where Run goes, in plain sight. */}
-      <button
-        className="tb-where"
-        title="Where this runs"
-        onClick={() => {
-          setDismissed(true);
-          onRankClusters();
-        }}
-      >
-        {runWhere}
-      </button>
-
       {/* One contextual primary CTA + caret with the alternatives. */}
-      {!onRunsPage && (
+      {(
         <div className="tb-cta tb-menu">
           <button
             className={
@@ -585,103 +469,6 @@ export function TopBar({
       </>
       )}
 
-      {/* Settings gear. */}
-      <div className="tb-menu">
-        <button
-          className="tb-icon-btn"
-          aria-label="Settings"
-          aria-haspopup="menu"
-          aria-expanded={open === "gear"}
-          onClick={() => setOpen(open === "gear" ? null : "gear")}
-        >
-          <GearGlyph />
-        </button>
-        {open === "gear" && (
-          <div className="tb-dropdown tb-dropdown-right" role="menu">
-            <button role="menuitem" onClick={() => run(onWorkflowSettingsClick)}>
-              Workflow settings
-            </button>
-            <button role="menuitem" onClick={() => run(onConnectorsClick)}>
-              Clusters
-            </button>
-            <button role="menuitem" onClick={() => run(onTriggersClick)}>
-              Triggers
-            </button>
-            <button role="menuitem" onClick={() => run(onAnalysisClick)}>
-              Analysis
-            </button>
-            <button role="menuitem" onClick={() => run(onResourcesClick)}>
-              Resources
-            </button>
-            <button role="menuitem" onClick={() => run(onGitIntegrationClick)}>
-              Git integration
-            </button>
-            {/* Team settings + Audit log are auth-only (their routes are unmounted
-                when auth is off). */}
-            {user && (
-              <button role="menuitem" onClick={() => run(onTeamsClick)}>
-                Team settings
-              </button>
-            )}
-            {/* Password for everyone signed in, two-factor too when the server has MFA on. */}
-            {user && (
-              <button role="menuitem" onClick={() => run(onSecurityClick)}>
-                Security
-              </button>
-            )}
-            {user && (
-              <button role="menuitem" onClick={() => run(onApiTokensClick)}>
-                API tokens
-              </button>
-            )}
-            {user && (
-              <button role="menuitem" onClick={() => run(onAuditClick)}>
-                Audit log
-              </button>
-            )}
-            {/* Cross-team admin dashboard: superadmin-only. The server enforces
-                the same gate (404 for everyone else); this entry is cosmetic. */}
-            {user?.isSuperadmin && (
-              <button role="menuitem" onClick={() => run(onAdminClick)}>
-                Admin stats
-              </button>
-            )}
-            {/* Sign-in provider and install checks: instance admins only, and the server checks again. */}
-            {user?.isInstanceAdmin && (
-              <button role="menuitem" onClick={() => run(onSetupClick)}>
-                Setup
-              </button>
-            )}
-            <div className="tb-dropdown-sep" />
-            <button role="menuitem" onClick={() => run(onHelpClick)}>
-              How Dagweave works
-            </button>
-            {/* The tour above ends on "Get started". This link takes somebody past
-                the tour on to the reference docs. */}
-            <a
-              role="menuitem"
-              className="tb-dropdown-link"
-              href="https://docs.dagweave.com"
-              target="_blank"
-              rel="noreferrer"
-              onClick={() => setOpen(null)}
-            >
-              Documentation
-            </a>
-          </div>
-        )}
-      </div>
-
-      <ThemeToggle mode={themeMode} onChange={onThemeChange} />
-
-      {user && (
-        <span className="topbar-user">
-          <span className="user-email" title={user.email}>
-            {user.email}
-          </span>
-          <button onClick={onLogout}>Sign out</button>
-        </span>
-      )}
       {gateReason && (
         <>
           <div
@@ -700,20 +487,7 @@ export function TopBar({
           </span>
         </>
       )}
-    </header>
-  );
-}
-
-function MenuGlyph() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path
-        d="M2.5 4h11M2.5 8h11M2.5 12h11"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-      />
-    </svg>
+    </div>
   );
 }
 
@@ -753,23 +527,338 @@ export function HistoryGlyph({ size = 15 }: { size?: number }) {
   );
 }
 
-// A toothed cog and not a circle-with-rays, which reads as a sun
-// and blurs into the sun/moon theme toggle sitting right beside it.
-function GearGlyph() {
+// Arrow keys, Home and End walk a menu's items; Tab leaves it (and the outside-click effect closes it).
+function menuKeys(e: ReactKeyboardEvent<HTMLElement>) {
+  const items = Array.from(
+    e.currentTarget.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)'),
+  );
+  const at = items.indexOf(document.activeElement as HTMLElement);
+  let to = -1;
+  if (e.key === "ArrowDown") to = (at + 1) % items.length;
+  else if (e.key === "ArrowUp") to = (at <= 0 ? items.length : at) - 1;
+  else if (e.key === "Home") to = 0;
+  else if (e.key === "End") to = items.length - 1;
+  if (to < 0 || items.length === 0) return;
+  e.preventDefault();
+  items[to].focus();
+}
+
+// A menu that opens lands focus on its first item, so the keyboard that opened it can walk it.
+function useMenuFocus(bar: RefObject<HTMLElement | null>, open: string | null) {
+  useEffect(() => {
+    if (!open) return;
+    bar.current?.querySelector<HTMLElement>('.tb-dropdown [role^="menuitem"]:not(:disabled)')?.focus();
+  }, [bar, open]);
+}
+
+// Opens a page link in the app, but leaves a new-tab click to the browser.
+function appLink(go: () => void) {
+  return (e: ReactMouseEvent<HTMLAnchorElement>) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    go();
+  };
+}
+
+type TopBarProps = {
+  // The page that is up, so its tab says so. Workflows is a modal until its page lands.
+  page: "runs" | "triggers" | null;
+  onNew: () => void;
+  onWorkflowsClick: () => void;
+  onImportClick: () => void;
+  onTemplatesClick: () => void;
+  onLibraryClick: () => void;
+  onRunsClick: () => void;
+  onTriggersClick: () => void;
+  // Opens Runs on its Failed filter: the list the badge counted.
+  onFailedRunsClick: () => void;
+  runsFailedCount: number;
+  // The window the count is over, in the Runs screen's own words.
+  runsFailedWindow: string;
+  // Opens the ranked cluster picker: first choice, second, third.
+  onRankClusters: () => void;
+  // The cluster runs go to first: its name, or "Choose a cluster".
+  runWhere: string;
+  onConnectorsClick: () => void;
+  onAnalysisClick: () => void;
+  onResourcesClick: () => void;
+  onGitIntegrationClick: () => void;
+  onAuditClick: () => void;
+  onAdminClick: () => void;
+  onSetupClick: () => void;
+  onTeamsClick: () => void;
+  onSecurityClick: () => void;
+  onApiTokensClick: () => void;
+  onHelpClick: () => void;
+  themeMode: ThemeMode;
+  onThemeChange: (mode: ThemeMode) => void;
+  // Present only when auth is enabled and signed in; null when auth is off.
+  user: AuthUser | null;
+  onLogout: () => void;
+};
+
+const THEMES: { value: ThemeMode; label: string }[] = [
+  { value: "light", label: "Light theme" },
+  { value: "dark", label: "Dark theme" },
+  { value: "system", label: "System theme" },
+];
+
+// The header every page shares: three tabs, the New workflow menu, the cluster chip and the
+// account menu. Nothing in it belongs to one workflow; the editor's own controls are EditorBar.
+export function TopBar({
+  page,
+  onNew,
+  onWorkflowsClick,
+  onImportClick,
+  onTemplatesClick,
+  onLibraryClick,
+  onRunsClick,
+  onTriggersClick,
+  onFailedRunsClick,
+  runsFailedCount,
+  runsFailedWindow,
+  onRankClusters,
+  runWhere,
+  onConnectorsClick,
+  onAnalysisClick,
+  onResourcesClick,
+  onGitIntegrationClick,
+  onAuditClick,
+  onAdminClick,
+  onSetupClick,
+  onTeamsClick,
+  onSecurityClick,
+  onApiTokensClick,
+  onHelpClick,
+  themeMode,
+  onThemeChange,
+  user,
+  onLogout,
+}: TopBarProps) {
+  const [open, setOpen] = useState<"new" | "account" | null>(null);
+  const barRef = useRef<HTMLElement>(null);
+  const close = useCallback(() => setOpen(null), []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (barRef.current && !barRef.current.contains(e.target as Node)) close();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      barRef.current?.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus();
+      close();
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open, close]);
+  useMenuFocus(barRef, open);
+
+  const run = (fn: () => void) => {
+    close();
+    fn();
+  };
+  const failedLabel = runsFailedCount + " failed runs in the last " + runsFailedWindow;
+
   return (
-    <svg
-      width="17"
-      height="17"
-      viewBox="-1 -1 26 26"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+    <header className="topbar" ref={barRef}>
+      <span className="brand">
+        <Logo className="brand-logo" />
+        dagweave
+      </span>
+
+      <nav className="tb-nav" aria-label="Main">
+        <button type="button" className="tb-tab tb-workflows" onClick={onWorkflowsClick}>
+          Workflows
+        </button>
+        {/* Runs and its failure count are two links in one box: the count opens the Failed filter. */}
+        <span className="tb-runs-group">
+          <a
+            className="tb-tab tb-runs"
+            href={routePath({ page: "runs" })}
+            aria-current={page === "runs" ? "page" : undefined}
+            onClick={appLink(onRunsClick)}
+            title={
+              runsFailedCount > 0
+                ? "Run history and logs. " + runsFailedCount + " failed in the last " + runsFailedWindow
+                : "Run history and logs"
+            }
+          >
+            Runs
+          </a>
+          {/* The badge clamps at 99+, so its label carries the count the screen shows. */}
+          {runsFailedCount > 0 && (
+            <a
+              className="tb-runs-badge"
+              href={routePath({ page: "runs", phase: "failed" })}
+              onClick={appLink(onFailedRunsClick)}
+              aria-label={failedLabel}
+              title="Show the failed runs"
+            >
+              <span className="tb-runs-badge-pill">{runsFailedCount > 99 ? "99+" : runsFailedCount}</span>
+            </a>
+          )}
+        </span>
+        <a
+          className="tb-tab tb-triggers"
+          href={routePath({ page: "triggers" })}
+          aria-current={page === "triggers" ? "page" : undefined}
+          onClick={appLink(onTriggersClick)}
+        >
+          Triggers
+        </a>
+      </nav>
+
+      <span className="tb-menu tb-new-menu">
+        <button
+          type="button"
+          className="tb-new"
+          aria-haspopup="menu"
+          aria-expanded={open === "new"}
+          onClick={() => setOpen(open === "new" ? null : "new")}
+        >
+          New workflow
+          <CaretGlyph />
+        </button>
+        {open === "new" && (
+          <div className="tb-dropdown" role="menu" onKeyDown={menuKeys}>
+            <button role="menuitem" onClick={() => run(onNew)}>
+              Blank workflow
+            </button>
+            <button role="menuitem" onClick={() => run(onImportClick)}>
+              Import
+            </button>
+            <button role="menuitem" onClick={() => run(onTemplatesClick)}>
+              WorkflowTemplates
+            </button>
+            <button role="menuitem" onClick={() => run(onLibraryClick)}>
+              Library
+            </button>
+          </div>
+        )}
+      </span>
+
+      <span className="topbar-spacer" />
+
+      <button type="button" className="tb-where" title="Where this runs" aria-haspopup="dialog" onClick={onRankClusters}>
+        {runWhere}
+      </button>
+
+      <span className="tb-menu">
+        <button
+          type="button"
+          className="tb-avatar"
+          aria-label="Account menu"
+          title={user ? user.email : "Menu"}
+          aria-haspopup="menu"
+          aria-expanded={open === "account"}
+          onClick={() => setOpen(open === "account" ? null : "account")}
+        >
+          {user ? user.email.slice(0, 1).toUpperCase() : <MoreGlyph />}
+        </button>
+        {open === "account" && (
+          <div className="tb-dropdown tb-dropdown-right" role="menu" onKeyDown={menuKeys}>
+            {user && (
+              <p className="tb-dropdown-why user-email" title={user.email}>
+                {user.email}
+              </p>
+            )}
+            <button role="menuitem" onClick={() => run(onConnectorsClick)}>
+              Clusters
+            </button>
+            <button role="menuitem" onClick={() => run(onAnalysisClick)}>
+              Analysis
+            </button>
+            <button role="menuitem" onClick={() => run(onResourcesClick)}>
+              Resources
+            </button>
+            <button role="menuitem" onClick={() => run(onGitIntegrationClick)}>
+              Git integration
+            </button>
+            {/* Team settings and the rest are auth-only: their routes are unmounted when auth is off. */}
+            {user && (
+              <button role="menuitem" onClick={() => run(onTeamsClick)}>
+                Team settings
+              </button>
+            )}
+            {/* Password for everyone signed in, two-factor too when the server has MFA on. */}
+            {user && (
+              <button role="menuitem" onClick={() => run(onSecurityClick)}>
+                Security
+              </button>
+            )}
+            {user && (
+              <button role="menuitem" onClick={() => run(onApiTokensClick)}>
+                API tokens
+              </button>
+            )}
+            {user && (
+              <button role="menuitem" onClick={() => run(onAuditClick)}>
+                Audit log
+              </button>
+            )}
+            {/* Cross-team admin dashboard: superadmin-only. The server enforces the same gate. */}
+            {user?.isSuperadmin && (
+              <button role="menuitem" onClick={() => run(onAdminClick)}>
+                Admin stats
+              </button>
+            )}
+            {/* Sign-in provider and install checks: instance admins only, and the server checks again. */}
+            {user?.isInstanceAdmin && (
+              <button role="menuitem" onClick={() => run(onSetupClick)}>
+                Setup
+              </button>
+            )}
+            <div className="tb-dropdown-sep" />
+            <button role="menuitem" onClick={() => run(onHelpClick)}>
+              Help and tour
+            </button>
+            <a
+              role="menuitem"
+              className="tb-dropdown-link"
+              href="https://docs.dagweave.com"
+              target="_blank"
+              rel="noreferrer"
+              onClick={() => setOpen(null)}
+            >
+              Documentation
+            </a>
+            <div className="tb-dropdown-sep" />
+            {THEMES.map((t) => (
+              <button
+                key={t.value}
+                role="menuitemradio"
+                aria-checked={themeMode === t.value}
+                onClick={() => onThemeChange(t.value)}
+              >
+                {t.label}
+              </button>
+            ))}
+            {user && (
+              <>
+                <div className="tb-dropdown-sep" />
+                <button role="menuitem" onClick={() => run(onLogout)}>
+                  Sign out
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </span>
+    </header>
+  );
+}
+
+function MoreGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <circle cx="3.5" cy="8" r="1.4" />
+      <circle cx="8" cy="8" r="1.4" />
+      <circle cx="12.5" cy="8" r="1.4" />
     </svg>
   );
 }

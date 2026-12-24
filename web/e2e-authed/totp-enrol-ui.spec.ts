@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { freshEmail, signUp, signIn, openEditor } from "./authed";
 import { totp } from "./totp";
+import { openHeaderItem } from "../e2e/support/header";
 
 // Turning on two-factor, through the screen a user actually uses.
 //
@@ -19,8 +20,7 @@ test("a user can turn on two-factor and is handed recovery codes once", async ({
   await signIn(context.request, email);
   await openEditor(page);
 
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Security", exact: true }).click();
+  await openHeaderItem(page, "Security");
   await expect(page.getByRole("button", { name: "Turn on two-factor" })).toBeVisible();
   await page.getByRole("button", { name: "Turn on two-factor" }).click();
 
@@ -91,8 +91,7 @@ test("a user can turn on two-factor and is handed recovery codes once", async ({
   // flow is for: enrol, read the codes, acknowledge them, and find two-factor on
   // afterwards.
   await expect(page.locator(".name-input")).toBeVisible({ timeout: 20_000 });
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Security", exact: true }).click();
+  await openHeaderItem(page, "Security");
   await expect(page.locator(".mfa-enabled")).toContainText("Two-factor authentication is", {
     timeout: 15_000,
   });

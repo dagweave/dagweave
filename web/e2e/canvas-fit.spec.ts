@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectStacked, openLinked, startRun } from "./support/canvas-banners";
+import { openHeaderItem } from "./support/header";
 import {
   VIEWPORTS,
   box,
@@ -183,9 +184,19 @@ for (const kind of ["pan", "button", "wheel"] as const) {
     await settled(page);
     const pane = await box(page, ".react-flow__pane");
     if (kind === "pan") {
-      await page.mouse.move(pane.x + 300, pane.y + 400);
+      // A drag that starts on a node moves the node, so start where only the pane is.
+      const start = await page.evaluate(() => {
+        for (let y = 200; y < 560; y += 20) {
+          for (let x = 200; x < 700; x += 20) {
+            if (document.elementFromPoint(x, y)?.classList.contains("react-flow__pane")) return { x, y };
+          }
+        }
+        return null;
+      });
+      expect(start, "a free spot on the pane").not.toBeNull();
+      await page.mouse.move(start!.x, start!.y);
       await page.mouse.down();
-      await page.mouse.move(pane.x + 360, pane.y + 420, { steps: 4 });
+      await page.mouse.move(start!.x + 60, start!.y + 20, { steps: 4 });
       await page.mouse.up();
     } else if (kind === "button") {
       await page.getByRole("button", { name: "Zoom In" }).click();
@@ -238,8 +249,7 @@ for (const size of VIEWPORTS) {
   test(`the tour card never covers a node on a five-node graph at ${size.width}x${size.height}`, async ({ page }) => {
     await page.setViewportSize(size);
     await openGrid(page, 5);
-    await page.getByRole("button", { name: "Settings" }).click();
-    await page.getByRole("menuitem", { name: "How Dagweave works" }).click();
+    await openHeaderItem(page, "How Dagweave works");
     const tour = page.locator(".modal.onboarding");
     await expect(tour).toBeVisible();
     await settled(page);

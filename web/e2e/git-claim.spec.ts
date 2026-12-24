@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openHeaderItem } from "./support/header";
 
 // The claim journey, from the settings screen a team lands on when the GitHub
 // installation is bound, to the page GitHub sends them back to afterwards. Auth is
@@ -67,11 +68,7 @@ async function openBlank(page: Page) {
 }
 
 async function gearMenu(page: Page, label: string) {
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: label, exact: true })
-    .click();
+  await openHeaderItem(page, label);
 }
 
 async function openGitIntegration(page: Page) {

@@ -122,11 +122,7 @@ test("a canvas that threw on one workflow draws the next one", async ({
     page.locator(".canvas-wrap .canvas-empty-card .modal-error"),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: "Workflows", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Workflows", exact: true }).click();
   await page
     .locator(".ws-item")
     .filter({ hasText: "drawable" })

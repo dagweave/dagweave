@@ -52,8 +52,7 @@ async function openLinked(page: Page, name: string) {
 
   await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
   await page.goto("/");
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Workflows", exact: true }).click();
+  await page.getByRole("button", { name: "Workflows", exact: true }).click();
   const row = page.locator(".ws-item").filter({ hasText: name });
   await expect(row.getByTestId("ws-item-git")).toHaveAttribute("title", "From Git: acme/flows · wft/notify.yaml on main");
   await row.locator(".ws-item-open").click();
@@ -143,8 +142,7 @@ test("a save refused as git_linked shows the link instead of a conflict", async 
   const { id } = (await res.json()) as { id: string };
   await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
   await page.goto("/");
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Workflows", exact: true }).click();
+  await page.getByRole("button", { name: "Workflows", exact: true }).click();
   await page.locator(".ws-item").filter({ hasText: name }).locator(".ws-item-open").click();
   await expect(page.locator(".name-input")).toHaveValue(name);
   await expect(page.getByTestId("git-link-chip")).toHaveAttribute("data-git-state", "none");

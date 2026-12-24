@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
+import { openHeaderItem } from "./support/header";
 
 // E2E for the Analysis page. /api/analysis is stubbed with the shape api/analysis.go
 // returns; the Go test in api/analysis_test.go checks the same figures against
@@ -185,8 +186,7 @@ test("reaches the page from the menu and returns to the editor", async ({ page }
   });
   await page.goto("/");
   await expect(page.locator(".name-input")).toBeVisible();
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Analysis" }).click();
+  await openHeaderItem(page, "Analysis");
   await expect(page).toHaveURL(/\/analysis$/);
   await page.getByRole("button", { name: "Back to editor" }).click();
   await expect(page.locator(".name-input")).toBeVisible();

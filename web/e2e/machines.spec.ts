@@ -1,6 +1,7 @@
 // Settings, Clusters keeps a person's own Dagweave Local apart from the team's
 // clusters, and gives owners and admins a list of everyone's machines to revoke.
 import { test, expect, type Page } from "@playwright/test";
+import { openHeaderItem } from "./support/header";
 
 const now = new Date().toISOString();
 const MINE = {
@@ -33,8 +34,7 @@ async function open(page: Page, machines: Record<string, unknown>) {
   );
   await page.goto("/");
   await expect(page.locator(".name-input")).toBeVisible();
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Clusters", exact: true }).click();
+  await openHeaderItem(page, "Clusters");
   await expect(page.locator(".modal.mid")).toBeVisible();
   return deleted;
 }

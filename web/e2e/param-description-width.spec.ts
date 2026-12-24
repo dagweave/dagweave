@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openHeaderItem } from "./support/header";
 
 // The description field on a workflow parameter is identified only by its own
 // placeholder, "description (optional)". In the Inspector's narrow panel the name
@@ -11,11 +12,7 @@ import { test, expect } from "@playwright/test";
 // field is a description, not what it takes to read all of it.
 test("a parameter's description field is wide enough to name itself", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: "Workflow settings", exact: true })
-    .click();
+  await openHeaderItem(page, "Workflow settings");
 
   const section = page
     .locator(".insp-section")

@@ -41,7 +41,7 @@ test("an invite and a superadmin can each let somebody in", async ({ browser }, 
   const partner = freshEmail("partner");
   await adminPage.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
   await adminPage.goto("/");
-  await adminPage.getByRole("button", { name: "Settings" }).click();
+  await adminPage.getByRole("button", { name: "Account menu" }).click();
   await adminPage.locator(".tb-dropdown").getByRole("menuitem", { name: "Admin stats" }).click();
   await adminPage.getByLabel("Email address to let in").fill(partner);
   const beforeLetIn = mailMark();

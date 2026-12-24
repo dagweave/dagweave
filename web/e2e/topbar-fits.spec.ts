@@ -41,9 +41,9 @@ async function pageSpill(page: Page): Promise<string> {
 // Every complaint the bar can make about itself, read off the live boxes.
 async function barFaults(page: Page): Promise<string[]> {
   return page.evaluate(() => {
-    const bar = document.querySelector(".topbar") as HTMLElement;
-    const box = bar.getBoundingClientRect();
     const faults: string[] = [];
+    for (const bar of [...document.querySelectorAll(".topbar, .editorbar")] as HTMLElement[]) {
+    const box = bar.getBoundingClientRect();
     if (bar.scrollWidth > bar.clientWidth) {
       faults.push(`the bar overflows by ${bar.scrollWidth - bar.clientWidth}px`);
     }
@@ -57,6 +57,7 @@ async function barFaults(page: Page): Promise<string[]> {
       if (spills && getComputedStyle(el).overflowX === "visible") {
         faults.push(`${name} paints ${el.scrollWidth - el.clientWidth}px past its own box`);
       }
+    }
     }
     return faults;
   });

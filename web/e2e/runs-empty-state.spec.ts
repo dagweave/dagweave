@@ -128,7 +128,7 @@ for (const vp of VIEWPORTS) {
 
     test("the topbar offers no Run or Test while the page is open", async ({ page }) => {
       await openRuns(page);
-      const bar = page.locator(".topbar");
+      const bar = page.locator(".topbar, .editorbar");
       await expect(bar.getByRole("button", { name: "Run", exact: true })).toHaveCount(0);
       await expect(bar.getByRole("button", { name: "Test", exact: true })).toHaveCount(0);
       await expect(page.locator(".tb-runs")).toHaveAttribute("aria-current", "page");

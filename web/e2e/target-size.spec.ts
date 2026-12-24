@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { THEMES, VIEWPORTS, openEditor, prepare } from "./a11y-helpers";
 import { runningCanvas } from "./a11y-run";
+import { openHeaderItem } from "./support/header";
 
 // F05: every enabled, visible control is at least 24x24 CSS px (WCAG 2.5.8). Exempt:
 // disabled controls, React Flow connection handles, native fields, and links inside a
@@ -57,11 +58,7 @@ for (const theme of THEMES) {
         await openEditor(page);
         await addSuspend(page);
         await page.locator(".wf-node").click();
-        await page.getByRole("button", { name: "Settings" }).click();
-        await page
-          .locator(".tb-dropdown")
-          .getByRole("menuitem", { name: "Workflow settings", exact: true })
-          .click();
+        await openHeaderItem(page, "Workflow settings");
         const section = page
           .locator(".insp-section")
           .filter({ has: page.locator(".insp-section-title", { hasText: /^Parameters$/ }) });
@@ -200,7 +197,7 @@ test("a 600px window keeps the 44px button floor", async ({ page }) => {
   await prepare(page, "light", { width: 600, height: 800 });
   await page.goto("/");
   await expect(page.locator(".topbar")).toBeVisible();
-  const heights = await page.$$eval(".topbar button:not(:disabled)", (els) =>
+  const heights = await page.$$eval(".topbar button:not(:disabled), .editorbar button:not(:disabled)", (els) =>
     els.map((e) => e.getBoundingClientRect().height).filter((h) => h > 0),
   );
   expect(heights.length).toBeGreaterThan(0);

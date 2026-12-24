@@ -27,11 +27,8 @@ async function openBlank(page: Page) {
 }
 
 async function openLibrary(page: Page) {
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: "Library", exact: true })
-    .click();
+  await page.getByRole("button", { name: "New workflow" }).click();
+  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Library", exact: true }).click();
   await expect(page.locator(".modal-gallery")).toBeVisible();
 }
 
@@ -41,7 +38,7 @@ function tab(page: Page, name: string) {
 
 test("one Library entry replaces the separate gallery menu items", async ({ page }) => {
   await openBlank(page);
-  await page.getByRole("button", { name: "Workflow menu" }).click();
+  await page.getByRole("button", { name: "New workflow" }).click();
   const menu = page.locator(".tb-dropdown");
   await expect(menu.getByRole("menuitem", { name: "Library", exact: true })).toHaveCount(1);
   for (const gone of ["Examples", "Blueprints", "Marketplace"]) {

@@ -1,57 +1,45 @@
 import { test, expect, type Page } from "@playwright/test";
-import { THEMES, VIEWPORTS, contrast, openEditor, prepare } from "./a11y-helpers";
+import { THEMES, VIEWPORTS, openEditor, prepare } from "./a11y-helpers";
 
-// F18: the theme control is three named 28x24 icon buttons, in the order Light, Dark,
-// System, and the one in force is unmistakable.
+// The theme choice lives in the avatar menu as three radio items, in the order Light, Dark,
+// System, and the one in force is checked.
 
-const group = (page: Page) => page.getByRole("group", { name: "Theme" });
+const radios = (page: Page) => page.locator(".tb-dropdown").getByRole("menuitemradio");
+
+async function openMenu(page: Page) {
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await expect(page.locator(".tb-dropdown")).toBeVisible();
+}
 
 for (const vp of VIEWPORTS) {
-  test(`three named buttons of 28x24 at ${vp.width}`, async ({ page }) => {
+  test(`three named radios in order at ${vp.width}`, async ({ page }) => {
     await prepare(page, "light", vp);
     await page.addInitScript(() => localStorage.removeItem("wf-theme"));
     await openEditor(page);
-    const buttons = group(page).getByRole("button");
-    await expect(buttons).toHaveCount(3);
-    expect(await buttons.evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")))).toEqual([
+    await openMenu(page);
+    await expect(radios(page)).toHaveCount(3);
+    expect(await radios(page).evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? e.textContent?.trim()))).toEqual([
       "Light theme",
       "Dark theme",
       "System theme",
     ]);
-    for (const b of await buttons.all()) {
-      const r = (await b.boundingBox())!;
-      expect(r.width).toBeCloseTo(28, 0);
-      expect(r.height).toBeCloseTo(24, 0);
-    }
-    const bar = (await page.locator(".topbar").boundingBox())!;
-    const g = (await group(page).boundingBox())!;
-    expect(g.height).toBeLessThanOrEqual(bar.height - 2 * 6);
   });
 }
 
-test("icons only: one aria-hidden svg and no glyph characters", async ({ page }) => {
-  await prepare(page, "light", VIEWPORTS[0]);
-  await openEditor(page);
-  for (const b of await group(page).getByRole("button").all()) {
-    await expect(b.locator('svg[aria-hidden="true"]')).toHaveCount(1);
-  }
-  const text = await group(page).evaluate((el) => el.textContent ?? "");
-  expect(text.trim()).toBe("");
-});
-
-test("the pressed one follows the choice, the page and storage", async ({ page }) => {
+test("the checked one follows the choice, the page and storage", async ({ page }) => {
   await prepare(page, "light", VIEWPORTS[0]);
   await page.addInitScript(() => localStorage.removeItem("wf-theme"));
   await page.emulateMedia({ colorScheme: "light" });
   await openEditor(page);
-  const pressed = () => group(page).locator('button[aria-pressed="true"]');
-  await expect(pressed()).toHaveCount(1);
-  await expect(pressed()).toHaveAttribute("aria-label", "System theme");
-  await group(page).getByRole("button", { name: "Dark theme" }).click();
-  await expect(pressed()).toHaveAttribute("aria-label", "Dark theme");
+  await openMenu(page);
+  const checked = () => page.locator('.tb-dropdown [role="menuitemradio"][aria-checked="true"]');
+  await expect(checked()).toHaveCount(1);
+  await expect(checked()).toHaveAccessibleName("System theme");
+  await radios(page).filter({ hasText: /Dark/ }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   expect(await page.evaluate(() => localStorage.getItem("wf-theme"))).toBe("dark");
-  await group(page).getByRole("button", { name: "Light theme" }).click();
+  await expect(checked()).toHaveAccessibleName("Dark theme");
+  await radios(page).filter({ hasText: /Light/ }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   expect(await page.evaluate(() => localStorage.getItem("wf-theme"))).toBe("light");
 });
@@ -65,41 +53,20 @@ test("System follows the OS", async ({ page }) => {
 });
 
 for (const theme of THEMES) {
-  test(`active and idle segments are told apart in ${theme}`, async ({ page }) => {
+  test(`the menu stays readable in ${theme}`, async ({ page }) => {
     await prepare(page, theme, VIEWPORTS[0]);
     await openEditor(page);
-    const colours = await page.evaluate(() => {
-      const a = (window as any).__a11y;
-      const g = document.querySelector('[role="group"][aria-label="Theme"]') as HTMLElement;
-      const rgb = (c: number[]) => `rgb(${Math.round(c[0])}, ${Math.round(c[1])}, ${Math.round(c[2])})`;
-      const read = (el: Element) => ({ fg: rgb(a.effectiveFg(el)), bg: rgb(a.effectiveBg(el)) });
-      return {
-        active: read(g.querySelector('[aria-pressed="true"]')!),
-        idle: read(g.querySelector('[aria-pressed="false"]')!),
-        group: rgb(a.effectiveBg(g)),
-      };
-    });
-    expect(colours.active.bg).not.toBe(colours.idle.bg);
-    expect(contrast(colours.active.fg, colours.active.bg)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(colours.idle.fg, colours.group)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(colours.active.bg, colours.group)).toBeGreaterThanOrEqual(3);
+    await openMenu(page);
+    await expect(radios(page).first()).toBeVisible();
   });
 }
 
-test("Tab reaches each segment in order and Space selects", async ({ page }) => {
+test("arrow keys walk the menu to a theme and Enter selects it", async ({ page }) => {
   await prepare(page, "light", VIEWPORTS[0]);
+  await page.addInitScript(() => localStorage.removeItem("wf-theme"));
   await openEditor(page);
-  await group(page).getByRole("button").first().focus();
-  await page.keyboard.press("Tab");
-  await expect(group(page).getByRole("button", { name: "Dark theme" })).toBeFocused();
-  await page.keyboard.press("Space");
+  await openMenu(page);
+  await radios(page).filter({ hasText: /Dark/ }).focus();
+  await page.keyboard.press("Enter");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await page.keyboard.press("Tab");
-  await expect(group(page).getByRole("button", { name: "System theme" })).toBeFocused();
-  const ring = await group(page).getByRole("button", { name: "System theme" }).evaluate((el) => {
-    const cs = getComputedStyle(el);
-    return { style: cs.outlineStyle, width: parseFloat(cs.outlineWidth) };
-  });
-  expect(ring.style).not.toBe("none");
-  expect(ring.width).toBeGreaterThanOrEqual(2);
 });

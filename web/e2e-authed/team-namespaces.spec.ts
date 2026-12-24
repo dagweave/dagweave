@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openHeaderItem } from "../e2e/support/header";
 import {
   addMember,
   apiFetch,
@@ -89,14 +90,12 @@ test("a scope's namespace is picked from the cluster, and an empty scope can be 
   await page.reload();
   await expect(page.locator(".name-input")).toBeVisible();
 
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Clusters", exact: true }).click();
+  await openHeaderItem(page, "Clusters");
   const row = page.locator(".connector-item", { hasText: "prod" });
   await expect(row.getByTestId("conn-namespaces")).toHaveText("Runs in argo, team-a (not healthy)");
   await page.getByRole("dialog", { name: "Clusters" }).getByRole("button", { name: "Close" }).click();
 
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Team settings", exact: true }).click();
+  await openHeaderItem(page, "Team settings");
   await page.locator(".team-nav-item", { hasText: "Dispatch scoping" }).click();
   const pane = page.locator(".team-pane");
   await pane.getByLabel("Cluster").selectOption({ label: "prod" });

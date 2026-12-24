@@ -36,8 +36,7 @@ async function openLinked(page: Page, link: (id: string) => Link) {
   await page.route(`**/api/workflows/${id}/git/sync`, (route) => route.fulfill({ json: link(id) }));
   await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
   await page.goto("/");
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Workflows", exact: true }).click();
+  await page.getByRole("button", { name: "Workflows", exact: true }).click();
   await page.locator(".ws-item").filter({ hasText: name }).locator(".ws-item-open").click();
   await expect(page.locator(".name-input")).toHaveValue(name);
   return { id, name };
@@ -160,8 +159,7 @@ test("a push can link the workflow to the file it wrote", async ({ page }) => {
 
   await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
   await page.goto("/");
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Workflows", exact: true }).click();
+  await page.getByRole("button", { name: "Workflows", exact: true }).click();
   await page.locator(".ws-item").filter({ hasText: name }).locator(".ws-item-open").click();
   await expect(page.locator(".name-input")).toHaveValue(name);
 
@@ -199,8 +197,7 @@ test("a linked workflow's menu offers to open it for a rename instead of a Renam
   await page.route(`**/api/workflows/${id}/git/sync`, (route) => route.fulfill({ json: linkFor(id) }));
   await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
   await page.goto("/");
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Workflows", exact: true }).click();
+  await page.getByRole("button", { name: "Workflows", exact: true }).click();
   await page.getByPlaceholder("Search workflows by name…").fill(name);
   const row = page.locator(".ws-item").filter({ hasText: name });
   await row.getByRole("button", { name: "Actions" }).click();

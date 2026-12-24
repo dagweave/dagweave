@@ -98,7 +98,7 @@ export function WorkspaceModal({
         {entries === null && !error && <p className="empty">Loading…</p>}
         {entries !== null && entries.length === 0 && (
           <p className="empty">
-            No WorkflowTemplates yet. Use Publish as WorkflowTemplate in the Workflow menu to
+            No WorkflowTemplates yet. Use Publish as WorkflowTemplate in the Workflow actions menu to
             make one.
           </p>
         )}

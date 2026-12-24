@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { asNewOwner } from "./authed";
+import { openHeaderItem } from "../e2e/support/header";
 
 // Team settings owns /settings/<pane>, so a refresh keeps the pane and Back closes it.
 
@@ -7,8 +8,7 @@ const path = (page: Page) => new URL(page.url()).pathname;
 
 test("Team settings keeps its pane through a refresh, and Back closes it", async ({ context, page }) => {
   await asNewOwner(context, page, "Settings path");
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Team settings", exact: true }).click();
+  await openHeaderItem(page, "Team settings");
   const panel = page.locator(".team-panel");
   await expect(panel).toBeVisible();
   expect(path(page)).toBe("/settings");

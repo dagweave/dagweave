@@ -50,12 +50,12 @@ test.describe("blocked Run and Test", () => {
 
     await page.locator(".name-input").focus();
     const order: string[] = [];
-    for (let i = 0; i < 12 && order.length < 3; i++) {
+    for (let i = 0; i < 12 && order.length < 2; i++) {
       await page.keyboard.press("Tab");
       const label = await page.evaluate(() => document.activeElement?.textContent?.trim() ?? "");
-      if (["Runs", "Test", "Run"].includes(label)) order.push(label);
+      if (["Test", "Run"].includes(label)) order.push(label);
     }
-    expect(order).toEqual(["Runs", "Test", "Run"]);
+    expect(order).toEqual(["Test", "Run"]);
     await expect(run(page)).toBeFocused();
     await expect.poll(() => shown(page)).toBe(true);
     await expect(popover(page)).toHaveText(REASON);
@@ -118,7 +118,7 @@ test.describe("blocked Run and Test", () => {
         // Colours transition after a theme switch, so poll until they settle.
         await expect.poll(() => contrastOf(b), { message: `${theme} contrast` }).toBeGreaterThanOrEqual(4.5);
       }
-      await expect(page.getByRole("button", { name: "Runs" })).toHaveCSS("border-top-style", "solid");
+      await expect(page.getByRole("button", { name: "New workflow" })).toHaveCSS("border-top-style", "solid");
       // The contrast poll can pass while the theme transition is still running, so let every
       // transition finish before the faces are sampled.
       for (const b of [run(page), test_(page)]) await b.evaluate((n) => Promise.all(n.getAnimations().map((a) => a.finished)));

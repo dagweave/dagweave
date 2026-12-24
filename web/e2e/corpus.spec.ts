@@ -52,11 +52,8 @@ async function openBlank(page: Page) {
 // Paste a manifest into the Import modal's canvas mode; the modal closes only
 // once the decompile has landed on the canvas.
 async function importToCanvas(page: Page, yaml: string) {
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: "Import", exact: true })
-    .click();
+  await page.getByRole("button", { name: "New workflow" }).click();
+  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Import", exact: true }).click();
   const modal = page.locator(".modal.code");
   await expect(modal).toBeVisible();
   await modal.locator(".import-input").fill(yaml);

@@ -1,4 +1,5 @@
 import { test, expect, request as playwrightRequest } from "@playwright/test";
+import { openHeaderItem } from "../e2e/support/header";
 import {
   AUTHED_API_ORIGIN,
   PASSWORD,
@@ -26,8 +27,7 @@ test("a signed-in person changes their password, and their other sessions end", 
   expect((await other.get(`${AUTHED_API_ORIGIN}/api/auth/me`)).status()).toBe(200);
 
   await openEditor(page);
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Security", exact: true }).click();
+  await openHeaderItem(page, "Security");
   const panel = page.getByRole("dialog", { name: "Security" });
   const newPassword = `${PASSWORD}-new`;
 

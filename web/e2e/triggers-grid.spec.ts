@@ -3,6 +3,7 @@
 // trusting a screenshot, and they pin the manual-row collapse that drove
 // the target column to zero width.
 import { test, expect, type Page } from "@playwright/test";
+import { openHeaderItem } from "./support/header";
 
 // Four kinds, one of them the manual row that can collapse.
 const TRIGGERS = [
@@ -83,11 +84,7 @@ async function openTriggers(page: Page, rows: Record<string, unknown>[] = TRIGGE
   await expect(page.locator(".react-flow__node")).toHaveCount(1);
   // Autosave is debounced a second; the id it mints is what the modal fetches on.
   await page.waitForTimeout(1800);
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: "Triggers", exact: true })
-    .click();
+  await openHeaderItem(page, "Triggers");
   const modal = page.locator(".modal");
   await expect(modal.getByRole("heading", { name: "Triggers" })).toBeVisible();
   return modal;
@@ -187,11 +184,7 @@ test("every connector cell sits on one column edge", async ({ page }) => {
   );
   await page.goto("/");
   await expect(page.locator(".name-input")).toBeVisible();
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: "Clusters", exact: true })
-    .click();
+  await openHeaderItem(page, "Clusters");
   const modal = page.locator(".modal");
   await expect(modal.locator(".connector-item")).toHaveCount(3);
 

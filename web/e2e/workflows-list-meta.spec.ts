@@ -32,8 +32,7 @@ async function openList(page: Page) {
     localStorage.removeItem("dagweave:draft:v1");
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Workflows", exact: true }).click();
+  await page.getByRole("button", { name: "Workflows", exact: true }).click();
   await expect(page.locator(".ws-body")).toBeVisible();
 }
 
@@ -124,8 +123,7 @@ test("the same name lists newest first, rows without a time last, and the order 
   const want = ["#00001d", "#00003d", "#00005d", "#00000n"];
   expect(await order()).toEqual(want);
   await page.reload();
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Workflows", exact: true }).click();
+  await page.getByRole("button", { name: "Workflows", exact: true }).click();
   expect(await order()).toEqual(want);
 });
 
@@ -180,8 +178,7 @@ test("only the open workflow's row says Open now, inside its meta line", async (
   const rows = await seedThree(page, name);
   await openList(page);
   await page.locator(".ws-item").filter({ hasText: name }).first().locator(".ws-item-open").click();
-  await page.getByRole("button", { name: "Workflow menu" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Workflows", exact: true }).click();
+  await page.getByRole("button", { name: "Workflows", exact: true }).click();
   expect(rows.length).toBe(3);
   await expect(page.locator(".ws-item-open-now")).toHaveCount(1);
   await expect(page.locator(".ws-item-meta .ws-item-open-now")).toHaveCount(1);

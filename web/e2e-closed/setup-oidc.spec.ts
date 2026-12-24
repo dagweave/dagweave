@@ -8,6 +8,7 @@ import type { AddressInfo } from "node:net";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { CLOSED_API_ORIGIN, SEEDED, SEEDED_PASSWORD, call } from "./closed";
+import { openHeaderItem } from "../e2e/support/header";
 
 const CLIENT_ID = "dw-e2e-client";
 const BUTTON = "Acme ID";
@@ -85,8 +86,7 @@ test("an instance admin sets up OIDC in the app and turns it on without a restar
     const page = await ctx.newPage();
     await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
     await page.goto("/");
-    await page.getByRole("button", { name: "Settings" }).click();
-    await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Setup", exact: true }).click();
+    await openHeaderItem(page, "Setup");
     const setup = page.getByRole("dialog", { name: "Setup" });
     await expect(setup.getByLabel("Issuer URL")).toBeVisible({ timeout: 30_000 });
 

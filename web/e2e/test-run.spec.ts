@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openHeaderItem } from "./support/header";
 
 // E2E for the "test with sample data" panel: the panel opens
 // ready to run (params pre-filled from their declared defaults, paramless workflows
@@ -24,11 +25,7 @@ async function waitSaved(page: Page) {
 }
 
 async function gearMenu(page: Page, label: string) {
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page
-    .locator(".tb-dropdown")
-    .getByRole("menuitem", { name: label, exact: true })
-    .click();
+  await openHeaderItem(page, label);
 }
 
 function pickItem(page: Page, label: string) {

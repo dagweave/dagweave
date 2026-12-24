@@ -9,7 +9,12 @@ test.beforeEach(() => test.setTimeout(45_000));
 async function expectCentred(page: import("@playwright/test").Page, vp: { width: number; height: number }) {
   const box = (await page.locator(".state-card").boundingBox())!;
   expect(Math.abs(box.x + box.width / 2 - vp.width / 2)).toBeLessThanOrEqual(2);
-  const top = 50;
+  // The card sits under every bar the page draws: the global header, and the editor bar when there is one.
+  // A fixed state page covers the editor bar, so it only has the global header above it.
+  const top = await page.evaluate(() => {
+    const bars = document.querySelector(".state-overlay.fixed") ? ".topbar" : ".topbar, .editorbar";
+    return Math.max(0, ...[...document.querySelectorAll(bars)].map((b) => b.getBoundingClientRect().bottom));
+  });
   expect(Math.abs(box.y + box.height / 2 - (top + (vp.height - top) / 2))).toBeLessThanOrEqual(2);
   expect(await page.locator(".state-card").evaluate((e) => getComputedStyle(e).borderTopWidth)).toBe("1px");
 }
@@ -83,7 +88,6 @@ for (const vp of VIEWPORTS) {
     // Run and Test would point at nothing on this page.
     await expect(page.getByRole("button", { name: "Run", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Test", exact: true })).toHaveCount(0);
-    await expect(page.locator(".tb-where")).toHaveCount(0);
     await expectCentred(page, vp);
     await noHorizontalScroll(page);
     await page.getByRole("button", { name: "Back to runs" }).click();
@@ -99,8 +103,8 @@ test("the unknown-workflow card takes Run and Test off the topbar", async ({ pag
   );
   await page.goto("/workflows/abc");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("We couldn't find that workflow");
-  await expect(page.locator(".topbar").getByRole("button", { name: "Run", exact: true })).toHaveCount(0);
-  await expect(page.locator(".topbar").getByRole("button", { name: "Test", exact: true })).toHaveCount(0);
+  await expect(page.locator(".editorbar").getByRole("button", { name: "Run", exact: true })).toHaveCount(0);
+  await expect(page.locator(".editorbar").getByRole("button", { name: "Test", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Back to editor" }).click();
-  await expect(page.locator(".topbar").getByRole("button", { name: "Run", exact: true })).toBeVisible();
+  await expect(page.locator(".editorbar").getByRole("button", { name: "Run", exact: true })).toBeVisible();
 });
