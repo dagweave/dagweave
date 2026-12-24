@@ -597,3 +597,27 @@ Reviewer: the same independent reviewer. Build: dagweave PR 39 at 04247b9a (L4, 
 ### Not covered
 
 The Git chip (#35): its code (GitChip in the editor bar) is not in the diff, but it needs the Go API to be shown linked, so I did not see it. No e2e or unit suites, no screen reader, no real cluster health data, and no 1366x768. Dark theme was checked for the header on all three pages and not for each modal.
+
+
+## Re-check of cb40e6ab
+
+Reviewer: the same independent reviewer. Build: dagweave PR 39 at cb40e6ab (fix on top of 04247b9a), same method as the first check (Next dev server, headless Chromium 159, sign-in stand-in API, browser calls stubbed). Screenshots are in docs/design/redesign-2026-12/review-shots/pr39/recheck-*.png.
+
+**Verdict: pass.** All four must-fix items are fixed and the spot-checks hold.
+
+### The four items
+
+| # | Result |
+|---|---|
+| 1 Cluster chip | Fixed. A green health dot beside the name; a popover (role menu) with the clusters as radios (the active one checked), Run order and Manage clusters; Run order opens the "Where this runs" dialog. At 1440 the chip shows dot and name; at 1280 only the dot, with the name in its label ("Cluster prod-cluster, online"). Esc returns focus to the chip (docs/design/redesign-2026-12/review-shots/pr39/recheck-chip-popover-1440.png, recheck-chip-popover-1280.png). |
+| 2 Skip link | Fixed. "Skip to content" is the first Tab stop on the editor, /runs and /triggers at 1280 and 1440, and Enter moves focus to main-content. Next stops are Workflows, Runs, the badge, Triggers, New workflow, the cluster, Account menu, each with a 2px ring. |
+| 3 Avatar menu | Fixed. In a 500px-high window the menu has max-height 448px and scrolls (ends at y=490); End reaches Sign out, which is visible, and Esc returns focus to Account menu. At 720 it is the full 638px list with no scroll (docs/design/redesign-2026-12/review-shots/pr39/recheck-menu-500px.png). |
+| 4 Back to editor | Fixed. No "Back to editor" on /runs or /analysis (docs/design/redesign-2026-12/review-shots/pr39/recheck-runs.png, recheck-analysis.png). |
+
+### Spot-checks
+
+44px global header and 44px editor bar at 1280 and 1440 on all three pages, no sideways or vertical page scroll. The failed-runs badge still shows 6 beside Runs. The L4 findings still hold (no editor controls in the header, hamburger and gear gone). Runs list (#37): rows are links to /runs/:id, Retry present, no overflow. Run page (#38): the header, 40px strip and step list are unchanged under the new header.
+
+### Not covered
+
+With one stubbed cluster I could not switch between clusters, so the radio change was not exercised. The Git chip (#35) needs the Go API. The should-fix items from the first check (Runs not marked on run pages, tab shift between pages, the tab title, the avatar with auth off) were not re-judged.
