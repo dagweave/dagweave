@@ -68,7 +68,7 @@ async function openRun(page: Page, failing: number | null) {
     localStorage.setItem("dagweave:onboarded:v1", "1");
     localStorage.removeItem("dagweave:draft:v1");
   });
-  await page.goto(`/runs/${RUN_ID}`);
+  await page.goto(`/runs/${RUN_ID}?tab=overview`);
   await expect(page.locator(".rtl-rows")).toHaveAttribute(
     "data-step-count",
     String(N + untimed.length),

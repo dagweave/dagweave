@@ -49,8 +49,8 @@ test("a long step log says it is a tail, pages back, and downloads whole", async
     localStorage.removeItem("dagweave:draft:v1");
   });
 
-  await page.goto(`/runs/${RUN_ID}`);
-  const modal = page.locator(".modal.code");
+  await page.goto(`/runs/${RUN_ID}?tab=overview`);
+  const modal = page.locator(".rp-main");
   await modal.getByRole("button", { name: /go-test/ }).click();
 
   const cut = modal.getByTestId("run-log-cut");

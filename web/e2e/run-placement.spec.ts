@@ -45,9 +45,9 @@ async function openRun(page: Page, run: unknown) {
     localStorage.setItem("dagweave:onboarded:v1", "1");
     localStorage.removeItem("dagweave:draft:v1");
   });
-  await page.goto("/runs/run-placed");
-  const dialog = page.locator(".modal.code");
-  await expect(dialog.getByRole("heading", { name: "Run" })).toBeVisible();
+  await page.goto("/runs/run-placed?tab=overview");
+  const dialog = page.locator(".rp");
+  await expect(dialog.getByRole("heading", { name: /^Run / })).toBeAttached();
   return dialog.locator(".run-placement");
 }
 
@@ -149,5 +149,5 @@ test("a placement with no skipped array renders instead of throwing", async ({ p
   await expect(line).toContainText("Ran on your 2nd choice, staging-cluster (argo).");
   await expect(line.locator(".run-placement-skip")).toHaveCount(0);
   // The line itself, not the boundary standing in for the run view.
-  await expect(page.locator(".modal.code")).not.toContainText("couldn't be shown");
+  await expect(page.locator(".rp")).not.toContainText("couldn't be shown");
 });

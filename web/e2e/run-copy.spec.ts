@@ -10,7 +10,7 @@ const RUN_ID = "aaaa1111bbbb2222cccc3333dddd4444";
 
 type Over = Record<string, unknown>;
 
-async function openRun(page: Page, over: Over = {}) {
+async function openRun(page: Page, over: Over = {}, tab: "overview" | "parameters" = "parameters") {
   await page.route(`**/api/runs/${RUN_ID}`, (route) =>
     route.fulfill({
       json: {
@@ -31,9 +31,9 @@ async function openRun(page: Page, over: Over = {}) {
     localStorage.setItem("dagweave:onboarded:v1", "1");
     localStorage.removeItem("dagweave:draft:v1");
   });
-  await page.goto(`/runs/${RUN_ID}`);
-  const modal = page.locator(".modal.code");
-  await expect(modal.getByTestId("run-details")).toBeVisible();
+  await page.goto(`/runs/${RUN_ID}?tab=${tab}`);
+  const modal = page.locator(".rp");
+  await expect(tab === "parameters" ? modal.getByTestId("run-details") : modal.locator(".phase-badge")).toBeVisible();
   return modal;
 }
 
@@ -41,7 +41,7 @@ test.describe("trace note", () => {
   const JARGON = /traceBackend|extraSpec|Helm|OTEL_|endpoint/;
 
   test("tracing off and trace links unset are told apart, in plain words", async ({ page }) => {
-    const off = await openRun(page, { tracingState: "disabled" });
+    const off = await openRun(page, { tracingState: "disabled" }, "overview");
     await expect(off.locator(".run-trace-note")).toHaveCount(1);
     const offText = await off.locator(".run-trace-note").innerText();
     expect(await off.innerText()).not.toMatch(JARGON);
@@ -54,14 +54,14 @@ test.describe("trace note", () => {
       }),
     );
     await page.reload();
-    const unset = page.locator(".modal.code");
+    const unset = page.locator(".rp");
     await expect(unset.locator(".run-trace-note")).toHaveCount(1);
     expect(await unset.locator(".run-trace-note").innerText()).not.toBe(offText);
     expect(await unset.innerText()).not.toMatch(JARGON);
   });
 
   test("a run with a trace link shows no note", async ({ page }) => {
-    const modal = await openRun(page, { runTraceUrl: "https://traces.example.com/t/1" });
+    const modal = await openRun(page, { runTraceUrl: "https://traces.example.com/t/1" }, "overview");
     await expect(modal.locator(".run-trace-note")).toHaveCount(0);
   });
 });
@@ -70,18 +70,18 @@ test.describe("who started it", () => {
   // The e2e server runs with auth off, so a manual run with nobody recorded is the signed-in
   // person's own; the signed-in branches are in web/e2e-authed/run-started-by.spec.ts.
   test("auth off: a manual run with no actor says you, and never 'by hand'", async ({ page }) => {
-    const modal = await openRun(page);
+    const modal = await openRun(page, {}, "overview");
     await expect(modal.locator(".run-started-by")).toContainText("Started by you");
     expect(await modal.innerText()).not.toContain("Started by hand");
   });
 
   test("auth off: another person's run names them", async ({ page }) => {
-    const modal = await openRun(page, { actorEmail: "other@example.com" });
+    const modal = await openRun(page, { actorEmail: "other@example.com" }, "overview");
     await expect(modal.locator(".run-started-by")).toContainText("Started by other@example.com");
   });
 
   test("the live run rail and the modal agree for the same manual run", async ({ page }) => {
-    const modal = await openRun(page);
+    const modal = await openRun(page, {}, "overview");
     const modalSays = await modal.locator(".run-started-by").innerText();
     // The rail's own string comes from the same function, so it is the same text.
     expect(modalSays.trim()).toBe("Started by you");
@@ -119,7 +119,7 @@ for (const scheme of ["dark", "light"] as const) {
     const hintColor = await page.evaluate(() => {
       const p = document.createElement("p");
       p.className = "modal-hint";
-      document.querySelector(".modal.code")!.appendChild(p);
+      document.querySelector(".rp")!.appendChild(p);
       const c = getComputedStyle(p).color;
       p.remove();
       return c;
@@ -127,7 +127,7 @@ for (const scheme of ["dark", "light"] as const) {
     const errColor = await page.evaluate(() => {
       const p = document.createElement("p");
       p.className = "modal-error";
-      document.querySelector(".modal.code")!.appendChild(p);
+      document.querySelector(".rp")!.appendChild(p);
       const c = getComputedStyle(p).color;
       p.remove();
       return c;

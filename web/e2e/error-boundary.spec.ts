@@ -16,7 +16,7 @@ const throwingRun = {
   connectorId: "c1",
   phase: "SUCCEEDED",
   message: {},
-  nodes: [],
+  nodes: [{ id: "n1", name: {}, phase: "FAILED" }],
 };
 
 test("a run view that throws is contained, and the editor behind it stands", async ({

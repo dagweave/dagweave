@@ -66,7 +66,7 @@ func (s *Server) runDiffHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	prev, err := s.Runs.PreviousRun(owner, run.WorkflowID, run.CreatedAt)
+	prev, err := s.Runs.PreviousRun(owner, run.WorkflowID, store.RunTime(run))
 	if failedToAsk(err, store.ErrNotFound) {
 		writeError(w, http.StatusServiceUnavailable, storeUnavailable("run diff: reading the previous run", err))
 		return

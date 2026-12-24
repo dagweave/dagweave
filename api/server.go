@@ -711,6 +711,7 @@ func (s *Server) browserMux() *http.ServeMux {
 		// LokiLogSource takes over when LOKI_URL is set. More specific than
 		// /api/runs/{id}, so Go's ServeMux prefers it for the logs path.
 		mux.HandleFunc("GET /api/runs/{id}/nodes/{nodeId}/logs", protect(s.sessionLogRead(s.getNodeLogs)))
+		mux.HandleFunc("GET /api/runs/{id}/nodes/{nodeId}/log-range", protect(s.sessionLogRead(s.getNodeLogRange)))
 
 		// Execution-UX surface: per-workflow history + metrics.
 		mux.HandleFunc("GET /api/workflows/{id}/runs", protect(s.listWorkflowRuns))

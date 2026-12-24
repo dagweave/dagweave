@@ -2,7 +2,6 @@
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "./api";
-import { useDialog } from "./useDialog";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { LocalBadge, LocalRunLogs, ShareRunButton } from "./localRun";
 import { RunOutputs } from "./RunOutputs";
@@ -14,6 +13,11 @@ import { shortTriggerId, triggerSpec } from "./triggerWords";
 import { fmtDuration as fmtSpan, elapsedSpan, podLogNodes } from "./runOverlay";
 import { rowOffset, rowWindow } from "./rowWindow";
 import { RunTree } from "./RunTree";
+import { LogReader } from "./LogReader";
+import { RerunDrawer } from "./RerunDrawer";
+import { StepList } from "./StepList";
+import { failedStepCount, stepTitle } from "./stepGroups";
+import { timeAgo } from "./timeAgo";
 import { StepExtras } from "./StepExtras";
 import {
   buildTimeline,
@@ -61,7 +65,19 @@ type Props = {
   onOpenQueued?: () => void;
   // The run lookup answered 404: the caller shows a not-found card instead.
   onMissing?: () => void;
+  // Which tab the URL names, and the call that puts a step or tab in the URL.
+  tab?: string;
+  onRoute?: (to: { step?: string; tab?: string }) => void;
 };
+
+// The tabs are links to real URLs (?tab=changes); Logs is the page itself.
+const RUN_TABS = [
+  { id: "logs", label: "Logs" },
+  { id: "overview", label: "Overview" },
+  { id: "parameters", label: "Parameters" },
+  { id: "outputs", label: "Outputs" },
+  { id: "changes", label: "Changes" },
+];
 
 const TERMINAL: RunPhase[] = ["SUCCEEDED", "FAILED", "ERROR", "SUPERSEDED"];
 
@@ -247,18 +263,22 @@ export function RunViewer({
   onOpenRun,
   onOpenClusters,
   onOpenQueued,
+  tab,
+  onRoute,
   me,
 }: Props) {
   const [run, setRun] = useState<RunDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadTick, setLoadTick] = useState(0);
   const missingRef = useRef(onMissing);
   useEffect(() => {
     missingRef.current = onMissing;
   });
   // Re-run state: whether a re-dispatch is in flight, and any error it returned
   // (workflow deleted, connector offline, …), shown persistently in the header.
-  const [rerunning, setRerunning] = useState(false);
-  const [rerunError, setRerunError] = useState<string | null>(null);
+  const [rerunOpen, setRerunOpen] = useState(false);
+  const [startedRun, setStartedRun] = useState<string | null>(null);
+  const rerunButton = useRef<HTMLButtonElement>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [stopError, setStopError] = useState<string | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
@@ -277,6 +297,10 @@ export function RunViewer({
   // Expansion lives here, not in the rows, so the failed step can open itself.
   const [openIds, setOpenIds] = useState<string[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // undefined until the reader picks a step: then the failed one (or the one the link names) is open.
+  const [stepId, setStepId] = useState<string | null | undefined>(undefined);
+  const [jumpTick, setJumpTick] = useState(0);
+  const [, setTick] = useState(0);
   const autoOpened = useRef(false);
 
   // Opening also selects: the row you just opened is the one being read.
@@ -284,8 +308,6 @@ export function RunViewer({
     setOpenIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
     setSelectedId((cur) => (cur === id ? null : id));
   };
-
-  const dialog = useDialog(onClose);
 
   const toggleArtifact = (bucket: string, key: string) => {
     if (viewing?.key === key) {
@@ -319,14 +341,13 @@ export function RunViewer({
       .finally(() => setRenewing(null));
   };
 
-  const doRerun = () => {
-    setRerunning(true);
-    setRerunError(null);
-    api
-      .rerunRun(runId)
-      .then((res) => onRerun?.(res.runId))
-      .catch((e: unknown) => setRerunError(e instanceof Error ? e.message : String(e)))
-      .finally(() => setRerunning(false));
+  useEffect(() => {
+    setRerunOpen(false);
+    setStartedRun(null);
+  }, [runId]);
+  const closeRerun = () => {
+    setRerunOpen(false);
+    window.requestAnimationFrame(() => rerunButton.current?.focus());
   };
 
   // A cancelled run is gone and is not parked in a phase: it never executed, so
@@ -486,7 +507,7 @@ export function RunViewer({
       es?.close();
       if (timer !== undefined) window.clearTimeout(timer);
     };
-  }, [runId]);
+  }, [runId, loadTick]);
 
   // A queued run publishes no frames, so its place in the line only moves if we ask.
   const queued = run?.phase === "QUEUED";
@@ -540,49 +561,130 @@ export function RunViewer({
     setOpenIds([open]);
   }, [askedStep, failedNodeId]);
 
+  // ---- The page: header, a status strip that never changes height, the steps and the log ----
+  const stepNodes = podLogNodes(run?.nodes ?? []);
+  const selectedStep = stepId === undefined ? (askedStep ?? failedNodeId ?? null) : stepId;
+  const selectedNodes = selectedStep ? stepNodes.filter((n) => n.id === selectedStep) : stepNodes;
+  const selectedNode = selectedStep ? stepNodes.find((n) => n.id === selectedStep) : undefined;
+  const id8 = (run?.id ?? runId).slice(0, 8);
+  const live = !!run && !TERMINAL.includes(run.phase);
+  const failedCount = failedStepCount(stepNodes);
+  const retryReason = !run
+    ? ""
+    : run.controlsUnavailable
+      ? run.controlsUnavailable
+      : failedCount === 0
+        ? "Retry is off: nothing failed."
+        : "";
+  const pickStep = (id: string | null) => {
+    setStepId(id);
+    onRoute?.({ step: id ?? undefined, tab: "logs" });
+  };
+  const stepBy = (delta: number) => {
+    const ids: (string | null)[] = [null, ...stepNodes.map((n) => n.id)];
+    const at = Math.max(0, ids.indexOf(selectedStep));
+    const next = ids[Math.max(0, Math.min(ids.length - 1, at + delta))];
+    if (next !== selectedStep) pickStep(next);
+  };
+  const activeTab = RUN_TABS.some((t) => t.id === tab) ? (tab as string) : "logs";
+  const tabHref = (id: string) =>
+    "/runs/" + encodeURIComponent(runId) + (id === "logs" ? "" : "?tab=" + id) + (id === "logs" && selectedStep ? "?step=" + encodeURIComponent(selectedStep) : "");
+  const stripText = !run
+    ? ""
+    : run.phase === "QUEUED"
+      ? "Queued. It is waiting in Dagweave's queue and has not reached a cluster."
+      : run.phase === "PENDING"
+        ? "Waiting for the cluster to start the first step."
+        : run.phase === "RUNNING"
+          ? "Running, " + (durationLabel ?? "just started") + (run.progress ? ", " + run.progress + " steps" : "")
+          : run.phase === "SUCCEEDED"
+            ? "Succeeded" + (durationLabel ? " in " + durationLabel : "") + ". " + retryReason
+            : run.phase === "SUPERSEDED"
+              ? "A newer push replaced this run before any step started. Retry is off, use Re-run."
+              : (failedNode ? stepTitle(podLogNodes(run?.nodes ?? []), failedNode) + " failed" : run.phase === "ERROR" ? "Run hit an error" : "Run failed") +
+                (causeMessage ? ": " + causeMessage : "") +
+                (retryReason ? " " + retryReason : "");
+
+  useEffect(() => {
+    if (!live) return;
+    const t = window.setInterval(() => setTick((x) => x + 1), 1000);
+    return () => window.clearInterval(t);
+  }, [live]);
+  const baseTitle = useRef(typeof document === "undefined" ? "" : document.title);
+  useEffect(() => {
+    if (!run) return;
+    const what = live ? phaseWord(run.phase) + (durationLabel ? " " + durationLabel : "") : phaseWord(run.phase) + (durationLabel ? " in " + durationLabel : "");
+    document.title = (run.workflowName ?? "Run") + " · " + what + " · " + run.id.slice(0, 8);
+  });
+  useEffect(() => {
+    const base = baseTitle.current;
+    return () => {
+      document.title = base;
+    };
+  }, []);
+
   return (
-    <div className="modal-backdrop" {...dialog.backdrop}>
-      <div
-        className="modal code"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Run detail"
-        tabIndex={-1}
-        ref={dialog.panel}
-      >
-        <div className="code-header">
-          <h2>
-            Run{" "}
-            {run && (
-              <span className={`phase-badge phase-${run.phase}`} title={phaseTitle(run.phase)}>
-                {phaseWord(run.phase)}
-              </span>
-            )}
+    <div className="rp" data-testid="run-page">
+      <header className="rp-head">
+        <h1 className="rp-sr">
+          Run {id8}
+          {run?.workflowName ? " of " + run.workflowName : ""}
+        </h1>
+        <nav className="rp-crumb" aria-label="Breadcrumb">
+          <a
+            href="/runs"
+            onClick={(e) => {
+              e.preventDefault();
+              onClose();
+            }}
+          >
+            Runs
+          </a>
+          <span aria-hidden="true">/</span>
+          {run?.workflowName && run.workflowId && onWorkflowRuns ? (
+            <button className="rp-crumb-link" onClick={() => onWorkflowRuns(run.workflowId, run.workflowName ?? "")}>
+              {run.workflowName}
+            </button>
+          ) : (
+            <span>{run?.workflowName ?? "Run"}</span>
+          )}
+          <span aria-hidden="true">/</span>
+          <span className="run-mono" aria-current="page">
+            {id8}
+          </span>
+        </nav>
+        {run && (
+          <span className={`phase-badge phase-${run.phase}`} title={phaseTitle(run.phase)}>
+            {phaseWord(run.phase)}
+          </span>
+        )}
             {run?.source === "test" && (
-              <span
-                className="src-badge src-test"
-                title="Test run. It ran for real on the cluster, but isn't counted in your health metrics."
-              >
-                TEST
-              </span>
-            )}
-            {run?.local && <LocalBadge local={run.local} />}
-            {run?.adopted && !run.local && (
-              <span
-                className="src-badge"
-                title={`Dagweave didn't start this run. It was found on the cluster${
-                  run.argoNamespace ? ` in ${run.argoNamespace}` : ""
-                }. ${
-                  run.workflowId
-                    ? "It came from a schedule deployed from Dagweave"
-                    : "It isn't linked to a workflow here"
-                } and isn't counted in your health metrics.`}
-              >
-                ADOPTED
-              </span>
-            )}
-          </h2>
-          <div className="code-actions">
+                          <span
+                            className="src-badge src-test"
+                            title="Test run. It ran for real on the cluster, but isn't counted in your health metrics."
+                          >
+                            TEST
+                          </span>
+                        )}
+                        {run?.local && <LocalBadge local={run.local} />}
+                        {run?.adopted && !run.local && (
+                          <span
+                            className="src-badge"
+                            title={`Dagweave didn't start this run. It was found on the cluster${
+                              run.argoNamespace ? ` in ${run.argoNamespace}` : ""
+                            }. ${
+                              run.workflowId
+                                ? "It came from a schedule deployed from Dagweave"
+                                : "It isn't linked to a workflow here"
+                            } and isn't counted in your health metrics.`}
+                          >
+                            ADOPTED
+                          </span>
+                        )}
+
+        {durationLabel && <span className="rp-dur">{durationLabel}</span>}
+        {run?.startedAt && <span className="rp-started">started {timeAgo(run.startedAt)}</span>}
+        <div className="rp-actions">
             {run?.local && (
               <ShareRunButton
                 runId={run.id}
@@ -596,27 +698,10 @@ export function RunViewer({
                 Trace
               </a>
             )}
-            {/* An adopted run belongs to no workflow, so the re-run route has
-                nothing to dispatch and 404s. Gone rather than greyed out: the
-                ADOPTED badge above already carries the reason. */}
-            {run?.phase === "QUEUED" && (
-              <button
-                className="run-cancel-btn danger"
-                onClick={askCancel}
-                title="Remove this run from the queue. It hasn't reached a cluster yet."
-              >
-                Cancel run
-              </button>
-            )}
-            {run && !run.adopted && (run.phase === "PENDING" || run.phase === "RUNNING") && (
-              <button
-                className="run-stop-btn danger"
-                onClick={askStop}
-                disabled={stopSent}
-                title="Ask the cluster to stop this run. Argo marks it Failed."
-              >
-                {stopSent ? "Stopping…" : "Stop run"}
-              </button>
+            {run?.archived && (
+              <span className="archived-badge" title="Read from Argo's workflow archive. Its cluster no longer holds it.">
+                Archived
+              </span>
             )}
             {run && !run.adopted && (run.phase === "PENDING" || run.phase === "RUNNING") && (
               <>
@@ -652,40 +737,89 @@ export function RunViewer({
                 </button>
               </>
             )}
-            {run?.archived && (
-              <span className="archived-badge" title="Read from Argo's workflow archive. Its cluster no longer holds it.">
-                Archived
-              </span>
-            )}
-            {run && !run.adopted && (run.phase === "FAILED" || run.phase === "ERROR") && (
+            {run && !run.adopted && (run.phase === "FAILED" || run.phase === "ERROR" || run.phase === "SUCCEEDED") && (
               <button
-                onClick={() => doAction("retry the run", () => api.retryRun(runId))}
-                disabled={!!run.controlsUnavailable}
+                className={run.phase === "SUCCEEDED" ? "rp-off" : "rp-primary"}
+                aria-disabled={retryReason ? true : undefined}
+                aria-describedby={retryReason ? "rp-strip-text" : undefined}
+                onClick={() => {
+                  if (!retryReason) doAction("retry the run", () => api.retryRun(runId));
+                }}
                 title={
-                  run.controlsUnavailable ??
-                  "Run the failed steps again on this same run. Steps that succeeded are kept."
+                  retryReason ||
+                  (failedCount > 1
+                    ? "Run the " + failedCount + " failed steps again on this same run. Steps that succeeded are kept."
+                    : "Run the failed step again on this same run. Steps that succeeded are kept.")
                 }
               >
-                Retry run
+                {failedCount > 1 ? "Retry " + failedCount + " failed steps" : "Retry failed steps"}
               </button>
             )}
             {onRerun && run && !run.adopted && (
               <button
-                className="run-rerun-btn"
-                onClick={doRerun}
-                disabled={rerunning}
-                title="Run this workflow again on the same cluster with the same parameters"
+                className={"run-rerun-btn" + (run.phase === "SUCCEEDED" || run.phase === "SUPERSEDED" ? " rp-primary" : "")}
+                ref={rerunButton}
+                onClick={() => setRerunOpen(true)}
+                aria-haspopup="dialog"
+                aria-expanded={rerunOpen}
+                title="Start a new run from step one on the same cluster, with the same parameters or changed ones"
               >
-                {rerunning ? "Re-running…" : "Re-run"}
+                Re-run
               </button>
             )}
-            {/* Set apart from the run's own actions, so backing out never reads as cancelling. */}
-            <span className="code-actions-gap" aria-hidden="true" />
-            <button onClick={onClose}>Close</button>
-          </div>
-        </div>
+            {run?.phase === "QUEUED" && (
+              <button
+                className="run-cancel-btn danger rp-primary"
+                onClick={askCancel}
+                title="Remove this run from the queue. It hasn't reached a cluster yet."
+              >
+                Cancel run
+              </button>
+            )}
+            {run && !run.adopted && (run.phase === "PENDING" || run.phase === "RUNNING") && (
+              <button
+                className="run-stop-btn danger rp-primary"
+                onClick={askStop}
+                disabled={stopSent}
+                title="Ask the cluster to stop this run. Argo marks it Failed."
+              >
+                {stopSent ? "Stopping…" : "Stop run"}
+              </button>
+            )}
 
-        {rerunError && <p className="modal-error">Re-run failed: {rerunError}</p>}
+        </div>
+      </header>
+      {rerunOpen && run && (
+        <RerunDrawer
+          runId={runId}
+          params={run.params ?? {}}
+          onClose={closeRerun}
+          onStarted={(id) => {
+            setRerunOpen(false);
+            setStartedRun(id);
+            onRerun?.(id);
+            window.requestAnimationFrame(() => rerunButton.current?.focus());
+          }}
+        />
+      )}
+      {startedRun && (
+        <div className="rp-run-toast" role="status">
+          Started a new run.{" "}
+          <a
+            href={"/runs/" + encodeURIComponent(startedRun)}
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || !onOpenRun) return;
+              e.preventDefault();
+              onOpenRun(startedRun);
+            }}
+          >
+            Open the new run
+          </a>
+          <button type="button" className="rp-btn" onClick={() => setStartedRun(null)} aria-label="Dismiss">
+            Dismiss
+          </button>
+        </div>
+      )}
         {cancelError && <p className="modal-error">Couldn&apos;t cancel the run: {cancelError}</p>}
         {stopError && <p className="modal-error">Couldn&apos;t stop the run: {stopError}</p>}
         {actionError && <p className="modal-error">{actionError}</p>}
@@ -695,30 +829,115 @@ export function RunViewer({
             Stopping. The run will show as Failed once the cluster has stopped its steps.
           </p>
         )}
-        {error && <p className="modal-error">{error}</p>}
-        {!run && !error && <p className="modal-hint">Loading run…</p>}
+        {error && run && <p className="modal-error">{error}</p>}
+      <div className="rp-strip" data-phase={run?.phase}>
+        <span className="rp-strip-text" id="rp-strip-text">{stripText}</span>
+        {failed && (
+          <span className="rp-strip-actions">
+            <button
+              className="rp-btn"
+              onClick={() => {
+                if (failedNodeId) setStepId(failedNodeId);
+                onRoute?.({ step: failedNodeId, tab: "logs" });
+                setJumpTick((t) => t + 1);
+              }}
+            >
+              Jump to first error
+            </button>
+            <a
+              className="rp-btn"
+              href={tabHref("changes")}
+              onClick={(e) => {
+                e.preventDefault();
+                onRoute?.({ tab: "changes", step: selectedStep ?? undefined });
+              }}
+            >
+              Compare with last success
+            </a>
+          </span>
+        )}
+      </div>
+      <p className="rp-desktop-note" role="note">
+        The run page is a desktop screen. Open it on a screen 1024 pixels wide or more to read the steps and logs comfortably.
+      </p>
+      {!run && !error && (
+        <div className="rp-loading" role="status" aria-busy="true">
+          <span className="rp-sr">Loading run…</span>
+          <div className="rp-skel rp-skel-wide" aria-hidden="true" />
+          <div className="rp-skel" aria-hidden="true" />
+          <div className="rp-skel" aria-hidden="true" />
+        </div>
+      )}
+      {!run && error && (
+        <div className="rp-load-error" role="alert">
+          <h2>Could not load this run.</h2>
+          <button
+            className="rp-btn"
+            onClick={() => {
+              setError(null);
+              setLoadTick((t) => t + 1);
+            }}
+          >
+            Retry
+          </button>
+          <p className="rp-detail">Reason: {error}</p>
+        </div>
+      )}
+      {run && (
+        <div className="rp-body">
+          {stepNodes.length > 0 ? (
+            <StepList
+              nodes={stepNodes}
+              selectedId={selectedStep}
+              onSelect={pickStep}
+              onRetry={
+                !run.adopted && !run.archived && !run.controlsUnavailable && (run.phase === "FAILED" || run.phase === "ERROR")
+                  ? (nodeId) => doAction("retry the step", () => api.retryRunNode(runId, nodeId))
+                  : undefined
+              }
+            />
+          ) : (
+            <div className="rp-steps rp-steps-none">
+              <h2>Steps</h2>
+              <p>No steps yet. They appear here when the cluster starts them.</p>
+            </div>
+          )}
+          <div className="rp-main" id="rp-content" tabIndex={-1}>
+          <nav className="rp-tabs" aria-label="Run sections">
+            {RUN_TABS.map((t) => (
+              <a
+                key={t.id}
+                href={tabHref(t.id)}
+                aria-current={activeTab === t.id ? "page" : undefined}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                  e.preventDefault();
+                  onRoute?.({ tab: t.id, step: selectedStep ?? undefined });
+                }}
+              >
+                {t.label}
+              </a>
+            ))}
+          </nav>
 
-        {run && (
-          <div className="run-detail">
-            {failed && (
-              <div className="run-cause-banner">
-                <span className="run-cause-mark" aria-hidden="true">
-                  ✗
-                </span>
-                <div className="run-cause-body">
-                  <strong title={phaseTitle(run.phase)}>
-                    {run.phase === "ERROR" ? "Run hit an error" : "Run failed"}
-                  </strong>
-                  {failedNode?.name && (
-                    <>
-                      {" "}
-                      at step <span className="run-mono">{failedNode.name}</span>
-                    </>
-                  )}
-                  {causeMessage && <div className="run-cause-msg">{causeMessage}</div>}
-                </div>
-              </div>
+            {activeTab === "logs" && (
+              stepNodes.length === 0 ? (
+                <p className="rp-empty">There is no log yet because no step has started.</p>
+              ) : run.local && selectedNode ? (
+                <LocalRunLogs runId={run.id} nodeId={selectedNode.id} local={run.local} />
+              ) : (
+                <LogReader
+                  runId={run.id}
+                  nodes={selectedNodes}
+                  label={selectedNode ? stepTitle(stepNodes, selectedNode) : "All steps"}
+                  failedStepId={failedNodeId}
+                  jumpTick={jumpTick}
+                  onStep={stepBy}
+                />
+              )
             )}
+            {activeTab === "overview" && (
+              <div className="rp-panel run-detail">
             {run.phase === "ERROR" && (
               <p className="modal-hint run-error-note">
                 Argo couldn&apos;t run a step. That&apos;s usually a pod, volume or controller
@@ -729,12 +948,6 @@ export function RunViewer({
               <span className="run-mono">{run.id}</span>
               {run.progress ? ` · ${run.progress}` : ""}
             </p>
-            <RunDetails
-              run={run}
-              onOpenWorkflow={onOpenWorkflow}
-              onWorkflowRuns={onWorkflowRuns}
-              onOpenClusters={onOpenClusters}
-            />
             {run.startedAt && (
               <p className="modal-hint run-times">
                 Started {fmtAt(run.startedAt)}
@@ -824,11 +1037,17 @@ export function RunViewer({
               />
             )}
 
-            {/* After the steps, not among them: it compares whole runs, and it
-                arrives from its own fetch, so above the list it would shove the
-                list down a second after the run opened. */}
-            <RunChanges runId={run.id} onOpenRun={onOpenRun} />
-
+              </div>
+            )}
+            {activeTab === "parameters" && <div className="rp-panel run-detail">
+            <RunDetails
+              run={run}
+              onOpenWorkflow={onOpenWorkflow}
+              onWorkflowRuns={onWorkflowRuns}
+              onOpenClusters={onOpenClusters}
+            />
+            </div>}
+            {activeTab === "outputs" && <div className="rp-panel run-detail">
             <RunOutputs outputs={run.outputs} />
 
             {run.artifacts && run.artifacts.length > 0 && (
@@ -928,13 +1147,15 @@ export function RunViewer({
                 {renewError && <p className="modal-error">{renewError}</p>}
               </>
             )}
+            </div>}
+            {activeTab === "changes" && <div className="rp-panel run-detail">
+            <RunChanges runId={run.id} onOpenRun={onOpenRun} />
 
+            </div>}
           </div>
-        )}
-      </div>
-      {confirming && (
-        <ConfirmDialog confirmation={confirming} onClose={() => setConfirming(null)} />
+        </div>
       )}
+      {confirming && <ConfirmDialog confirmation={confirming} onClose={() => setConfirming(null)} />}
     </div>
   );
 }

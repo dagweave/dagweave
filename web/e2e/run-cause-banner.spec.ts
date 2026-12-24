@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { rangeBody } from "./run-log-mock";
 
 // The red banner on a failed run. Argo reports the workflow's own root node as
 // FAILED beside the pod that actually failed, and that root is named after the run
@@ -12,7 +13,7 @@ const ROOT = "ci-logs-probe-vet-fails-on-pur-ffc7f5e8";
 
 type Node = { id: string; name: string; phase: string; message?: string };
 
-async function openRun(page: Page, over: { message?: string; nodes: Node[] }) {
+async function openRun(page: Page, over: { message?: string; nodes: Node[] }, query = "") {
   await page.route(`**/api/runs/${RUN_ID}`, (route) =>
     route.fulfill({
       json: {
@@ -24,15 +25,15 @@ async function openRun(page: Page, over: { message?: string; nodes: Node[] }) {
       },
     }),
   );
-  await page.route("**/api/runs/*/nodes/*/logs**", (route) =>
-    route.fulfill({ json: { kind: "content", nodeId: "pod-vet", content: "vet: exit 1" } }),
+  await page.route("**/api/runs/*/nodes/*/log-range**", (route) =>
+    route.fulfill({ json: rangeBody("pod-vet", "vet: exit 1", {}) }),
   );
   await page.addInitScript(() => {
     localStorage.setItem("dagweave:onboarded:v1", "1");
     localStorage.removeItem("dagweave:draft:v1");
   });
-  await page.goto(`/runs/${RUN_ID}`);
-  const modal = page.locator(".modal.code");
+  await page.goto(`/runs/${RUN_ID}${query}`);
+  const modal = page.locator(".rp");
   await expect(modal.locator(".phase-badge")).toContainText("Failed");
   return modal;
 }
@@ -48,21 +49,19 @@ const FANOUT: Node[] = [
 test("the banner names the step that failed, not the run it belongs to", async ({ page }) => {
   const modal = await openRun(page, { nodes: FANOUT });
 
-  const banner = modal.locator(".run-cause-banner");
-  await expect(banner).toContainText("at step go-vet");
+  const banner = modal.locator(".rp-strip-text");
+  await expect(banner).toContainText("go-vet failed");
   await expect(banner).not.toContainText(ROOT);
-  await expect(banner.locator(".run-cause-msg")).toHaveText("exit code 1");
+  await expect(banner).toContainText("exit code 1");
 });
 
 test("the failing step's logs open by themselves", async ({ page }) => {
   const modal = await openRun(page, { nodes: FANOUT });
 
   // The step list never held the root, so the old banner's node had no row to open.
-  await expect(modal.locator(".run-node-row")).toHaveCount(2);
-  await expect(
-    modal.locator('.run-node-row[data-row-id="pod-vet"] .rtl-row'),
-  ).toHaveAttribute("aria-expanded", "true");
-  await expect(modal.locator(".run-log-content")).toContainText("vet: exit 1");
+  await expect(modal.locator(".rp-step")).toHaveCount(3); // All steps, go-vet, go-lint
+  await expect(modal.locator(".rp-step").filter({ hasText: "go-vet" })).toHaveAttribute("aria-current", "step");
+  await expect(modal.locator(".rp-line").first()).toContainText("vet: exit 1");
 });
 
 test("a run message the banner already printed is not printed again below it", async ({
@@ -74,9 +73,9 @@ test("a run message the banner already printed is not printed again below it", a
       { id: ROOT, name: ROOT, phase: "FAILED" },
       { id: "pod-vet", name: "go-vet", phase: "FAILED" },
     ],
-  });
+  }, "?tab=overview");
 
-  await expect(modal.locator(".run-cause-msg")).toHaveText("pod deleted during execution");
+  await expect(modal.locator(".rp-strip-text")).toContainText("pod deleted during execution");
   await expect(
     modal.locator(".modal-hint", { hasText: "pod deleted during execution" }),
   ).toHaveCount(0);
@@ -86,9 +85,9 @@ test("a run message the banner did not print still shows below it", async ({ pag
   const modal = await openRun(page, {
     message: "pod deleted during execution",
     nodes: FANOUT,
-  });
+  }, "?tab=overview");
 
-  await expect(modal.locator(".run-cause-msg")).toHaveText("exit code 1");
+  await expect(modal.locator(".rp-strip-text")).toContainText("exit code 1");
   await expect(
     modal.locator(".modal-hint", { hasText: "pod deleted during execution" }),
   ).toHaveCount(1);

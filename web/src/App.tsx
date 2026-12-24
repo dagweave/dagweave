@@ -3277,6 +3277,19 @@ export function FlowEditor({
 
   return (
     <div className="app">
+      {viewingRunId !== null && (
+        // First in the page, ahead of the top bar, so Tab reaches it before anything else.
+        <a
+          className="rp-skip"
+          href="#rp-content"
+          onClick={(e) => {
+            e.preventDefault();
+            document.getElementById("rp-content")?.focus();
+          }}
+        >
+          Skip to content
+        </a>
+      )}
       <TopBar
         tourRing={showOnboarding && tourStep === 3}
         name={name}
@@ -4606,10 +4619,9 @@ export function FlowEditor({
             me={me}
             // The editor under a run is only a notice on a phone, so closing goes to the runs.
             onClose={() => leave(narrow && under.page === "editor" ? { page: "runs" } : under)}
-            onRerun={(newRunId) => {
-              // Re-run dispatched: open the fresh run in the same detail view and
-              // refresh the aggregate so the Runs badge reflects it.
-              navigate({ page: "run", runId: newRunId }, true);
+            onRerun={() => {
+              // Re-run dispatched: the run page shows a toast linking to the new run, and the
+              // aggregate refreshes so the Runs badge reflects it.
               void api.workflowsHealth(RUNS_WINDOW_DAYS).then(setRunsHealth).catch(() => {});
             }}
             onCancelled={() => {
@@ -4617,6 +4629,8 @@ export function FlowEditor({
               flashStatus("Run cancelled before it reached a cluster.");
             }}
             initialStep={route.page === "run" ? route.step : undefined}
+            tab={route.page === "run" ? route.tab : undefined}
+            onRoute={(to) => navigate({ page: "run", runId: viewingRunId, ...to }, true)}
             onOpenWorkflow={openWorkflow}
             onWorkflowRuns={(id, wfName) => {
               leave(under);

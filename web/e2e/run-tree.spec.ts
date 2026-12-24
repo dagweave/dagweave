@@ -27,8 +27,8 @@ for (const scheme of ["light", "dark"] as const) {
       localStorage.removeItem("dagweave:draft:v1");
     });
 
-    await page.goto("/runs/parent01");
-    const modal = page.locator(".modal.code");
+    await page.goto("/runs/parent01?tab=overview");
+    const modal = page.locator(".rp");
     const tree = modal.getByTestId("run-tree");
     await expect(tree.getByRole("button", { name: "build-image" })).toBeVisible();
     await expect(tree.getByRole("button", { name: "run-migrations" })).toBeVisible();
@@ -36,10 +36,13 @@ for (const scheme of ["light", "dark"] as const) {
 
     // A child opens with its own graph, and names the run that started it.
     await tree.getByRole("button", { name: "build-image" }).click();
+    await expect(page).toHaveURL(/\/runs\/child001/);
+    await modal.locator(".rp-tabs").getByText("Overview", { exact: true }).click();
     await expect(modal.getByRole("button", { name: /build-image-step/ }).first()).toBeVisible();
     await expect(modal.getByTestId("run-tree")).toContainText("Started by");
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/run-tree-child-${scheme}.png` });
     await modal.getByTestId("run-tree").getByRole("button", { name: "release" }).first().click();
+    await modal.locator(".rp-tabs").getByText("Overview", { exact: true }).click();
     await expect(modal.getByRole("button", { name: /release-step/ }).first()).toBeVisible();
   });
 }

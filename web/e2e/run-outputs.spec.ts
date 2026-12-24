@@ -12,9 +12,9 @@ async function openRun(page: Page, extra: Record<string, unknown>) {
     localStorage.setItem("dagweave:onboarded:v1", "1");
     localStorage.removeItem("dagweave:draft:v1");
   });
-  await page.goto(`/runs/${RUN_ID}`);
-  const dialog = page.locator(".modal.code");
-  await expect(dialog.getByRole("heading", { name: "Run" })).toBeVisible();
+  await page.goto(`/runs/${RUN_ID}?tab=outputs`);
+  const dialog = page.locator(".rp");
+  await expect(dialog.getByRole("heading", { name: /^Run / })).toBeAttached();
   return dialog;
 }
 
@@ -30,7 +30,7 @@ test("lists the workflow's outputs and each step's", async ({ page }) => {
     },
   });
 
-  await expect(dialog.getByRole("heading", { name: "Outputs" })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Outputs", exact: true })).toBeVisible();
   const rows = dialog.locator(".run-outputs-table tbody tr");
   await expect(rows).toHaveCount(4);
   await expect(rows.nth(0)).toContainText("Workflow");
@@ -50,5 +50,5 @@ test("drops the step column when only the workflow returned outputs", async ({ p
 
 test("shows no Outputs section when an older connector reported none", async ({ page }) => {
   const dialog = await openRun(page, {});
-  await expect(dialog.getByRole("heading", { name: "Outputs" })).toHaveCount(0);
+  await expect(dialog.getByRole("heading", { name: "Outputs", exact: true })).toHaveCount(0);
 });

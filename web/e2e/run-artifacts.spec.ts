@@ -43,9 +43,9 @@ async function openRun(
     localStorage.setItem("dagweave:onboarded:v1", "1");
     localStorage.removeItem("dagweave:draft:v1");
   });
-  await page.goto("/runs/run-arts");
-  const dialog = page.locator(".modal.code");
-  await expect(dialog.getByRole("heading", { name: "Run" })).toBeVisible();
+  await page.goto("/runs/run-arts?tab=outputs");
+  const dialog = page.locator(".rp");
+  await expect(dialog.getByRole("heading", { name: /^Run / })).toBeAttached();
   // One tr per artifact. The frame opens in a row of its own, matched by class and not by holding an iframe, so a frame that has not painted yet is still excluded.
   return dialog.locator("table.run-artifact-table tbody tr:not(.run-artifact-frame-row)");
 }
@@ -357,7 +357,7 @@ test("a run whose device claim the cluster could not honour says so", async ({ p
     localStorage.setItem("dagweave:onboarded:v1", "1");
     localStorage.removeItem("dagweave:draft:v1");
   });
-  await page.goto("/runs/run-arts");
+  await page.goto("/runs/run-arts?tab=overview");
   await expect(page.locator(".run-device-note")).toContainText("ran without the device");
 });
 
@@ -367,7 +367,7 @@ test("a run with no device note shows none", async ({ page }) => {
     localStorage.setItem("dagweave:onboarded:v1", "1");
     localStorage.removeItem("dagweave:draft:v1");
   });
-  await page.goto("/runs/run-arts");
-  await expect(page.locator(".modal.code").getByRole("heading", { name: "Run" })).toBeVisible();
+  await page.goto("/runs/run-arts?tab=overview");
+  await expect(page.locator(".rp").getByRole("heading", { name: /^Run / })).toBeAttached();
   await expect(page.locator(".run-device-note")).toHaveCount(0);
 });

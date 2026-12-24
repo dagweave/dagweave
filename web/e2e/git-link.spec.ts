@@ -196,8 +196,8 @@ test("a run records its commit and draws in the shape it ran", async ({ page }) 
     route.fulfill({ json: { kind: "content", nodeId: "build", content: "" } }),
   );
   await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
-  await page.goto(`/runs/${RUN}`);
-  const dialog = page.locator(".modal.code");
+  await page.goto(`/runs/${RUN}?tab=overview`);
+  const dialog = page.locator(".rp");
 
   await expect(dialog.getByTestId("run-git")).toContainText("Git abc1234 of wft/release.yaml on main");
   const graph = dialog.getByTestId("run-graph");

@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Route } from "@playwright/test";
+import { rangeBody } from "./run-log-mock";
 
 // The four things a phone is for: see the runs, read one and its logs, stop or
 // rerun it, and start one. Plus the editor, which a phone only gets a notice for.
@@ -142,14 +143,15 @@ async function mockApi(page: Page): Promise<Calls> {
           sources: [{ source: "cron", count: 1 }, { source: "manual", count: 1 }],
         });
       if (path.endsWith("/diff")) return json(route, { compared: [], changes: [], unknown: [] });
-      const logs = path.match(/^\/api\/runs\/[^/]+\/nodes\/([^/]+)\/logs$/);
-      if (logs)
+      const logs = path.match(/^\/api\/runs\/[^/]+\/nodes\/([^/]+)\/(logs|log-range)$/);
+      if (logs) {
+        const text = "reading 4,210 rows\nlevel=error msg=\"one row skipped\"\ndone";
+        if (logs[1] !== "n-extract") return json(route, { kind: "collecting", nodeId: logs[1], message: NOT_HOSTED, notHosted: true });
         return json(
           route,
-          logs[1] === "n-extract"
-            ? { kind: "content", nodeId: "n-extract", content: "reading 4,210 rows\nlevel=error msg=\"one row skipped\"\ndone" }
-            : { kind: "collecting", nodeId: logs[1], message: NOT_HOSTED, notHosted: true },
+          logs[2] === "log-range" ? rangeBody("n-extract", text, {}) : { kind: "content", nodeId: "n-extract", content: text },
         );
+      }
       const one = path.match(/^\/api\/runs\/([^/]+)$/);
       if (one) return json(route, detail(one[1]));
       return route.fallback();
@@ -235,25 +237,25 @@ test("a run opens full screen with its steps, and a step opens its logs", async 
   await page.locator(".exec-row").filter({ hasText: "customer-export" }).click();
   await expect(page).toHaveURL(/\/runs\/run-bad$/);
 
-  const run = page.getByRole("dialog", { name: "Run detail" });
+  const run = page.locator(".rp");
   await expect(run.locator(".phase-badge")).toHaveText("Failed");
   const box = await run.boundingBox();
   expect(box?.width).toBe(390);
 
-  // Each step says its status and how long it took.
-  const steps = run.locator(".rtl-row");
-  await expect(steps).toHaveCount(2);
-  await expect(steps.nth(0)).toContainText("extract");
-  await expect(steps.nth(0).locator(".rtl-dur")).toHaveText("1m00s");
-  await expect(steps.nth(1).locator(".sr-only")).toHaveText("Failed");
+  // Each step is a row in the list.
+  // The list opens with "All steps", then one row per step.
+  const steps = run.locator(".rp-step");
+  await expect(steps).toHaveCount(3);
+  await expect(steps.nth(1)).toContainText("extract");
+  await expect(steps.nth(2)).toContainText("load");
 
   // The failed step opens itself, and says when the cluster keeps its logs to itself.
-  await expect(run.locator(".run-node-not-hosted")).toContainText("doesn't send step logs");
+  await expect(run.locator(".rp-pane")).toContainText("doesn't send step logs");
   await expect(run.getByRole("link", { name: "How to send step logs to your Dagweave server" })).toBeVisible();
 
-  await steps.nth(0).click();
-  await expect(run.locator(".run-log-content")).toContainText("reading 4,210 rows");
-  await expect(run.locator(".run-log-content .log-error")).toContainText("one row skipped");
+  await steps.nth(1).click();
+  await expect(run.locator(".rp-line").first()).toContainText("reading 4,210 rows");
+  await expect(run.locator(".rp-error")).toContainText("one row skipped");
   expect(await sideways(page)).toBe("");
   expect(await smallTargets(page)).toEqual([]);
   await shot(page, "run-logs");
@@ -263,14 +265,14 @@ test("a run opens full screen with its steps, and a step opens its logs", async 
 
   // Close lands on the runs, not on an editor the phone can't use.
   await page.goto("/runs/run-bad");
-  await page.getByRole("dialog", { name: "Run detail" }).getByRole("button", { name: "Close" }).click();
+  await page.locator(".rp").getByRole("link", { name: "Runs", exact: true }).click();
   await expect(page).toHaveURL(/\/runs$/);
 });
 
 test("a running run can be stopped and a finished one rerun", async ({ page }) => {
   const calls = await mockApi(page);
   await page.goto("/runs/run-live");
-  const run = page.getByRole("dialog", { name: "Run detail" });
+  const run = page.locator(".rp");
   await expect(run.locator(".phase-badge")).toHaveText("Running");
   await expect(run.getByRole("button", { name: "Re-run" })).toBeVisible();
   await shot(page, "run-live");
@@ -282,9 +284,11 @@ test("a running run can be stopped and a finished one rerun", async ({ page }) =
   expect(calls.map((c) => c.path)).toContain("/api/runs/run-live/stop");
 
   await page.goto("/runs/run-bad");
-  const failed = page.getByRole("dialog", { name: "Run detail" });
+  const failed = page.locator(".rp");
   await expect(failed.getByRole("button", { name: "Stop run" })).toHaveCount(0);
   await failed.getByRole("button", { name: "Re-run" }).click();
+  await page.getByRole("dialog", { name: "Re-run" }).getByRole("button", { name: "Re-run with the same inputs" }).click();
+  await failed.getByRole("link", { name: "Open the new run" }).click();
   await expect(page).toHaveURL(/\/runs\/run-ok$/);
   expect(calls.map((c) => c.path)).toContain("/api/runs/run-bad/rerun");
 });

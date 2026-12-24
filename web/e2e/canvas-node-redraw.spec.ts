@@ -302,9 +302,9 @@ test("clicking a card the run has reached opens the run on that step, not its se
 
   await card(page, a).click();
   await expect(page).toHaveURL(new RegExp(`/runs/run-redraw\\?step=${a}$`));
-  const run = page.locator(".modal.code");
-  await expect(run.getByRole("heading", { name: "Run", level: 2 })).toBeVisible();
-  await expect(run.locator(`.run-node-row[data-row-id="${a}"]`)).toHaveClass(/selected/);
+  const run = page.locator(".rp");
+  await expect(run.getByRole("heading", { name: /^Run / })).toBeAttached();
+  await expect(run.locator(".rp-step[aria-current='step']")).toContainText(a);
   // The Inspector underneath went back to the workflow and did not open the step's config.
   await expect(page.locator(".inspector .insp-head .tabs button").first()).toHaveText("Workflow");
 });
