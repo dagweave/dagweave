@@ -214,3 +214,5 @@ code.del{background:rgba(207,34,46,.12);text-decoration:line-through}code.add{ba
 @media (max-width:1500px){.metas .opt{display:none}}
 .combo input{width:150px}.search{width:170px}
 .chip .ell .b{padding-left:0}
+[hidden]{display:none!important}
+@media (max-width:1365px){.rt[aria-label=Runs] col:nth-child(4),.rt[aria-label=Runs] th:nth-child(4),.rt[aria-label=Runs] td:nth-child(4){display:none}}

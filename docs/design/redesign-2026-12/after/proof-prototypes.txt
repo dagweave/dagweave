@@ -1,0 +1,173 @@
+== 1280x720
+PASS no console errors: not-drawn.html
+PASS no console errors: run-page-cancelled.html
+PASS no console errors: run-page-changes-empty.html
+PASS no console errors: run-page-changes-none.html
+PASS no console errors: run-page-changes.html
+PASS no console errors: run-page-errors-only.html
+PASS no console errors: run-page-expired.html
+PASS no console errors: run-page-hotkeys.html
+PASS no console errors: run-page-load-failed.html
+PASS no console errors: run-page-loading.html
+PASS no console errors: run-page-no-archive.html
+PASS no console errors: run-page-partial.html
+PASS no console errors: run-page-queued.html
+PASS no console errors: run-page-rerun.html
+PASS no console errors: run-page-running.html
+PASS no console errors: run-page-search-none.html
+PASS no console errors: run-page-search.html
+PASS no console errors: run-page-step-no-logs.html
+PASS no console errors: run-page-step-not-started.html
+PASS no console errors: run-page-stop-confirm.html
+PASS no console errors: run-page-succeeded.html
+PASS no console errors: run-page-waiting-cluster.html
+PASS no console errors: run-page-wrap.html
+PASS no console errors: run-page.html
+PASS no console errors: runs-list-by-workflow.html
+PASS no console errors: runs-list-empty.html
+PASS no console errors: runs-list-error.html
+PASS no console errors: runs-list-filters.html
+PASS no console errors: runs-list-loading.html
+PASS no console errors: runs-list-new-runs.html
+PASS no console errors: runs-list-no-results.html
+PASS no console errors: runs-list-retry.html
+PASS no console errors: runs-list-since.html
+PASS no console errors: runs-list-workflow-filter.html
+PASS no console errors: runs-list.html
+PASS no console errors: workflow-editor-git-conflict.html
+PASS no console errors: workflow-editor-git-details.html
+PASS no console errors: workflow-editor-git-long.html
+PASS no console errors: workflow-editor-git-push-failed.html
+PASS no console errors: workflow-editor-git-sync.html
+PASS no console errors: workflow-editor-git-unlink-confirm.html
+PASS no console errors: workflow-editor-git-unlinked.html
+PASS no console errors: workflow-editor.html
+PASS one id and workflow: run-page-cancelled.html ci-example/60c7ae15
+PASS one id and workflow: run-page-changes-empty.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page-changes-none.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page-changes.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page-errors-only.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page-expired.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page-hotkeys.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page-load-failed.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page-loading.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page-no-archive.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page-partial.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page-queued.html data-transformations/c04d77e2
+PASS one id and workflow: run-page-rerun.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page-running.html ci-example/7e21c0aa
+PASS one id and workflow: run-page-search-none.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page-search.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page-step-no-logs.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page-step-not-started.html ci-example/b7d04e19
+PASS one id and workflow: run-page-stop-confirm.html ci-example/7e21c0aa
+PASS one id and workflow: run-page-succeeded.html ci-example/3f2a91bc
+PASS one id and workflow: run-page-waiting-cluster.html ci-example/9bd3e0c4
+PASS one id and workflow: run-page-wrap.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page.html ci-example/a3f9c2d1
+PASS search count: 9 marked lines; '2 of 9 hits in the whole log (searched on the server)'
+PASS loading state text: 'Loading the log of build-image.'
+PASS first error scrolled into view: {"scrollTop":1815,"linesAbove":3,"visible":true,"firstDomLine":"4001","errorLine":"4098","linkTarget":true}
+PASS arrow keys: Down from build-image -> push-image, Up twice -> unit-tests, Enter selects unit-tests
+PASS copy 3 lines: "11:18:46.000 ERROR --- FAIL: TestStoreCommit (0.84s)\n11:18:46.100 ERROR  store_test.go:212: expected 3 rows, got 2\n11:18:46.200 ERROR panic: runtime error: index out of range [2] with length 2"
+PASS ? opens, Esc closes and returns focus to the ? button, ? in the search box does nothing: {"h1":{"shown":true,"exp":"true"},"h2":{"shown":false,"focus":true},"h3":false}
+PASS Git chip: Esc closes and focuses the chip, click reopens, Esc again: {"g1":{"shown":false,"exp":"false","focus":true},"g2":true,"g3":{"shown":false,"focus":true}}
+PASS Conflict popover reason: 'Push is off: Git has a newer version. Pull first.'
+PASS chip tooltip names the chip's repo: workflow-editor-git-conflict.html 'acme/flows · main'
+PASS chip tooltip names the chip's repo: workflow-editor-git-details.html 'acme/flows · main'
+PASS chip tooltip names the chip's repo: workflow-editor-git-long.html 'acme-platform/data-pipelines · feature/DAG-1234-add-nightly-compaction'
+PASS chip tooltip names the chip's repo: workflow-editor-git-push-failed.html 'acme/flows · main'
+PASS chip tooltip names the chip's repo: workflow-editor-git-sync.html 'acme/flows · main'
+PASS chip tooltip names the chip's repo: workflow-editor-git-unlink-confirm.html 'acme/flows · main'
+PASS chip tooltip names the chip's repo: workflow-editor-git-unlinked.html 'Not linked to Git'
+PASS chip tooltip names the chip's repo: workflow-editor.html 'acme/flows · main'
+PASS Started by column at 1280: display none
+PASS Retried cell title: 'Retried: started run 7e21c0aa'
+PASS group row title: 'scan-images: 214 steps · 3 failed · 211 passed'
+== 1440x900
+PASS no console errors: not-drawn.html
+PASS no console errors: run-page-cancelled.html
+PASS no console errors: run-page-changes-empty.html
+PASS no console errors: run-page-changes-none.html
+PASS no console errors: run-page-changes.html
+PASS no console errors: run-page-errors-only.html
+PASS no console errors: run-page-expired.html
+PASS no console errors: run-page-hotkeys.html
+PASS no console errors: run-page-load-failed.html
+PASS no console errors: run-page-loading.html
+PASS no console errors: run-page-no-archive.html
+PASS no console errors: run-page-partial.html
+PASS no console errors: run-page-queued.html
+PASS no console errors: run-page-rerun.html
+PASS no console errors: run-page-running.html
+PASS no console errors: run-page-search-none.html
+PASS no console errors: run-page-search.html
+PASS no console errors: run-page-step-no-logs.html
+PASS no console errors: run-page-step-not-started.html
+PASS no console errors: run-page-stop-confirm.html
+PASS no console errors: run-page-succeeded.html
+PASS no console errors: run-page-waiting-cluster.html
+PASS no console errors: run-page-wrap.html
+PASS no console errors: run-page.html
+PASS no console errors: runs-list-by-workflow.html
+PASS no console errors: runs-list-empty.html
+PASS no console errors: runs-list-error.html
+PASS no console errors: runs-list-filters.html
+PASS no console errors: runs-list-loading.html
+PASS no console errors: runs-list-new-runs.html
+PASS no console errors: runs-list-no-results.html
+PASS no console errors: runs-list-retry.html
+PASS no console errors: runs-list-since.html
+PASS no console errors: runs-list-workflow-filter.html
+PASS no console errors: runs-list.html
+PASS no console errors: workflow-editor-git-conflict.html
+PASS no console errors: workflow-editor-git-details.html
+PASS no console errors: workflow-editor-git-long.html
+PASS no console errors: workflow-editor-git-push-failed.html
+PASS no console errors: workflow-editor-git-sync.html
+PASS no console errors: workflow-editor-git-unlink-confirm.html
+PASS no console errors: workflow-editor-git-unlinked.html
+PASS no console errors: workflow-editor.html
+PASS one id and workflow: run-page-cancelled.html ci-example/60c7ae15
+PASS one id and workflow: run-page-changes-empty.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page-changes-none.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page-changes.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page-errors-only.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page-expired.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page-hotkeys.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page-load-failed.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page-loading.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page-no-archive.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page-partial.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page-queued.html data-transformations/c04d77e2
+PASS one id and workflow: run-page-rerun.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page-running.html ci-example/7e21c0aa
+PASS one id and workflow: run-page-search-none.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page-search.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page-step-no-logs.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page-step-not-started.html ci-example/b7d04e19
+PASS one id and workflow: run-page-stop-confirm.html ci-example/7e21c0aa
+PASS one id and workflow: run-page-succeeded.html ci-example/3f2a91bc
+PASS one id and workflow: run-page-waiting-cluster.html ci-example/9bd3e0c4
+PASS one id and workflow: run-page-wrap.html ci-example/a3f9c2d1
+PASS one id and workflow: run-page.html ci-example/a3f9c2d1
+PASS search count: 9 marked lines; '2 of 9 hits in the whole log (searched on the server)'
+PASS loading state text: 'Loading the log of build-image.'
+PASS first error scrolled into view: {"scrollTop":1815,"linesAbove":3,"visible":true,"firstDomLine":"4001","errorLine":"4098","linkTarget":true}
+PASS arrow keys: Down from build-image -> push-image, Up twice -> unit-tests, Enter selects unit-tests
+PASS copy 3 lines: "11:18:46.000 ERROR --- FAIL: TestStoreCommit (0.84s)\n11:18:46.100 ERROR  store_test.go:212: expected 3 rows, got 2\n11:18:46.200 ERROR panic: runtime error: index out of range [2] with length 2"
+PASS ? opens, Esc closes and returns focus to the ? button, ? in the search box does nothing: {"h1":{"shown":true,"exp":"true"},"h2":{"shown":false,"focus":true},"h3":false}
+PASS Git chip: Esc closes and focuses the chip, click reopens, Esc again: {"g1":{"shown":false,"exp":"false","focus":true},"g2":true,"g3":{"shown":false,"focus":true}}
+PASS Conflict popover reason: 'Push is off: Git has a newer version. Pull first.'
+PASS chip tooltip names the chip's repo: workflow-editor-git-conflict.html 'acme/flows · main'
+PASS chip tooltip names the chip's repo: workflow-editor-git-details.html 'acme/flows · main'
+PASS chip tooltip names the chip's repo: workflow-editor-git-long.html 'acme-platform/data-pipelines · feature/DAG-1234-add-nightly-compaction'
+PASS chip tooltip names the chip's repo: workflow-editor-git-push-failed.html 'acme/flows · main'
+PASS chip tooltip names the chip's repo: workflow-editor-git-sync.html 'acme/flows · main'
+PASS chip tooltip names the chip's repo: workflow-editor-git-unlink-confirm.html 'acme/flows · main'
+PASS chip tooltip names the chip's repo: workflow-editor-git-unlinked.html 'Not linked to Git'
+PASS chip tooltip names the chip's repo: workflow-editor.html 'acme/flows · main'
+PASS Started by column at 1440: display table-cell
+PASS Retried cell title: 'Retried: started run 7e21c0aa'
+PASS group row title: 'scan-images: 214 steps · 3 failed · 211 passed'
+ALL PASSED
