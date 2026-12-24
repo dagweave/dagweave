@@ -47,7 +47,7 @@ test("Runs keeps its page through a refresh, and Back returns to the editor", as
   expect(path(page)).toBe("/runs");
 
   await page.reload();
-  await expect(page.locator(".exec-fullscreen").getByRole("heading", { name: "Runs" })).toBeVisible();
+  await expect(page.locator(".exec-fullscreen").getByRole("heading", { name: "Runs", exact: true })).toBeVisible();
   expect(path(page)).toBe("/runs");
 
   await page.goBack();

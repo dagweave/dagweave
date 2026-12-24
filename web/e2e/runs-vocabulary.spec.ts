@@ -42,7 +42,7 @@ test("the button and the screen it opens agree on the word", async ({ page }) =>
 
   await page.locator(".tb-runs").click();
   const screen = page.locator(".exec-fullscreen");
-  await expect(screen.getByRole("heading", { name: "Runs" })).toBeVisible();
+  await expect(screen.getByRole("heading", { name: "Runs", exact: true })).toBeVisible();
   await expect(screen.getByText(/execution/i)).toHaveCount(0);
 });
 
