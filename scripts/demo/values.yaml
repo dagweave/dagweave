@@ -1,0 +1,21 @@
+# helm values for make demo. The host names end in .localhost, which browsers
+# resolve to the loopback; the TLS certificate is self-signed, so the browser
+# warns once.
+server:
+  image: {repository: dagweave-demo/api, tag: dev}
+  admin: {email: demo@example.com}
+  team: {name: Demo, apiToken: true}
+  lokiUrl: http://loki:3100
+web:
+  image: {repository: dagweave-demo/web, tag: dev}
+ingress:
+  enabled: true
+  className: traefik
+  appTlsSecretName: dagweave-demo-tls
+  artifactTlsSecretName: dagweave-demo-tls
+connector:
+  connectorConfig: {}
+  argoConnection: {namespaces: [argo]}
+  logs:
+    # One node: the forwarder would otherwise skip it as a control-plane node.
+    excludeNodeLabels: []

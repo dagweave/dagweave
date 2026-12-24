@@ -48,6 +48,20 @@ make smoke                    # the same thing, curled and torn down again
 
 `make smoke` is the gate on that quickstart. It needs a docker daemon and fails without one. It curls the api on :8080, the web root on :5173, and `/api/node-types` through web. That last one matters because the editor renders even when the API is unreachable, so a 200 from the web root proves nothing.
 
+## Try it locally
+
+`make demo` gives you the whole product with something in it: a local k3d cluster running Argo Workflows v4.1.8, dagweave built from this checkout with its connector, and a week of history. It needs Docker and the nix dev shell (`nix develop --command make demo`), takes about ten minutes the first time, and ends by printing the URL and a login.
+
+```sh
+nix develop --command make demo       # prints https://dagweave.localhost:8443 and a login
+nix develop --command make demo-down  # removes the cluster and everything in it
+make help                             # lists the targets
+```
+
+Sign in as `demo@example.com` with the password `dagweave-demo`. The team has six workflows (a linear pipeline, a fan-out, one with parameters and others), about 30 runs spread over the past week that succeed or fail on a real step error, and one run that is still going. Several steps print over a thousand lines with a few ERROR lines, and step logs open from the run view because the demo runs Loki. `dana@example.com`, `marco@example.com`, `priya@example.com` and `sam@example.com` are in the same team, and `newcomer@example.com` has an empty team of its own, all with the same password. The certificate is self-signed, so the browser warns once. Set `DEMO_PORT` to use a host port other than 8443.
+
+The workflows and runs are made through the API by `cmd/seed-demo`. Run times are the one exception: Argo runs everything now, so the seeder moves the runs and their logs back over the week afterwards.
+
 ## API
 
 The core routes:

@@ -1,0 +1,33 @@
+# Postgres for the local demo. Throwaway: the demo's cluster owns it.
+apiVersion: v1
+kind: Service
+metadata: {name: postgres, namespace: dagweave}
+spec:
+  selector: {app: postgres}
+  ports: [{port: 5432}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: postgres, namespace: dagweave}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: postgres}}
+  template:
+    metadata: {labels: {app: postgres}}
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          env:
+            - {name: POSTGRES_USER, value: dagweave}
+            - {name: POSTGRES_PASSWORD, value: dagweave}
+            - {name: POSTGRES_DB, value: dagweave}
+          ports: [{containerPort: 5432}]
+          readinessProbe:
+            exec: {command: [pg_isready, -U, dagweave]}
+            periodSeconds: 3
+          volumeMounts: [{name: data, mountPath: /var/lib/postgresql}]
+      volumes:
+        - name: data
+          emptyDir: {}
