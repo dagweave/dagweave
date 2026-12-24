@@ -347,3 +347,56 @@ Met. No .git-link-banner, no dismiss, no "Git owns this file" in any state. With
 4. **Update spec.md section 6** (design lead's file, for the same PR or the next): add the four states the build has and the design did not (In a pull request, Git is newer, File missing, Unreadable) with their chip words, header text, Push rule and primary button; replace "2 changes" with "Changes"; record that the header sentence is visually hidden for a linked workflow and lives in the tooltip and the popover heading; drop the count from R37.
 
 R items: R33 to R38 met after change 1. Nothing else from the sign-off is open.
+
+
+## Build check of PR 37
+
+Reviewer: the same independent reviewer. Build: dagweave PR 37 at 69849de0 (L2 runs list, jj workspace l2-runs-list), checked against the L2 sign-off and the Runs list section of spec.md. Method as for PR 35: the checkout's Next dev server, one headless Chromium 159 from nixpkgs, one browser at a time, at 1280x720, 1440x900 and 390x844, light and dark. The API is stubbed the way the repo's own runs-rows.spec.ts stubs it (runs, workflow metrics, retry); nothing else was running against it. I drove it with my own probes (not committed), read the DOM and boxes, took screenshots, and used real key presses and mouse moves. Screenshots are in docs/design/redesign-2026-12/review-shots/pr37/. The "1 Issue" pill in the corner of the shots is the Next dev overlay, and the 404s in my probes come from stub gaps (editor endpoints, per-workflow metrics), not from the list.
+
+**Verdict: needs changes.** Five must-fix items. The list itself is a real improvement and most of the L2 verdict is met; none of the five needs a redraw.
+
+### What is met
+
+| Spec line or R item | Result |
+|---|---|
+| R15 rows are links, Retry named | Met. The workflow name is a link to /runs/:id, Retry is "Retry ci-example, run 12m ago" with the tooltip "Retries build-image...". Tab order runs through the controls then the rows in reading order, every stop has a 2px focus ring, light and dark. |
+| R16 retry states | Met for the clicks. Busy shows "Retrying..." with aria-disabled and aria-busy, a second Enter posts nothing (1 request), then "Retried: #fail" as a link. A failed retry is a role=alert toast with the reason and Details that was still there after 8 seconds (retry-fail-dark-1280.png). Not met: focus, see 3. |
+| R17 no reorder | Met. Pointer in the table: "2 new runs, show" and the rows stay (newruns-light-1280.png). Focus on a link in the table: "1 new run, show", rows stay and focus stays. Pointer leaves: the runs merge in and the banner goes. A running row that fails while hovered stays "Running" until the pointer leaves, then reads "deploy: timeout" with Retry. |
+| R19 Filters drawer | Met. Namespace, Argo name, Show test runs, labelled, aria-expanded and aria-controls on the button, the button reads "Filters 2" with two active, Esc closes it (drawer-light-1280.png). |
+| R20 success rate | Met. "6 finished, 50% success (3 of 6)" with a "?" button, same period as the chips. |
+| R21 sort | Met. When and Took are buttons, aria-sort moves none, descending, ascending, and the rows reorder. |
+| R22 titles and widths | Met. Every truncating cell has a title (the one overflowing cell, the long workflow name, has it), the Status column holds "Succeeded", Started by is hidden at 1280 and shown at 1440, and no width scrolls sideways (scrollWidth equals the viewport at 1280, 1440 and 390, light and dark). |
+| States | Empty ("No runs yet" with Start a run), no results ("No runs match", Clear filters, the filters stay visible) and error ("Runs didn't load", Try again, Details, role=alert) are there and readable in both themes. Loading: see 4. |
+| Workflow filter | Works: typing "etl" in the Workflow box gives "Runs of etl. Show every workflow", the URL carries ?workflow=etl, and opening that URL cold filters the list. |
+
+### The builder's left-out items
+
+| Left out | Verdict |
+|---|---|
+| No params summary under the name | **Not acceptable as it stands.** The spec puts "params summary, id" under the name so two failed ci-example rows differ. The build shows only a 4 character id, so two failed rows read "ci-example / #fail" twice. That is Marco's M07 and R21 again. See must-fix 1. The summary itself can wait for a RunSummary field, the id cannot. |
+| No running-step progress | Acceptable. RunSummary has no field for it. The row says "Running" and a Logs link. Spec line for the Why column needs a note that this waits on the API. |
+| Workflow filter is client-side | Acceptable for now, with a note. It filters the 25-row pages already loaded, so a workflow whose runs are older than the loaded pages shows an empty list, and the headline numbers above still say "ALL WORKFLOWS" (11 runs) while one row shows. Say "loaded runs" in the chip text or make it server-side in the next lane. |
+| No custom date range | Acceptable to defer. Note that the "Since..." presets (1h, 6h) are also missing: the period buttons are 24h, 7d and 30d only. Spec needs the same note. |
+| /analysis not redirected | Acceptable. The page still holds content the list does not have. Spec line 357 (L2 absorbs Analysis) moves to a later lane. |
+
+### Must fix
+
+1. **Run ids are 4 characters, so rows are indistinguishable.** Two failed ci-example rows with the same error both read "#fail" (list-light-1280.png). Spec, Runs list: "the run id is in the 8-character form" and "two failed ci-example rows differ" (R21, M07). The shortId helper in ExecutionsModal.tsx cuts to 4; use 8, in the row, the Retried link and the Retry toast, and keep the full id in the title.
+2. **The period is not in the URL.** Clicking 7d changes the list, the URL stays /runs, and after a reload 7d is no longer pressed (30d is). Spec, the L2 contract and section 5: "filters have counts and survive reloads (in the URL)", route /runs?status=&range=&workflow=&group=. Status, workflow and group are kept (the status param is named phase, which is fine if the spec is updated); add range.
+3. **Focus is lost when Retry becomes "Retried".** Retry with the keyboard: the button is replaced by a link and document.activeElement becomes the body, so a keyboard user starts again from the top of the page (retry-done-light-1280.png). Spec, R16: the busy and done states are for everyone, and the PR 35 check applied the same rule to Pull. Keep focus on the control: render the same element, or focus the new "Retried" link.
+4. **The loading state is a blank table.** With the runs request held for 4 seconds the page shows the header row and nothing below it, no skeleton and no aria-busy (0 elements with aria-busy; loading-dark-1280.png). Spec, States: "loading (skeleton, aria-busy)".
+5. **By workflow still opens the old modal.** Expanding a row offers "Open workflow" and "Runs for this workflow", and the second opens the old per-workflow dialog with its own 24h/7d/30d and filters (rfw-modal-light-1280.png), the URL unchanged. Spec: "A workflow link goes to the list filtered to it" and the chip "replaces the 'Runs for this workflow' modal" (R21). Make that button navigate to /runs?workflow=<id>.
+
+### Should fix, not blocking
+
+- At 390px the filters, search, Workflow box, status chips and By workflow are all hidden, so a phone user cannot get to only the failed runs (phone-dark-full.png, list-light-390.png). Spec line 160 asks only for the card list, so this is not a break, but R23's reason (people check "did the nightly fail" on a phone) is why it should come back as a single Failed toggle. The workflow link on a card is 15px tall, the Retry button is 44px.
+- An Errored run shows no cause: the stub's "pod evicted" does not appear, the Why cell is empty. Failed shows its first error, so Errored should show its message.
+- The Queued Why reads "Waiting for a free slot. Details" and does not say how many runs are ahead (spec: "waiting: 3 runs ahead on prod-eks"). Fine if the API cannot say; note it with the running progress.
+- Nav badge label reads "3 failed runs in the last 30d" and follows the period; spec R24 says it counts the last 24 hours. The badge is in TopBar.tsx, which this PR does not touch, so it belongs to L4. Listed here so L4 picks it up.
+- The error message copy is "Runs didn't load", spec says "Could not load runs". Either is fine; update the spec.
+
+### Not covered
+
+No real Go API: runs came from the stub, so the server-side filters (phase, namespace, Argo name, test runs) were checked as requests sent, not as results. I did not run the repo's e2e suite (another builder holds the VM for it). The retry link goes to the same run because the retry endpoint continues the run, as the PR says.
+
+R items: R15, R16 (clicks), R17, R19, R20, R21 (sort), R22, R24 (not this PR) as listed. Open after the five fixes: none.
