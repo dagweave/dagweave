@@ -88,7 +88,7 @@ for (const vp of VIEWPORTS) {
     await noHorizontalScroll(page);
     await page.getByRole("button", { name: "Back to runs" }).click();
     await expect(page).toHaveURL(/\/runs$/);
-    await expect(page.getByRole("heading", { name: "Runs" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Runs", exact: true })).toBeVisible();
   });
 }
 
