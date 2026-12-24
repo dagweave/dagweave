@@ -26,8 +26,8 @@ async function openRun(page: Page, runId: string, diff: unknown) {
     localStorage.setItem("dagweave:onboarded:v1", "1");
     localStorage.removeItem("dagweave:draft:v1");
   });
-  await page.goto(`/runs/${runId}`);
-  await expect(page.locator(".modal.code").getByRole("heading", { name: "Run" })).toBeVisible();
+  await page.goto(`/runs/${runId}?tab=changes`);
+  await expect(page.locator(".rp").getByRole("heading", { name: /^Run / })).toBeAttached();
 }
 
 test("a change lists what moved, with the old value beside the new one", async ({ page }) => {
@@ -95,7 +95,7 @@ test("nothing changed says what it compared, and claims nothing it could not", a
   });
 
   await expect(page.locator(".run-diff-row")).toHaveCount(0);
-  const body = page.locator(".modal.code");
+  const body = page.locator(".rp");
   await expect(body).toContainText(
     /No change in parameters, where it ran, resource requests and limits and container images/,
   );
@@ -114,7 +114,7 @@ test("a run with nothing behind it draws no section rather than one saying so", 
   });
   await answered;
 
-  const body = page.locator(".modal.code");
+  const body = page.locator(".rp");
   await expect(body).not.toContainText("Changes since the previous run");
   await expect(body).not.toContainText("No change in");
 });
@@ -123,7 +123,7 @@ test("a run with nothing behind it draws no section rather than one saying so", 
 test("a diff body with none of its arrays renders instead of throwing", async ({ page }) => {
   await openRun(page, "diff-no-arrays", { previousRunId: "older-run" });
 
-  const body = page.locator(".modal.code");
+  const body = page.locator(".rp");
   await expect(body).toContainText("Changes since the previous run");
   // The run view itself, not the boundary standing in for it.
   await expect(body).not.toContainText("couldn't be shown");
@@ -139,7 +139,7 @@ test("a run predating stored manifests names only that as uncompared", async ({ 
     unknown: [LEGACY_CAVEAT],
   });
 
-  const body = page.locator(".modal.code");
+  const body = page.locator(".rp");
   await expect(body).toContainText(/No change in parameters and where it ran/);
   const caveat = page.locator(".run-diff-unknown");
   await expect(caveat).toContainText("Not compared");
@@ -164,5 +164,5 @@ test("the previous run is named and opens", async ({ page }) => {
   await expect(previous).toContainText("The previous run was #older-ru");
   await previous.getByRole("button", { name: "#older-ru" }).click();
   await expect(page).toHaveURL(/\/runs\/older-run$/);
-  await expect(page.locator(".modal.code")).toContainText("older-run");
+  await expect(page.locator(".rp-crumb")).toContainText("older-ru");
 });

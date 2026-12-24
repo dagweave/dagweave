@@ -10136,7 +10136,7 @@ button.workspace-meta {
   white-space: nowrap;
 }
 .rp-skip {
-  position: absolute;
+  position: fixed;
   left: var(--sp-4);
   top: -40px;
   z-index: 5;
@@ -10416,7 +10416,7 @@ button[aria-disabled="true"] {
   overflow: auto;
   background: #0f1218;
   color: #d6dbe4;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 12.5px;
   line-height: 19px;
   padding: var(--sp-3) 0;
@@ -10552,7 +10552,103 @@ button[aria-disabled="true"] {
   background: #232a37;
   color: #fff;
   border-radius: var(--r-md);
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-sans);
+}
+.rp-mini {
+  position: relative;
+  display: flex;
+  height: 12px;
+  margin: 0 0 6px;
+  border: 1px solid var(--border, #d0d7de);
+  border-radius: 3px;
+  cursor: pointer;
+  overflow: hidden;
+}
+.rp-mini-cell {
+  flex: 1;
+}
+.rp-mini-error {
+  background: var(--danger, #cf222e);
+}
+.rp-mini-warn {
+  background: var(--warn, #bf8700);
+}
+.rp-mini-hit {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--accent, #0969da);
+}
+.rp-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100vw);
+  padding: 16px;
+  gap: 12px;
+  overflow-y: auto;
+  background: var(--panel, #fff);
+  border-left: 1px solid var(--border, #d0d7de);
+  box-shadow: -8px 0 24px rgb(0 0 0 / 0.18);
+}
+.rp-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.rp-drawer-head h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+.rp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.rp-field textarea {
+  width: 100%;
+  font-family: var(--font-mono);
+  resize: vertical;
+}
+.rp-changed {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted, #57606a);
+}
+.rp-drawer-foot {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: auto;
+}
+.rp-run-toast {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--panel, #fff);
+  border: 1px solid var(--border, #d0d7de);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
+}
+.rp-group-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 14px;
+}
+.rp-later {
+  margin: 4px 0;
 }
 .rp-paused {
   padding: var(--sp-3) var(--sp-5);
@@ -10593,5 +10689,22 @@ button[aria-disabled="true"] {
 @media (max-width: 800px) {
   .rp-body {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* On a phone the header's actions wrap under the title instead of running off the right edge. */
+@media (max-width: 640px) {
+  .rp-head {
+    flex-wrap: wrap;
+    row-gap: var(--sp-3);
+    padding: var(--sp-3) var(--sp-4);
+  }
+  .rp-crumb {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+  .rp-actions {
+    flex-wrap: wrap;
+    margin-left: 0;
+    width: 100%;
   }
 }

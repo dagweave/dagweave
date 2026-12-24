@@ -111,9 +111,9 @@ test("the run view offers to cancel a queued run and cancels it", async ({ page 
     localStorage.removeItem("dagweave:draft:v1");
   });
 
-  await page.goto("/runs/run-waiting");
-  const dialog = page.locator(".modal.code");
-  await expect(dialog.getByRole("heading", { name: "Run" })).toBeVisible();
+  await page.goto("/runs/run-waiting?tab=overview");
+  const dialog = page.locator(".rp");
+  await expect(dialog.getByRole("heading", { name: /^Run / })).toBeAttached();
   await expect(dialog.locator(".phase-badge")).toHaveText("Queued");
 
   await dialog.locator(".run-cancel-btn").click();
@@ -137,9 +137,9 @@ test("a dispatched run offers no cancel, because stopping it means reaching its 
     localStorage.removeItem("dagweave:draft:v1");
   });
 
-  await page.goto("/runs/run-going");
-  const dialog = page.locator(".modal.code");
-  await expect(dialog.getByRole("heading", { name: "Run" })).toBeVisible();
+  await page.goto("/runs/run-going?tab=overview");
+  const dialog = page.locator(".rp");
+  await expect(dialog.getByRole("heading", { name: /^Run / })).toBeAttached();
   await expect(dialog.locator(".phase-badge")).toHaveText("Running");
   await expect(dialog.locator(".run-cancel-btn")).toHaveCount(0);
 });
@@ -156,8 +156,8 @@ test("a running run can be stopped, after saying what stopping does", async ({ p
     localStorage.removeItem("dagweave:draft:v1");
   });
 
-  await page.goto("/runs/run-going");
-  const dialog = page.locator(".modal.code");
+  await page.goto("/runs/run-going?tab=overview");
+  const dialog = page.locator(".rp");
   await dialog.getByRole("button", { name: "Stop run" }).click();
   const confirm = page.getByRole("alertdialog", { name: "Stop this run?" });
   await expect(confirm).toContainText("marked Failed");
@@ -182,8 +182,8 @@ test("a running run can be terminated, after saying it skips the exit handlers",
   });
   await page.addInitScript(SEEDED);
 
-  await page.goto("/runs/run-going");
-  const dialog = page.locator(".modal.code");
+  await page.goto("/runs/run-going?tab=overview");
+  const dialog = page.locator(".rp");
   await dialog.getByRole("button", { name: "Terminate run" }).click();
   const confirm = page.getByRole("alertdialog", { name: "Terminate this run?" });
   await expect(confirm).toContainText("exit handlers do not run");
@@ -207,8 +207,8 @@ test("a run suspended here offers Resume, off with the reason when the connector
   });
   await page.addInitScript(SEEDED);
 
-  await page.goto("/runs/run-going");
-  const dialog = page.locator(".modal.code");
+  await page.goto("/runs/run-going?tab=overview");
+  const dialog = page.locator(".rp");
   await expect(dialog.getByRole("button", { name: "Resume run" })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Suspend run" }).click();
   await expect.poll(() => calls).toEqual(["suspend"]);
@@ -219,7 +219,7 @@ test("a run suspended here offers Resume, off with the reason when the connector
 
 test("a failed run can be retried on the same run", async ({ page }) => {
   await page.route("**/api/runs/run-bad", (route) =>
-    route.fulfill({ json: { ...RUNNING_RUN, id: "run-bad", phase: "FAILED", finishedAt: AT } }),
+    route.fulfill({ json: { ...RUNNING_RUN, id: "run-bad", phase: "FAILED", finishedAt: AT, nodes: [{ id: "n1", name: "load", phase: "FAILED" }] } }),
   );
   const retried: string[] = [];
   await page.route("**/api/runs/run-bad/retry", (route) => {
@@ -228,8 +228,8 @@ test("a failed run can be retried on the same run", async ({ page }) => {
   });
   await page.addInitScript(SEEDED);
 
-  await page.goto("/runs/run-bad");
-  await page.locator(".modal.code").getByRole("button", { name: "Retry run" }).click();
+  await page.goto("/runs/run-bad?tab=overview");
+  await page.locator(".rp").getByRole("button", { name: /^Retry (failed step|\d+ failed steps)/ }).click();
   await expect.poll(() => retried).toEqual(["POST"]);
 });
 
@@ -240,8 +240,8 @@ test("Retry is off, with the reason, when the connector is too old", async ({ pa
     }),
   );
   await page.addInitScript(SEEDED);
-  await page.goto("/runs/run-bad");
-  const retry = page.locator(".modal.code").getByRole("button", { name: "Retry run" });
+  await page.goto("/runs/run-bad?tab=overview");
+  const retry = page.locator(".rp").getByRole("button", { name: /^Retry (failed step|\d+ failed steps)/ });
   await expect(retry).toBeDisabled();
   await expect(retry).toHaveAttribute("title", /too old/);
 });
@@ -257,8 +257,8 @@ test("the runs ahead of a queued run open as the queue", async ({ page }) => {
     localStorage.setItem("dagweave:onboarded:v1", "1");
     localStorage.removeItem("dagweave:draft:v1");
   });
-  await page.goto("/runs/run-waiting");
-  const dialog = page.locator(".modal.code");
+  await page.goto("/runs/run-waiting?tab=overview");
+  const dialog = page.locator(".rp");
   await dialog.getByRole("button", { name: "2 of your team's runs" }).click();
   await expect(page).toHaveURL(/\/runs\?phase=queued$/);
   await expect(

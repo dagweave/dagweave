@@ -36,7 +36,7 @@ async function openRun(page: Page, run: Record<string, unknown>) {
     localStorage.setItem("dagweave:onboarded:v1", "1");
     localStorage.removeItem("dagweave:draft:v1");
   });
-  await page.goto(`/runs/${RUN_ID}`);
+  await page.goto(`/runs/${RUN_ID}?tab=overview`);
 }
 
 test("a pending run with nothing reported says so, and says how long", async ({ page }) => {

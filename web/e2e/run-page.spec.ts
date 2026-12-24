@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { HOTKEYS } from "../src/logReader";
+import { mockRunLogs } from "./run-log-mock";
 
 // The run page: one tab stop for the steps, the shortcuts popover, what a copy writes, and
 // the log opening on its first error. The log API is mocked; the server side has its own tests.
@@ -10,7 +11,12 @@ const FAILED_LOG = Array.from({ length: 120 }, (_, i) =>
   i === 59 ? "10:00:59 ERROR row 60 failed validation" : "10:00:" + String(i % 60).padStart(2, "0") + " INFO processed batch " + i,
 ).join("\n");
 
-async function mock(page: Page, phase: "FAILED" | "SUCCEEDED" | "RUNNING") {
+async function mock(
+  page: Page,
+  phase: "FAILED" | "SUCCEEDED" | "RUNNING",
+  logFor?: (node: string) => string,
+  extra: { nodes?: { id: string; name: string; phase: string }[]; params?: Record<string, string> } = {},
+) {
   const failed = phase === "FAILED";
   await page.route("**/api/runs/" + RUN_ID, (route) =>
     route.fulfill({
@@ -24,19 +30,18 @@ async function mock(page: Page, phase: "FAILED" | "SUCCEEDED" | "RUNNING") {
           { id: "pod-1", name: "package", phase: "SUCCEEDED" },
           { id: "pod-2", name: "unit-tests", phase: failed ? "FAILED" : phase },
           { id: "pod-3", name: "build", phase: failed ? "PENDING" : phase },
+          ...(extra.nodes ?? []),
         ],
+        params: extra.params,
       },
     }),
   );
-  await page.route("**/api/runs/" + RUN_ID + "/nodes/*/logs**", (route) => {
-    const node = route.request().url().split("/nodes/")[1].split("/")[0];
-    const body = node === "pod-2" ? FAILED_LOG : "INFO quiet step " + node;
-    return route.fulfill({ json: { kind: "content", nodeId: node, content: body } });
-  });
+  const seen = await mockRunLogs(page, RUN_ID, logFor ?? ((node) => (node === "pod-2" ? FAILED_LOG : "INFO quiet step " + node)));
   await page.addInitScript(() => {
     localStorage.setItem("dagweave:onboarded:v1", "1");
     localStorage.removeItem("dagweave:draft:v1");
   });
+  return seen;
 }
 
 test("a failed run opens on the failed step with the first error in view and 3 lines above it", async ({ page }) => {
@@ -210,4 +215,136 @@ test("the tabs are links that keep the step", async ({ page }) => {
   await changes.click();
   await expect(page).toHaveURL(/tab=changes/);
   await expect(changes).toHaveAttribute("aria-current", "page");
+});
+
+// A long log: 5,000 lines, the first error on line 3000, a rare word on line 40.
+const LONG = Array.from({ length: 5000 }, (_, i) =>
+  i === 2999 ? "ERROR deep failure" : i === 39 ? "INFO needle in the early lines" : "INFO line " + (i + 1),
+).join("\n");
+
+test("a long log opens at its first error although the tail does not hold it", async ({ page }) => {
+  const seen = await mock(page, "FAILED", (n) => (n === "pod-2" ? LONG : "INFO quiet"));
+  await page.goto("/runs/" + RUN_ID);
+  const pane = page.getByRole("region", { name: /Log of unit-tests/ });
+  const error = pane.locator(".rp-error").first();
+  await expect(error).toContainText("deep failure");
+  await expect(error).toBeInViewport();
+  await expect(page.locator(".rp-status")).toContainText("line 3,000 of 5,000");
+  // Only a window is in the page, never the 5,000 lines.
+  expect(await pane.locator(".rp-line").count()).toBeLessThan(1000);
+  expect(seen.some((r) => r.open === "error")).toBe(true);
+});
+
+test("search covers the whole log and jumps to a match the window does not hold", async ({ page }) => {
+  await mock(page, "FAILED", (n) => (n === "pod-2" ? LONG : "INFO quiet"));
+  await page.goto("/runs/" + RUN_ID);
+  const pane = page.getByRole("region", { name: /Log of unit-tests/ });
+  await expect(pane.locator(".rp-error").first()).toBeVisible();
+  await expect(pane.locator('[data-n="40"]')).toHaveCount(0);
+  await page.getByLabel("Search the log").fill("needle");
+  await expect(page.locator(".rp-hits")).toHaveText("1 of 1");
+  const hit = pane.locator('[data-n="40"]');
+  await expect(hit).toContainText("needle in the early lines");
+  await expect(hit).toBeInViewport();
+});
+
+test("Load earlier and Load later page through a log by line number", async ({ page }) => {
+  await mock(page, "SUCCEEDED", (n) => (n === "pod-2" ? LONG : "INFO quiet"));
+  await page.goto("/runs/" + RUN_ID + "?step=pod-2");
+  const pane = page.getByRole("region", { name: /Log of unit-tests/ });
+  await expect(pane.locator('[data-n="5000"]')).toBeVisible();
+  await expect(pane.locator('[data-n="4000"]')).toHaveCount(0);
+  await page.getByRole("button", { name: "Load earlier" }).click();
+  await expect(pane.locator('[data-n="4500"]')).toHaveCount(1);
+  await page.getByLabel("Search the log").fill("needle");
+  await expect(pane.locator('[data-n="40"]')).toBeInViewport();
+  await expect(page.getByRole("button", { name: "Load later" })).toBeVisible();
+  await page.getByRole("button", { name: "Load later" }).click();
+  await expect(pane.locator('[data-n="541"]')).toHaveCount(1);
+});
+
+test("the map shows where the errors are in the whole log and clicking it opens that part", async ({ page }) => {
+  await mock(page, "SUCCEEDED", (n) => (n === "pod-2" ? LONG : "INFO quiet"));
+  await page.goto("/runs/" + RUN_ID + "?step=pod-2");
+  const pane = page.getByRole("region", { name: /Log of unit-tests/ });
+  await expect(pane.locator('[data-n="5000"]')).toBeVisible();
+  const map = page.getByRole("img", { name: /Map of the whole log: 1 parts with errors/ });
+  await expect(map.locator(".rp-mini-error")).toHaveCount(1);
+  const box = (await map.boundingBox())!;
+  await page.mouse.click(box.x + box.width * 0.5994, box.y + box.height / 2);
+  await expect(pane.locator(".rp-error")).toBeInViewport();
+});
+
+test("repeated steps fold into one row that expands, and the step list stays one tab stop", async ({ page }) => {
+  const fan = [0, 1, 2, 3].map((i) => ({ id: "scan-" + i, name: "scan-images(" + i + ":img" + i + ")", phase: i === 2 ? "FAILED" : "SUCCEEDED" }));
+  await mock(page, "FAILED", undefined, { nodes: fan });
+  await page.goto("/runs/" + RUN_ID);
+  const group = page.getByRole("button", { name: "scan-images, 4 steps, 1 failed" });
+  await expect(group).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator(".rp-step-list .rp-step[tabindex='0']")).toHaveCount(1);
+  await group.click();
+  await expect(group).toHaveAttribute("aria-expanded", "true");
+  // The failed one is listed first.
+  await expect(page.locator(".rp-group-list .rp-step").first()).toContainText("scan-images(2:img2)");
+  await page.locator(".rp-group-list .rp-step").first().click();
+  await expect(page).toHaveURL(/step=scan-2/);
+  await expect(page.getByRole("region", { name: /Log of scan-images\(2:img2\)/ })).toBeVisible();
+});
+
+test("Re-run opens a drawer with the run's values, marks what changed, and sends only the changes", async ({ page }) => {
+  await mock(page, "FAILED", undefined, { params: { region: "eu", notes: "line one\nline two" } });
+  let sent: unknown = "not called";
+  await page.route("**/api/runs/" + RUN_ID + "/rerun", (route) => {
+    sent = route.request().postDataJSON();
+    return route.fulfill({ json: { runId: "next-run" } });
+  });
+  await page.goto("/runs/" + RUN_ID);
+  const rerun = page.getByRole("button", { name: "Re-run", exact: true });
+  await rerun.click();
+  const drawer = page.getByRole("dialog", { name: "Re-run" });
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByLabel("notes")).toHaveValue("line one\nline two");
+  await expect(drawer.getByText(/changed from/)).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Re-run with changes" })).toBeDisabled();
+
+  await drawer.getByLabel("region").fill("us");
+  await expect(drawer.getByText("changed from")).toBeVisible();
+  await expect(drawer.getByText("changed from")).toContainText("eu");
+  await drawer.getByRole("button", { name: "Re-run with changes" }).click();
+
+  await expect.poll(() => sent).toEqual({ params: { region: "us" } });
+  const toast = page.getByRole("status").filter({ hasText: "Started a new run" });
+  await expect(toast.getByRole("link", { name: "Open the new run" })).toHaveAttribute("href", "/runs/next-run");
+  await expect(drawer).toBeHidden();
+  await expect(rerun).toBeFocused();
+});
+
+test("Esc closes the Re-run drawer and gives focus back; the same-inputs button sends no changes; a failure is an alert", async ({ page }) => {
+  await mock(page, "FAILED", undefined, { params: { region: "eu" } });
+  await page.route("**/api/runs/" + RUN_ID + "/rerun", (route) =>
+    route.fulfill({ status: 409, json: { error: "The cluster is offline." } }),
+  );
+  await page.goto("/runs/" + RUN_ID);
+  const rerun = page.getByRole("button", { name: "Re-run", exact: true });
+  await rerun.click();
+  const drawer = page.getByRole("dialog", { name: "Re-run" });
+  await drawer.getByLabel("region").fill("us");
+  await drawer.getByRole("button", { name: "Re-run with the same inputs" }).click();
+  await expect(drawer.getByRole("alert")).toContainText("The cluster is offline.");
+  await expect(drawer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(rerun).toBeFocused();
+});
+
+test("the skip link is the first tab stop and moves focus to the run content", async ({ page }) => {
+  await mock(page, "FAILED");
+  await page.goto("/runs/" + RUN_ID);
+  await expect(page.getByRole("region", { name: /Log of unit-tests/ })).toBeVisible();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.locator("body").press("Tab");
+  const skip = page.getByRole("link", { name: "Skip to content" });
+  await expect(skip).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#rp-content")).toBeFocused();
 });

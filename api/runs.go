@@ -1,12 +1,14 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"net/url"
@@ -1779,6 +1781,24 @@ func (s *Server) rerunRun(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, err)
 			return
 		}
+	}
+
+	// The run page's drawer may change values of the parameters the run started with, and nothing else.
+	var edits struct {
+		Params map[string]string `json:"params"`
+	}
+	if body, _ := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20)); len(bytes.TrimSpace(body)) > 0 {
+		if err := json.Unmarshal(body, &edits); err != nil {
+			writeError(w, http.StatusBadRequest, errors.New("The re-run body is not valid JSON."))
+			return
+		}
+	}
+	for name, v := range edits.Params {
+		if _, known := params[name]; !known {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("This run has no parameter %q to change.", name))
+			return
+		}
+		params[name] = v
 	}
 
 	// And the files it was started with, or the rerun submits a spec Argo refuses.

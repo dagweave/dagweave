@@ -44,8 +44,8 @@ async function openStep(page: Page, node: RunNode, extra: Record<string, unknown
     localStorage.setItem("dagweave:onboarded:v1", "1");
     localStorage.removeItem("dagweave:draft:v1");
   });
-  await page.goto(`/runs/${RUN_ID}`);
-  const dialog = page.locator(".modal.code");
+  await page.goto(`/runs/${RUN_ID}?tab=overview`);
+  const dialog = page.locator(".rp-main");
   await dialog.getByRole("button", { name: /train/ }).click();
   return dialog;
 }

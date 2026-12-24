@@ -61,30 +61,30 @@ test("Runs keeps its page through a refresh, and Back returns to the editor", as
 
 test("a run has its own path, and Back or Close lands on the page under it", async ({ page }) => {
   await stubRuns(page);
-  const modal = page.locator(".modal.code");
+  const modal = page.locator(".rp");
   const runs = page.locator(".exec-fullscreen");
 
   // A failure email's link: nothing in the app came before it, so Close stays in the app.
-  await page.goto(`/runs/${RUN_ID}`);
-  await expect(modal.getByRole("heading", { name: "Run" })).toBeVisible();
-  await modal.getByRole("button", { name: "Close" }).click();
+  await page.goto(`/runs/${RUN_ID}?tab=overview`);
+  await expect(modal.getByRole("heading", { name: /^Run / })).toBeAttached();
+  await modal.getByRole("link", { name: "Runs", exact: true }).click();
   await expect(modal).toHaveCount(0);
   expect(path(page)).toBe("/");
 
   await page.goto("/runs");
   await runs.locator(".exec-row").first().click();
-  await expect(modal.getByRole("heading", { name: "Run" })).toBeVisible();
+  await expect(modal.getByRole("heading", { name: /^Run / })).toBeAttached();
   expect(path(page)).toBe(`/runs/${RUN_ID}`);
 
   await page.reload();
-  await expect(modal.getByRole("heading", { name: "Run" })).toBeVisible();
-  await modal.getByRole("button", { name: "Close" }).click();
+  await expect(modal.getByRole("heading", { name: /^Run / })).toBeAttached();
+  await modal.getByRole("link", { name: "Runs", exact: true }).click();
   await expect(modal).toHaveCount(0);
   await expect(runs).toBeVisible();
   expect(path(page)).toBe("/runs");
 
   await runs.locator(".exec-row").first().click();
-  await expect(modal.getByRole("heading", { name: "Run" })).toBeVisible();
+  await expect(modal.getByRole("heading", { name: /^Run / })).toBeAttached();
   await page.goBack();
   await expect(modal).toHaveCount(0);
   await expect(runs).toBeVisible();
@@ -139,15 +139,16 @@ test("a run names its workflow, cluster, trigger and parameters, and opens the w
       ? route.fulfill({ json: { workflowId: "wf-urls", name: "nightly-etl", nodes: [], edges: [] } })
       : route.fallback(),
   );
-  await page.goto(`/runs/${RUN_ID}`);
+  await page.goto(`/runs/${RUN_ID}?tab=overview`);
+  await expect(page.locator(".run-started-by")).toHaveText("Started by a schedule through a cron trigger trig-123 (0 3 * * *)");
+  await page.goto(`/runs/${RUN_ID}?tab=parameters`);
   const details = page.getByTestId("run-details");
   await expect(details).toContainText("nightly-etl");
   await expect(details).toContainText("prod-east · namespace jobs · Argo workflow nightly-etl-x7k2p");
   await expect(details).toContainText("region = eu-west-1");
-  await expect(page.locator(".run-started-by")).toHaveText("Started by a schedule through a cron trigger trig-123 (0 3 * * *)");
 
   await details.getByRole("button", { name: "Open workflow" }).click();
-  await expect(page.locator(".modal.code")).toHaveCount(0);
+  await expect(page.locator(".rp")).toHaveCount(0);
   await expect(page.locator(".name-input")).toHaveValue("nightly-etl");
   expect(path(page)).toBe("/");
 });
@@ -158,7 +159,7 @@ test("/settings/clusters opens Clusters, not Team settings, and Close leaves it"
   await page.goto("/settings/clusters");
   const modal = page.locator(".modal");
   await expect(modal.getByRole("heading", { name: "Clusters", exact: true })).toBeVisible();
-  await modal.getByRole("button", { name: "Close" }).first().click();
+  await modal.getByRole("button", { name: "Close" }).click();
   await expect(modal.getByRole("heading", { name: "Clusters", exact: true })).toHaveCount(0);
   expect(path(page)).toBe("/");
 

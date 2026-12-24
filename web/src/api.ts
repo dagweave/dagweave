@@ -33,6 +33,7 @@ import type {
   InviteMail,
   IR,
   MarketplaceListing,
+  NodeLogRange,
   NodeLogResult,
   NodeType,
   NotificationSettings,
@@ -1497,9 +1498,11 @@ export const api = {
   // original run's connector, namespace and runtime parameters, returning the fresh
   // run id. Same authz gate as running the workflow. A clear error surfaces if the
   // workflow was deleted (404) or its connector is offline (503).
-  rerunRun(id: string): Promise<{ runId: string }> {
+  // params holds only the values the person changed; the rest are the original run's.
+  rerunRun(id: string, params?: Record<string, string>): Promise<{ runId: string }> {
     return req<{ runId: string }>(`/api/runs/${encodeURIComponent(id)}/rerun`, {
       method: "POST",
+      ...(params && Object.keys(params).length ? { body: JSON.stringify({ params }) } : {}),
     });
   },
 
@@ -1614,6 +1617,37 @@ export const api = {
     const qs = q.toString();
     return req<NodeLogResult>(
       `/api/runs/${encodeURIComponent(runId)}/nodes/${encodeURIComponent(nodeId)}/logs${qs ? `?${qs}` : ""}`,
+    );
+  },
+
+  // A range of one step's log, with its search hits, first error and shape computed over the whole log.
+  getNodeLogRange(
+    runId: string,
+    nodeId: string,
+    opts: {
+      tail?: number;
+      from?: number;
+      limit?: number;
+      openAtError?: boolean;
+      q?: string;
+      matchCase?: boolean;
+      regex?: boolean;
+      allContainers?: boolean;
+    },
+    signal?: AbortSignal,
+  ): Promise<NodeLogRange> {
+    const q = new URLSearchParams();
+    if (opts.tail != null) q.set("tail", String(opts.tail));
+    if (opts.from != null) q.set("from", String(opts.from));
+    if (opts.limit != null) q.set("limit", String(opts.limit));
+    if (opts.openAtError) q.set("open", "error");
+    if (opts.q) q.set("q", opts.q);
+    if (opts.matchCase) q.set("case", "1");
+    if (opts.regex) q.set("regex", "1");
+    if (opts.allContainers) q.set("containers", "all");
+    return req<NodeLogRange>(
+      `/api/runs/${encodeURIComponent(runId)}/nodes/${encodeURIComponent(nodeId)}/log-range?${q}`,
+      { signal },
     );
   },
 

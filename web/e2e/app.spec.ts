@@ -2849,9 +2849,9 @@ test("a run deep-link (/runs/:id) serves the editor and opens the RunViewer", as
 
   await page.goto(`/runs/${runId}`);
 
-  // The editor opened the run detail modal for the deep-linked id.
-  const modal = page.locator(".modal.code");
-  await expect(modal.getByRole("heading", { name: "Run" })).toBeVisible();
+  // The editor opened the run page for the deep-linked id.
+  const modal = page.locator(".rp");
+  await expect(modal.getByRole("heading", { name: /^Run / })).toBeAttached();
   await expect(modal.locator(".phase-badge")).toContainText("Failed");
 
   // The run owns its path, so a refresh keeps it open.
@@ -2887,8 +2887,8 @@ test("a step is one row: its bar, and its logs when you open it", async ({ page 
     localStorage.removeItem("dagweave:draft:v1");
   });
 
-  await page.goto(`/runs/${runId}`);
-  const modal = page.locator(".modal.code");
+  await page.goto(`/runs/${runId}?tab=overview`);
+  const modal = page.locator(".rp");
 
   // One list, one hint: no second Nodes section printing the same three names.
   await expect(modal.locator(".rtl-row")).toHaveCount(3);
@@ -2960,8 +2960,8 @@ test("a step's phase is a shape, not only a colour", async ({ page }) => {
     localStorage.removeItem("dagweave:draft:v1");
   });
 
-  await page.goto(`/runs/${runId}`);
-  const modal = page.locator(".modal.code");
+  await page.goto(`/runs/${runId}?tab=overview`);
+  const modal = page.locator(".rp");
   await expect(modal.locator(".rtl-row")).toHaveCount(4);
 
   // Four phases, four shapes, so a greyscale print still reads.
@@ -3018,8 +3018,8 @@ test("a timeline bar draws queue time apart from work, and only when measured", 
     localStorage.removeItem("dagweave:draft:v1");
   });
 
-  await page.goto(`/runs/${runId}`);
-  const modal = page.locator(".modal.code");
+  await page.goto(`/runs/${runId}?tab=overview`);
+  const modal = page.locator(".rp");
 
   const train = modal.locator(".rtl-row", { hasText: "train-model" });
   const hatch = train.locator(".rtl-queue");
@@ -3074,8 +3074,8 @@ test("a bar shows where the work went, and shows nothing when nobody measured it
     localStorage.removeItem("dagweave:draft:v1");
   });
 
-  await page.goto(`/runs/${runId}`);
-  const modal = page.locator(".modal.code");
+  await page.goto(`/runs/${runId}?tab=overview`);
+  const modal = page.locator(".rp");
   const train = modal.locator(".rtl-row", { hasText: "train-model" });
 
   // The load owns two thirds of the bar, and starts after the queue and not at 0.
@@ -3146,13 +3146,15 @@ test("Re-run on a failed run opens the fresh re-dispatched run (878.4)", async (
   });
 
   await page.goto(`/runs/${runId}`);
-  const modal = page.locator(".modal.code");
+  const modal = page.locator(".rp");
   await expect(modal.locator(".phase-badge")).toContainText("Failed");
 
-  // Re-run: the POST fires and the modal swaps to the fresh, succeeded run.
+  // Re-run opens the drawer; sending it fires the POST and offers the fresh run, which opens on a click.
   await modal.getByRole("button", { name: "Re-run" }).click();
-  await expect(modal.locator(".phase-badge")).toContainText("Succeeded");
+  await page.getByRole("dialog", { name: "Re-run" }).getByRole("button", { name: "Re-run with the same inputs" }).click();
   expect(rerunPosted).toBe(true);
+  await modal.getByRole("link", { name: "Open the new run" }).click();
+  await expect(modal.locator(".phase-badge")).toContainText("Succeeded");
 });
 
 test("collecting logs say they are loading and offer a manual Refresh that pulls them", async ({
@@ -3172,10 +3174,10 @@ test("collecting logs say they are loading and offer a manual Refresh that pulls
     }),
   );
   let serveContent = false;
-  await page.route(`**/api/runs/${runId}/nodes/pod-1/logs**`, (route) =>
+  await page.route(`**/api/runs/${runId}/nodes/pod-1/log-range**`, (route) =>
     route.fulfill({
       json: serveContent
-        ? { kind: "content", nodeId: "pod-1", content: "hello world" }
+        ? { kind: "content", nodeId: "pod-1", content: "hello world", total: 1, first: 1, hits: [], hitsTotal: 0, slices: [0] }
         : { kind: "collecting", nodeId: "pod-1", message: "collecting logs…" },
     }),
   );
@@ -3184,20 +3186,19 @@ test("collecting logs say they are loading and offer a manual Refresh that pulls
     localStorage.removeItem("dagweave:draft:v1");
   });
 
-  await page.goto(`/runs/${runId}`);
-  const modal = page.locator(".modal.code");
+  await page.goto(`/runs/${runId}?step=pod-1`);
+  const modal = page.locator(".rp");
   await expect(modal.locator(".phase-badge").first()).toContainText("Succeeded");
 
   // No alarming wording while the logs are on their way, and a Refresh button.
-  await modal.getByRole("button", { name: /hello-world/ }).click();
-  await expect(modal.locator(".run-node-collecting-box")).toContainText("Loading logs…");
+  await expect(modal.locator(".rp-empty")).toContainText("Logs are still arriving.");
   const refresh = modal.getByRole("button", { name: "Refresh logs" });
   await expect(refresh).toBeVisible();
 
   // Once Loki has the lines, a manual Refresh pulls them without reopening the run.
   serveContent = true;
   await refresh.click();
-  await expect(modal.locator(".run-log-content")).toContainText("hello world");
+  await expect(modal.locator(".rp-line")).toContainText("hello world");
 });
 
 test("a pending run says which lock it waits on and who holds it, and never how many are ahead (4w9.17)", async ({
@@ -3241,8 +3242,8 @@ test("a pending run says which lock it waits on and who holds it, and never how 
     localStorage.removeItem("dagweave:draft:v1");
   });
 
-  await page.goto(`/runs/${runId}`);
-  const modal = page.locator(".modal.code");
+  await page.goto(`/runs/${runId}?tab=overview`);
+  const modal = page.locator(".rp");
   await expect(modal.locator(".run-node-wait")).toHaveCount(2);
   // Scoped by step, not by position: the reader can reorder the list.
   const deploy = modal.locator(".run-node-row", { hasText: "deploy" });
@@ -3294,8 +3295,8 @@ test("a run held by dagweave says what is ahead of it", async ({
     localStorage.removeItem("dagweave:draft:v1");
   });
 
-  await page.goto(`/runs/${runId}`);
-  const modal = page.locator(".modal.code");
+  await page.goto(`/runs/${runId}?tab=overview`);
+  const modal = page.locator(".rp");
   const wait = modal.locator(".run-queue-wait");
 
   await expect(wait).toContainText("2 of your team's runs are ahead of it");
@@ -3339,8 +3340,8 @@ test("a run that waited in the queue and then on a lock shows both, in that orde
     localStorage.removeItem("dagweave:draft:v1");
   });
 
-  await page.goto(`/runs/${runId}`);
-  const modal = page.locator(".modal.code");
+  await page.goto(`/runs/${runId}?tab=overview`);
+  const modal = page.locator(".rp");
   const queueWait = modal.locator(".run-queue-wait");
   const lockWait = modal
     .locator(".run-node-row", { hasText: "deploy" })

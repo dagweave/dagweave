@@ -3,6 +3,7 @@ import type { KeyboardEvent, ReactNode } from "react";
 import type { RunNode } from "./types";
 import { elapsedSpan } from "./runOverlay";
 import { phaseWord } from "./runWords";
+import { groupSteps, isFailedNode, type StepEntry } from "./stepGroups";
 
 type Props = {
   nodes: RunNode[];
@@ -13,7 +14,7 @@ type Props = {
   onRetry?: (id: string) => void;
 };
 
-const failedNode = (n: RunNode) => n.phase === "FAILED" || n.phase === "ERROR";
+const failedNode = isFailedNode;
 
 // The steps of a run as one list. The rows are one tab stop: Up, Down, Home and End move between
 // them, Enter opens one, and the one being read carries aria-current="step".
@@ -21,8 +22,27 @@ const failedNode = (n: RunNode) => n.phase === "FAILED" || n.phase === "ERROR";
 export function StepList({ nodes, selectedId, onSelect, onRetry }: Props) {
   const [order, setOrder] = useState<"run" | "failed">("run");
   const rows = useRef<(HTMLButtonElement | null)[]>([]);
-  const shown = order === "failed" ? [...nodes].sort((a, b) => Number(failedNode(b)) - Number(failedNode(a))) : nodes;
-  const ids: (string | null)[] = [null, ...shown.map((n) => n.id)];
+  const [open, setOpen] = useState<string[]>([]);
+  const groups = groupSteps(nodes);
+  const failedFirst = (a: StepEntry, b: StepEntry) => {
+    const bad = (e: StepEntry) => (e.kind === "step" ? failedNode(e.node) : e.nodes.some(failedNode));
+    return Number(bad(b)) - Number(bad(a));
+  };
+  const shown = order === "failed" ? [...groups].sort(failedFirst) : groups;
+  // A group holding the step being read is open, so the reader can see where it is.
+  const isOpen = (g: Extract<StepEntry, { kind: "group" }>) => open.includes(g.key) || g.nodes.some((n) => n.id === selectedId);
+  const childrenOf = (g: Extract<StepEntry, { kind: "group" }>) =>
+    g.what === "fan-out" ? [...g.nodes].sort((a, b) => Number(failedNode(b)) - Number(failedNode(a))) : g.nodes;
+  // The rows in the one list, in the order they are drawn: one id each, a group's id is its key.
+  const flat: (string | null)[] = [null];
+  for (const e of shown) {
+    if (e.kind === "step") flat.push(e.node.id);
+    else {
+      flat.push(e.key);
+      if (isOpen(e)) childrenOf(e).forEach((n) => flat.push(n.id));
+    }
+  }
+  const ids = flat;
   const [focused, setFocused] = useState<string | null | undefined>(undefined);
   // The tab stop is the row last moved to, else the one being read.
   const stop = focused !== undefined && ids.includes(focused) ? focused : selectedId;
@@ -75,29 +95,64 @@ export function StepList({ nodes, selectedId, onSelect, onRetry }: Props) {
       </div>
       <ul className="rp-step-list" onKeyDown={onKey}>
         <li>{row(0, null, <span className="rp-step-name">All steps</span>)}</li>
-        {shown.map((n, k) => {
-          const took = elapsedSpan(n.startedAt, n.finishedAt);
-          const name = n.name || n.id;
-          return (
-            <li key={n.id}>
-              {row(
-                k + 1,
-                n.id,
-                <>
-                  <span className={"rp-dot phase-" + n.phase} aria-hidden="true" />
-                  <span className="rp-step-name">{name}</span>
-                  <span className="rp-step-phase">{phaseWord(n.phase)}</span>
-                  {took && <span className="rp-step-took">{took}</span>}
-                </>,
-              )}
-              {onRetry && failedNode(n) && (
-                <button className="rp-retry" onClick={() => onRetry(n.id)} aria-label={"Retry from " + name}>
-                  Retry from here
+        {(() => {
+          let k = 0;
+          const stepItem = (n: RunNode, nested: boolean, label?: string) => {
+            const took = elapsedSpan(n.startedAt, n.finishedAt);
+            const name = n.name || n.id;
+            return (
+              <li key={n.id} className={nested ? "rp-nested" : undefined}>
+                {row(
+                  ++k,
+                  n.id,
+                  <>
+                    <span className={"rp-dot phase-" + n.phase} aria-hidden="true" />
+                    <span className="rp-step-name">{label ?? name}</span>
+                    <span className="rp-step-phase">{phaseWord(n.phase)}</span>
+                    {took && <span className="rp-step-took">{took}</span>}
+                  </>,
+                )}
+                {onRetry && failedNode(n) && (
+                  <button className="rp-retry" onClick={() => onRetry(n.id)} aria-label={"Retry from " + name}>
+                    Retry from here
+                  </button>
+                )}
+              </li>
+            );
+          };
+          return shown.map((e) => {
+            if (e.kind === "step") return stepItem(e.node, false);
+            const expanded = isOpen(e);
+            const failed = e.nodes.filter(failedNode).length;
+            return (
+              <li key={e.key}>
+                <button
+                  ref={(el) => {
+                    rows.current[++k] = el;
+                  }}
+                  className="rp-step rp-group"
+                  tabIndex={stop === e.key ? 0 : -1}
+                  aria-expanded={expanded}
+                  onClick={() => {
+                    setFocused(e.key);
+                    setOpen((o) => (o.includes(e.key) ? o.filter((x) => x !== e.key) : [...o, e.key]));
+                  }}
+                  onFocus={() => setFocused(e.key)}
+                >
+                  <span className={"rp-dot " + (failed ? "phase-FAILED" : "phase-SUCCEEDED")} aria-hidden="true" />
+                  <span className="rp-step-name">{e.label}</span>
                 </button>
-              )}
-            </li>
-          );
-        })}
+                {expanded && (
+                  <ul className="rp-group-list">
+                    {childrenOf(e).map((n, i) =>
+                      stepItem(n, true, e.what === "attempts" ? "Attempt " + (i + 1) + " of " + e.nodes.length : undefined),
+                    )}
+                  </ul>
+                )}
+              </li>
+            );
+          });
+        })()}
       </ul>
     </nav>
   );

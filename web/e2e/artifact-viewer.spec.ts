@@ -79,7 +79,7 @@ async function frameArtifact(
     localStorage.setItem("dagweave:onboarded:v1", "1");
     localStorage.removeItem("dagweave:draft:v1");
   });
-  await page.goto("/runs/run-view");
+  await page.goto("/runs/run-view?tab=outputs");
   const row = page.locator(".run-artifact-table tbody tr").first();
   await expect(row.getByRole("button", { name: "View" })).toBeVisible();
 

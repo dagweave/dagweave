@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { rangeBody } from "./run-log-mock";
 
 // E2E for the "test with sample data" panel: the panel opens
 // ready to run (params pre-filled from their declared defaults, paramless workflows
@@ -133,8 +134,8 @@ test("the live rail keeps Logs clear of the other rail buttons and opens the ste
   };
   await page.route("**/api/workflows/*/run", (route) => route.fulfill({ json: { runId } }));
   await page.route(`**/api/runs/${runId}`, (route) => route.fulfill({ json: run }));
-  await page.route(`**/api/runs/${runId}/nodes/pod-1/logs**`, (route) =>
-    route.fulfill({ json: { kind: "content", nodeId: "pod-1", content: "hello from build" } }),
+  await page.route(`**/api/runs/${runId}/nodes/pod-1/log-range**`, (route) =>
+    route.fulfill({ json: rangeBody("pod-1", "hello from build", {}) }),
   );
   await page.route(`**/api/runs/${runId}/events`, (route) =>
     route.fulfill({
@@ -167,7 +168,7 @@ test("the live rail keeps Logs clear of the other rail buttons and opens the ste
   expect(last.right, "the rail's buttons spill out of it").toBeLessThanOrEqual(railBox.x + railBox.width + 0.5);
 
   await logsButton.click();
-  const modal = page.locator(".modal.code");
-  await modal.getByRole("button", { name: /build/ }).click();
-  await expect(modal.locator(".log-line").first()).toHaveText("hello from build");
+  const modal = page.locator(".rp");
+  await modal.locator(".rp-step").filter({ hasText: "build" }).click();
+  await expect(modal.locator(".rp-line").first()).toContainText("hello from build");
 });

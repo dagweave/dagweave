@@ -152,8 +152,8 @@ test("(d) the run view's step list and its filters", async ({ page }) => {
       },
     }),
   );
-  await page.goto(`/runs/${id}`);
-  await expect(page.locator(".modal.code .phase-badge")).toContainText("Failed");
+  await page.goto(`/runs/${id}?tab=overview`);
+  await expect(page.locator(".rp .phase-badge")).toContainText("Failed");
   await expect(page.locator(".rtl-filter").first()).toBeVisible();
   expect(await undersized(page)).toEqual([]);
 });

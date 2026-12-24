@@ -1207,6 +1207,22 @@ export type NodeLogResult = {
   earlier?: string;
 };
 
+// GET .../log-range: the lines asked for, and what the server knows of the whole log.
+export type NodeLogRange = NodeLogResult & {
+  // Lines the server holds, and the 1-based number of the first one in content.
+  total?: number;
+  first?: number;
+  // The log is longer than the server reads, so total is a floor.
+  truncated?: boolean;
+  // Line numbers matching the query, at most 5,000 of hitsTotal.
+  hits?: number[];
+  hitsTotal?: number;
+  badQuery?: boolean;
+  firstError?: { line: number; summary: string };
+  // Equal slices of the whole log, each 1 for an error and 2 for a warning (bit set), for the minimap.
+  slices?: number[];
+};
+
 export type RunDetail = {
   id: string;
   workflowId: string;

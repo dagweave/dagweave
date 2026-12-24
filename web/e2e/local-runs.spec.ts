@@ -106,21 +106,21 @@ test("the owner shares a local run with the team, and can take it back", async (
     });
   });
   await onboarded(page);
-  await page.goto(`/runs/${id}`);
+  await page.goto(`/runs/${id}?tab=overview`);
 
-  const dialog = page.locator(".modal.code");
-  await expect(dialog.locator(".code-header .src-local")).toHaveText("LOCAL");
-  await expect(dialog.locator(".code-header .local-run-machine")).toHaveText("tims-mbp");
+  const dialog = page.locator(".rp");
+  await expect(dialog.locator(".rp-head .src-local")).toHaveText("LOCAL");
+  await expect(dialog.locator(".rp-head .local-run-machine")).toHaveText("tims-mbp");
   // It is a local run, so the cluster's ADOPTED badge would say the wrong thing.
-  await expect(dialog.locator(".code-header")).not.toContainText("ADOPTED");
+  await expect(dialog.locator(".rp-head")).not.toContainText("ADOPTED");
 
   await dialog.getByRole("button", { name: "Share with team" }).click();
   await expect(dialog.getByRole("button", { name: "Stop sharing" })).toBeVisible();
-  await expect(dialog.locator(".code-header .local-run-shared")).toHaveText("Shared");
+  await expect(dialog.locator(".rp-head .local-run-shared")).toHaveText("Shared");
 
   await dialog.getByRole("button", { name: "Stop sharing" }).click();
   await expect(dialog.getByRole("button", { name: "Share with team" })).toBeVisible();
-  await expect(dialog.locator(".code-header .local-run-shared")).toHaveCount(0);
+  await expect(dialog.locator(".rp-head .local-run-shared")).toHaveCount(0);
   expect(calls).toEqual(["POST", "DELETE"]);
 
   // The step's logs are on the machine, so an offline machine says where they are.
@@ -143,9 +143,9 @@ test("a teammate's shared run offers no share action", async ({ page }) => {
     }),
   );
   await onboarded(page);
-  await page.goto(`/runs/${id}`);
+  await page.goto(`/runs/${id}?tab=overview`);
 
-  const dialog = page.locator(".modal.code");
-  await expect(dialog.locator(".code-header .local-run-machine")).toHaveText("joes-laptop");
+  const dialog = page.locator(".rp");
+  await expect(dialog.locator(".rp-head .local-run-machine")).toHaveText("joes-laptop");
   await expect(dialog.getByRole("button", { name: /share/i })).toHaveCount(0);
 });

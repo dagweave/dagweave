@@ -1,7 +1,7 @@
 import type { ClipboardEvent as ReactClipboardEvent, KeyboardEvent as ReactKeyboardEvent, ReactElement } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
-import type { NodeLogResult, RunNode } from "./types";
+import type { NodeLogRange, RunNode } from "./types";
 import {
   COPY_MAX,
   FALLBACK_LINES,
@@ -20,6 +20,9 @@ import {
 // A finished failed step opens on 5,000 lines so the first error is found over more than the tail.
 const LOG_TAIL = 200;
 const LOG_TAIL_MAX = 5000;
+// Lines in one window the reader asks for around a first error or a hit, and in each Load earlier or Load later.
+const LOG_WINDOW = 500;
+const SEARCH_DELAY_MS = 250;
 const LOG_LIVE_MS = 3000;
 const LOG_MAX_RETRIES = 18;
 const CONTEXT_ROWS = 3;
@@ -73,7 +76,7 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
   const popover = useRef<HTMLDivElement>(null);
   const returnTo = useRef<"log" | "button">("button");
 
-  const [result, setResult] = useState<NodeLogResult | null>(null);
+  const [result, setResult] = useState<NodeLogRange | null>(null);
   const [merged, setMerged] = useState<LogLine[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -84,6 +87,8 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
   const [query, setQuery] = useState("");
   const [matchCase, setMatchCase] = useState(false);
   const [regex, setRegex] = useState(false);
+  // What the server says of the whole log for the query: every matching line number, not only the loaded ones.
+  const [found, setFound] = useState<{ lines: number[]; total: number; bad: boolean } | null>(null);
   const [cur, setCur] = useState(0);
   const [onlyErrors, setOnlyErrors] = useState(false);
   const [openGaps, setOpenGaps] = useState<number[]>([]);
@@ -100,19 +105,55 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
   const running = !!single && single.phase === "RUNNING";
   const notStarted = !!single && single.phase === "PENDING" && !single.startedAt;
 
-  // One page of a single step, or the tail of every step in run order.
-  const load = useCallback(
-    (lines: number, all: boolean) => {
+  // Fetches one window of a single step's log. It replaces what is held unless merge says which side it joins.
+  const fetchRange = useCallback(
+    (
+      opts: { tail?: number; from?: number; limit?: number; openAtError?: boolean },
+      all: boolean,
+      merge?: "before" | "after",
+    ) => {
+      if (!single) return Promise.resolve();
       setLoading(true);
       setError(null);
+      return api
+        .getNodeLogRange(runId, single.id, { ...opts, allContainers: all })
+        .then((r) =>
+          setResult((c) => {
+            if (!merge || !c || c.kind !== "content" || r.kind !== "content") return r;
+            const had = (c.content ?? "").split("\n");
+            const got = (r.content ?? "").split("\n");
+            let first = c.first ?? 1;
+            let rows: string[];
+            if (merge === "before") {
+              rows = [...got, ...had];
+              first = r.first ?? first;
+              // The browser holds LOG_TAIL_MAX lines: the far side is let go.
+              if (rows.length > LOG_TAIL_MAX) rows = rows.slice(0, LOG_TAIL_MAX);
+            } else {
+              rows = [...had, ...got];
+              if (rows.length > LOG_TAIL_MAX) {
+                first += rows.length - LOG_TAIL_MAX;
+                rows = rows.slice(rows.length - LOG_TAIL_MAX);
+              }
+            }
+            return { ...r, content: rows.join("\n"), first };
+          }),
+        )
+        .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+        .finally(() => setLoading(false));
+    },
+    [runId, single],
+  );
+
+  // One window of a single step, or the tail of every step in run order.
+  const load = useCallback(
+    (lines: number, all: boolean, atError = false) => {
       if (single) {
-        api
-          .getNodeLogs(runId, single.id, { tail: lines, allContainers: all })
-          .then((r) => setResult(r))
-          .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
-          .finally(() => setLoading(false));
+        void fetchRange(atError ? { openAtError: true, limit: LOG_WINDOW } : { tail: lines }, all);
         return;
       }
+      setLoading(true);
+      setError(null);
       Promise.all(nodes.map((n) => api.getNodeLogs(runId, n.id, { tail: lines, allContainers: all }).catch(() => null)))
         .then((rs) => {
           const all: LogLine[] = [];
@@ -125,10 +166,12 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
         })
         .finally(() => setLoading(false));
     },
-    [runId, single, nodes],
+    [runId, single, nodes, fetchRange],
   );
 
   const placed = useRef("");
+  // A line to scroll to once the window that holds it has loaded.
+  const pendingLine = useRef<number | null>(null);
   useEffect(() => {
     setResult(null);
     setMerged(null);
@@ -137,11 +180,13 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
     setPausedAt(null);
     setExpanded([]);
     setOpenGaps([]);
+    setFound(null);
     setCur(0);
     placed.current = "";
-    const lines = failedHere ? LOG_TAIL_MAX : LOG_TAIL;
+    pendingLine.current = null;
+    const lines = LOG_TAIL;
     setTail(lines);
-    if (!notStarted) load(lines, allContainers);
+    if (!notStarted) load(lines, allContainers, failedHere);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, allContainers]);
 
@@ -168,48 +213,99 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running]);
 
+  const first = single ? (result?.first ?? 1) : 1;
   const lines = useMemo(() => {
     if (merged) return merged;
     if (result?.kind !== "content") return [];
-    return withContinuations(parseLines(result.content ?? ""));
-  }, [result, merged]);
+    return withContinuations(parseLines(result.content ?? "", first));
+  }, [result, merged, first]);
+  const total = single ? (result?.total ?? 0) : lines.length;
+  const lastLoaded = lines.length ? lines[lines.length - 1].n : 0;
 
-  const hits = useMemo(() => findHits(lines, query, matchCase, regex), [lines, query, matchCase, regex]);
-  const hitList = hits === "bad" ? [] : hits;
+  // The server searches the whole log of a single step. The merged stream is only what it holds.
+  useEffect(() => {
+    if (!single || !query) {
+      setFound(null);
+      return;
+    }
+    const ctl = new AbortController();
+    const t = window.setTimeout(() => {
+      api
+        .getNodeLogRange(runId, single.id, { limit: 1, q: query, matchCase, regex, allContainers }, ctl.signal)
+        .then((r) => setFound({ lines: r.hits ?? [], total: r.hitsTotal ?? 0, bad: !!r.badQuery }))
+        .catch(() => undefined);
+    }, SEARCH_DELAY_MS);
+    return () => {
+      window.clearTimeout(t);
+      ctl.abort();
+    };
+  }, [single, runId, query, matchCase, regex, allContainers]);
+
+  const clientHits = useMemo(() => (single ? [] : findHits(lines, query, matchCase, regex)), [single, lines, query, matchCase, regex]);
+  const bad = single ? !!found?.bad : clientHits === "bad";
+  const hitLines = useMemo(
+    () => (single ? (found?.lines ?? []) : clientHits === "bad" ? [] : clientHits.map((i) => lines[i].n)),
+    [single, found, clientHits, lines],
+  );
+  const hitTotal = single ? (found?.total ?? 0) : hitLines.length;
+  // A running log or a cut one may have more matches than the count says.
+  const moreHits = running || !!result?.truncated || hitTotal > hitLines.length;
   const re = useMemo(() => {
-    if (!query || hits === "bad") return null;
+    if (!query || bad) return null;
     try {
       return new RegExp(regex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), matchCase ? "g" : "gi");
     } catch {
       return null;
     }
-  }, [query, matchCase, regex, hits]);
-  const hitNums = useMemo(() => new Set(hitList.map((i) => lines[i].n)), [hitList, lines]);
-  const currentHit = hitList.length ? hitList[Math.min(cur, hitList.length - 1)] : -1;
+  }, [query, matchCase, regex, bad]);
+  const hitNums = useMemo(() => new Set(hitLines), [hitLines]);
+  const currentLine = hitLines.length ? hitLines[Math.min(cur, hitLines.length - 1)] : -1;
 
   const scrollToLine = useCallback((n: number, context = CONTEXT_ROWS) => {
     const el = pane.current?.querySelector<HTMLElement>("[data-n=\"" + n + "\"]");
-    if (!el || !pane.current) return;
+    if (!el || !pane.current) return false;
     pane.current.scrollTop = Math.max(0, el.offsetTop - context * (el.offsetHeight || 19));
+    return true;
   }, []);
   const scrollToEnd = useCallback(() => {
     if (pane.current) pane.current.scrollTop = pane.current.scrollHeight;
   }, []);
 
+  // Shows line n: scrolls to it when it is held, else loads the window around it first.
+  const jumpTo = useCallback(
+    (n: number, context = CONTEXT_ROWS) => {
+      setOnlyErrors(false);
+      if (!single || (n >= first && n <= lastLoaded)) {
+        window.requestAnimationFrame(() => scrollToLine(n, context));
+        return;
+      }
+      pendingLine.current = n;
+      void fetchRange({ from: Math.max(1, n - Math.floor(LOG_WINDOW / 2)), limit: LOG_WINDOW }, allContainers);
+    },
+    [single, first, lastLoaded, fetchRange, allContainers, scrollToLine],
+  );
+  useLayoutEffect(() => {
+    const n = pendingLine.current;
+    if (n !== null && scrollToLine(n)) pendingLine.current = null;
+  }, [lines, scrollToLine]);
+
+  const firstErrorLine = single ? (result?.firstError?.line ?? null) : (() => {
+    const i = firstErrorIndex(lines);
+    return i === null ? null : lines[i].n;
+  })();
+
   const openAtFirstError = useCallback(
     (announce = true) => {
-      const i = firstErrorIndex(lines);
-      if (i === null) {
+      if (firstErrorLine === null) {
         scrollToEnd();
         if (announce) setStatus("No error line found, showing the end of the log.");
         return;
       }
-      setOnlyErrors(false);
-      window.requestAnimationFrame(() => scrollToLine(lines[i].n));
+      jumpTo(firstErrorLine);
       if (announce)
-        setStatus("Opened at the first error: line " + lines[i].n.toLocaleString() + " of " + lines.length.toLocaleString() + ".");
+        setStatus("Opened at the first error: line " + firstErrorLine.toLocaleString() + " of " + total.toLocaleString() + ".");
     },
-    [lines, scrollToEnd, scrollToLine],
+    [firstErrorLine, total, scrollToEnd, jumpTo],
   );
 
   // Where a log opens: the first error of the failed step, else the end. Once per step.
@@ -217,19 +313,18 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
     if (!lines.length || placed.current === key) return;
     placed.current = key;
     if (failedHere) {
-      const i = firstErrorIndex(lines);
-      if (i === null) {
+      if (firstErrorLine === null) {
         scrollToEnd();
         setStatus("No error line found, showing the last " + Math.min(FALLBACK_LINES, lines.length) + " lines.");
       } else {
-        scrollToLine(lines[i].n);
-        setStatus("Opened at the first error: line " + lines[i].n.toLocaleString() + " of " + lines.length.toLocaleString() + ".");
+        scrollToLine(firstErrorLine);
+        setStatus("Opened at the first error: line " + firstErrorLine.toLocaleString() + " of " + total.toLocaleString() + ".");
       }
     } else {
       scrollToEnd();
-      setStatus("Opened at the end of the log, " + lines.length.toLocaleString() + " lines.");
+      setStatus("Opened at the end of the log, " + total.toLocaleString() + " lines.");
     }
-  }, [lines, key, failedHere, scrollToEnd, scrollToLine]);
+  }, [lines, key, failedHere, firstErrorLine, total, scrollToEnd, scrollToLine]);
 
   useEffect(() => {
     if (jumpTick > 0) openAtFirstError();
@@ -252,24 +347,25 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
   }, [follow]);
 
   const goHit = (delta: number) => {
-    if (!hitList.length) return;
-    const next = (Math.min(cur, hitList.length - 1) + delta + hitList.length) % hitList.length;
+    if (!hitLines.length) return;
+    const next = (Math.min(cur, hitLines.length - 1) + delta + hitLines.length) % hitLines.length;
     setCur(next);
-    setOnlyErrors(false);
-    window.requestAnimationFrame(() => scrollToLine(lines[hitList[next]].n));
+    jumpTo(hitLines[next]);
   };
+  // A new answer to the query starts at its first match.
   useEffect(() => {
     setCur(0);
-    if (hitList.length) window.requestAnimationFrame(() => scrollToLine(lines[hitList[0]].n));
+    if (hitLines.length) jumpTo(hitLines[0]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, matchCase, regex]);
+  }, [found, query, matchCase, regex]);
 
   useEffect(() => {
     if (!query) return;
-    if (hits === "bad") setStatus("That is not a valid pattern.");
-    else if (hits.length === 0) setStatus("No matches in the " + lines.length.toLocaleString() + " loaded lines.");
-    else setStatus(hits.length.toLocaleString() + (result?.earlier || running ? "+" : "") + " matches.");
-  }, [hits, query, lines.length, result?.earlier, running]);
+    if (bad) setStatus("That is not a valid pattern.");
+    else if (single && found === null) setStatus("Searching the whole log.");
+    else if (hitTotal === 0) setStatus(single ? "No matches in the whole log." : "No matches in the " + lines.length.toLocaleString() + " loaded lines.");
+    else setStatus(hitTotal.toLocaleString() + (moreHits ? "+" : "") + " matches" + (single ? " in the whole log." : "."));
+  }, [bad, found, single, hitTotal, query, lines.length, moreHits]);
 
   const flash = (m: string) => {
     setToast(m);
@@ -411,7 +507,7 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
         key={l.n}
         id={"L" + l.n}
         data-n={l.n}
-        className={"rp-line" + (l.level ? " rp-" + l.level : "") + (l.n === lines[currentHit]?.n ? " rp-current" : "")}
+        className={"rp-line" + (l.level ? " rp-" + l.level : "") + (l.n === currentLine ? " rp-current" : "")}
       >
         <button className="rp-ln" onClick={() => copyLink(l.n)} aria-label={"Copy link to line " + l.n} title="Copy link to this line">
           {l.n}
@@ -419,7 +515,7 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
         {showTs && <span className="rp-ts">{l.ts}</span>}
         <span className="rp-text">
           {l.step && <span className="rp-prefix">[{l.step}] </span>}
-          {marked(more ? l.text : capped.shown, isHit ? re : null, l.n === lines[currentHit]?.n)}
+          {marked(more ? l.text : capped.shown, isHit ? re : null, l.n === currentLine)}
           {capped.hidden > 0 && !more && (
             <button className="rp-more" onClick={() => setExpanded((x) => [...x, l.n])}>
               show {capped.hidden.toLocaleString()} more characters
@@ -485,11 +581,35 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
 
   const hitLabel = !query
     ? ""
-    : hits === "bad"
+    : bad
       ? "Not a valid pattern"
-      : hitList.length === 0
-        ? "No matches in the loaded lines"
-        : Math.min(cur, hitList.length - 1) + 1 + " of " + hitList.length + (result?.earlier || running ? "+" : "");
+      : single && found === null
+        ? "Searching"
+        : hitTotal === 0
+          ? "No matches"
+          : Math.min(cur, hitLines.length - 1) + 1 + " of " + hitTotal.toLocaleString() + (moreHits ? "+" : "");
+
+  // The whole log as slices, errors red and warnings amber, hits marked. Clicking one opens that part of the log.
+  const slices = single ? (result?.slices ?? []) : [];
+  const mini = slices.length > 0 && total > 0 && (
+    <div
+      className="rp-mini"
+      role="img"
+      aria-label={"Map of the whole log: " + slices.filter((s) => s & 1).length + " parts with errors, " + slices.filter((s) => s & 2).length + " with warnings"}
+      onClick={(e) => {
+        const box = e.currentTarget.getBoundingClientRect();
+        const at = Math.min(1, Math.max(0, (e.clientX - box.left) / (box.width || 1)));
+        jumpTo(Math.min(total, Math.floor(at * total) + 1), 0);
+      }}
+    >
+      {slices.map((s, i) => (
+        <span key={i} className={"rp-mini-cell" + (s & 1 ? " rp-mini-error" : s & 2 ? " rp-mini-warn" : "")} />
+      ))}
+      {hitLines.map((n) => (
+        <span key={"h" + n} className="rp-mini-hit" style={{ left: ((n - 1) / total) * 100 + "%" }} />
+      ))}
+    </div>
+  );
 
   return (
     <section className="rp-log">
@@ -521,10 +641,10 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
             .*
           </button>
           <span className="rp-hits">{hitLabel}</span>
-          <button className="rp-btn" onClick={() => goHit(-1)} disabled={!hitList.length} aria-label="Previous match">
+          <button className="rp-btn" onClick={() => goHit(-1)} disabled={!hitLines.length} aria-label="Previous match">
             ↑
           </button>
-          <button className="rp-btn" onClick={() => goHit(1)} disabled={!hitList.length} aria-label="Next match">
+          <button className="rp-btn" onClick={() => goHit(1)} disabled={!hitLines.length} aria-label="Next match">
             ↓
           </button>
         </div>
@@ -628,6 +748,7 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
           </button>
         </div>
       )}
+      {mini}
       <div
         ref={pane}
         className={"rp-pane" + (wrap ? " rp-wrap" : "")}
@@ -639,43 +760,18 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
         onScroll={onScroll}
       >
         {lines.length === 0 && <p className="rp-empty">{empty}</p>}
-        {lines.length > 0 && result?.earlier && !merged && (
+        {lines.length > 0 && single && first > 1 && (
           <p className="rp-earlier">
-            Earlier lines are not loaded.{" "}
+            Lines 1 to {(first - 1).toLocaleString()} are not loaded.{" "}
             <button
               className="rp-btn"
               onClick={() => {
-                if (!single || !result.earlier) return;
-                setLoading(true);
-                api
-                  .getNodeLogs(runId, single.id, { tail: LOG_TAIL_MAX, allContainers, before: result.earlier })
-                  .then((older) =>
-                    setResult((c) =>
-                      c && older.kind === "content"
-                        ? { ...c, content: (older.content ?? "").replace(/\n+$/, "") + "\n" + (c.content ?? ""), earlier: older.earlier }
-                        : c,
-                    ),
-                  )
-                  .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
-                  .finally(() => setLoading(false));
+                const from = Math.max(1, first - LOG_WINDOW);
+                void fetchRange({ from, limit: first - from }, allContainers, "before");
               }}
               disabled={loading}
             >
               Load earlier
-            </button>
-          </p>
-        )}
-        {lines.length > 0 && !result?.earlier && tail < LOG_TAIL_MAX && !merged && lines.length >= tail && (
-          <p className="rp-earlier">
-            Showing the last {lines.length.toLocaleString()} lines.{" "}
-            <button
-              className="rp-btn"
-              onClick={() => {
-                setTail(LOG_TAIL_MAX);
-                load(LOG_TAIL_MAX, allContainers);
-              }}
-            >
-              Load up to {LOG_TAIL_MAX.toLocaleString()} lines
             </button>
           </p>
         )}
@@ -692,6 +788,18 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
               ),
             )
           : lines.map(row)}
+        {lines.length > 0 && single && !running && lastLoaded < total && (
+          <p className="rp-later">
+            Lines {(lastLoaded + 1).toLocaleString()} to {total.toLocaleString()} are not loaded.{" "}
+            <button
+              className="rp-btn"
+              onClick={() => void fetchRange({ from: lastLoaded + 1, limit: LOG_WINDOW }, allContainers, "after")}
+              disabled={loading}
+            >
+              Load later
+            </button>
+          </p>
+        )}
         {toast && (
           <div className="rp-toast" role="status">
             {toast}

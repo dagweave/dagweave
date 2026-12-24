@@ -87,9 +87,9 @@ async function openCollectingRow(page: Page, serve: (url: string) => Served) {
   });
 
   await page.clock.install();
-  await page.goto(`/runs/${RUN_ID}`);
-  const modal = page.locator(".modal.code");
-  await expect(modal.locator(".phase-badge").first()).toContainText("Succeeded");
+  await page.goto(`/runs/${RUN_ID}?tab=overview`);
+  const modal = page.locator(".rp-main");
+  await expect(page.locator(".rp-head .phase-badge")).toContainText("Succeeded");
   await modal.getByRole("button", { name: /hello-world/ }).click();
   await expect.poll(() => feed.responses).toBe(1);
   return { modal, feed };

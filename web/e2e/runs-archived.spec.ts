@@ -74,7 +74,7 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(rows).toHaveCount(3);
 
     await rows.filter({ hasText: "etl-nightly-x1" }).click();
-    const modal = page.locator(".modal.code");
+    const modal = page.locator(".rp");
     await expect(modal).toBeVisible();
     await expect(modal.locator(".archived-badge")).toBeVisible();
     await expect(modal.getByRole("button", { name: /etl-nightly-x1/ }).first()).toBeVisible();

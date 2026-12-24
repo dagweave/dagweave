@@ -14,6 +14,41 @@ import (
 	"github.com/dagweave/dagweave/store"
 )
 
+// loadNodeForLogs is what every read of a step's log checks first, and writes the refusal itself
+// when it fails: the run is the caller's, the caller may read its logs, and the node is one the run reported.
+func (s *Server) loadNodeForLogs(w http.ResponseWriter, r *http.Request) (run store.Run, nodeID string, ok bool) {
+	runID := r.PathValue("id")
+	nodeID = r.PathValue("nodeId")
+
+	// Owner-scoped load: a run belonging to another owner returns ErrNotFound -&gt;
+	// 404, identical to a run that does not exist. No cross-owner probing.
+	// It carries one node's half of the run.
+	run, obj, err := store.OwnedRunForNodeLogs(s.Runs, runID, s.ownerID(r), nodeID)
+	if err != nil {
+		writeSentinelErr(w, err)
+		return store.Run{}, "", false
+	}
+
+	// Authz-only: retention is applied through the source's retention window below, not by refusing.
+	// run:logs, not run:read, because a step prints things the run row never carries.
+	if err := s.authorize(r, authz.ActionRunLogs, obj); err != nil {
+		writeAuthzErr(w, err)
+		//failopen:allow loadNodeForLogs open=false 0326-the-error-that-became-an-answer.md -- the error response is already written, so false stops the handler instead of reading the log
+		return store.Run{}, "", false
+	}
+	if err := s.requireMaySeeRun(r, run); err != nil {
+		writeSentinelErr(w, err)
+		//failopen:allow loadNodeForLogs open=false 0326-the-error-that-became-an-answer.md -- the error response is already written, so false stops the handler instead of reading the log
+		return store.Run{}, "", false
+	}
+	// Every run of a workflow shares the selector's workflow label, so an unchecked node id reads the sibling run it came from.
+	if !runReportedNode(run, nodeID) {
+		writeSentinelErr(w, store.ErrNotFound)
+		return store.Run{}, "", false
+	}
+	return run, nodeID, true
+}
+
 // getNodeLogs is GET /api/runs/{id}/nodes/{nodeId}/logs?tail=&amp;since=&amp;before=&amp;download=,
 // the single endpoint the UI always calls to read one run node's logs, regardless
 // of which backend serves them.
@@ -27,34 +62,10 @@ import (
 // supplies a selector, tenant, or query: the source derives those server-side
 // from the owner-scoped run.
 func (s *Server) getNodeLogs(w http.ResponseWriter, r *http.Request) {
-	runID := r.PathValue("id")
-	nodeID := r.PathValue("nodeId")
-
-	// Owner-scoped load: a run belonging to another owner returns ErrNotFound -&gt;
-	// 404, identical to a run that does not exist. No cross-owner probing.
-	// It carries one node's half of the run.
-	run, obj, err := store.OwnedRunForNodeLogs(s.Runs, runID, s.ownerID(r), nodeID)
-	if err != nil {
-		writeSentinelErr(w, err)
+	run, nodeID, ok := s.loadNodeForLogs(w, r)
+	if !ok {
 		return
 	}
-
-	// Authz-only: retention is applied through the source's retention window below, not by refusing.
-	// run:logs, not run:read, because a step prints things the run row never carries.
-	if err := s.authorize(r, authz.ActionRunLogs, obj); err != nil {
-		writeAuthzErr(w, err)
-		return
-	}
-	if err := s.requireMaySeeRun(r, run); err != nil {
-		writeSentinelErr(w, err)
-		return
-	}
-	// Every run of a workflow shares the selector's workflow label, so an unchecked node id reads the sibling run it came from.
-	if !runReportedNode(run, nodeID) {
-		writeSentinelErr(w, store.ErrNotFound)
-		return
-	}
-
 	opts := sanitizeLogOptions(r.URL.Query().Get("tail"), r.URL.Query().Get("since"), r.URL.Query().Get("containers"), r.URL.Query().Get("before"))
 	m, onMachine, err := s.machineOf(run)
 	if err != nil {

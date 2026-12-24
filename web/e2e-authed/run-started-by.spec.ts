@@ -28,9 +28,9 @@ async function openRun(page: Page, over: Record<string, unknown>) {
     localStorage.setItem("dagweave:onboarded:v1", "1");
     localStorage.removeItem("dagweave:draft:v1");
   });
-  await page.goto(`/runs/${RUN_ID}`);
-  const modal = page.locator(".modal.code");
-  await expect(modal.getByTestId("run-details")).toBeVisible({ timeout: 30_000 });
+  await page.goto(`/runs/${RUN_ID}?tab=overview`);
+  const modal = page.locator(".rp");
+  await expect(modal.locator(".phase-badge")).toBeVisible({ timeout: 30_000 });
   return modal.locator(".run-started-by");
 }
 

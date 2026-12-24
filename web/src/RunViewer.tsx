@@ -14,6 +14,7 @@ import { fmtDuration as fmtSpan, elapsedSpan, podLogNodes } from "./runOverlay";
 import { rowOffset, rowWindow } from "./rowWindow";
 import { RunTree } from "./RunTree";
 import { LogReader } from "./LogReader";
+import { RerunDrawer } from "./RerunDrawer";
 import { StepList } from "./StepList";
 import { timeAgo } from "./timeAgo";
 import { StepExtras } from "./StepExtras";
@@ -273,8 +274,9 @@ export function RunViewer({
   });
   // Re-run state: whether a re-dispatch is in flight, and any error it returned
   // (workflow deleted, connector offline, …), shown persistently in the header.
-  const [rerunning, setRerunning] = useState(false);
-  const [rerunError, setRerunError] = useState<string | null>(null);
+  const [rerunOpen, setRerunOpen] = useState(false);
+  const [startedRun, setStartedRun] = useState<string | null>(null);
+  const rerunButton = useRef<HTMLButtonElement>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [stopError, setStopError] = useState<string | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
@@ -337,14 +339,13 @@ export function RunViewer({
       .finally(() => setRenewing(null));
   };
 
-  const doRerun = () => {
-    setRerunning(true);
-    setRerunError(null);
-    api
-      .rerunRun(runId)
-      .then((res) => onRerun?.(res.runId))
-      .catch((e: unknown) => setRerunError(e instanceof Error ? e.message : String(e)))
-      .finally(() => setRerunning(false));
+  useEffect(() => {
+    setRerunOpen(false);
+    setStartedRun(null);
+  }, [runId]);
+  const closeRerun = () => {
+    setRerunOpen(false);
+    window.requestAnimationFrame(() => rerunButton.current?.focus());
   };
 
   // A cancelled run is gone and is not parked in a phase: it never executed, so
@@ -622,16 +623,6 @@ export function RunViewer({
 
   return (
     <div className="rp" data-testid="run-page">
-      <a
-        className="rp-skip"
-        href="#rp-content"
-        onClick={(e) => {
-          e.preventDefault();
-          document.getElementById("rp-content")?.focus();
-        }}
-      >
-        Skip to content
-      </a>
       <header className="rp-head">
         <h1 className="rp-sr">
           Run {id8}
@@ -765,11 +756,13 @@ export function RunViewer({
             {onRerun && run && !run.adopted && (
               <button
                 className={"run-rerun-btn" + (run.phase === "SUCCEEDED" || run.phase === "SUPERSEDED" ? " rp-primary" : "")}
-                onClick={doRerun}
-                disabled={rerunning}
-                title="Start a new run from step one on the same cluster with the same parameters"
+                ref={rerunButton}
+                onClick={() => setRerunOpen(true)}
+                aria-haspopup="dialog"
+                aria-expanded={rerunOpen}
+                title="Start a new run from step one on the same cluster, with the same parameters or changed ones"
               >
-                {rerunning ? "Re-running…" : "Re-run"}
+                Re-run
               </button>
             )}
             {run?.phase === "QUEUED" && (
@@ -794,7 +787,37 @@ export function RunViewer({
 
         </div>
       </header>
-      {rerunError && <p className="modal-error">Re-run failed: {rerunError}</p>}
+      {rerunOpen && run && (
+        <RerunDrawer
+          runId={runId}
+          params={run.params ?? {}}
+          onClose={closeRerun}
+          onStarted={(id) => {
+            setRerunOpen(false);
+            setStartedRun(id);
+            onRerun?.(id);
+            window.requestAnimationFrame(() => rerunButton.current?.focus());
+          }}
+        />
+      )}
+      {startedRun && (
+        <div className="rp-run-toast" role="status">
+          Started a new run.{" "}
+          <a
+            href={"/runs/" + encodeURIComponent(startedRun)}
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || !onOpenRun) return;
+              e.preventDefault();
+              onOpenRun(startedRun);
+            }}
+          >
+            Open the new run
+          </a>
+          <button type="button" className="rp-btn" onClick={() => setStartedRun(null)} aria-label="Dismiss">
+            Dismiss
+          </button>
+        </div>
+      )}
         {cancelError && <p className="modal-error">Couldn&apos;t cancel the run: {cancelError}</p>}
         {stopError && <p className="modal-error">Couldn&apos;t stop the run: {stopError}</p>}
         {actionError && <p className="modal-error">{actionError}</p>}
