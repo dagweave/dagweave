@@ -117,9 +117,20 @@ type ArtifactLogSource struct{}
 func (ArtifactLogSource) Fetch(_ context.Context, run store.Run, nodeID string, _ LogFetchOptions) (LogResult, error) {
 	loc := logLocationFor(run, nodeID)
 	if loc == "" {
-		return LogResult{Kind: LogResultNone, NodeID: nodeID, Message: "no logs recorded for this step"}, nil
+		return LogResult{Kind: LogResultNone, NodeID: nodeID, Message: noLogStorageMessage(run)}, nil
 	}
 	return LogResult{Kind: LogResultPointer, NodeID: nodeID, Location: loc}, nil
+}
+
+// noLogStorageMessage says why a step has no log. A run with no log refs at all is the
+// signature of a server with no log store (this source is only active when LOKI_URL is
+// unset), so the reader is told how to turn one on instead of that nothing was recorded.
+func noLogStorageMessage(run store.Run) string {
+	if len(run.Logs) > 0 {
+		return "no logs recorded for this step"
+	}
+	return "This server isn't storing step logs, so there are none to show here. " +
+		"To turn log storage on, set LOKI_URL on the server (server.lokiUrl in the Helm chart values)."
 }
 
 // logLocationFor returns the stored LogRef location for nodeID, or "" if none.
