@@ -86,7 +86,7 @@ function clusterVersions(c: Connector): string {
 const LOCAL_CLUSTER_CMDS = [
   "k3d cluster create dagweave --wait",
   "kubectl create namespace argo",
-  "kubectl apply -n argo --server-side -f https://github.com/argoproj/argo-workflows/releases/download/v4.1.6/quick-start-minimal.yaml",
+  "kubectl apply -n argo --server-side -f https://github.com/argoproj/argo-workflows/releases/download/v4.1.8/quick-start-minimal.yaml",
 ].join("\n");
 
 // Chart 0.9.0 renders the ArgoConnection, so the helm command is the whole setup.
