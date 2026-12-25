@@ -66,7 +66,7 @@ func checkDepends(text string, scope Scope) *problem {
 		if !slices.Contains(scope.Wired, d.name) {
 			exists := slices.Contains(scope.Later, d.name) || slices.ContainsFunc(scope.Steps, func(s Step) bool { return s.Name == d.name })
 			if exists {
-				return &problem{msg: fmt.Sprintf("The step '%s' isn't connected to this one. Draw a line from it on the canvas first.", d.name), from: d.from, to: d.to}
+				return &problem{msg: fmt.Sprintf("The step '%s' isn't connected to this one. Draw a line from it on the canvas first.", d.name), from: d.from, to: d.to, after: d.name}
 			}
 			return &problem{msg: fmt.Sprintf("There's no step called '%s' connected to this one.%s", d.name, oneOf(" Connected steps: ", scope.Wired)), from: d.from, to: d.to}
 		}

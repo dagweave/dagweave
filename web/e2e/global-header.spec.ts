@@ -12,6 +12,32 @@ async function openBlank(page: Page) {
   await expect(page.locator(".name-input")).toBeVisible();
 }
 
+const TWO_STEPS = `apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: hdr-
+spec:
+  entrypoint: main
+  templates:
+    - name: main
+      dag:
+        tasks:
+          - name: a
+            template: t
+    - name: t
+      container:
+        image: alpine:3.20
+`;
+
+async function importYaml(page: Page, yaml: string) {
+  await page.getByRole("button", { name: "New workflow" }).click();
+  await menu(page).getByRole("menuitem", { name: "Import", exact: true }).click();
+  const modal = page.locator(".modal.code");
+  await modal.locator(".import-input").fill(yaml);
+  await modal.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(modal).toHaveCount(0);
+}
+
 const nav = (page: Page) => page.getByRole("navigation", { name: "Main" });
 const menu = (page: Page) => page.locator(".tb-dropdown");
 
@@ -67,6 +93,71 @@ test("the New workflow menu holds Blank workflow, Import, WorkflowTemplates and 
   await page.getByRole("button", { name: "New workflow" }).click();
   await menu(page).getByRole("menuitem", { name: "Library", exact: true }).click();
   await expect(page.locator(".modal-gallery")).toBeVisible();
+});
+
+for (const path of ["/workflows", "/runs", "/triggers", "/settings"]) {
+  test(`Blank workflow from ${path} opens an empty editor with no dialog`, async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("dagweave:onboarded:v1", "1");
+      localStorage.removeItem("dagweave:draft:v1");
+    });
+    await page.goto(path);
+    await expect(page.locator(".editorbar")).toHaveCount(0);
+    await page.locator(".topbar").getByRole("button", { name: "New workflow" }).click();
+    await menu(page).getByRole("menuitem", { name: "Blank workflow", exact: true }).click();
+    await expect(page.locator(".editorbar")).toBeVisible();
+    await expect(page.locator(".canvas-empty")).toBeVisible();
+    await expect(page.locator(".confirm-dialog")).toHaveCount(0);
+  });
+}
+
+test("Blank workflow on the Workflows page drops a saved named workflow's canvas without asking", async ({ page }) => {
+  await openBlank(page);
+  await importYaml(page, TWO_STEPS);
+  await expect(page.locator(".tb-save")).toContainText("Saved");
+  await nav(page).getByRole("link", { name: "Workflows", exact: true }).click();
+  await expect(page.locator(".editorbar")).toHaveCount(0);
+  await page.locator(".ws-head .primary").click();
+  await expect(page.locator(".editorbar")).toBeVisible();
+  await expect(page.locator(".canvas-empty")).toBeVisible();
+  await expect(page.locator(".confirm-dialog")).toHaveCount(0);
+});
+
+test("Blank workflow over unsaved edits asks first, on the editor page", async ({ page }) => {
+  // Saving fails, so the imported canvas stays unsaved.
+  await page.route("**/api/workflows", (route) => (route.request().method() === "POST" ? route.fulfill({ status: 500, json: { error: "down" } }) : route.fallback()));
+  await openBlank(page);
+  await importYaml(page, TWO_STEPS);
+  await expect(page.locator(".wf-node")).not.toHaveCount(0);
+  await nav(page).getByRole("link", { name: "Workflows", exact: true }).click();
+  await page.locator(".topbar").getByRole("button", { name: "New workflow" }).click();
+  await menu(page).getByRole("menuitem", { name: "Blank workflow", exact: true }).click();
+  await expect(page.locator(".editorbar")).toBeVisible();
+  await expect(page.getByRole("alertdialog", { name: "Start a new workflow?" })).toBeVisible();
+});
+
+test("the Workflows tab keeps the canvas and shows no dialog", async ({ page }) => {
+  await openBlank(page);
+  await importYaml(page, TWO_STEPS);
+  await expect(page.locator(".tb-save")).toContainText("Saved");
+  await nav(page).getByRole("link", { name: "Workflows", exact: true }).click();
+  await expect(page).toHaveURL(/\/workflows$/);
+  await expect(page.locator("[role=dialog], [role=alertdialog]")).toHaveCount(0);
+  await page.goBack();
+  await expect(page.locator(".wf-node")).not.toHaveCount(0);
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("neither the header menu nor the Workflows page offers a way to start a blank workflow", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
+    await page.goto("/workflows");
+    await expect(page.getByRole("heading", { level: 1, name: "Workflows" })).toBeVisible();
+    await expect(page.locator(".ws-head .primary")).toHaveCount(0);
+    // The menu is hidden by CSS at this width, and the page's own button is not drawn.
+    await expect(page.locator(".topbar").getByRole("button", { name: "New workflow" })).toBeHidden();
+  });
 });
 
 test("the avatar menu keeps what the gear held, and shows no account with auth off", async ({ page }) => {

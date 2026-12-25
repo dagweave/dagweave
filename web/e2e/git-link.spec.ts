@@ -53,7 +53,7 @@ async function openLinked(page: Page, name: string) {
   await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
   await page.goto("/");
   await page.getByRole("link", { name: "Workflows", exact: true }).click();
-  const row = page.locator(".ws-item").filter({ hasText: name });
+  const row = page.locator(".ws-item").filter({ hasText: name }).filter({ has: page.getByTestId("ws-item-git") });
   await expect(row.getByTestId("ws-item-git")).toHaveAttribute("title", "From Git: acme/flows · wft/notify.yaml on main");
   await row.locator(".ws-item-open").click();
   await expect(page.locator(".name-input")).toHaveValue(name);
@@ -207,4 +207,23 @@ test("a run records its commit and draws in the shape it ran", async ({ page }) 
   await expect(graph).not.toContainText("send");
   await graph.getByRole("button", { name: /notify ▸/ }).click();
   await expect(graph.locator(".run-graph-inner")).toContainText("send");
+});
+
+test("closing a linked workflow called Untitled workflow never offers a name; edits get the usual confirm", async ({ page }) => {
+  await openLinked(page, "Untitled workflow");
+  const nameDialog = page.getByRole("dialog", { name: "Name this workflow" });
+  // The file's name is not ours to change, so an unedited close just leaves.
+  await page.locator(".tb-crumb").click();
+  await expect(nameDialog).toHaveCount(0);
+  await expect(page).toHaveURL(/\/workflows$/);
+
+  await page.locator(".ws-item").filter({ has: page.getByTestId("ws-item-git") }).locator(".ws-item-open").click();
+  await expect(page.getByTestId("git-link-chip")).toBeVisible();
+  await expect(page.locator(".wf-node")).toHaveCount(1);
+  await page.locator(".name-input").fill("Untitled workflow edited");
+  await expect(await openGitPopover(page)).toContainText("not in Git yet");
+  await page.keyboard.press("Escape");
+  await page.locator(".tb-crumb").click();
+  await expect(page.getByRole("alertdialog", { name: "Close without saving?" })).toBeVisible();
+  await expect(nameDialog).toHaveCount(0);
 });
