@@ -1,8 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-// The onboarding tour sends every new user to Add a trigger and Add a step,
-// and both open a searchable picker. onboarding-claims.spec.ts checks the controls
-// the tour names exist; this checks the search.
+// Add a trigger and Add a step both open a searchable picker; this checks the search.
 //
 // The step picker carries every core step and the whole catalog, so typing is how
 // anyone finds anything in it.

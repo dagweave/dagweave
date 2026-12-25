@@ -13,6 +13,8 @@ type Props = {
   onUseBlueprint: (ir: IR) => Promise<void>;
   // Called after a successful install so the caller can refresh "My Templates".
   onInstalled: () => void;
+  // The empty editor, for when there is nothing to pick from.
+  onStartFromScratch: () => void;
   // Opens a WorkflowTemplate, a listing or an installed copy, in the template view.
   onView: (name: string) => void;
   hasNodes: boolean;
@@ -91,6 +93,7 @@ export function LibraryModal({
   onClose,
   onUseBlueprint,
   onInstalled,
+  onStartFromScratch,
   onView,
   hasNodes,
   hasMarketplace,
@@ -99,6 +102,8 @@ export function LibraryModal({
   const [tab, setTab] = useState<Tab>("blueprints");
   const [query, setQuery] = useState("");
   const [blueprints, setBlueprints] = useState<BlueprintEntry[] | null>(null);
+  // The examples request failed. Its reason stays out of sight: it is a status code, not help.
+  const [blueprintsFailed, setBlueprintsFailed] = useState(false);
   const [listings, setListings] = useState<MarketplaceListing[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -109,15 +114,18 @@ export function LibraryModal({
   useEffect(() => {
     const fail = (e: unknown) =>
       setError(e instanceof Error ? e.message : String(e));
-    if (tab === "blueprints" && blueprints === null) {
-      api.blueprints().then(setBlueprints).catch(fail);
+    if (tab === "blueprints" && blueprints === null && !blueprintsFailed) {
+      api
+        .blueprints()
+        .then(setBlueprints)
+        .catch(() => setBlueprintsFailed(true));
     } else if (tab === "marketplace" && listings === null) {
       api
         .marketplaceListings({ limit: MARKETPLACE_LIMIT })
         .then(setListings)
         .catch(fail);
     }
-  }, [tab, blueprints, listings]);
+  }, [tab, blueprints, blueprintsFailed, listings]);
 
   function openBlueprint(entry: BlueprintEntry) {
     if (!hasNodes) {
@@ -192,7 +200,12 @@ export function LibraryModal({
   let loading = false;
   let empty: string | null = null;
   if (tab === "blueprints") {
-    loading = blueprints === null;
+    loading = blueprints === null && !blueprintsFailed;
+    if (blueprintsFailed) {
+      empty = "Examples couldn't be loaded. Start from scratch instead, or close this and try again.";
+    } else if (blueprints !== null && blueprints.length === 0) {
+      empty = "No examples here yet.";
+    }
     const rows = (blueprints ?? []).filter((e) =>
       matches(query, [e.title, e.description, e.category, e.id]),
     );
@@ -283,12 +296,17 @@ export function LibraryModal({
         {error && <p className="modal-error">{error}</p>}
 
         <div className="examples-scroll">
-          {loading && !empty && <p className="examples-empty">Loading…</p>}
+          {loading && !empty && (
+            <p className="examples-empty" role="status">
+              {tab === "blueprints" ? "Loading examples…" : "Loading…"}
+            </p>
+          )}
           {empty && (
             <p className="examples-empty">
               {empty}
             </p>
           )}
+          {empty && tab === "blueprints" && <button onClick={onStartFromScratch}>Start from scratch</button>}
           {!loading && !empty && total === 0 && query.trim() !== "" && (
             <p className="examples-empty">Nothing matches "{query}".</p>
           )}

@@ -13,11 +13,18 @@ import {
 import { ShareModal } from "./ShareModal";
 import type { WorkflowSummary } from "./types";
 import { unreadNotice } from "./unreadNotice";
+import { useNarrow } from "./useNarrow";
 
 type Props = {
   workflows: WorkflowSummary[];
-  // True when the list never arrived, which is not the user having none.
+  // True once a list request has answered. Until then the page has no right to say it is empty.
+  loaded: boolean;
+  // True when a list read did not arrive, which is not the user having none. After a list has loaded
+  // the rows stay and the notice sits above them.
   unread?: boolean;
+  // The empty state's way into the Library and the Import dialog.
+  onLibrary: () => void;
+  onImport: () => void;
   currentId: string;
   // The workflow whose edit history is up, or none for the list.
   history?: string;
@@ -312,7 +319,10 @@ const UNREAD_NOTICE = unreadNotice(
 
 export function WorkflowsPage({
   workflows,
+  loaded,
   unread,
+  onLibrary,
+  onImport,
   currentId,
   history,
   onHistory,
@@ -328,6 +338,8 @@ export function WorkflowsPage({
   onExecutions,
 }: Props) {
   const editors = useEditors(workflows);
+  // The editor is a notice on a phone, so the ways into it would end where nothing can be built.
+  const narrow = useNarrow();
   const [shown, setShown] = useState(PAGE_ROWS);
   // On a phone the facets fold behind a Filters button.
   const [railOpen, setRailOpen] = useState(false);
@@ -485,23 +497,48 @@ export function WorkflowsPage({
 
         <FailedLately onOpen={onFailedRuns} onRun={onRun} />
 
-        {workflows.length === 0 && unread ? (
+        {!loaded && unread ? (
           <div className="ws-empty">
             <p className="modal-error" data-testid="workflows-unread">
               {UNREAD_NOTICE}
             </p>
           </div>
-        ) : workflows.length === 0 ? (
-          <div className="ws-empty ws-empty-first">
-            <p className="ws-empty-title">No workflows yet</p>
-            <p className="ws-empty-hint">
-              Create one to start building, then save it to see it here.
+        ) : !loaded ? (
+          <div className="ws-empty">
+            <p className="ws-empty-hint" role="status">
+              Loading workflows…
             </p>
-            <button className="primary" onClick={newWorkflow}>
-              New workflow
-            </button>
           </div>
+        ) : workflows.length === 0 ? (
+          <>
+            {unread && (
+              <p className="modal-error" data-testid="workflows-unread">
+                {UNREAD_NOTICE}
+              </p>
+            )}
+            <div className="ws-empty ws-empty-first">
+              <h2 className="ws-empty-title">Build your first workflow</h2>
+              {narrow ? (
+                <p className="ws-empty-hint">Building needs a bigger screen. You can import YAML here.</p>
+              ) : (
+                <p className="ws-empty-hint">
+                  Draw it as a graph and dagweave writes the Argo YAML. Building needs no cluster. Running does.
+                </p>
+              )}
+              <div className="ws-empty-actions">
+                {!narrow && <button onClick={onLibrary}>Start from an example</button>}
+                {!narrow && <button onClick={newWorkflow}>Start from scratch</button>}
+                <button onClick={onImport}>Import YAML</button>
+              </div>
+            </div>
+          </>
         ) : (
+          <>
+          {unread && (
+            <p className="modal-error" data-testid="workflows-unread">
+              {UNREAD_NOTICE}
+            </p>
+          )}
           <div className="ws-body">
             <aside className={railOpen ? "ws-rail open" : "ws-rail"} id="ws-rail">
               <nav className="ws-nav-group">
@@ -909,6 +946,7 @@ export function WorkflowsPage({
               )}
             </main>
           </div>
+          </>
         )}
 
         {error && <p className="modal-error ws-error">{error}</p>}

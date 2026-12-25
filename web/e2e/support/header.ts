@@ -41,7 +41,7 @@ export async function openHeaderItem(page: Page, label: string, opts?: { timeout
     ? ["New workflow", label === "New" ? "Blank workflow" : label]
     : ACTIONS_MENU.has(label)
       ? ["Workflow actions", label]
-      : ["Account menu", label === "How Dagweave works" ? "Help and tour" : label];
+      : ["Account menu", label];
   // The Workflows page has its own New workflow button, so that one is the header's only.
   const scope = button === "New workflow" ? page.locator(".topbar") : page;
   await scope.getByRole("button", { name: button }).click(opts);

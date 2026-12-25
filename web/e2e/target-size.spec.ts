@@ -203,24 +203,3 @@ test("a 600px window keeps the 44px button floor", async ({ page }) => {
   for (const h of heights) expect(h).toBeGreaterThanOrEqual(44 - 0.01);
 });
 
-test("the checklist's close button is at least 24px", async ({ page }) => {
-  // A fresh user: no onboarded key and no draft, so the welcome panel shows first and
-  // the checklist mounts once it is skipped.
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
-  await page.evaluate(() => {
-    localStorage.removeItem("dagweave:onboarded:v1");
-    localStorage.removeItem("dagweave:draft:v1");
-  });
-  await page.reload();
-  await page.getByRole("button", { name: "Skip" }).click();
-  // Two buttons: collapse to the pill, and dismiss.
-  const closes = page.locator(".onboarding-checklist-close");
-  await expect(closes).toHaveCount(2);
-  for (const close of await closes.all()) {
-    await expect(close).toBeVisible();
-    const box = await close.boundingBox();
-    expect(box?.width ?? 0).toBeGreaterThanOrEqual(24 - 0.01);
-    expect(box?.height ?? 0).toBeGreaterThanOrEqual(24 - 0.01);
-  }
-});

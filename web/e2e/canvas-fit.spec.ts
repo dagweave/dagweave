@@ -1,6 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectStacked, openLinked, startRun } from "./support/canvas-banners";
-import { openHeaderItem } from "./support/header";
 import {
   VIEWPORTS,
   box,
@@ -58,7 +57,7 @@ for (const size of VIEWPORTS) {
     const info = await paneInfo(page);
     const [n] = await nodeBoxes(page);
     const cx = info.box.x + 56 + (info.box.width - 56 - 24) / 2;
-    const cy = info.box.y + info.inset + 24 + (info.box.height - info.inset - 24 - 24 - info.insetBottom) / 2;
+    const cy = info.box.y + info.inset + 24 + (info.box.height - info.inset - 24 - 24) / 2;
     close(n.x + n.width / 2, cx, 2);
     close(n.y + n.height / 2, cy, 2);
   });
@@ -244,19 +243,6 @@ test("three banners at the 60% clamp keep every centred node inside the padded b
   }
   expect((await paneInfo(page)).inset).toBeLessThan(info.inset);
 });
-
-for (const size of VIEWPORTS) {
-  test(`the tour card never covers a node on a five-node graph at ${size.width}x${size.height}`, async ({ page }) => {
-    await page.setViewportSize(size);
-    await openGrid(page, 5);
-    await openHeaderItem(page, "How Dagweave works");
-    const tour = page.locator(".modal.onboarding");
-    await expect(tour).toBeVisible();
-    await settled(page);
-    const t = await box(page, ".modal.onboarding");
-    for (const n of await nodeBoxes(page)) expect(intersects(n, t), JSON.stringify({ n, t })).toBe(false);
-  });
-}
 
 // The map covers the pane's bottom-right corner, so Fit View keeps every card out of it, at the
 // width that first shows it and past the cull threshold at the narrow one, where it always shows.

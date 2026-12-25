@@ -708,29 +708,6 @@ test("an imported container node shows its step name, not the generic type", asy
   await expect(page.locator(".wf-node-name", { hasText: "Imported container" })).toHaveCount(0);
 });
 
-test("the first-run walkthrough is non-blocking and Esc-dismissible", async ({ page }) => {
-  // Land as a brand-new user (no onboarded flag, no draft) so the welcome
-  // walkthrough auto-shows over the canvas.
-  await page.addInitScript(() => {
-    localStorage.removeItem("dagweave:onboarded:v1");
-    localStorage.removeItem("dagweave:draft:v1");
-  });
-  await page.goto("/");
-  const modal = page.locator(".modal.onboarding");
-  await expect(modal).toBeVisible();
-
-  // The full-screen backdrop must not gate the app: opening the Workflow menu (top
-  // bar, stacked beneath the backdrop) works and leaves the walkthrough up. A
-  // blocking backdrop would swallow the click and dismiss the walkthrough instead.
-  await page.getByRole("button", { name: "New workflow" }).click();
-  await expect(page.locator(".tb-dropdown")).toBeVisible();
-  await expect(modal).toBeVisible();
-
-  // And it's easily dismissible: Escape closes it.
-  await page.keyboard.press("Escape");
-  await expect(modal).toHaveCount(0);
-});
-
 test("loading an example onto an empty canvas doesn't fire a discard confirm", async ({ page }) => {
   await openBlank(page);
   await expect(page.locator(".react-flow__node")).toHaveCount(0);

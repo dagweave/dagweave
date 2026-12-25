@@ -25,16 +25,14 @@ export function gridDraft(n: number, name = "grid") {
   };
 }
 
-// onboarded: false leaves the first-run flag unset, so the tour opens on an empty canvas.
-export async function seedDraft(page: Page, n: number, opts: { onboarded?: boolean } = {}) {
+export async function seedDraft(page: Page, n: number) {
   const draft = n > 0 ? JSON.stringify(gridDraft(n)) : null;
   await page.addInitScript(
-    ([d, onboarded]) => {
-      if (onboarded) localStorage.setItem("dagweave:onboarded:v1", "1");
+    (d) => {
       if (d) localStorage.setItem("dagweave:draft:v1", d);
       else localStorage.removeItem("dagweave:draft:v1");
     },
-    [draft, opts.onboarded !== false] as const,
+    draft,
   );
 }
 
@@ -60,8 +58,8 @@ export async function settled(page: Page) {
 }
 
 // Open the app on a seeded draft and wait for its first fit.
-export async function openGrid(page: Page, n: number, opts: { onboarded?: boolean } = {}) {
-  await seedDraft(page, n, opts);
+export async function openGrid(page: Page, n: number) {
+  await seedDraft(page, n);
   await page.goto("/");
   await expect(page.locator(".name-input")).toBeVisible();
   if (n > 0) {
@@ -80,9 +78,7 @@ export async function paneInfo(page: Page) {
     return {
       box: { x: r.x, y: r.y, width: r.width, height: r.height },
       inset: num("--canvas-inset-top"),
-      insetBottom: num("--canvas-inset-bottom"),
       notice: num("--notice-stack-h"),
-      tour: num("--tour-h"),
     };
   });
 }
@@ -111,10 +107,9 @@ export async function box(page: Page, selector: string): Promise<Box> {
 export async function expectFitted(page: Page, nodes?: Box[]) {
   const info = await paneInfo(page);
   expect(Number.isFinite(info.inset), "--canvas-inset-top is a length").toBe(true);
-  expect(Number.isFinite(info.insetBottom), "--canvas-inset-bottom is a length").toBe(true);
   const { box: p } = info;
   const top = p.y + info.inset + 24;
-  const bottom = p.y + p.height - 24 - info.insetBottom;
+  const bottom = p.y + p.height - 24;
   const left = p.x + 56;
   const right = p.x + p.width - 24;
   const boxes = nodes ?? (await nodeBoxes(page));

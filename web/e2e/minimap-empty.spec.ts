@@ -62,13 +62,6 @@ test("the map is 160x110 at 16px from the corner, clear of the controls, and nam
   await page.screenshot({ path: "../scratch-ui/f12-minimap-1440x900.png" });
 });
 
-test("the map clears the checklist", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await openGrid(page, 12, { onboarded: false });
-  await expect(page.locator(".onboarding-checklist")).toBeVisible();
-  expect(intersects(await box(page, MAP), await box(page, ".onboarding-checklist"))).toBe(false);
-});
-
 test("maximising the inspector hides the map and restoring it brings it back", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openGrid(page, 12);
