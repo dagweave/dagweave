@@ -362,9 +362,18 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, errors.New("No Dagweave account uses that email. Invite them instead."))
 		return
 	}
+	// AddMember is idempotent, so a repeat add must not move the team they already chose.
+	_, existing := ts.GetMembership(r.Context(), teamID, target.ID)
 	if err := ts.AddMember(r.Context(), auth.TeamMember{TeamID: teamID, UserID: target.ID, Role: role, CreatedAt: time.Now()}); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
+	}
+	// Somebody still on their own team lands in the one they were just added to, so they don't sign in to an empty workspace.
+	if errors.Is(existing, auth.ErrMemberNotFound) {
+		if err := auth.DefaultToNewTeam(r.Context(), ts, target, teamID); err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
 	}
 	s.recordAudit(r, teamID, auditActionTeamMemberAdd, store.AuditOutcomeSuccess, "user", target.ID, map[string]string{"role": role.String()})
 	writeJSON(w, http.StatusOK, memberView{UserID: target.ID, Email: target.Email, Role: role.String()})

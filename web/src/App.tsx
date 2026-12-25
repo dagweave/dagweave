@@ -176,6 +176,7 @@ import { WorkflowsPage } from "./WorkflowsPage";
 import { WorkspaceModal } from "./WorkspaceModal";
 import { NodeConfigDialog } from "./NodeConfigDialog";
 import { type Auth } from "./useAuth";
+import { useTeams } from "./TeamMenu";
 import { useTheme } from "./useTheme";
 import { restoreDeleted, useGraphHistory } from "./undoHistory";
 
@@ -749,6 +750,7 @@ export function FlowEditor({
 
   // --- Load node types + saved workflows on mount ------------------------
   // The link in an ask's email: /admin?team=<id> opens the admin screen on that team.
+  const teams = useTeams(auth.mode === "authed");
   const superadmin = auth.mode === "authed" && !!auth.user?.isSuperadmin;
   const me: Viewer =
     auth.mode === "authed" && auth.user?.email ? { status: "authed", email: auth.user.email } : { status: "disabled" };
@@ -3341,6 +3343,7 @@ export function FlowEditor({
         onThemeChange={setThemeMode}
         user={auth.mode === "authed" ? auth.user : null}
         onLogout={auth.logout}
+        teams={teams}
       />
       {/* The workflow's own controls sit under the global header, and only on the editor. */}
       {view === "editor" && under.page !== "triggers" && under.page !== "settings" && !showWorkflows && (
@@ -3424,6 +3427,7 @@ export function FlowEditor({
             }
           >
             <WorkflowsPage
+              teams={teams.state}
               workflows={workflows}
               loaded={workflowsLoaded}
               unread={workflowsUnread}

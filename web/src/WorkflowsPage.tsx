@@ -14,8 +14,11 @@ import { ShareModal } from "./ShareModal";
 import type { WorkflowSummary } from "./types";
 import { unreadNotice } from "./unreadNotice";
 import { useNarrow } from "./useNarrow";
+import { useSiblingTeams, type TeamsState } from "./TeamMenu";
 
 type Props = {
+  // The caller's teams, so an empty team with a sibling can say so.
+  teams?: TeamsState;
   workflows: WorkflowSummary[];
   // True once a list request has answered. Until then the page has no right to say it is empty.
   loaded: boolean;
@@ -336,8 +339,10 @@ export function WorkflowsPage({
   onMove,
   onSetLabels,
   onExecutions,
+  teams,
 }: Props) {
   const editors = useEditors(workflows);
+  const sibling = useSiblingTeams(teams);
   // The editor is a notice on a phone, so the ways into it would end where nothing can be built.
   const narrow = useNarrow();
   const [shown, setShown] = useState(PAGE_ROWS);
@@ -524,6 +529,19 @@ export function WorkflowsPage({
                 <p className="ws-empty-hint">
                   Draw it as a graph and dagweave writes the Argo YAML. Building needs no cluster. Running does.
                 </p>
+              )}
+              {sibling && (
+                <div className="ws-empty-team">
+                  <p className="ws-empty-hint">
+                    {sibling.current.personal ? "This is your personal team. " : `This is ${sibling.current.name}. `}
+                    You are also in {sibling.others[0].name}
+                    {sibling.others.length > 1 ? ` and ${sibling.others.length - 1} more in the team menu` : ""}.
+                  </p>
+                  <button onClick={sibling.pick} disabled={sibling.busy}>
+                    Switch to {sibling.others[0].name}
+                  </button>
+                  {sibling.error && <p className="modal-error">{sibling.error}</p>}
+                </div>
               )}
               <div className="ws-empty-actions">
                 {!narrow && <button onClick={onLibrary}>Start from an example</button>}

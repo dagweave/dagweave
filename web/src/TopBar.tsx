@@ -13,6 +13,8 @@ import {
 import type { AuthUser } from "./api";
 import type { ConnectorStatus } from "./types";
 import { Logo } from "./Logo";
+import { TeamChip, TeamMenuSection, type TeamsState } from "./TeamMenu";
+import { useNarrow } from "./useNarrow";
 import { routePath } from "./route";
 import { timeAgo } from "./timeAgo";
 import { useLastFailedRun } from "./useLastFailedRun";
@@ -591,6 +593,8 @@ type TopBarProps = {
   // Present only when auth is enabled and signed in; null when auth is off.
   user: AuthUser | null;
   onLogout: () => void;
+  // The caller's teams, for the chip (desktop) and the avatar menu section (phone). Absent when there is nothing to show.
+  teams?: { state: TeamsState; reload: () => void };
 };
 
 const THEMES: { value: ThemeMode; label: string }[] = [
@@ -627,8 +631,12 @@ export function TopBar({
   onThemeChange,
   user,
   onLogout,
+  teams,
 }: TopBarProps) {
-  const [open, setOpen] = useState<"new" | "cluster" | "account" | null>(null);
+  const [open, setOpen] = useState<"new" | "cluster" | "account" | "team" | null>(null);
+  const narrow = useNarrow();
+  const teamState = teams?.state;
+  const activeTeam = teamState?.status === "ready" ? teamState.teams.find((t) => t.id === teamState.activeTeamId) : undefined;
   const barRef = useRef<HTMLElement>(null);
   const close = useCallback(() => setOpen(null), []);
 
@@ -798,12 +806,24 @@ export function TopBar({
         )}
       </span>
 
+      {teams && teamState?.status === "ready" && !narrow && (
+        <TeamChip
+          teams={teamState}
+          reload={teams.reload}
+          open={open === "team"}
+          onToggle={() => setOpen(open === "team" ? null : "team")}
+          onSettings={() => run(onSettingsClick)}
+          onKeyDown={menuKeys}
+          plain={!!user?.impersonating}
+        />
+      )}
+
       <span className="tb-menu">
         <button
           type="button"
           className="tb-avatar"
           aria-label="Account menu"
-          title={user ? user.email : "Menu"}
+          title={user ? user.email + (narrow && activeTeam ? ", team " + activeTeam.name : "") : "Menu"}
           aria-haspopup="menu"
           aria-expanded={open === "account"}
           onClick={() => setOpen(open === "account" ? null : "account")}
@@ -817,6 +837,7 @@ export function TopBar({
                 {user.email}
               </p>
             )}
+            {narrow && teams && <TeamMenuSection state={teams.state} reload={teams.reload} plain={!!user?.impersonating} />}
             <button role="menuitem" onClick={() => run(onSettingsClick)}>
               Settings
             </button>

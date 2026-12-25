@@ -25,7 +25,8 @@
 }
 /* The global header's menus hang over the editor's own bar. */
 .topbar {
-  z-index: 11;
+  /* Above the run page (40), so a menu opened from the header is not under it. */
+  z-index: 41;
 }
 
 .topbar .brand {
@@ -11310,5 +11311,48 @@ button[aria-disabled="true"] {
   }
   .settings-main {
     padding: var(--sp-4);
+  }
+}
+
+/* Team chip: the active team's name in the header, and the list that switches it. */
+.tb-team {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  max-width: 14rem;
+  white-space: nowrap;
+}
+.tb-team-plain {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+.tb-team-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.tb-team-sub {
+  color: var(--text-muted);
+  text-transform: capitalize;
+}
+.tb-team-error {
+  max-width: 28ch;
+  margin: var(--sp-2) 0 0;
+}
+.ws-empty-team {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+}
+@media (max-width: 640px) {
+  .tb-dropdown {
+    max-height: 70vh;
+  }
+  .tb-team-item,
+  .tb-dropdown button[role^="menuitem"] {
+    min-height: 44px;
   }
 }
