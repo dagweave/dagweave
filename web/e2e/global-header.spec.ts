@@ -72,14 +72,13 @@ test("the New workflow menu holds Blank workflow, Import, WorkflowTemplates and 
 test("the avatar menu keeps what the gear held, and shows no account with auth off", async ({ page }) => {
   await openBlank(page);
   await page.getByRole("button", { name: "Account menu" }).click();
-  for (const item of ["Settings", "Help and tour", "Documentation"]) {
+  for (const item of ["Settings", "Help"]) {
     await expect(menu(page).getByRole("menuitem", { name: item, exact: true })).toBeVisible();
   }
   await expect(menu(page).getByRole("menuitemradio")).toHaveCount(3);
   await expect(menu(page).getByRole("menuitem", { name: "Sign out" })).toHaveCount(0);
   await expect(menu(page).getByRole("menuitem", { name: "Audit log" })).toHaveCount(0);
-  await menu(page).getByRole("menuitem", { name: "Help and tour", exact: true }).click();
-  await expect(page.locator(".modal.onboarding")).toBeVisible();
+  await expect(menu(page).getByRole("menuitem", { name: "Help", exact: true })).toHaveAttribute("href", "https://docs.dagweave.com/");
 });
 
 test("the editor's Workflow actions menu holds workflow settings, runs and publish", async ({ page }) => {

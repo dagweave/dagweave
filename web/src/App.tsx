@@ -175,8 +175,6 @@ import { LibraryModal } from "./LibraryModal";
 import { WorkflowsPage } from "./WorkflowsPage";
 import { WorkspaceModal } from "./WorkspaceModal";
 import { NodeConfigDialog } from "./NodeConfigDialog";
-import { OnboardingModal } from "./OnboardingModal";
-import { OnboardingChecklist } from "./OnboardingChecklist";
 import { type Auth } from "./useAuth";
 import { useTheme } from "./useTheme";
 import { restoreDeleted, useGraphHistory } from "./undoHistory";
@@ -286,24 +284,6 @@ const DRAFT_SERVER_KEY = "dagweave:draft:server:v1";
 // The version a save quotes, and the workflowId field the stored document carries,
 // which a save keeps. gitHash is the file a linked workflow was opened at.
 type ServerCopy = { id: string; version?: string; workflowId?: string; gitHash?: string };
-// Set once the first-run onboarding (welcome walkthrough + guided checklist) has
-// been finished or dismissed, so it never auto-shows again. Keyed per user when a
-// user id is available, else global; the legacy global key still counts as
-// onboarded so already-onboarded users aren't shown it again.
-const ONBOARDED_KEY = "dagweave:onboarded:v1";
-function onboardedKey(userId?: string | null): string {
-  return userId ? `${ONBOARDED_KEY}:${userId}` : ONBOARDED_KEY;
-}
-function isOnboarded(userId?: string | null): boolean {
-  try {
-    return (
-      !!localStorage.getItem(onboardedKey(userId)) ||
-      !!localStorage.getItem(ONBOARDED_KEY)
-    );
-  } catch {
-    return false;
-  }
-}
 
 export function FlowEditor({
   auth,
@@ -415,15 +395,10 @@ export function FlowEditor({
   const [showCode, setShowCode] = useState(false);
   // The read-only YAML slide-out (the "Get YAML" preview).
   const [showYaml, setShowYaml] = useState(false);
-  // Latches once the user copies their generated YAML, the onboarding checklist's
-  // final step.
-  const [yamlCopied, setYamlCopied] = useState(false);
   // "cluster" opens Import on its From cluster tab.
   const [showImport, setShowImport] = useState<boolean | "cluster" | { repo: string }>(false);
   const [showLibrary, setShowLibrary] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
-  const [showOnboarding, setShowOnboarding] = useState(false);
-  const [tourStep, setTourStep] = useState(0);
   const [inspectorMaximized, setInspectorMaximized] = useState(false);
   // Connector / run integration.
   const [connectors, setConnectors] = useState<Connector[]>([]);
@@ -432,6 +407,8 @@ export function FlowEditor({
   // Set when the last read of the connector list did not answer.
   const [connectorsUnread, setConnectorsUnread] = useState(false);
   const [workflowsUnread, setWorkflowsUnread] = useState(false);
+  // True once a list request has answered. Stays true after, so a failed refetch never empties the page.
+  const [workflowsLoaded, setWorkflowsLoaded] = useState(false);
   const [runsHealth, setRunsHealth] = useState<WorkflowsHealth | null>(null);
   const [addSourceIntent, setAddSourceIntent] = useState(false);
   // The cluster ranking a run goes out with, first choice first; null until asked for.
@@ -896,24 +873,12 @@ export function FlowEditor({
       .catch(() => {
         /* advanced form stays hidden */
       });
-    // Auto-show onboarding only for a truly new user: no seen-flag and no
-    // in-progress draft. Not gated on saved workflows, since the backend seeds
-    // example workflows on boot and that count is never zero for a new user.
-    if (!isOnboarded(auth.user?.id)) {
-      const draft = localStorage.getItem(DRAFT_KEY);
-      let hasDraft = false;
-      try {
-        hasDraft = !!(draft && (JSON.parse(draft) as IR)?.nodes?.length);
-      } catch {
-        /* corrupt draft: treat as empty */
-      }
-      if (!hasDraft) setShowOnboarding(true);
-    }
     api
       .listWorkflows()
       .then((w) => {
         if (!alive) return;
         setWorkflows(w);
+        setWorkflowsLoaded(true);
         setWorkflowsUnread(false);
       })
       .catch(() => alive && setWorkflowsUnread(true));
@@ -2092,7 +2057,14 @@ export function FlowEditor({
       lastSavedRef.current = doc;
       setSaveState("saved");
       setStatus((s) => (s?.startsWith("Save failed") ? null : s));
-      void api.listWorkflows().then(setWorkflows).catch(() => {});
+      void api
+        .listWorkflows()
+        .then((w) => {
+          setWorkflows(w);
+          setWorkflowsLoaded(true);
+          setWorkflowsUnread(false);
+        })
+        .catch(() => setWorkflowsUnread(true));
     } catch (e) {
       if (e instanceof GateError && e.code === EMAIL_UNVERIFIED_CODE) {
         // The email-verification gate, not a real failure: an unverified user's
@@ -2200,7 +2172,10 @@ export function FlowEditor({
     const list = await api.listWorkflows().catch(() => null);
     if (list) {
       setWorkflows(list);
+      setWorkflowsLoaded(true);
       setWorkflowsUnread(false);
+    } else {
+      setWorkflowsUnread(true);
     }
   }, []);
 
@@ -2412,29 +2387,6 @@ export function FlowEditor({
     [typesMap, catalogMap, setNodes, setEdges],
   );
 
-  // --- Onboarding --------------------------------------------------------
-  // Closing the welcome walkthrough hands off to the guided checklist and does not
-  // end onboarding, so the "onboarded" flag is written only once the checklist
-  // itself is finished or dismissed (finishOnboarding).
-  const dismissOnboarding = useCallback(() => {
-    setShowOnboarding(false);
-  }, []);
-  // Whether this user had already completed onboarding when the session started;
-  // computed once so the checklist never nags a returning user mid-session.
-  const [wasOnboarded] = useState(() => isOnboarded(auth.user?.id));
-  const [checklistDone, setChecklistDone] = useState(false);
-  const finishOnboarding = useCallback(() => {
-    setChecklistDone(true);
-    try {
-      localStorage.setItem(onboardedKey(auth.user?.id), "1");
-    } catch {
-      /* storage unavailable: not fatal */
-    }
-  }, [auth.user?.id]);
-  // Not over an open run: it sits where the run window keeps its artifact controls.
-  const showChecklist =
-    !wasOnboarded && !checklistDone && !showOnboarding && view === "editor" && viewingRunId === null;
-
   // Whether the canvas holds real work worth protecting before an example/blueprint
   // load replaces it. A lone entry trigger is an unmodified starting state and not
   // content, so loading onto an empty (or trigger-only) canvas skips the discard
@@ -2613,11 +2565,33 @@ export function FlowEditor({
   // flips to online as soon as the agent enrolls, without the user closing and
   // reopening. Stops once nothing is pending, or the modal closes.
   const hasPending = connectors.some((c) => c.status === "pending");
+  // Pressing Run held the connect intent: the user is waiting for a cluster to come online, so ask until one does.
+  const anyOnline = clusters.some((c) => c.status === "online");
+  const awaitingCluster = connectIntent && !anyOnline;
   useEffect(() => {
-    if (!showClustersPage || !hasPending) return;
+    if (!showClustersPage || !(hasPending || awaitingCluster)) return;
     const h = window.setInterval(() => void refreshConnectors(), 5000);
     return () => window.clearInterval(h);
-  }, [showClustersPage, hasPending, refreshConnectors]);
+  }, [showClustersPage, hasPending, awaitingCluster, refreshConnectors]);
+
+  // The connect intent is still held and a cluster is up: say so, and offer the way back to what Run left.
+  // The editor stays mounted under Settings, so the draft is still there when it returns.
+  const [focusRun, setFocusRun] = useState(false);
+  const connectedBack =
+    connectIntent && showClustersPage && anyOnline
+      ? {
+          label: workflowId ? `Back to ${name}` : nodes.length > 0 ? "Back to your workflow" : "Back to Workflows",
+          onBack: () => {
+            setFocusRun(true);
+            leave({ page: "editor" });
+          },
+        }
+      : undefined;
+  useEffect(() => {
+    if (!focusRun || showSettings) return;
+    setFocusRun(false);
+    document.querySelector<HTMLElement>(".tb-cta-main")?.focus();
+  }, [focusRun, showSettings]);
 
   // The intents belong to the Clusters page, so they end when it does.
   useEffect(() => {
@@ -3226,8 +3200,7 @@ export function FlowEditor({
     pendingType !== undefined;
 
   // The overlays that sit over the canvas; while one is up the delete key isn't the canvas's.
-  const overlayOpen = otherOverlayOpen || showOnboarding;
-  undoKeysRef.current = view === "editor" && !overlayOpen;
+  undoKeysRef.current = view === "editor" && !otherOverlayOpen;
 
   // --- Retrying the node-type load from the empty card ------------------------
   // The first load is the mount effect, which also hydrates the draft, so Retry is its own
@@ -3264,14 +3237,11 @@ export function FlowEditor({
   }, [loadError]);
 
   // --- Fit View and the pane's insets --------------------------------------
-  // The banner column, the tour and the checklist all sit over the pane, so Fit View pads
-  // around them (useCanvasInsets) and refits when they move, until the user takes the
-  // viewport themselves by panning, zooming or pressing a zoom button. Fit View, a new
-  // workflow or a drill in or out hands it back.
+  // The banner column sits over the pane, so Fit View pads around it (useCanvasInsets) and
+  // refits when it moves, until the user takes the viewport themselves by panning, zooming or
+  // pressing a zoom button. Fit View, a new workflow or a drill in or out hands it back.
   const [paneEl, setPaneEl] = useState<HTMLDivElement | null>(null);
-  const [tourEl, setTourEl] = useState<HTMLDivElement | null>(null);
-  const tourOpen = showOnboarding && !otherOverlayOpen;
-  const insets = useCanvasInsets(paneEl, tourOpen ? tourEl : null, showChecklist);
+  const insets = useCanvasInsets(paneEl);
   const autoFitRef = useRef(true);
   const needFitRef = useRef(true);
   const fitFrameRef = useRef(0);
@@ -3287,7 +3257,7 @@ export function FlowEditor({
       const ns = getNodes();
       if (ns.length === 0 || insets.width === 0) return;
       const map = miniMapShown(ns.length, insets.width, inspectorMaximized) ? MINIMAP_ROW : 0;
-      const padding = { top: insets.top + 24, right: 24, bottom: 24 + Math.max(insets.bottom, map), left: 56 };
+      const padding = { top: insets.top + 24, right: 24, bottom: 24 + map, left: 56 };
       if (ns.length > CULL_ABOVE_NODES || ns.some((n) => !n.measured)) {
         void fitView({ padding, minZoom: 0.1, maxZoom: 1, duration });
         return;
@@ -3300,7 +3270,7 @@ export function FlowEditor({
         duration > 0 ? { duration } : undefined,
       );
     },
-    [getNodes, fitView, setViewport, insets.top, insets.bottom, insets.width, insets.height, inspectorMaximized],
+    [getNodes, fitView, setViewport, insets.top, insets.width, insets.height, inspectorMaximized],
   );
   // A new workflow starts fitted, and the fit waits for its cards to be measured.
   useEffect(() => {
@@ -3359,7 +3329,7 @@ export function FlowEditor({
         onPickCluster={pickCluster}
         onConnectorsClick={openClusters}
         onSettingsClick={() => navigate({ page: "settings", pane: auth.mode === "authed" ? "people" : CLUSTERS_PANE })}
-        onHelpClick={() => setShowOnboarding(true)}
+        onConnectCluster={openConnectIntent}
         themeMode={themeMode}
         onThemeChange={setThemeMode}
         user={auth.mode === "authed" ? auth.user : null}
@@ -3368,7 +3338,6 @@ export function FlowEditor({
       {/* The workflow's own controls sit under the global header, and only on the editor. */}
       {view === "editor" && under.page !== "triggers" && under.page !== "settings" && !showWorkflows && (
       <EditorBar
-        tourRing={showOnboarding && tourStep === 3}
         name={name}
         onNameChange={setName}
         saveState={saveState}
@@ -3449,7 +3418,10 @@ export function FlowEditor({
           >
             <WorkflowsPage
               workflows={workflows}
+              loaded={workflowsLoaded}
               unread={workflowsUnread}
+              onLibrary={() => setShowLibrary(true)}
+              onImport={() => setShowImport(true)}
               currentId={workflowId}
               history={under.page === "workflows" ? under.history : undefined}
               onHistory={(history) => navigate({ page: "workflows", history })}
@@ -3648,7 +3620,7 @@ export function FlowEditor({
                 navigate({ page: "run", runId: canvasRun.runId, step });
               }}
               // React Flow listens on `document`, so a modal cannot shield the canvas.
-              deleteKeyCode={overlayOpen ? null : CANVAS_DELETE_KEYS}
+              deleteKeyCode={otherOverlayOpen ? null : CANVAS_DELETE_KEYS}
               onlyRenderVisibleElements={nodes.length > CULL_ABOVE_NODES}
               minZoom={0.1}
               // A user's own pan or zoom ends auto-fit; the Fit button gives it back. A fit the app
@@ -3723,7 +3695,6 @@ export function FlowEditor({
                         <button
                           ref={addStepRef}
                           className="canvas-empty-btn"
-                          data-tour-target={showOnboarding && tourStep === 1 ? "true" : undefined}
                           onClick={() => setPicker({ mode: "first" })}
                         >
                           Add a step
@@ -3751,49 +3722,6 @@ export function FlowEditor({
                 </div>
               </div>
             )}
-
-      {tourOpen && (
-        <ErrorBoundary
-          fallback={
-            <PanelFallback
-              title="Welcome"
-              what="The welcome panel"
-              onClose={dismissOnboarding}
-            />
-          }
-        >
-        <OnboardingModal
-          onClose={dismissOnboarding}
-          onOpenLibrary={() => setShowLibrary(true)}
-          onStep={setTourStep}
-          rootRef={setTourEl}
-        />
-        </ErrorBoundary>
-      )}
-
-      {showChecklist && (
-        <ErrorBoundary
-          fallback={
-            <PanelFallback
-              title="Getting started"
-              what="The getting-started checklist"
-              onClose={finishOnboarding}
-            />
-          }
-        >
-        <OnboardingChecklist
-          nodeCount={nodes.length}
-          edgeCount={edges.length}
-          yamlOpen={showYaml}
-          yamlCopied={yamlCopied}
-          onDismiss={finishOnboarding}
-          onConnect={() => {
-            finishOnboarding();
-            openConnectIntent();
-          }}
-        />
-        </ErrorBoundary>
-      )}
 
 
             {reject && (
@@ -4197,7 +4125,6 @@ export function FlowEditor({
             setShowYaml(false);
             setShowCode(true);
           }}
-          onCopied={() => setYamlCopied(true)}
           onClose={() => setShowYaml(false)}
         />
         </ErrorBoundary>
@@ -4276,6 +4203,11 @@ export function FlowEditor({
             return onUseBlueprint(b);
           }}
           onInstalled={refreshUserTemplates}
+          onStartFromScratch={() => {
+            setShowLibrary(false);
+            navigate({ page: "editor" });
+            onNew();
+          }}
           onView={(name) => {
             setShowLibrary(false);
             setWftView({ name });
@@ -4458,6 +4390,7 @@ export function FlowEditor({
                       connectors={connectors}
                       unread={connectorsUnread}
                       runIntent={connectIntent}
+                      connectedBack={connectedBack}
                       addSource={addSourceIntent}
                       onMachineRuns={(machineId) => {
                         // Pushed on top of Clusters, so Back returns to it.

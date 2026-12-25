@@ -132,7 +132,7 @@ for (const vp of VIEWPORTS) {
       await expect(bar.getByRole("button", { name: "Run", exact: true })).toHaveCount(0);
       await expect(bar.getByRole("button", { name: "Test", exact: true })).toHaveCount(0);
       await expect(page.locator(".tb-runs")).toHaveAttribute("aria-current", "page");
-      await expect(bar.getByRole("button", { name: /Choose a cluster/ })).toBeVisible();
+      await expect(bar.getByRole("button", { name: /Connect a cluster/ })).toBeVisible();
       await page.goto("/");
       await expect(bar.getByRole("button", { name: "Run", exact: true })).toBeVisible();
       await expect(bar.getByRole("button", { name: "Test", exact: true })).toBeVisible();

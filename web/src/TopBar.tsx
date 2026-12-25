@@ -28,8 +28,6 @@ export type SaveState = "idle" | "saving" | "saved" | "error" | "blocked";
 type ActionKey = "git" | "run" | "deploy";
 
 type EditorBarProps = {
-  // The first-run tour is pointing at the YAML button.
-  tourRing?: boolean;
   name: string;
   onNameChange: (name: string) => void;
   // Autosave replaces the old Save button; this drives the "Saving… / Saved"
@@ -106,7 +104,6 @@ const ACTION_LABEL: Record<ActionKey, string> = {
 };
 
 export function EditorBar({
-  tourRing,
   name,
   onNameChange,
   saveState,
@@ -447,7 +444,7 @@ export function EditorBar({
         </button>
       )}
 
-      <button type="button" className="tb-yaml" data-tour-target={tourRing ? "true" : undefined} onClick={onGetYaml}>
+      <button type="button" className="tb-yaml" onClick={onGetYaml}>
         YAML
       </button>
 
@@ -577,7 +574,7 @@ type TopBarProps = {
   runsFailedWindow: string;
   // Opens the ranked cluster picker: first choice, second, third.
   onRankClusters: () => void;
-  // The cluster runs go to first: its name, or "Choose a cluster".
+  // The cluster runs go to first: its name, "Choose a cluster", or "Connect a cluster" when there is none.
   runWhere: string;
   // The clusters the chip's popover switches between, and the one runs go to first.
   clusters: { id: string; name: string; status: ConnectorStatus }[];
@@ -585,7 +582,8 @@ type TopBarProps = {
   onPickCluster: (id: string) => void;
   onConnectorsClick: () => void;
   onSettingsClick: () => void;
-  onHelpClick: () => void;
+  // With no cluster at all the chip goes straight to connecting one.
+  onConnectCluster: () => void;
   themeMode: ThemeMode;
   onThemeChange: (mode: ThemeMode) => void;
   // Present only when auth is enabled and signed in; null when auth is off.
@@ -620,7 +618,7 @@ export function TopBar({
   onPickCluster,
   onConnectorsClick,
   onSettingsClick,
-  onHelpClick,
+  onConnectCluster,
   themeMode,
   onThemeChange,
   user,
@@ -655,6 +653,7 @@ export function TopBar({
   };
   const active = clusters.find((c) => c.id === activeClusterId);
   const health = active?.status ?? "none";
+  const noCluster = clusters.length === 0;
   const failedLabel = runsFailedCount + (runsFailedCount === 1 ? " failed run" : " failed runs") + " in the last " + runsFailedWindow;
 
   return (
@@ -748,13 +747,13 @@ export function TopBar({
           type="button"
           className="tb-where"
           title="Where this runs"
-          aria-label={"Cluster " + runWhere + (active ? ", " + active.status : "")}
-          aria-haspopup="menu"
-          aria-expanded={open === "cluster"}
-          onClick={() => setOpen(open === "cluster" ? null : "cluster")}
+          aria-label={noCluster ? "Connect a cluster" : "Cluster " + runWhere + (active ? ", " + active.status : "")}
+          aria-haspopup={noCluster ? undefined : "menu"}
+          aria-expanded={noCluster ? undefined : open === "cluster"}
+          onClick={() => (noCluster ? run(onConnectCluster) : setOpen(open === "cluster" ? null : "cluster"))}
         >
           <span className="tb-dot" data-health={health} aria-hidden="true" />
-          <span className="tb-where-name">{runWhere}</span>
+          <span className="tb-where-name">{noCluster ? "Connect a cluster" : runWhere}</span>
         </button>
         {open === "cluster" && (
           <div className="tb-dropdown tb-dropdown-right" role="menu" onKeyDown={menuKeys}>
@@ -804,18 +803,15 @@ export function TopBar({
               Settings
             </button>
             <div className="tb-dropdown-sep" />
-            <button role="menuitem" onClick={() => run(onHelpClick)}>
-              Help and tour
-            </button>
             <a
               role="menuitem"
               className="tb-dropdown-link"
-              href="https://docs.dagweave.com"
+              href="https://docs.dagweave.com/"
               target="_blank"
               rel="noreferrer"
               onClick={() => setOpen(null)}
             >
-              Documentation
+              Help
             </a>
             <div className="tb-dropdown-sep" />
             {THEMES.map((t) => (

@@ -56,6 +56,8 @@ export function useDialog(onClose: () => void) {
   // Bound once on mount; rebinding would reorder the stack on every fresh onClose.
   const close = useRef(onClose);
   close.current = onClose;
+  // Read while rendering: a field the dialog autofocuses has taken focus by the time effects run.
+  const opened = useRef<Element | null>(typeof document === "undefined" ? null : document.activeElement);
 
   useEffect(() => {
     const token = {};
@@ -67,7 +69,7 @@ export function useDialog(onClose: () => void) {
     };
     document.addEventListener("keydown", onKey);
     // A menu item is gone once its menu closes, so fall back to the trigger that opened it.
-    const opener = document.activeElement;
+    const opener = opened.current;
     const trigger = Date.now() - menuClickAt < 1000 ? menuTrigger : null;
     panel.current?.focus();
     return () => {

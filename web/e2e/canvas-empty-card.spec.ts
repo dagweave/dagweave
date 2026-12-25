@@ -4,8 +4,8 @@ import { VIEWPORTS, box, intersects, openGrid } from "./support/canvas-draft";
 // The empty canvas leads with Add a trigger / Add a step. Beneath them: two ordinary buttons, and an
 // error block of its own with a Try again, when the catalog could not be loaded.
 
-async function openBlank(page: Page, opts: { onboarded?: boolean } = {}) {
-  await openGrid(page, 0, opts);
+async function openBlank(page: Page) {
+  await openGrid(page, 0);
   await expect(page.locator(".canvas-empty-card")).toBeVisible();
 }
 
@@ -73,11 +73,10 @@ for (const size of VIEWPORTS) {
     await expect(page.locator(".node-picker")).toBeVisible();
   });
 
-  test(`offline status block, tour open, stays inside the pane and clear of everything at ${tag}`, async ({ page }) => {
+  test(`offline status block stays inside the pane and clear of everything at ${tag}`, async ({ page }) => {
     await page.setViewportSize(size);
     await offline(page);
-    await openBlank(page, { onboarded: false });
-    await expect(page.locator(".modal.onboarding")).toBeVisible();
+    await openBlank(page);
     const status = page.locator(`${CARD} .error-state`);
     await expect(status).toContainText(/only built-in steps/i);
     await page.waitForTimeout(200);
@@ -86,14 +85,7 @@ for (const size of VIEWPORTS) {
     const inset = await page.locator(".canvas-wrap").evaluate((e) => parseFloat(getComputedStyle(e).getPropertyValue("--canvas-inset-top")));
     expect(c.y).toBeGreaterThanOrEqual(pane.y + inset - 1);
     expect(c.y + c.height).toBeLessThanOrEqual(pane.y + pane.height + 1);
-    for (const sel of [".modal.onboarding", ".react-flow__controls"]) {
-      expect(intersects(c, await box(page, sel)), sel).toBe(false);
-    }
-    await page.keyboard.press("Escape");
-    await expect(page.locator(".onboarding-checklist")).toBeVisible();
-    const c2 = await box(page, CARD);
-    expect(intersects(c2, await box(page, ".onboarding-checklist"))).toBe(false);
-    expect(intersects(c2, await box(page, ".react-flow__controls"))).toBe(false);
+    expect(intersects(c, await box(page, ".react-flow__controls"))).toBe(false);
   });
 }
 

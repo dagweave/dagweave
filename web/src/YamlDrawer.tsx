@@ -14,9 +14,6 @@ type Props = {
   dark: boolean;
   // Opens the full YAML editor (versioned bundle + two-way edit) for power users.
   onOpenEditor: () => void;
-  // Fired when the user copies the YAML: the "take your Argo YAML"
-  // moment the onboarding checklist ticks off as its terminal step.
-  onCopied?: () => void;
   onClose: () => void;
 };
 
@@ -32,7 +29,6 @@ export function YamlDrawer({
   compileBusy,
   dark,
   onOpenEditor,
-  onCopied,
   onClose,
 }: Props) {
   const [copied, setCopied] = useState(false);
@@ -57,7 +53,6 @@ export function YamlDrawer({
   async function copy() {
     await copyText(yaml);
     setCopied(true);
-    onCopied?.();
     window.setTimeout(() => setCopied(false), 1500);
   }
 

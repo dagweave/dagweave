@@ -439,6 +439,17 @@ export function AuthScreen({
 
         {configFailed && <SignInOptionsUnknown onRetry={() => router.refresh()} />}
 
+        {!reset && !invite && (
+          <>
+            <p className="auth-hint auth-intro">
+              Draw Argo workflows as a graph, run them on your cluster, and read the logs.
+            </p>
+            <a className="auth-link" href="https://docs.dagweave.com/" target="_blank" rel="noreferrer">
+              Read the docs
+            </a>
+          </>
+        )}
+
         {invite && !reset && (
           <p className="auth-hint">
             Sign in as {invite.email} to join {invite.teamName}.

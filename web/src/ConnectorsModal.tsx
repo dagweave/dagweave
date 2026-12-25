@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { featuresOff, featuresOffNote } from "./clusterCapability";
 import { usePane } from "./useDialog";
 import { useLeaveGuard } from "./settingsGuard";
@@ -38,6 +38,8 @@ type Props = {
   rankSection?: ReactNode;
   // Opened from the test panel to add a data source, so that form is open on arrival.
   addSource?: boolean;
+  // Set while the connect intent is held and a cluster is online: the way back to what Run left.
+  connectedBack?: { label: string; onBack: () => void };
 };
 
 // The run panel's phase marks, reused: a shape, then the word.
@@ -170,8 +172,15 @@ export function ConnectorsModal({
   runIntent,
   addSource = false,
   rankSection,
+  connectedBack,
 }: Props) {
   const dialog = usePane();
+  const backRef = useRef<HTMLButtonElement>(null);
+  const hasBack = !!connectedBack;
+  // The line appears by itself when the cluster answers, so focus follows it.
+  useEffect(() => {
+    if (hasBack) backRef.current?.focus();
+  }, [hasBack]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Empty, this left the connect-to-run panel's only button disabled on arrival.
@@ -291,6 +300,15 @@ export function ConnectorsModal({
           <div className="code-actions">
           </div>
         </div>
+
+        {connectedBack && (
+          <div className="connector-connected">
+            <p role="status">Cluster connected.</p>
+            <button className="primary" ref={backRef} onClick={connectedBack.onBack}>
+              {connectedBack.label}
+            </button>
+          </div>
+        )}
 
         <MachinesSection onRuns={onMachineRuns} />
 
