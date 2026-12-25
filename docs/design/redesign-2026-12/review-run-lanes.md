@@ -862,3 +862,44 @@ My judgment on the builder's not-built list: none of the five blocks once the tw
 ### Not covered
 
 Cron "Deploy" header state, the Git-linked chip menu, the run page's own header, read-only (viewer) mode, a 2-step workflow (the edges need the object form the API wants, I used one step), the specs. Shots: `docs/design/redesign-2026-12/review-shots/pr47/` (workflow-tab-blank-with-step-selected-1280, header-opened-banner-1280, step-tab-1280, yaml-drawer-1280, editor-1024-dark, editor-390-light).
+
+## Re-check of PR 47
+
+Reviewer: the same independent reviewer. Build: PR 47 at 8e72e920, same rig as "Build check of PR 47" (real in-memory API, Next dev server, headless Chromium). Probed 1280 and 1024, light and dark, with the inspector collapsed and expanded; the specs were not run.
+
+**Verdict: pass.** Both must-fixes are fixed and all five should-fixes are done; one small focus gap is left (should-fix 1 below).
+
+### Must-fixes
+
+| # | Result |
+|---|---|
+| 1 Workflow tab empty with a step selected | Fixed. With a step selected, the Workflow tab shows Parameters (open) and Advanced (folded); back on Step, the step is still selected. `review-shots/pr47-recheck/workflow-tab-with-step-1280.png` |
+| 2 "Opened <name> x" flash | Fixed. Sampled every 250ms for 3 seconds after load: 0 of 12 samples showed it. |
+
+### Should-fixes from the build check
+
+| # | Result |
+|---|---|
+| Inspector collapse | Done. A "Collapse inspector" button sits beside maximise; collapsed, the inspector is a 32px rail with an "Expand inspector" button and the canvas takes the width (1248px at 1280, 992px at 1024). It stays collapsed after a reload and after selecting a step. |
+| YAML drawer focus | Done. Opening moves focus into the drawer; Tab goes close, Copy, Download, Open full editor. Esc and the close button both return focus to the YAML button. |
+| Folded step sections | Done. Identity and Options are open; "Only run this when", "Run this once per item", Advanced, raw, About and YAML are folded. |
+| Push to Git | Done. `aria-disabled="true"` on an unsaved workflow; the item takes focus, a click does nothing and the menu stays open, and the reason text is under it. |
+| Step name placeholder | Done. The empty Name input reads "Step name". |
+
+### Widths
+
+| Width | Light | Dark |
+|---|---|---|
+| 1280, expanded | No overflow; inspector 340px, canvas 940px; Run at x=1223 | Same |
+| 1280, collapsed | No overflow; rail 32px, canvas 1248px | Same |
+| 1024, expanded | No overflow; inspector 340px, canvas 684px | Same |
+| 1024, collapsed | No overflow; rail 32px, canvas 992px | Same |
+
+### Should fix, not blocking
+
+1. Expanding or collapsing the inspector loses focus: after Enter on "Expand inspector" or "Collapse inspector", focus is on BODY because the button is replaced. Same class as the PR 46 focus finding; move focus to the new button.
+2. The expanded inspector is still 340px at 1280 (section 7 says 280 to 300); the collapse rail is a reasonable answer, but the default is wider than the spec.
+
+### Not covered
+
+390 (still "The editor needs a bigger screen", as before), the Git-linked chip, cron header, viewer mode, the specs. Shots: `docs/design/redesign-2026-12/review-shots/pr47-recheck/`.
