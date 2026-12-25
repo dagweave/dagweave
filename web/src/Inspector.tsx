@@ -1,6 +1,10 @@
 "use client";
 
+import { type ReactElement } from "react";
 import { ReadOnlyContext } from "./readOnly";
+import { Section } from "./sectionTemplate";
+import { stepDisplayName } from "./graph";
+import { LastRunOfStep } from "./inspector/LastRunOfStep";
 import { type Props } from "./inspector/shared";
 import { useInspectorEnv } from "./inspector/useInspectorEnv";
 import { buildNodeSections } from "./inspector/StepTab";
@@ -14,7 +18,45 @@ export function Inspector(props: Props) {
   const nodeSections = buildNodeSections(env);
   const workflowSections = buildWorkflowSections(env);
 
-  const configBody = selectedNode ? nodeSections : workflowSections;
+  // The Info and YAML tabs are folded into the step: what the step type is, and the step's own YAML.
+  const stepSections = [...nodeSections];
+  if (selectedNode) {
+    if (props.workflowId) {
+      const last = (
+        <LastRunOfStep
+          key="last-run"
+          workflowId={props.workflowId}
+          names={[selectedNode.id, stepDisplayName(selectedNode.id, selectedNode.data, selectedNode.data.typeId)]}
+          onOpenRun={props.onOpenRun}
+        />
+      );
+      stepSections.splice((nodeSections[0] as ReactElement | undefined)?.key === "name" ? 1 : 0, 0, last);
+    }
+    stepSections.push(
+      <Section key="about" title="About this step" defaultOpen={false}>
+        <InfoTab env={env} />
+      </Section>,
+      <Section key="step-yaml" title="YAML" defaultOpen={false}>
+        <YamlTab env={env} />
+      </Section>,
+    );
+  }
+  // Parameters lead; every other workflow setting folds under one Advanced.
+  const isLead = (n: unknown) => ["subflow-inputs", "params"].includes(String((n as ReactElement).key));
+  const lead = workflowSections.filter(isLead);
+  const rest = workflowSections.filter((n) => !isLead(n));
+  const workflowBody =
+    rest.length === 0 ? (
+      lead
+    ) : (
+      <>
+        {lead}
+        <Section key="wf-advanced" title="Advanced" defaultOpen={props.revealSettings > 0} forceOpen={filter.trim() !== ""} anchorId="sec-wf-advanced">
+          {rest}
+        </Section>
+      </>
+    );
+  const configBody = tab === "step" ? stepSections : workflowBody;
   const nav = navRef.current;
 
   const style = maximized ? undefined : { width };
@@ -40,22 +82,18 @@ export function Inspector(props: Props) {
       <div className="insp-head">
         <div className="tabs">
           <button
-            className={tab === "config" ? "active" : ""}
-            onClick={() => setTab("config")}
+            className={tab === "step" ? "active" : ""}
+            disabled={!selectedNode}
+            title={selectedNode ? undefined : "Select a step on the canvas"}
+            onClick={() => setTab("step")}
           >
-            {selectedNode ? "Config" : "Workflow"}
+            Step
           </button>
           <button
-            className={tab === "info" ? "active" : ""}
-            onClick={() => setTab("info")}
+            className={tab === "workflow" ? "active" : ""}
+            onClick={() => setTab("workflow")}
           >
-            Info
-          </button>
-          <button
-            className={tab === "yaml" ? "active" : ""}
-            onClick={() => setTab("yaml")}
-          >
-            YAML
+            Workflow
           </button>
         </div>
         <button
@@ -68,7 +106,7 @@ export function Inspector(props: Props) {
         </button>
       </div>
 
-      {tab === "config" && (
+      {(
         <div className="insp-search">
           <input
             value={filter}
@@ -79,7 +117,7 @@ export function Inspector(props: Props) {
       )}
 
       <div className={`insp-content${maximized ? " twopane" : ""}`}>
-        {tab === "config" && maximized && nav.length > 0 && (
+        {maximized && nav.length > 0 && (
           <nav className="insp-nav">
             {nav.map((n) => (
               <button key={n.id} type="button" onClick={() => scrollTo(n.id)}>
@@ -89,13 +127,10 @@ export function Inspector(props: Props) {
           </nav>
         )}
 
-        <div
-          className={`tab-body${tab === "yaml" ? " tab-body-yaml" : ""}`}
-          ref={bodyRef}
-        >
-          {tab === "config" && (
+        <div className="tab-body" ref={bodyRef}>
+          {(
             <div className="config-form insp-config">
-              {selectedNode ? (
+              {tab === "step" && selectedNode ? (
                 <h3>{selectedNode.data.label}</h3>
               ) : (
                 <>
@@ -116,9 +151,6 @@ export function Inspector(props: Props) {
             </div>
           )}
 
-          {tab === "info" && <InfoTab env={env} />}
-
-          {tab === "yaml" && <YamlTab env={env} />}
         </div>
       </div>
     </aside>

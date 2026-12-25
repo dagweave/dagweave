@@ -66,11 +66,10 @@ test("Close puts the workflow away without saving anything", async ({ page }) =>
   page.on("request", (r) => {
     if (["PUT", "POST"].includes(r.method()) && r.url().includes("/api/workflows")) writes.push(r.url());
   });
-  await page.locator(".tb-name").getByRole("button", { name: "Close" }).click();
+  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button", { name: "Workflows", exact: true }).click();
 
-  await expect(page.locator(".name-input")).toHaveValue("Untitled workflow");
+  await expect(page.locator(".ws-panel")).toBeVisible();
   await expect(page.locator(".wf-node")).toHaveCount(0);
-  await expect(page.locator(".tb-close")).toHaveCount(0);
   await page.waitForTimeout(2000);
   expect(writes).toEqual([]);
 });

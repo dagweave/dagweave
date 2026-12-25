@@ -87,16 +87,17 @@ async function mockEstate(page: Page) {
   return sent;
 }
 
-test("the Run caret offers my laptop above the clusters, and sends the run there", async ({ page }) => {
+test("the Workflow actions menu offers my laptop above the clusters, and sends the run there", async ({ page }) => {
   const sent = await mockEstate(page);
   await openBlank(page);
   await buildAndSave(page, "alpine:3.20", `laptop-${Date.now()}`);
 
-  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("button", { name: "Workflow actions" }).click();
   const menu = page.locator(".tb-dropdown");
   const items = menu.getByRole("menuitem");
-  await expect(items.first()).toHaveText("On alice-mbp");
-  await expect(items.first()).toBeEnabled();
+  const laptop = menu.getByRole("menuitem", { name: /^On alice-mbp/ });
+  await expect(laptop).toHaveText("On alice-mbp");
+  await expect(laptop).toBeEnabled();
 
   const offline = menu.getByRole("menuitem", { name: /old-thinkpad/ });
   await expect(offline).toHaveText("On old-thinkpad offline");
@@ -106,7 +107,7 @@ test("the Run caret offers my laptop above the clusters, and sends the run there
   // The cluster picker has its own button beside Run, not a caret entry.
   expect(await items.allTextContents()).not.toContain("Where this runs");
 
-  await items.first().click();
+  await laptop.click();
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]).toMatchObject({ connectorId: "mach-mbp", argoInstanceId: "local", namespace: "argo" });
   expect(sent[0]).not.toHaveProperty("clusters");

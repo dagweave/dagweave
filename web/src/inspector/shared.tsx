@@ -21,12 +21,15 @@ import { ExpressionTextWidget } from "../ExpressionTextWidget";
 import type { PastRun } from "../pastRunValues";
 import { makeSectionTemplate, type SectionSpec } from "../sectionTemplate";
 
-export type Tab = "config" | "info" | "yaml";
+export type Tab = "step" | "workflow";
 export type LoopType = "none" | "withParam" | "withItems" | "withSequence";
 
 export type Props = {
   // Told when the panel is maximised, because the canvas pane under it is then not on screen.
   onMaximizedChange?: (maximized: boolean) => void;
+  // The saved workflow on the canvas, and the way into one of its runs, for "Last run of this step".
+  workflowId?: string;
+  onOpenRun?: (runId: string, step: string) => void;
   selectedNode: RFNode | null;
   selectedType: NodeType | null;
   selectedSchema: RJSFSchema | null;

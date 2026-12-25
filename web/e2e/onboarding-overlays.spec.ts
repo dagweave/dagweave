@@ -145,7 +145,7 @@ test("the tour points at Add a step on step 2 and the Run caret on step 4, and n
   await page.locator(TOUR).getByRole("button", { name: "Next" }).click();
   await page.locator(TOUR).getByRole("button", { name: "Next" }).click();
   await expect(target).toHaveCount(1);
-  await expect(target).toHaveAttribute("aria-label", "More actions");
+  await expect(target).toHaveText("YAML");
   await page.locator(TOUR).getByRole("button", { name: "Start from scratch" }).click();
   await expect(target).toHaveCount(0);
 });

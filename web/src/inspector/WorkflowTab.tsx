@@ -1174,7 +1174,7 @@ export function buildWorkflowSections(env: InspectorEnv): ReactNode[] {
       workflowSections.push(
         <Section
           key="wf-raw"
-          title="Advanced"
+          title="Raw settings"
           defaultOpen={!!s.workflowTemplateRef}
           active={
             !!s.podSpecPatch ||

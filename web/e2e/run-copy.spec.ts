@@ -154,26 +154,20 @@ async function openWorkflowNamed(page: Page, name: string) {
   await expect(page.locator(".name-input")).toHaveValue(name);
 }
 
-test.describe("topbar Close", () => {
-  test("it names itself at 1440 and shrinks to a glyph at 1072 without overflowing", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await openWorkflowNamed(page, `close-${Date.now()}`);
-    const wide = page.getByRole("button", { name: "Close workflow", exact: true });
-    await expect(wide).toBeVisible();
-    expect(await wide.innerText()).toBe("Close workflow");
-    await expect(page.getByRole("button", { name: "Close", exact: true })).toHaveCount(0);
-
-    await page.setViewportSize({ width: 1072, height: 670 });
-    const narrow = page.getByRole("button", { name: "Close workflow", exact: true });
-    await expect(narrow).toBeVisible();
-    expect(await narrow.innerText()).toBe("×");
-    const box = (await narrow.boundingBox())!;
-    expect(box.height).toBeGreaterThanOrEqual(24);
-    expect(box.width).toBeGreaterThanOrEqual(24);
-    await expect(page.getByRole("button", { name: "Close", exact: true })).toHaveCount(0);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    const run = (await page.locator(".tb-cta-main").boundingBox())!;
-    expect(run.x + run.width).toBeLessThanOrEqual(1072);
+test.describe("topbar breadcrumb", () => {
+  test("it names the way out at 1440 and 1072 without overflowing", async ({ page }) => {
+    for (const [width, height] of [[1440, 900], [1072, 670]]) {
+      await page.setViewportSize({ width, height });
+      await openWorkflowNamed(page, `crumb-${Date.now()}`);
+      const crumb = page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button", { name: "Workflows", exact: true });
+      await expect(crumb).toBeVisible();
+      const box = (await crumb.boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(24);
+      await expect(page.getByRole("button", { name: "Close workflow" })).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      const run = (await page.locator(".tb-cta-main").boundingBox())!;
+      expect(run.x + run.width).toBeLessThanOrEqual(width);
+    }
   });
 });
 
@@ -206,21 +200,13 @@ test.describe("status flashes", () => {
     await modal.getByRole("button", { name: "Import", exact: true }).click();
   }
 
-  test("import, open and close say which workflow", async ({ page }) => {
+  test("import and open say which workflow", async ({ page }) => {
     const status = page.locator(".status");
     await importOne(page, "release-pipeline");
     await expect(status).toHaveText(/^Imported release-pipeline\s*×?$/);
     await expect(status.locator(".status-text")).toHaveText("Imported release-pipeline");
     // gone after the 4s auto-clear
     await expect(status).toHaveCount(0, { timeout: 6_000 });
-
-    await page.getByRole("button", { name: "Close workflow", exact: true }).click();
-    const confirm = page.getByRole("button", { name: "Close", exact: true });
-    if (await confirm.isVisible().catch(() => false)) await confirm.click();
-    await expect(status.locator(".status-text")).toHaveText("Closed release-pipeline");
-    for (const old of ["Imported.", "Loaded.", "Closed."]) {
-      await expect(status.locator(".status-text")).not.toHaveText(old);
-    }
   });
 
   test("opening a saved workflow says Opened <name>", async ({ page }) => {

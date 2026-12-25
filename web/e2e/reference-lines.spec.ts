@@ -44,8 +44,10 @@ const refLines = (page: Page) => page.locator(".react-flow__edge.wf-edge-ref");
 
 async function workflowYaml(page: Page) {
   await page.locator(".react-flow__pane").click({ position: { x: 12, y: 12 } });
-  await page.locator("aside.inspector .tabs").getByRole("button", { name: "YAML", exact: true }).click();
-  return page.locator(".yaml-preview .cm-content");
+  if (!(await page.locator(".yaml-drawer").isVisible())) {
+    await page.getByRole("button", { name: "YAML", exact: true }).click();
+  }
+  return page.locator(".yaml-drawer .cm-content");
 }
 
 test("a reference to an upstream step draws a dotted line beside its edge", async ({ page }, testInfo) => {

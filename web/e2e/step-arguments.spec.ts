@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { test, expect, type Page } from "@playwright/test";
+import { openSection } from "./support/inspector";
 
 // An imported step's own arguments: seen, edited and compiled. Also the inputs a
 // step inside a subflow reads, which the expression check has to know about.
@@ -29,11 +30,11 @@ function section(page: Page, title: string | RegExp) {
     .filter({ has: page.locator(".insp-section-title", { hasText: title }) });
 }
 
-function tab(page: Page, name: string) {
-  return page.locator("aside.inspector .tabs").getByRole("button", { name, exact: true });
-}
-
-const stepYaml = (page: Page) => page.locator(".yaml-preview .cm-content");
+const stepYaml = (page: Page) => page.locator("aside.inspector .yaml-preview .cm-content");
+const wholeYaml = async (page: Page) => {
+  await page.getByRole("button", { name: "YAML", exact: true }).click();
+  return page.locator(".yaml-drawer .cm-content");
+};
 
 test("a step's own arguments show, edit and reach its task in the YAML", async ({ page }) => {
   await importExample(page, "dag-diamond.yaml");
@@ -45,20 +46,19 @@ test("a step's own arguments show, edit and reach its task in the YAML", async (
   await expect(value).toHaveValue("B");
 
   // The step YAML keeps the task, which is where the argument lives.
-  await tab(page, "YAML").click();
+  await openSection(page, /^YAML$/);
   await expect(stepYaml(page)).toContainText("task:");
   await expect(stepYaml(page)).toContainText("value: B");
 
-  await tab(page, "Config").click();
   await value.fill("hello from B");
-  await tab(page, "YAML").click();
+  await openSection(page, /^YAML$/);
   await expect(stepYaml(page)).toContainText("value: hello from B");
 
   // Only B changed: the whole workflow still passes A its own value.
   await page.locator(".react-flow__pane").click({ position: { x: 12, y: 12 } });
-  await expect(page.locator("aside.inspector .yaml-scope-note")).toHaveCount(0);
-  await expect(stepYaml(page)).toContainText("value: hello from B");
-  await expect(stepYaml(page)).toContainText("value: A");
+  const whole = await wholeYaml(page);
+  await expect(whole).toContainText("value: hello from B");
+  await expect(whole).toContainText("value: A");
 });
 
 test("a step calling a WorkflowTemplate Dagweave doesn't have shows what it calls and passes", async ({
@@ -72,20 +72,19 @@ test("a step calling a WorkflowTemplate Dagweave doesn't have shows what it call
   const value = section(page, /^Arguments$/).getByLabel("Value of message", { exact: true });
   await expect(value).toHaveValue("A");
 
-  await tab(page, "Info").click();
+  await openSection(page, /^About this step$/);
   const info = page.locator("aside.inspector .node-info");
   await expect(info).toContainText("workflow-template-print-message");
   await expect(info.locator(".node-info-args")).toContainText("value: A");
   await expect(page.getByText("Select a step to see its details.")).toHaveCount(0);
 
-  await tab(page, "YAML").click();
+  await openSection(page, /^YAML$/);
   await expect(stepYaml(page)).toContainText("templateRef:");
   await expect(stepYaml(page)).toContainText("name: workflow-template-print-message");
   await expect(stepYaml(page)).not.toContainText("# empty workflow");
 
-  await tab(page, "Config").click();
   await value.fill("edited");
-  await tab(page, "YAML").click();
+  await openSection(page, /^YAML$/);
   await expect(stepYaml(page)).toContainText("value: edited");
 });
 

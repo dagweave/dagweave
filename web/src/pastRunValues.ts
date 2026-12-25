@@ -5,7 +5,7 @@ import type { RunDetail } from "./types";
 export type PastRun = { label: string; values: Record<string, string> };
 
 // Argo names a DAG task's node <workflow>.<task>, and a loop child <task>(0:item).
-function stepOf(nodeName: string): string {
+export function stepOf(nodeName: string): string {
   const last = nodeName.split(".").pop() ?? nodeName;
   return last.replace(/\(.*\)$/, "");
 }

@@ -1,4 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openWorkflowAdvanced } from "./support/inspector";
+
 import { openHeaderItem } from "./support/header";
 
 // Attaching a device to a step: Argo 4.1's resourceClaims survive a round trip,
@@ -21,8 +23,7 @@ async function gearMenu(page: Page, label: string) {
 }
 
 async function openYaml(page: Page) {
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Get YAML", exact: true }).click();
+  await page.getByRole("button", { name: "YAML", exact: true }).click();
   await expect(page.locator(".yaml-drawer")).toBeVisible();
 }
 
@@ -275,6 +276,8 @@ test("the workflow can claim a device for every pod it runs", async ({ page }) =
   await addContainerStep(page);
 
   await gearMenu(page, "Workflow settings");
+
+  await openWorkflowAdvanced(page);
   const section = page.locator("#sec-resource-claims");
   await section.scrollIntoViewIfNeeded();
   if ((await section.locator(".insp-section-body").count()) === 0) {
@@ -304,6 +307,7 @@ const ORPHAN_NOTE = ".claim-orphan-note";
 
 async function openWorkflowClaims(page: Page) {
   await gearMenu(page, "Workflow settings");
+  await openWorkflowAdvanced(page);
   const section = page.locator("#sec-resource-claims");
   await section.scrollIntoViewIfNeeded();
   if ((await section.locator(".insp-section-body").count()) === 0) {

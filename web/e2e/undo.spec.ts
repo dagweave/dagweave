@@ -182,8 +182,7 @@ test("the full editor opens editable, and Discard my YAML edits puts the canvas 
 }) => {
   await openWithTwoSteps(page);
   const before = await cards(page).count();
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Get YAML", exact: true }).click();
+  await page.getByRole("button", { name: "YAML", exact: true }).click();
   await page.locator(".yaml-drawer-editor").click();
   const code = page.locator(".modal.code");
   await expect(code.getByRole("button", { name: "Single file (editable)" })).toHaveClass(/active/);

@@ -226,7 +226,7 @@ test.describe("on a phone", () => {
     });
     await page.goto("/");
     await expect(page.locator(".editor-narrow")).toContainText("The editor needs a bigger screen.");
-    await expect(page.getByRole("button", { name: "More actions" })).toBeHidden();
+    await expect(page.getByRole("button", { name: "Workflow actions" })).toBeHidden();
     await expect(page.locator(".modal.cluster-rank")).toHaveCount(0);
   });
 });

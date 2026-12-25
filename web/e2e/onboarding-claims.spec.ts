@@ -28,14 +28,9 @@ test("the tour only names controls that exist", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Add a trigger" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add a step" })).toBeVisible();
 
-  // "Click the arrow next to Run, then Get YAML." Both halves: the arrow is
-  // labelled More actions, and Get YAML is inside it and not on the bar.
-  // The dropdown buttons have role="menuitem", so getByRole("button") never
-  // matches them, which makes the first half of the claim checkable:
-  // Get YAML is not on the bar as a button either.
-  await expect(page.getByRole("button", { name: "Get YAML" })).toHaveCount(0);
-  await expect(page.getByRole("menuitem", { name: "Get YAML" })).toHaveCount(0);
+  // "Click YAML next to Run. Copy it or download it." The button is on the bar,
+  // named YAML, and opens the YAML drawer.
   await expect(tour).toHaveCount(0);
-  await page.getByRole("button", { name: "More actions" }).click();
-  await expect(page.getByRole("menuitem", { name: "Get YAML" })).toBeVisible();
+  await page.getByRole("button", { name: "YAML", exact: true }).click();
+  await expect(page.locator(".yaml-drawer")).toBeVisible();
 });

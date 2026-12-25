@@ -78,7 +78,7 @@ export function buildNodeSections(env: InspectorEnv): ReactNode[] {
           <button
             className="insp-add-param"
             onClick={() => {
-              jumpTo.current = "sec-wf-raw";
+              jumpTo.current = "sec-wf-advanced";
               onOpenWorkflowSettings();
             }}
           >
@@ -236,6 +236,7 @@ export function buildNodeSections(env: InspectorEnv): ReactNode[] {
         <Section
           key="outputs"
           title="Outputs this step produces"
+          defaultOpen={false}
           active={hasOutputs}
           anchorId={navItem("sec-outputs", "Outputs")}
         >
@@ -515,6 +516,7 @@ export function buildNodeSections(env: InspectorEnv): ReactNode[] {
           <Section
             key="raw-inputs"
             title="Inputs"
+          defaultOpen={false}
             active
             anchorId={navItem("sec-raw-inputs", "Inputs")}
           >
@@ -559,6 +561,7 @@ export function buildNodeSections(env: InspectorEnv): ReactNode[] {
           <Section
             key="raw-podmeta"
             title="Pod metadata"
+          defaultOpen={false}
             active
             anchorId={navItem("sec-raw-podmeta", "Pod metadata")}
           >
@@ -592,6 +595,7 @@ export function buildNodeSections(env: InspectorEnv): ReactNode[] {
           <Section
             key="raw-podspecpatch"
             title="Pod spec patch"
+          defaultOpen={false}
             active
             anchorId={navItem("sec-raw-podspecpatch", "Pod spec patch")}
           >
@@ -782,6 +786,7 @@ export function buildNodeSections(env: InspectorEnv): ReactNode[] {
           <Section
             key="raw-nodeselector"
             title="Node placement"
+          defaultOpen={false}
             active
             anchorId={navItem("sec-raw-nodeselector", "Node placement")}
           >
@@ -867,6 +872,7 @@ export function buildNodeSections(env: InspectorEnv): ReactNode[] {
           <Section
             key="raw-outputs"
             title="Outputs"
+          defaultOpen={false}
             active
             anchorId={navItem("sec-raw-outputs", "Outputs")}
           >
@@ -915,6 +921,7 @@ export function buildNodeSections(env: InspectorEnv): ReactNode[] {
           <Section
             key="raw-metrics"
             title="Metrics"
+          defaultOpen={false}
             active
             anchorId={navItem("sec-raw-metrics", "Metrics")}
           >
@@ -952,6 +959,7 @@ export function buildNodeSections(env: InspectorEnv): ReactNode[] {
           <Section
             key="raw-daemon"
             title="Daemon"
+          defaultOpen={false}
             active
             anchorId={navItem("sec-raw-daemon", "Daemon")}
           >
@@ -988,6 +996,7 @@ export function buildNodeSections(env: InspectorEnv): ReactNode[] {
           <Section
             key="raw-sync"
             title="Synchronization"
+          defaultOpen={false}
             active
             anchorId={navItem("sec-raw-sync", "Synchronization")}
           >
@@ -1034,6 +1043,7 @@ export function buildNodeSections(env: InspectorEnv): ReactNode[] {
           <Section
             key="raw-memoize"
             title="Memoize"
+          defaultOpen={false}
             active
             anchorId={navItem("sec-raw-memoize", "Memoize")}
           >
@@ -1108,6 +1118,7 @@ export function buildNodeSections(env: InspectorEnv): ReactNode[] {
           <Section
             key="raw-retry"
             title="Retry"
+          defaultOpen={false}
             active
             anchorId={navItem("sec-raw-retry", "Retry")}
           >
@@ -1209,6 +1220,7 @@ export function buildNodeSections(env: InspectorEnv): ReactNode[] {
           <Section
             key="raw-exec"
             title="Execution limits"
+          defaultOpen={false}
             active
             anchorId={navItem("sec-raw-exec", "Execution limits")}
           >

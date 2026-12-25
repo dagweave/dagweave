@@ -54,22 +54,20 @@ const face = (page: Page, sel: string) =>
     return { bg: s.backgroundColor, color: s.color, style: s.borderTopStyle };
   });
 
-test("a blocked Run and its caret share one neutral face", async ({ page }) => {
+test("a blocked Run has a neutral, dashed face", async ({ page }) => {
   await openBlank(page);
   await expect(page.locator(".tb-cta-main")).toHaveAttribute("aria-disabled", "true");
   const main = await face(page, ".tb-cta-main");
-  const caret = await face(page, ".tb-cta-caret");
-  expect(caret).toEqual(main);
-  expect(caret.style).toBe("dashed");
+  expect(main.style).toBe("dashed");
 });
 
-test("a runnable Run and its caret both keep the accent", async ({ page }) => {
+test("a runnable Run keeps the accent", async ({ page }) => {
   await openBlank(page);
+  const blocked = await face(page, ".tb-cta-main");
   await page.locator(".canvas-empty").getByRole("button", { name: "Add a step" }).click();
   await page.locator(".node-picker-name").filter({ hasText: /^Suspend$/ }).click();
   await expect(page.locator(".tb-cta-main")).not.toHaveAttribute("aria-disabled", "true");
   const main = await face(page, ".tb-cta-main");
-  const caret = await face(page, ".tb-cta-caret");
-  expect(caret.bg).toBe(main.bg);
-  expect(caret.style).not.toBe("dashed");
+  expect(main.bg).not.toBe(blocked.bg);
+  expect(main.style).not.toBe("dashed");
 });

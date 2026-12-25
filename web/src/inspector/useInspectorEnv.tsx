@@ -67,7 +67,10 @@ export function useInspectorEnv(props: Props) {
     wftVersion,
   } = props;
 
-  const [tab, setTab] = useState<Tab>("config");
+  // Step when something is selected, Workflow otherwise; a pick holds only for the step it was made on.
+  const [picked, setPicked] = useState<{ id: string | null; tab: Tab }>({ id: null, tab: "workflow" });
+  const tab: Tab = selectedNode ? (picked.id === selectedNode.id ? picked.tab : "step") : "workflow";
+  const setTab = (t: Tab) => setPicked({ id: selectedNode?.id ?? null, tab: t });
   const [copied, setCopied] = useState(false);
   const [filter, setFilter] = useState("");
   const [maximized, setMaximized] = useState(false);
@@ -151,7 +154,7 @@ export function useInspectorEnv(props: Props) {
   // Another tab, a live search filter or a deep scroll would all swallow the jump.
   useEffect(() => {
     if (!revealSettings) return;
-    setTab("config");
+    setTab("workflow");
     setFilter("");
     bodyRef.current?.scrollTo({ top: 0, behavior: "smooth" });
     panelRef.current?.focus();
@@ -163,8 +166,11 @@ export function useInspectorEnv(props: Props) {
     const id = jumpTo.current;
     if (!id || selectedNode) return;
     jumpTo.current = null;
+    // Two frames: the Advanced fold the section sits in opens in the same render.
     requestAnimationFrame(() =>
-      bodyRef.current?.querySelector(`#${CSS.escape(id)}`)?.scrollIntoView({ behavior: "smooth", block: "start" }),
+      requestAnimationFrame(() =>
+        bodyRef.current?.querySelector(`#${CSS.escape(id)}`)?.scrollIntoView({ behavior: "smooth", block: "start" }),
+      ),
     );
   }, [selectedNode]);
 

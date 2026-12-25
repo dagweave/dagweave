@@ -66,5 +66,5 @@ test("an unsaved canvas offers the control and says why it is off", async ({ pag
   await expect(mine).toBeVisible();
   await expect(mine).toBeDisabled();
   // The reason prints under the item, because Chromium eats a disabled button's own title.
-  await expect(page.locator(".tb-dropdown-why")).toContainText("hasn't been saved yet");
+  await expect(page.locator(".tb-dropdown-why").first()).toContainText("hasn't been saved yet");
 });

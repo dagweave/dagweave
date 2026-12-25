@@ -117,9 +117,9 @@ test("Import, Publish and Triggers opened over one running load share it", async
   await expect.poll(() => loads.asked).toBeGreaterThan(0);
   await closeModal(page);
 
-  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("button", { name: "Workflow actions" }).click();
   await page
-    .locator(".tb-cta .tb-dropdown")
+    .locator(".tb-dropdown")
     .getByRole("menuitem", { name: "Push to Git", exact: true })
     .click();
   await expect(

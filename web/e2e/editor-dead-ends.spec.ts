@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { test, expect, type Page } from "@playwright/test";
+import { openWorkflowAdvanced } from "./support/inspector";
 
 // Editor screens that must not show something and then stop: the step a
 // workflowTemplateRef-only workflow draws, the exit handler picked by name, and
@@ -64,6 +65,7 @@ test("the step a workflowTemplateRef-only workflow draws points at workflow sett
 
 test("the exit handler is picked from the workflow's templates and shows its YAML", async ({ page }) => {
   await importExample(page, "exit-handlers.yaml");
+  await openWorkflowAdvanced(page);
   const lifecycle = section(page, /^Lifecycle$/);
   const exit = lifecycle.getByLabel("Exit handler template");
   await expect(exit).toHaveValue("exit-handler");

@@ -184,13 +184,12 @@ test.describe("hover-only controls", () => {
   }
 });
 
-test("the Run button's More actions caret is as tall as Run and 26 wide", async ({ page }) => {
+test("the YAML button is as tall as Run", async ({ page }) => {
   await prepare(page, "light", VIEWPORTS[1]);
   await openEditor(page);
-  const caret = (await page.locator(".tb-cta-caret").boundingBox())!;
+  const yaml = (await page.getByRole("button", { name: "YAML", exact: true }).boundingBox())!;
   const main = (await page.locator(".tb-cta-main").boundingBox())!;
-  expect(caret.height).toBeCloseTo(main.height, 1);
-  expect(caret.width).toBeCloseTo(26, 0);
+  expect(yaml.height).toBeCloseTo(main.height, 1);
 });
 
 test("a 600px window keeps the 44px button floor", async ({ page }) => {

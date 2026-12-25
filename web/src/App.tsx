@@ -1993,22 +1993,25 @@ export function FlowEditor({
     });
   }, [clearCanvas]);
 
-  // Stop editing: back to an empty canvas. Nothing is saved or created on the way out.
+  // The breadcrumb's way out: back to Workflows with an empty canvas. Nothing is saved or created on the way out.
   const onCloseWorkflow = useCallback(() => {
-    navigate({ page: "editor" });
     const doc = JSON.stringify(
       toIR(workflowIdRef.current, name, root.nodes, root.edges, params, settings, kind, cron, generateName, carried),
     );
     const unsaved = root.nodes.length > 0 && doc !== lastSavedRef.current;
+    const leave = () => {
+      navigate({ page: "workflows" });
+      if (workflowIdRef.current || root.nodes.length > 0) clearCanvas(...closedFlash(name));
+    };
     if (!unsaved) {
-      clearCanvas(...closedFlash(name));
+      leave();
       return;
     }
     setConfirming({
       title: "Close without saving?",
       body: "Your latest changes aren't saved yet. Closing drops them.",
       action: "Close",
-      run: async () => clearCanvas(...closedFlash(name)),
+      run: async () => leave(),
     });
   }, [navigate, name, root, params, settings, kind, cron, generateName, carried, clearCanvas]);
 
@@ -2146,7 +2149,8 @@ export function FlowEditor({
         setNodes(n);
         setEdges(ed);
         setDrillStack([]);
-        setName(ir.name);
+        // A saved workflow is never "Untitled workflow": an empty stored name falls back to its id.
+        setName(ir.name?.trim() ? ir.name : `Workflow ${id.slice(0, 8)}`);
         setParams(ir.params ?? []);
         setSettings(ir.settings ?? {});
         setKind(ir.kind ?? "WorkflowTemplate");
@@ -3364,7 +3368,9 @@ export function FlowEditor({
         onNameChange={setName}
         saveState={saveState}
         onRetrySave={() => void autosave()}
-        onCloseWorkflow={workflowId || hasCanvasContent ? onCloseWorkflow : undefined}
+        onCloseWorkflow={onCloseWorkflow}
+        onOpenRun={openRun}
+        workflowId={workflowId || null}
         onPublishTemplate={onPublishTemplate}
         onGetYaml={() => setShowYaml(true)}
         onSyncToGit={() => setShowPublish(true)}
@@ -4079,6 +4085,8 @@ export function FlowEditor({
           onWhenChange={onWhenChange}
           exprScope={exprScope}
           loadPastRun={workflowId ? loadPastRunForBuilder : undefined}
+          workflowId={workflowId || undefined}
+          onOpenRun={(runId, step) => navigate({ page: "run", runId, step })}
           onDependsChange={onDependsChange}
           onNodeLoopChange={onNodeLoopChange}
           onNodeNameChange={onNodeNameChange}
