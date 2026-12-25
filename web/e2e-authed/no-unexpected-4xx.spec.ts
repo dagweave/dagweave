@@ -29,6 +29,8 @@ async function menu(page: Page, _button: string, item: string) {
   // Settings is a page, so the next item is reached from the editor again.
   const backToEditor = page.getByRole("button", { name: "Back to the editor" });
   if (await backToEditor.isVisible().catch(() => false)) await backToEditor.click({ timeout: 3000 });
+  // Triggers is a page too, and Back returns to the editor it was opened from.
+  if (new URL(page.url()).pathname === "/triggers") await page.goBack();
   // Not every modal closes on Escape, and a leftover backdrop eats the next
   // click and not this one, which reads as a missing menu item.
   // Skip the top bar's Close: it closes the workflow, not the panel.

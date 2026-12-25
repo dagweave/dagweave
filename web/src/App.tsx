@@ -164,7 +164,7 @@ import {
 import { ExecutionsModal, RUNS_WINDOW_DAYS, windowLabel } from "./ExecutionsModal";
 import { ErrorState } from "./ErrorState";
 import { failureCount } from "./workflowHealth";
-import { TriggersModal } from "./TriggersModal";
+import { TriggersPage, backGuard } from "./TriggersPage";
 import { AnalysisPage } from "./AnalysisPage";
 import { ResourcesModal } from "./ResourcesModal";
 import { StartRun } from "./StartRun";
@@ -454,7 +454,7 @@ export function FlowEditor({
       const url = routePath(to);
       // Moving within one page, like a settings pane, replaces the entry and does not stack Back presses.
       if (replace || parseRoute(window.location.pathname).page === to.page)
-        window.history.replaceState({ dagweave: window.history.state?.dagweave }, "", url);
+        window.history.replaceState({ ...window.history.state, dagweave: window.history.state?.dagweave }, "", url);
       else window.history.pushState({ dagweave: true }, "", url);
       showRoute(to);
     },
@@ -469,7 +469,14 @@ export function FlowEditor({
     [navigate],
   );
   useEffect(() => {
-    const onPop = () => showRoute(parseRoute(window.location.pathname, window.location.search));
+    const onPop = () => {
+      const route = parseRoute(window.location.pathname, window.location.search);
+      if (backGuard.ask && route.page !== "triggers") {
+        backGuard.ask(() => window.history.back());
+        return;
+      }
+      showRoute(route);
+    };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, [showRoute]);
@@ -3466,6 +3473,45 @@ export function FlowEditor({
               onExecutions={(id, name) => setExecutionsFor({ id, name })}
             />
           </ErrorBoundary>
+        ) : showTriggers ? (
+          <ErrorBoundary
+            fallback={
+              <PanelFallback
+                title="Triggers"
+                what="The triggers page"
+                onClose={() => navigate({ page: "editor" })}
+              />
+            }
+          >
+            <TriggersPage
+              workflows={workflows.filter((w) => !w.readOnly)}
+              workflowFilter={under.page === "triggers" ? under.workflow : undefined}
+              onFilter={(workflow) => navigate({ page: "triggers", workflow })}
+              selectedId={under.page === "triggers" ? under.trigger : undefined}
+              onSelect={(trigger) => {
+                const to: Route = {
+                  page: "triggers",
+                  workflow: under.page === "triggers" ? under.workflow : undefined,
+                  trigger,
+                };
+                const opened = under.page === "triggers" && under.trigger;
+                if (trigger && !opened) {
+                  // Opening the panel is a step, so Back closes it.
+                  window.history.pushState({ dagweave: true, panel: true }, "", routePath(to));
+                  showRoute(to);
+                } else if (!trigger && window.history.state?.panel) window.history.back();
+                else navigate(to);
+              }}
+              canvasWorkflowId={workflowId || undefined}
+              canvasUnsaved={!narrow && !workflowId && nodes.length > 0}
+              connectors={clusters}
+              onOpenRun={openRun}
+              onOpenClusters={openClusters}
+              onConnectCluster={() => {
+                openConnectIntent();
+              }}
+            />
+          </ErrorBoundary>
         ) : showAnalysis ? (
           <ErrorBoundary
             fallback={
@@ -4505,32 +4551,6 @@ export function FlowEditor({
           }}
         />
         </div>
-        </ErrorBoundary>
-      )}
-
-      {showTriggers && (
-        <ErrorBoundary
-          fallback={
-            <PanelFallback
-              title="Triggers"
-              what="The triggers panel"
-              onClose={() => leave({ page: "editor" })}
-            />
-          }
-        >
-        <TriggersModal
-          workflows={workflows.filter((w) => !w.readOnly)}
-          initialWorkflowId={under.page === "triggers" ? under.workflow : undefined}
-          canvasWorkflowId={workflowId || undefined}
-          canvasUnsaved={!narrow && !workflowId && nodes.length > 0}
-          connectors={clusters}
-          onClose={() => leave({ page: "editor" })}
-          onOpenRun={openRun}
-          onOpenClusters={openClusters}
-          onConnectCluster={() => {
-            openConnectIntent();
-          }}
-        />
         </ErrorBoundary>
       )}
 

@@ -85,7 +85,7 @@ async function openTriggers(page: Page, rows: Record<string, unknown>[] = TRIGGE
   // Autosave is debounced a second; the id it mints is what the modal fetches on.
   await page.waitForTimeout(1800);
   await openHeaderItem(page, "Triggers");
-  const modal = page.locator(".modal");
+  const modal = page.locator(".trig-panel");
   await expect(modal.getByRole("heading", { name: "Triggers" })).toBeVisible();
   return modal;
 }
@@ -321,18 +321,23 @@ test("a trigger's URL can be copied again, its secret replaced, and its last run
   await modal.getByLabel("Workflow").selectOption({ label: "nightly-etl" });
   await expect(modal.locator(".trigger-row")).toHaveCount(1);
   const hook = modal.locator(".trigger-row").first();
-  await expect(hook.locator(".trigger-id")).toHaveText("#t-hook-0");
+  await hook.getByRole("button", { name: "Edit" }).click();
+  const side = modal.locator(".trig-side");
+  await expect(side).toContainText("Edit trigger #t-hook-0");
 
-  await hook.getByRole("button", { name: "Copy URL" }).click();
+  await side.getByRole("button", { name: "Copy URL" }).click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(hookUrl);
 
-  await hook.getByRole("button", { name: "New secret" }).click();
+  await side.getByRole("button", { name: "New secret" }).click();
   const confirm = page.locator(".confirm-overlay");
   await expect(confirm).toContainText("stops working now");
   await confirm.getByRole("button", { name: "New secret" }).click();
   await expect(modal).toContainText("fresh-s3cret");
   expect(rotation).toBe("?rotateSecret=1");
 
+  // The last-run column makes room for the panel while it is open. The secret is copied first, so closing asks nothing.
+  await modal.getByRole("button", { name: "Copy secret" }).click();
+  await side.getByRole("button", { name: "Close" }).first().click();
   await hook.locator(".trigger-last-run").click();
   await expect(page).toHaveURL(/\/runs\/run-last$/);
 });

@@ -2,7 +2,6 @@
 
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
-import { useDialog } from "./useDialog";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { copyText } from "./yamlActions";
 import { SchedulePreview } from "./SchedulePreview";
@@ -24,15 +23,18 @@ import type {
 type Props = {
   // The saved workflows a trigger can fire, for the filter and the new-trigger form.
   workflows: { id: string; name: string }[];
-  // The workflow the list opens filtered to; absent shows every workflow's triggers.
-  initialWorkflowId?: string;
+  // The workflow the list is filtered to (the URL's ?workflow=); absent shows every workflow's triggers.
+  workflowFilter?: string;
+  onFilter: (workflowId: string | undefined) => void;
+  // The trigger whose side panel is open (the URL's ?trigger=).
+  selectedId?: string;
+  onSelect: (triggerId: string | undefined) => void;
   // The workflow on the canvas, which a new trigger fires unless another is picked.
   canvasWorkflowId?: string;
   // The canvas holds a workflow that has not saved yet, so it is not in the list to pick.
   canvasUnsaved?: boolean;
   connectors: Connector[];
-  onClose: () => void;
-  // Open the live RunViewer for the given run id (manual "Run now").
+  // Open the run page for the given run id (manual "Run now").
   onOpenRun: (runId: string) => void;
   // Swaps this panel for the connect flow when there is no cluster to aim a trigger at.
   onConnectCluster: () => void;
@@ -79,23 +81,28 @@ const POLICIES: { value: ConcurrencyPolicy; label: string; row: string }[] = [
 const ALL = "";
 
 // Every trigger the team has, grouped by the workflow it fires, with a filter to
-// one workflow. Each row can be edited, run now, copied from when it has a URL, and
-// given a new credential when it has one. A new webhook reveals its secret once
-// (like the connector enrollment token).
-export function TriggersModal({
+// one workflow. A row runs now or opens the side panel, which holds the edit form and
+// the rest: enable, parameters, copy URL, a new credential, delete. A new webhook
+// reveals its secret once (like the connector enrollment token).
+/** Set while an uncopied one-time credential is on screen; App asks it before Back leaves the page. */
+export const backGuard: { ask: null | ((proceed: () => void) => void) } = { ask: null };
+
+export function TriggersPage({
   workflows,
-  initialWorkflowId,
+  workflowFilter,
+  onFilter,
+  selectedId,
+  onSelect,
   canvasWorkflowId,
   canvasUnsaved,
   connectors,
-  onClose,
   onOpenRun,
   onConnectCluster,
   onOpenClusters,
 }: Props) {
   const [triggers, setTriggers] = useState<Trigger[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [filter, setFilter] = useState(initialWorkflowId ?? ALL);
+  const filter = workflowFilter ?? ALL;
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Confirmation | null>(null);
@@ -139,8 +146,14 @@ export function TriggersModal({
   );
 
   // New-trigger form state. editing is the trigger the same form edits instead.
-  const [showForm, setShowForm] = useState(false);
-  const [editing, setEditing] = useState<Trigger | null>(null);
+  const [creating, setCreating] = useState(false);
+  const editing = useMemo(
+    () => (selectedId ? (triggers.find((t) => t.id === selectedId) ?? null) : null),
+    [triggers, selectedId],
+  );
+  const showForm = creating || !!selectedId;
+  // A link to a trigger that was deleted, or that this account can't see.
+  const selectedGone = !!selectedId && loaded && !editing;
   const [formWorkflowId, setFormWorkflowId] = useState("");
   const [connectorId, setConnectorId] = useState(online[0]?.id ?? "");
   const [namespace, setNamespace] = useState("argo");
@@ -235,19 +248,44 @@ export function TriggersModal({
     }
   }
 
+  // The control that opened the panel gets focus back when it closes.
+  const openerKey = useRef<string>("new");
+  const pageRef = useRef<HTMLDivElement>(null);
+
+  function shut() {
+    // Reopening the form asks again, so a repository granted in between shows up.
+    askedForRepos.current = false;
+    setCreating(false);
+    setParamsFor(null);
+    onSelect(undefined);
+  }
+
+  // Closing by hand asks first while a one-time credential is still uncopied.
+  function closePanel() {
+    leaveCredential(shut);
+  }
+
   function openNew() {
-    setEditing(null);
+    openerKey.current = "new";
+    onSelect(undefined);
+    setParamsFor(null);
+    setCreating(true);
     setFormWorkflowId(filter || canvasWorkflowId || "");
     setConnectorId(online[0]?.id ?? "");
     setNamespace("argo");
     setArgoInstanceId("");
     setType("manual");
-    setShowForm(true);
   }
 
   // The same form, filled from the row. Only what PUT accepts can change, so the rest is shown and fixed.
   function openEdit(t: Trigger) {
-    setEditing(t);
+    openerKey.current = t.id;
+    setCreating(false);
+    setParamsFor(null);
+    onSelect(t.id);
+  }
+
+  function fillFrom(t: Trigger) {
     setFormWorkflowId(t.workflowId);
     setConnectorId(t.connectorId);
     setNamespace(t.namespace);
@@ -258,8 +296,47 @@ export function TriggersModal({
     setGitRepo(t.gitRepo ?? "");
     setGitBranch(t.gitBranch ?? "main");
     setSnsTopicArn(t.config?.topicArn ?? "");
-    setShowForm(true);
   }
+
+  // The form is filled when a trigger's panel opens, from a click or from a link, and not on every refresh.
+  useEffect(() => {
+    if (editing) fillFrom(editing);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing?.id]);
+
+  // The panel takes focus when it opens, so the keyboard lands in it and not behind it.
+  const panelHeadRef = useRef<HTMLHeadingElement>(null);
+  const closePanelRef = useRef(closePanel);
+  closePanelRef.current = closePanel;
+  useEffect(() => {
+    if (showForm) panelHeadRef.current?.focus();
+  }, [showForm, selectedId]);
+
+  // Closing hands focus back to the Edit or New trigger button that opened it, from any way of closing.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !showForm) {
+      const root = pageRef.current;
+      const key = openerKey.current;
+      const opener =
+        (key !== "new" && root?.querySelector<HTMLElement>(`[data-opener="${CSS.escape(key)}"]`)) ||
+        root?.querySelector<HTMLElement>('[data-opener="new"]');
+      opener?.focus();
+    }
+    wasOpen.current = showForm;
+  }, [showForm]);
+
+  // Esc closes the panel from anywhere on the page, unless a question is open or something else took the key.
+  useEffect(() => {
+    if (!showForm) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || confirming) return;
+      if (document.querySelector(".confirm-overlay, .modal-backdrop")) return;
+      closePanelRef.current();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [showForm, confirming]);
 
   async function saveEdit(t: Trigger) {
     setBusy("__new");
@@ -272,8 +349,7 @@ export function TriggersModal({
         cronSpec: t.type === "cron" ? cronSpec.trim() : undefined,
         concurrencyPolicy: t.type === "cron" ? policy : undefined,
       });
-      setShowForm(false);
-      setEditing(null);
+      shut();
       await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -311,7 +387,7 @@ export function TriggersModal({
       // receiver URL to paste into the subscription; other types just refresh.
       if (result.webhookUrl || result.snsUrl) setCreated(result);
       setSigned(false);
-      setShowForm(false);
+      shut();
       await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -411,8 +487,46 @@ export function TriggersModal({
           },
     );
   }
-  const closeModal = () => leaveCredential(onClose);
-  const dialog = useDialog(closeModal);
+
+  // An uncopied one-time credential survives every way out of the page: a header click, Back and a reload.
+  const guarded = !!created && !credCopied;
+  const leaveRef = useRef(leaveCredential);
+  leaveRef.current = leaveCredential;
+  useEffect(() => {
+    if (!guarded) return;
+    let passing = false;
+    const onClick = (e: MouseEvent) => {
+      if (passing) return;
+      const target = (e.target as Element).closest<HTMLElement>("a[href], button, [role=menuitem]");
+      if (!target?.closest(".topbar") || target.matches('[aria-current="page"]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      leaveRef.current(() => {
+        passing = true;
+        target.click();
+        passing = false;
+      });
+    };
+    // App's popstate handler asks this before it leaves the page, because it unmounts this one first.
+    backGuard.ask = (proceed) => {
+      window.history.go(1);
+      leaveRef.current(() => {
+        backGuard.ask = null;
+        proceed();
+      });
+    };
+    const onUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    document.addEventListener("click", onClick, true);
+    window.addEventListener("beforeunload", onUnload);
+    return () => {
+      backGuard.ask = null;
+      document.removeEventListener("click", onClick, true);
+      window.removeEventListener("beforeunload", onUnload);
+    };
+  }, [guarded]);
 
   // The canvas's workflow can have saved a moment ago and not be in the list yet.
   const choices =
@@ -422,14 +536,29 @@ export function TriggersModal({
   const pickable = choices.length > 0;
 
   return (
-    <div className="modal-backdrop" {...dialog.backdrop}>
-      <div className="modal wide" onClick={(e) => e.stopPropagation()}>
-        <div className="code-header">
-          <h2>Triggers</h2>
-          <div className="code-actions">
-            <button onClick={closeModal}>Close</button>
+    <div className="ws-page" ref={pageRef}>
+      <div className="ws-panel trig-panel">
+        <header className="ws-head">
+          <h1>Triggers</h1>
+          <div className="ws-head-actions">
+            {filterOptions.length > 0 && (
+              <label className="trigger-filter">
+                Workflow
+                <select value={filter} onChange={(e) => onFilter(e.target.value || undefined)}>
+                  <option value={ALL}>All workflows</option>
+                  {filterOptions.map(([id, name]) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <button className="primary" data-opener="new" onClick={() => leaveCredential(openNew)}>
+              New trigger
+            </button>
           </div>
-        </div>
+        </header>
 
         {created && created.snsUrl && (
           <div className="connector-enroll">
@@ -509,49 +638,43 @@ curl -X POST "$url" \\
           </div>
         )}
 
-        {filterOptions.length > 0 && (
-          <label className="trigger-filter">
-            Workflow
-            <select value={filter} onChange={(e) => setFilter(e.target.value)}>
-              <option value={ALL}>All workflows</option>
-              {filterOptions.map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
 
-        {groups.length === 0 ? (
-          loaded && (
-            <p className="modal-hint">
-              No triggers yet. Add one to fire a workflow on a schedule, from a
-              webhook, or on demand.
-            </p>
-          )
-        ) : (
-          <ul className="workflow-list data-list trigger-list">
-            <li className="data-head">
-              <span className="trigger-state">State</span>
-              <span className="trigger-target">Target</span>
-              <span className="trigger-source">Source</span>
-              <span className="trigger-detail">Spec</span>
-              {/* One noun, two qualifiers: the only difference is last against next. */}
-              <span className="trigger-last">Last run</span>
-              <span className="trigger-next">Next run</span>
-              <span className="row-acts" />
-            </li>
-            {groups.map((g) => (
-              <TriggerGroup key={g.id} name={g.name}>
-                {g.triggers.map((t) => {
-                  const target = connectorName(t.connectorId);
-                  const spec = triggerSpec(t);
-                  const policyRow =
-                    t.type === "cron" ? POLICIES.find((p) => p.value === t.concurrencyPolicy)?.row : "";
-                  const url = t.webhookUrl || t.snsUrl;
-                  return (
-                    <li key={t.id} className="data-row trigger-row">
+        {error && !showForm && <p className="modal-error">{error}</p>}
+
+        <div className={`trig-body${showForm ? " has-side" : ""}`}>
+          <div className="trig-main">
+            {groups.length === 0 ? (
+              loaded && (
+                <p className="modal-hint">
+                  No triggers yet. Add one to fire a workflow on a schedule, from a
+                  webhook, or on demand.
+                </p>
+              )
+            ) : (
+              <ul className="workflow-list data-list trigger-list">
+                <li className="data-head">
+                  <span className="trigger-state">State</span>
+                  <span className="trigger-target">Target</span>
+                  <span className="trigger-source">Source</span>
+                  <span className="trigger-detail">Spec</span>
+                  {/* One noun, two qualifiers: the only difference is last against next. */}
+                  <span className="trigger-last">Last run</span>
+                  <span className="trigger-next">Next run</span>
+                  <span className="row-acts" />
+                </li>
+                {groups.map((g) => (
+                  <TriggerGroup key={g.id} name={g.name}>
+                    {g.triggers.map((t) => {
+                      const target = connectorName(t.connectorId);
+                      const spec = triggerSpec(t);
+                      const policyRow =
+                        t.type === "cron" ? POLICIES.find((p) => p.value === t.concurrencyPolicy)?.row : "";
+                      return (
+                        <li
+                          key={t.id}
+                          className="data-row trigger-row"
+                          aria-current={selectedId === t.id ? "true" : undefined}
+                        >
                       <span
                         className={`trigger-state row-state${t.enabled ? " row-state-on" : ""}`}
                       >
@@ -586,77 +709,24 @@ curl -X POST "$url" \\
                       <span className="trigger-next row-mono">
                         {t.nextFireAt ? fmtWhen(t.nextFireAt) : "—"}
                       </span>
-                      <div className="row-acts">
-                        <button
-                          onClick={() =>
-                            void run(t.id, async () => {
-                              // PUT requires the full editable fieldset (namespace +
-                              // cronSpec), so send the current values with enabled flipped.
-                              await api.updateTrigger(t.id, {
-                                namespace: t.namespace,
-                                argoInstanceId: t.argoInstanceId,
-                                cronSpec: t.cronSpec,
-                                enabled: !t.enabled,
-                              });
-                              await refresh();
-                            })
-                          }
-                          disabled={busy !== null}
-                        >
-                          {t.enabled ? "Disable" : "Enable"}
-                        </button>
-                        <button
-                          className="danger"
-                          onClick={() =>
-                            setConfirming({
-                              title: `Delete this ${t.type} trigger?`,
-                              body: `Runs on ${target}${spec ? ` (${spec})` : ""}. It will stop firing this workflow.`,
-                              action: "Delete",
-                              run: () =>
-                                run(t.id, async () => {
-                                  await api.deleteTrigger(t.id);
-                                  await refresh();
-                                }),
-                            })
-                          }
-                          disabled={busy !== null}
-                        >
-                          Delete
-                        </button>
-                      </div>
-                      <div className="trigger-run">
-                        <span className="trigger-id row-mono" title={t.id}>
-                          #{shortTriggerId(t.id)}
-                        </span>
-                        <button onClick={() => toggleParams(t.id)} disabled={busy !== null}>
-                          {paramsFor === t.id ? "Hide parameters" : "Parameters"}
-                        </button>
-                        <button
-                          className="primary"
-                          onClick={() => void fireNow(t.id)}
-                          disabled={busy !== null}
-                        >
-                          Run now
-                        </button>
-                        <button onClick={() => openEdit(t)} disabled={busy !== null}>
-                          Edit
-                        </button>
-                        {url && (
-                          <button onClick={() => void copyUrl(url)}>
-                            {copiedUrl === url ? "Copied" : "Copy URL"}
-                          </button>
-                        )}
-                        {t.type === "webhook" && !t.signed && (
-                          <button onClick={() => askRotate(t, "secret")} disabled={busy !== null}>
-                            New secret
-                          </button>
-                        )}
-                        {t.type === "webhook" && (
-                          <button onClick={() => askRotate(t, "signing key")} disabled={busy !== null}>
-                            New signing key
-                          </button>
-                        )}
-                      </div>
+
+                          <div className="row-acts">
+                            <button
+                              className="primary"
+                              onClick={() => void fireNow(t.id)}
+                              disabled={busy !== null}
+                            >
+                              Run now
+                            </button>
+                            <button
+                              data-opener={t.id}
+                              onClick={() => leaveCredential(() => openEdit(t))}
+                              disabled={busy !== null}
+                              aria-label={`Edit trigger ${shortTriggerId(t.id)}`}
+                            >
+                              Edit
+                            </button>
+                          </div>
                       {policyRow && <div className="trigger-policy">{policyRow}</div>}
                       {t.lastError && (
                         <div className="trigger-error" title={t.lastError}>
@@ -671,50 +741,35 @@ curl -X POST "$url" \\
                           )}
                         </div>
                       )}
-                      {paramsFor === t.id && (
-                        <div className="trigger-params">
-                          <p className="modal-hint">
-                            Optional. Leave them blank to use the workflow&apos;s
-                            defaults.
-                          </p>
-                          {paramRows.map((row, i) => (
-                            <div className="trigger-param-row" key={i}>
-                              <input
-                                placeholder="name"
-                                value={row.name}
-                                onChange={(e) => setParamRow(i, "name", e.target.value)}
-                              />
-                              <input
-                                placeholder="value"
-                                value={row.value}
-                                onChange={(e) =>
-                                  setParamRow(i, "value", e.target.value)
-                                }
-                              />
-                            </div>
-                          ))}
-                          {paramRows.some((r) => looksLikeSecret(r.name)) && (
-                            <p className="param-secret-note">
-                              Anyone who can see this run can see these values. For a
-                              credential, use a Kubernetes secret instead.
-                            </p>
-                          )}
-                          <button onClick={addParamRow} disabled={busy !== null}>
-                            Add parameter
-                          </button>
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
-              </TriggerGroup>
-            ))}
-          </ul>
-        )}
 
-        {showForm ? (
-          <div className="connector-enroll">
-            {editing && <h3 className="connector-step">Edit trigger #{shortTriggerId(editing.id)}</h3>}
+                        </li>
+                      );
+                    })}
+                  </TriggerGroup>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {showForm && (
+            <aside
+              className="trig-side"
+              aria-label={editing ? "Edit trigger" : selectedGone ? "Trigger not found" : "New trigger"}
+            >
+              <div className="trig-side-head">
+                <h2 ref={panelHeadRef} tabIndex={-1}>
+                  {editing
+                    ? `Edit trigger #${shortTriggerId(editing.id)}`
+                    : selectedGone
+                      ? "Trigger not found"
+                      : "New trigger"}
+                </h2>
+                <button onClick={closePanel}>Close</button>
+              </div>
+{selectedGone ? (
+                <p className="modal-hint">This trigger doesn&apos;t exist, or you can&apos;t see it.</p>
+              ) : (
+              <>
             {!editing && canvasUnsaved && (
               <p className="modal-hint">
                 The workflow on the canvas hasn&apos;t been saved yet, so it isn&apos;t here to
@@ -937,52 +992,142 @@ curl -X POST "$url" \\
               </>
             )}
 
-            <div className="modal-actions">
-              <button
-                onClick={() => {
-                  setShowForm(false);
-                  setEditing(null);
-                }}
-              >
-                Cancel
-              </button>
-              {editing ? (
-                <button
-                  className="primary"
-                  disabled={busy !== null || (editing.type === "cron" && !cronSpec.trim())}
-                  onClick={() => void saveEdit(editing)}
-                >
-                  {busy === "__new" ? "Saving…" : "Save changes"}
-                </button>
-              ) : (
-                pickable &&
-                online.length > 0 && (
+
+              {editing && (
+                <section className="trig-tools" aria-label="More for this trigger">
+                  <div className="trig-tools-row">
+                    <button
+                      onClick={() =>
+                        void run(editing.id, async () => {
+                          // PUT requires the full editable fieldset (namespace +
+                          // cronSpec), so send the current values with enabled flipped.
+                          await api.updateTrigger(editing.id, {
+                            namespace: editing.namespace,
+                            argoInstanceId: editing.argoInstanceId,
+                            cronSpec: editing.cronSpec,
+                            enabled: !editing.enabled,
+                          });
+                          await refresh();
+                        })
+                      }
+                      disabled={busy !== null}
+                    >
+                      {editing.enabled ? "Disable" : "Enable"}
+                    </button>
+                    <button onClick={() => toggleParams(editing.id)} disabled={busy !== null}>
+                      {paramsFor === editing.id ? "Hide parameters" : "Parameters"}
+                    </button>
+                    {(editing.webhookUrl || editing.snsUrl) && (
+                      <button onClick={() => void copyUrl((editing.webhookUrl || editing.snsUrl)!)}>
+                        {copiedUrl === (editing.webhookUrl || editing.snsUrl) ? "Copied" : "Copy URL"}
+                      </button>
+                    )}
+                    {editing.type === "webhook" && !editing.signed && (
+                      <button onClick={() => askRotate(editing, "secret")} disabled={busy !== null}>
+                        New secret
+                      </button>
+                    )}
+                    {editing.type === "webhook" && (
+                      <button onClick={() => askRotate(editing, "signing key")} disabled={busy !== null}>
+                        New signing key
+                      </button>
+                    )}
+                    <button
+                      className="danger"
+                      onClick={() =>
+                        setConfirming({
+                          title: `Delete this ${editing.type} trigger?`,
+                          body: `Runs on ${connectorName(editing.connectorId)}${triggerSpec(editing) ? ` (${triggerSpec(editing)})` : ""}. It will stop firing this workflow.`,
+                          action: "Delete",
+                          run: () =>
+                            run(editing.id, async () => {
+                              await api.deleteTrigger(editing.id);
+                              shut();
+                              await refresh();
+                            }),
+                        })
+                      }
+                      disabled={busy !== null}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                      {paramsFor === editing.id && (
+                        <div className="trigger-params">
+                          <p className="modal-hint">
+                            Optional. Leave them blank to use the workflow&apos;s
+                            defaults.
+                          </p>
+                          {paramRows.map((row, i) => (
+                            <div className="trigger-param-row" key={i}>
+                              <input
+                                placeholder="name"
+                                value={row.name}
+                                onChange={(e) => setParamRow(i, "name", e.target.value)}
+                              />
+                              <input
+                                placeholder="value"
+                                value={row.value}
+                                onChange={(e) =>
+                                  setParamRow(i, "value", e.target.value)
+                                }
+                              />
+                            </div>
+                          ))}
+                          {paramRows.some((r) => looksLikeSecret(r.name)) && (
+                            <p className="param-secret-note">
+                              Anyone who can see this run can see these values. For a
+                              credential, use a Kubernetes secret instead.
+                            </p>
+                          )}
+                          <div className="trig-tools-row">
+                            <button onClick={addParamRow} disabled={busy !== null}>
+                              Add parameter
+                            </button>
+                            <button onClick={() => void fireNow(editing.id)} disabled={busy !== null}>
+                              Run with these parameters
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                </section>
+              )}
+              {error && <p className="modal-error">{error}</p>}
+              <div className="modal-actions">
+                <button onClick={closePanel}>Cancel</button>
+                {editing ? (
                   <button
                     className="primary"
-                    disabled={
-                      busy !== null ||
-                      !formWorkflowId ||
-                      !connectorId ||
-                      (type === "cron" && !cronSpec.trim()) ||
-                      (type === "github" && (!gitRepo || !gitBranch.trim()))
-                    }
-                    onClick={() => void createTrigger()}
+                    disabled={busy !== null || (editing.type === "cron" && !cronSpec.trim())}
+                    onClick={() => void saveEdit(editing)}
                   >
-                    {busy === "__new" ? "Creating…" : "Create trigger"}
+                    {busy === "__new" ? "Saving…" : "Save changes"}
                   </button>
-                )
+                ) : (
+                  pickable &&
+                  online.length > 0 && (
+                    <button
+                      className="primary"
+                      disabled={
+                        busy !== null ||
+                        !formWorkflowId ||
+                        !connectorId ||
+                        (type === "cron" && !cronSpec.trim()) ||
+                        (type === "github" && (!gitRepo || !gitBranch.trim()))
+                      }
+                      onClick={() => void createTrigger()}
+                    >
+                      {busy === "__new" ? "Creating…" : "Create trigger"}
+                    </button>
+                  )
+                )}
+              </div>
+              </>
               )}
-            </div>
-          </div>
-        ) : (
-          <div className="modal-actions">
-            <button className="primary" onClick={openNew}>
-              New trigger
-            </button>
-          </div>
-        )}
-
-        {error && <p className="modal-error">{error}</p>}
+            </aside>
+          )}
+        </div>
       </div>
 
       {confirming && (

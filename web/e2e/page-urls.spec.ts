@@ -97,7 +97,7 @@ test("Triggers keeps its page through a refresh, and Back closes it", async ({ p
   await page.goto("/");
   await expect(page.locator(".name-input")).toBeVisible();
   await openHeaderItem(page, "Triggers");
-  const heading = page.locator(".modal").getByRole("heading", { name: "Triggers" });
+  const heading = page.getByRole("heading", { level: 1, name: "Triggers" });
   await expect(heading).toBeVisible();
   expect(path(page)).toBe("/triggers");
 
@@ -150,7 +150,7 @@ test("a run names its workflow, cluster, trigger and parameters, and opens the w
   await details.getByRole("button", { name: "Open workflow" }).click();
   await expect(page.locator(".rp")).toHaveCount(0);
   await expect(page.locator(".name-input")).toHaveValue("nightly-etl");
-  expect(path(page)).toBe("/");
+  expect(path(page)).toBe("/workflows/wf-urls");
 });
 
 // The connector-offline email and every "go and check the cluster" hint link here.

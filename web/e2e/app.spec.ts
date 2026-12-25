@@ -245,14 +245,11 @@ test("starting from a step (no trigger) compiles to a plain WorkflowTemplate", a
   await page.locator(".yaml-drawer-close").click();
 });
 
-test("the Triggers manager is reachable on a fresh workflow (no save-first gate)", async ({ page }) => {
+test("the Triggers page is reachable on a fresh workflow (no save-first gate)", async ({ page }) => {
   await openBlank(page);
-  // Trigger setup lives on the canvas and the settings gear: the manager opens
-  // with no saved workflow.
+  // The Triggers tab opens with no saved workflow.
   await gearMenu(page, "Triggers");
-  await expect(
-    page.locator(".modal").getByRole("heading", { name: "Triggers" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Triggers" })).toBeVisible();
 });
 
 test("the Audit log gear item is hidden when not signed in", async ({ page }) => {
@@ -1784,7 +1781,7 @@ test("labels a workflow and filters the list by that label", async ({ page }) =>
   await answerConfirm(page, "Delete");
 });
 
-test("the Triggers modal opens on a saved workflow and handles the no-connector state", async ({ page }) => {
+test("the Triggers page opens on a saved workflow and handles the no-connector state", async ({ page }) => {
   // The API store persists across the run, so scope to a unique workflow name.
   const tag = `trig-${Date.now()}`;
   await openBlank(page);
@@ -1795,10 +1792,9 @@ test("the Triggers modal opens on a saved workflow and handles the no-connector 
   await page.locator(".name-input").fill(tag);
   await waitSaved(page);
 
-  // The webhook secret manager lives in the settings gear.
   await gearMenu(page, "Triggers");
 
-  const modal = page.locator(".modal");
+  const modal = page.locator(".trig-panel");
   await expect(modal.getByRole("heading", { name: "Triggers" })).toBeVisible();
   // A freshly-saved workflow has no triggers -> clean empty state.
   await expect(modal.getByText(/No triggers yet/)).toBeVisible();
@@ -1812,7 +1808,7 @@ test("the Triggers modal opens on a saved workflow and handles the no-connector 
   await expect(modal.getByRole("button", { name: "Create trigger" })).toHaveCount(0);
 
   await modal.getByRole("button", { name: "Close" }).click();
-  await expect(page.locator(".modal")).toHaveCount(0);
+  await expect(page.locator(".trig-side")).toHaveCount(0);
 });
 
 test("bulk import creates a workflow per manifest and renders the results summary", async ({ page }) => {
@@ -2543,7 +2539,7 @@ test("G4: the github trigger's repo dropdown names the account it could not read
   await waitSaved(page);
 
   await gearMenu(page, "Triggers");
-  const modal = page.locator(".modal");
+  const modal = page.locator(".trig-panel");
   await modal.getByRole("button", { name: "New trigger" }).click();
   await modal.getByLabel("Type").selectOption("github");
 
@@ -2567,7 +2563,7 @@ test("an SNS trigger needs its topic ARN before it is sent", async ({ page }) =>
   await waitSaved(page);
 
   await gearMenu(page, "Triggers");
-  const modal = page.locator(".modal");
+  const modal = page.locator(".trig-panel");
   await modal.getByRole("button", { name: "New trigger" }).click();
   await modal.getByLabel("Type").selectOption("sns");
   const arn = modal.getByLabel("Topic ARN");

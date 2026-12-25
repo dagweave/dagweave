@@ -92,9 +92,14 @@ async function closeModal(page: Page) {
   await expect(page.locator(".modal")).toHaveCount(0);
 }
 
+async function closeTriggerForm(page: Page) {
+  await page.locator(".trig-side").getByRole("button", { name: "Close" }).click();
+  await expect(page.locator(".trig-side")).toHaveCount(0);
+}
+
 async function openTriggerForm(page: Page) {
   await openHeaderItem(page, "Triggers");
-  const modal = page.locator(".modal");
+  const modal = page.locator(".trig-panel");
   await expect(modal.getByRole("heading", { name: "Triggers" })).toBeVisible();
   await modal.getByRole("button", { name: "New trigger" }).click();
   return modal;
@@ -246,7 +251,7 @@ test("the type switched back after the list failed to load", async ({ page }) =>
 });
 
 // What does clear it, and the whole of what does.
-test("closing and reopening the Triggers modal asks again", async ({ page }) => {
+test("closing and reopening the new-trigger panel asks again", async ({ page }) => {
   const loads: Loads = { asked: 0 };
   await answerRepoLoad(page, loads, {
     json: { repos: [], unreachable: [{ account: "acme", reason: "uninstalled" }] },
@@ -256,7 +261,7 @@ test("closing and reopening the Triggers modal asks again", async ({ page }) => 
   const first = await openTriggerForm(page);
   await first.getByLabel("Type").selectOption("github");
   await expect(first.locator(".modal-error")).toContainText("no longer installed");
-  await closeModal(page);
+  await closeTriggerForm(page);
 
   const second = await openTriggerForm(page);
   await second.getByLabel("Type").selectOption("github");
