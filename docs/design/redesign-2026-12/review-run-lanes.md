@@ -1019,3 +1019,20 @@ None other found at 1280 or 390, light and dark: no overflow on Clusters, Audit,
 ### Not covered
 
 The e2e specs, Dispatch scoping, Namespaces and Run identity guards (my stubs do not render them), the Go default notification, and the Kubernetes line in Versions (my stub did not carry that field).
+
+## Second re-check of PR 48
+
+Reviewer: the same independent reviewer. Build: PR 48 at 4b7a8cba (rebased past PR 46), Next dev server with the API stubbed in the browser (admin and plain-user login; connectors, triggers and workflows faked). 1280, 1440 and 390, light and dark. Shots: `docs/design/redesign-2026-12/review-shots/pr48/recheck2-*.png`. I did not run the e2e specs.
+
+**Verdict: pass.** My one open must-fix is fixed and nothing regressed.
+
+| Check | Result |
+|---|---|
+| 1. Analysis at 390 | Fixed. `.exec-links` sits outside the hidden `.exec-tabs`; the Analysis link is visible (49x17 at x=333), opens /analysis, no overflow, light and dark. Without runs it is the same. `docs/design/redesign-2026-12/review-shots/pr48/recheck2-runs-390-dark.png` |
+| 1. 1280 layout unchanged | Met. At 1280 and 1440 the tabs row is as before (x=24, full width) and the link is at the right end (x=1207 at 1280). `docs/design/redesign-2026-12/review-shots/pr48/recheck2-runs-1280-light.png` |
+| 2. Versions at 1280 | Met, with a note. The column is 144px (was 88). No line breaks inside a word: overflow-wrap is back to normal and no line overflows. My stub's 45-character version with hyphens ("v4.1.8-rc2-linux-amd64-build-longversion") still wraps to three lines, at its hyphens, because a hyphen is a break point. Real versions ("Argo v4.1.8", "Argo before v3.6.0") are one line. I could not feed the Kubernetes line, so the " · " break itself is untested. `docs/design/redesign-2026-12/review-shots/pr48/recheck2-clusters-1280-light.png` |
+| 3. Avatar menu opens a pane directly | Met. Settings goes straight to /settings/people (no bare /settings step), People current, for admin and for a plain user, 1280 and 390. Note: People is not the first item of the list (Team is); the pane it opens matches what bare /settings did before. |
+| 4. Regression pass, Settings | None. People, Notifications, Clusters, Audit log, Sign-in: no overflow at 1280 or 390, light and dark. |
+| 4. Regression pass, Triggers | None. Page, row Edit (panel opens, URL gets `?trigger=`), Esc closes it and focus returns to the row's Edit button, no overflow at 1280 or 390, light and dark. `docs/design/redesign-2026-12/review-shots/pr48/recheck2-triggers-1280-light.png`, `docs/design/redesign-2026-12/review-shots/pr48/recheck2-triggers-390-dark.png` |
+
+No new findings. Not covered: the Triggers one-time-secret guard (checked in the PR 46 re-check, not repeated here), the e2e specs.
