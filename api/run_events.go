@@ -98,7 +98,9 @@ type RunEvent struct {
 	FinishedAt       *time.Time `json:"finishedAt"`
 	RootCauseNode    string     `json:"rootCauseNode,omitempty"`
 	RootCauseMessage string     `json:"rootCauseMessage,omitempty"`
-	ETASeconds       *int64     `json:"etaSeconds,omitempty"`
+	// Never omitted: a frame that leaves it out would not clear a step that has been approved.
+	AwaitingStep string `json:"awaitingStep"`
+	ETASeconds   *int64 `json:"etaSeconds,omitempty"`
 	// QueueWait ends a dagweave queue wait. The frame that moves a run out of the
 	// queue is the only thing that tells a watching browser the wait is over;
 	// without it the run view would keep counting up next to a step that has
@@ -288,6 +290,7 @@ func (h *RunEvents) newRunEvent(runs store.RunStore, run store.Run) RunEvent {
 		FinishedAt:       run.FinishedAt,
 		RootCauseNode:    run.RootCauseNode,
 		RootCauseMessage: run.RootCauseMessage,
+		AwaitingStep:     run.AwaitingStep,
 		QueueWait:        pastQueueWait(run),
 		private:          (run.LocalOwnerUserID != "" && run.SharedAt == nil) || run.Adopted,
 	}

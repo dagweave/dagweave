@@ -570,6 +570,8 @@ type TopBarProps = {
   // Opens Runs on its Failed filter: the list the badge counted.
   onFailedRunsClick: () => void;
   runsFailedCount: number;
+  runsApprovalCount?: number;
+  onApprovalRunsClick?: () => void;
   // The window the count is over, in the Runs screen's own words.
   runsFailedWindow: string;
   // Opens the ranked cluster picker: first choice, second, third.
@@ -610,6 +612,8 @@ export function TopBar({
   onTriggersClick,
   onFailedRunsClick,
   runsFailedCount,
+  runsApprovalCount = 0,
+  onApprovalRunsClick,
   runsFailedWindow,
   onRankClusters,
   runWhere,
@@ -700,6 +704,20 @@ export function TopBar({
             </a>
           )}
         </span>
+        {runsApprovalCount > 0 && (
+          <a
+            className="tb-approval-pill"
+            href={routePath({ page: "runs", phase: "approval" })}
+            onClick={appLink(() => onApprovalRunsClick?.())}
+            aria-label={runsApprovalCount === 1 ? "1 run needs approval" : runsApprovalCount + " runs need approval"}
+            title="Show the runs that need approval"
+          >
+            <span className="tb-approval-full">{runsApprovalCount > 99 ? "99+" : runsApprovalCount} need approval</span>
+            <span className="tb-approval-compact" aria-hidden="true">
+              {runsApprovalCount > 9 ? "9+" : runsApprovalCount}
+            </span>
+          </a>
+        )}
         <a
           className="tb-tab tb-triggers"
           href={routePath({ page: "triggers" })}

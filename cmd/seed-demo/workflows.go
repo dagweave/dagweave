@@ -27,6 +27,9 @@ type step struct {
 	deps   []string
 }
 
+// suspendStep as a step's script makes it a Suspend template: the run stops there until someone approves it.
+const suspendStep = "<suspend>"
+
 func workflowYAML(name string, params [][2]string, steps []step) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "apiVersion: argoproj.io/v1alpha1\nkind: Workflow\nmetadata:\n  generateName: %s-\nspec:\n  entrypoint: main\n  arguments:\n    parameters:\n", name)
@@ -41,6 +44,10 @@ func workflowYAML(name string, params [][2]string, steps []step) string {
 		}
 	}
 	for _, s := range steps {
+		if s.script == suspendStep {
+			fmt.Fprintf(&b, "    - name: %s\n      suspend: {}\n", s.name)
+			continue
+		}
 		fmt.Fprintf(&b, "    - name: %s\n      container:\n        image: busybox:1.37\n        command: [sh, -c]\n        args:\n          - %q\n", s.name, s.script)
 	}
 	return b.String()
@@ -52,6 +59,16 @@ type demoWorkflow struct {
 }
 
 var faultParam = [2]string{"inject-fault", "none"}
+
+// approvalWorkflow pauses at approve-prod until someone approves it, then deploys. It is kept
+// out of demoWorkflows, whose runs are all waited on until they finish.
+func approvalWorkflow() demoWorkflow {
+	return demoWorkflow{"release-with-approval", workflowYAML("release-with-approval", [][2]string{faultParam}, []step{
+		{"build", noisy(60), nil},
+		{"approve-prod", suspendStep, []string{"build"}},
+		{"deploy", noisy(40) + "; " + fault("deploy: rollout did not become ready"), []string{"approve-prod"}},
+	})}
+}
 
 func demoWorkflows() []demoWorkflow {
 	return []demoWorkflow{

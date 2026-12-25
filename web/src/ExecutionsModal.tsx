@@ -9,6 +9,7 @@ import { ErrorState } from "./ErrorState";
 import {
   excludedNote,
   failureCount,
+  approvalCount,
   keepOrder,
   name as workflowLabel,
   p50Cell,
@@ -186,6 +187,7 @@ const RUN_PHASES: { phase?: string; label: string; title: string }[] = [
   { phase: "failed", label: "Failed", title: "Runs that failed or hit an error." },
   { phase: "running", label: "Running", title: "Runs on a cluster now, started or waiting for their first step." },
   { phase: "queued", label: "Queued", title: "Waiting in Dagweave's queue for a free slot." },
+  { phase: "approval", label: "Needs approval", title: "Runs paused at a step until someone approves them." },
 ];
 
 // --- The global destination: two views over the same window ------------------
@@ -338,6 +340,7 @@ function GlobalExecutions({
     failed: rows.reduce((n, h) => n + failureCount(h), 0),
     running: rows.reduce((n, h) => n + h.running, 0),
     queued: rows.reduce((n, h) => n + h.queued, 0),
+    approval: rows.reduce((n, h) => n + approvalCount(h), 0),
   };
   // The list is cut where the tiles are.
   const listFilter: RunListFilter = {
@@ -812,7 +815,7 @@ function RecentRuns({
       {error != null && <ErrorState title="Runs didn't load" error={error} onRetry={retryList} recoverFocus=".code-header h2" />}
       {shown.length === 0 && !loading && !error && filtered ? (
         <EmptyRuns
-          heading="No runs match"
+          heading={phase === "approval" ? "No runs need approval." : "No runs match"}
           action={
             onClearFilters && (
               <button type="button" onClick={onClearFilters}>
@@ -981,7 +984,8 @@ function GlobalRunRow({
   const causeMsg = causeMessage(run.rootCauseNode, run.rootCauseMessage);
   const cause = [run.rootCauseNode ? `${run.rootCauseNode}: ` : "", causeMsg].join("");
   const queued = run.phase === "QUEUED" || run.phase === "PENDING";
-  const running = run.phase === "RUNNING";
+  const waiting = (run.phase === "RUNNING" || run.phase === "PENDING") && !!run.awaitingStep;
+  const running = run.phase === "RUNNING" && !waiting;
   const canRetry = failed && !run.adopted && !run.archived;
   const source = run.archived ? "Archived" : run.local ? run.local.machine : sourceLabel(run);
   const took = elapsedSpan(run.startedAt, run.finishedAt) ?? "";
@@ -993,8 +997,12 @@ function GlobalRunRow({
         if (!(e.target as HTMLElement).closest("a,button")) onOpen();
       }}
     >
-      <span role="cell" className={`phase-tag phase-tag-${run.phase}`} title={phaseTitle(run.phase)}>
-        {phaseWord(run.phase)}
+      <span
+        role="cell"
+        className={`phase-tag phase-tag-${waiting ? "APPROVAL" : run.phase}`}
+        title={waiting ? "The run is paused at " + run.awaitingStep + " until someone approves it." : phaseTitle(run.phase)}
+      >
+        {waiting ? "Needs approval" : phaseWord(run.phase)}
       </span>
       <span role="cell" className="runs-name">
         <span className="exec-wf" title={label}>
@@ -1019,6 +1027,13 @@ function GlobalRunRow({
               {causeMsg}
             </>
           )
+        ) : waiting ? (
+          <>
+            Waiting for approval at {run.awaitingStep}.{" "}
+            <a href={href} onClick={(e) => openLink(e, onOpen)}>
+              Review
+            </a>
+          </>
         ) : running ? (
           <>
             Running{" "}
@@ -1226,6 +1241,15 @@ function WorkspaceTotals({
         onClick={() => onRuns("running")}
         pressed={phase === "running"}
         title="Show the runs in flight"
+      />
+      {/* The phase tabs are hidden on a phone, so the tile is how the Needs approval list opens there. */}
+      <Stat
+        label="Needs approval"
+        className="exec-stat-approval"
+        value={String(rows.reduce((n, h) => n + approvalCount(h), 0))}
+        onClick={() => onRuns("approval")}
+        pressed={phase === "approval"}
+        title="Show the runs paused until someone approves them"
       />
       <Stat
         label="Workflows ran"
@@ -1919,9 +1943,11 @@ function Stat({
   title,
   onClick,
   pressed,
+  className,
 }: {
   label: string;
   value: string;
+  className?: string;
   title?: string;
   onClick?: () => void;
   pressed?: boolean;
@@ -1939,7 +1965,7 @@ function Stat({
       </div>
     );
   return (
-    <button type="button" className="exec-stat exec-stat-link" title={title} aria-pressed={pressed} onClick={onClick}>
+    <button type="button" className={"exec-stat exec-stat-link" + (className ? " " + className : "")} title={title} aria-pressed={pressed} onClick={onClick}>
       {body}
     </button>
   );

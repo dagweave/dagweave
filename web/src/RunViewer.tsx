@@ -286,6 +286,9 @@ export function RunViewer({
   // What the other actions on a live or failed run last said, and whether this view suspended the run itself.
   const [actionError, setActionError] = useState<string | null>(null);
   const [suspended, setSuspended] = useState(false);
+  const [approving, setApproving] = useState(false);
+  // The step the last approval named, shown in a toast until it is dismissed.
+  const [approved, setApproved] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Confirmation | null>(null);
   // Minted on the click, not per artifact up front: a capability lasts minutes.
   const [viewing, setViewing] = useState<{ key: string; url: string } | null>(null);
@@ -480,6 +483,8 @@ export function RunViewer({
               phase: ev.phase,
               progress: ev.progress ?? prev.progress,
               nodes: ev.nodes ?? prev.nodes,
+              // Sent on every frame and empty once nothing waits, so it replaces.
+              awaitingStep: ev.awaitingStep ?? "",
               startedAt: ev.startedAt ?? prev.startedAt,
               finishedAt: ev.finishedAt ?? prev.finishedAt,
               // The frame that releases a run is what closes its queue wait, and
@@ -564,7 +569,10 @@ export function RunViewer({
   // ---- The page: header, a status strip that never changes height, the steps and the log ----
   const stepNodes = podLogNodes(run?.nodes ?? []);
   const selectedStep = stepId === undefined ? (askedStep ?? failedNodeId ?? null) : stepId;
-  const selectedNodes = selectedStep ? stepNodes.filter((n) => n.id === selectedStep) : stepNodes;
+  const selectedNodes = selectedStep
+    ? stepNodes.filter((n) => n.id === selectedStep)
+    : // A Suspend step runs no pod, so there is no log to ask for.
+      stepNodes.filter((n) => n.type !== "Suspend");
   const selectedNode = selectedStep ? stepNodes.find((n) => n.id === selectedStep) : undefined;
   const id8 = (run?.id ?? runId).slice(0, 8);
   const live = !!run && !TERMINAL.includes(run.phase);
@@ -589,9 +597,58 @@ export function RunViewer({
   const activeTab = RUN_TABS.some((t) => t.id === tab) ? (tab as string) : "logs";
   const tabHref = (id: string) =>
     "/runs/" + encodeURIComponent(runId) + (id === "logs" ? "" : "?tab=" + id) + (id === "logs" && selectedStep ? "?step=" + encodeURIComponent(selectedStep) : "");
+  // A Suspend step holds the run for an approval. The server names it; the nodes say how many.
+  const waiting = !!run?.awaitingStep && (run.phase === "RUNNING" || run.phase === "PENDING");
+  const awaitingSteps = waiting
+    ? (run?.nodes ?? []).filter((n) => n.type === "Suspend" && n.phase === "RUNNING").map((n) => n.name || n.id)
+    : [];
+  const approveName = waiting ? run!.awaitingStep! : "";
+  const approveCount = Math.max(awaitingSteps.length, 1);
+  const approveWhat = approveCount > 1 ? "Approve " + approveCount + " steps" : "Approve " + approveName;
+  const refetchRun = () => {
+    void api
+      .getRun(runId)
+      .then(setRun)
+      .catch(() => undefined);
+  };
+  const approve = async () => {
+    setActionError(null);
+    setApproving(true);
+    const what = approveName;
+    try {
+      await api.resumeRun(runId);
+      setApproved(what);
+      refetchRun();
+      window.setTimeout(refetchRun, 2000);
+    } catch (e) {
+      setActionError(`Couldn't approve the run: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setApproving(false);
+    }
+  };
+  const askApprove = () =>
+    setConfirming({
+      title: approveCount > 1 ? "Approve " + approveCount + " steps?" : "Approve " + approveName + "?",
+      body: "The run goes on past this step and starts the steps after it. This can't be undone. Your name is recorded as the approver.",
+      action: "Approve",
+      dismiss: "Not yet",
+      focusDismiss: true,
+      run: approve,
+    });
+  const askReject = () =>
+    setConfirming({
+      title: "Reject and end this run?",
+      body: "The run ends at once and is marked Failed. You can re-run it afterwards.",
+      action: "Reject",
+      dismiss: "Not yet",
+      focusDismiss: true,
+      run: () => doAction("reject the run", () => api.terminateRun(runId), () => setStopSent(true)),
+    });
   const stripText = !run
     ? ""
-    : run.phase === "QUEUED"
+    : waiting
+      ? "Waiting for approval at " + approveName + (durationLabel ? ", " + durationLabel : "") + "."
+      : run.phase === "QUEUED"
       ? "Queued. It is waiting in Dagweave's queue and has not reached a cluster."
       : run.phase === "PENDING"
         ? "Waiting for the cluster to start the first step."
@@ -613,7 +670,8 @@ export function RunViewer({
   const baseTitle = useRef(typeof document === "undefined" ? "" : document.title);
   useEffect(() => {
     if (!run) return;
-    const what = live ? phaseWord(run.phase) + (durationLabel ? " " + durationLabel : "") : phaseWord(run.phase) + (durationLabel ? " in " + durationLabel : "");
+    const word = waiting ? "Needs approval" : phaseWord(run.phase);
+    const what = live ? word + (durationLabel ? " " + durationLabel : "") : word + (durationLabel ? " in " + durationLabel : "");
     document.title = (run.workflowName ?? "Run") + " · " + what + " · " + run.id.slice(0, 8);
   });
   useEffect(() => {
@@ -654,8 +712,11 @@ export function RunViewer({
           </span>
         </nav>
         {run && (
-          <span className={`phase-badge phase-${run.phase}`} title={phaseTitle(run.phase)}>
-            {phaseWord(run.phase)}
+          <span
+            className={waiting ? "phase-badge phase-APPROVAL" : `phase-badge phase-${run.phase}`}
+            title={waiting ? "The run is paused at " + approveName + " until someone approves it." : phaseTitle(run.phase)}
+          >
+            {waiting ? "Needs approval" : phaseWord(run.phase)}
           </span>
         )}
             {run?.source === "test" && (
@@ -715,8 +776,8 @@ export function RunViewer({
                 >
                   {suspended ? "Suspended" : "Suspend run"}
                 </button>
-                {/* Argo does not report a workflow-level suspend, so Resume appears for a suspend step that is waiting or a suspend made here. */}
-                {(suspended || (run.nodes ?? []).some((n) => n.type === "Suspend" && n.phase === "RUNNING")) && (
+                {/* Argo does not report a workflow-level suspend, so Resume appears for a suspend made here. A waiting Suspend step is approved from the strip. */}
+                {(suspended && !waiting) && (
                   <button
                     onClick={() =>
                       doAction("resume the run", () => api.resumeRun(runId), () => setSuspended(false))
@@ -802,6 +863,14 @@ export function RunViewer({
           }}
         />
       )}
+      {approved !== null && (
+        <div className="rp-run-toast" role="status">
+          Approved {approved}. The run is going on.
+          <button type="button" className="rp-btn" onClick={() => setApproved(null)} aria-label="Dismiss">
+            Dismiss
+          </button>
+        </div>
+      )}
       {startedRun && (
         <div className="rp-run-toast" role="status">
           Started a new run.{" "}
@@ -830,8 +899,26 @@ export function RunViewer({
           </p>
         )}
         {error && run && <p className="modal-error">{error}</p>}
-      <div className="rp-strip" data-phase={run?.phase}>
+      <div className="rp-strip" data-phase={run?.phase} data-waiting={waiting ? "" : undefined}>
         <span className="rp-strip-text" id="rp-strip-text">{stripText}</span>
+        {waiting && (
+          <span className="rp-strip-actions">
+            <button className="rp-btn rp-primary" onClick={askApprove} disabled={approving} aria-label={approving ? undefined : approveWhat}>
+              {approving ? (
+                "Approving…"
+              ) : approveCount > 1 ? (
+                approveWhat
+              ) : (
+                <>
+                  Approve <span className="rp-approve-step">{approveName}</span>
+                </>
+              )}
+            </button>
+            <button className="rp-btn" onClick={askReject} disabled={approving}>
+              Reject
+            </button>
+          </span>
+        )}
         {failed && (
           <span className="rp-strip-actions">
             <button
@@ -840,6 +927,7 @@ export function RunViewer({
                 if (failedNodeId) setStepId(failedNodeId);
                 onRoute?.({ step: failedNodeId, tab: "logs" });
                 setJumpTick((t) => t + 1);
+                document.querySelector(".rp-pane")?.scrollIntoView({ block: "nearest" });
               }}
             >
               Jump to first error
@@ -857,9 +945,6 @@ export function RunViewer({
           </span>
         )}
       </div>
-      <p className="rp-desktop-note" role="note">
-        The run page is a desktop screen. Open it on a screen 1024 pixels wide or more to read the steps and logs comfortably.
-      </p>
       {!run && !error && (
         <div className="rp-loading" role="status" aria-busy="true">
           <span className="rp-sr">Loading run…</span>
@@ -923,6 +1008,11 @@ export function RunViewer({
             {activeTab === "logs" && (
               stepNodes.length === 0 ? (
                 <p className="rp-empty">There is no log yet because no step has started.</p>
+              ) : selectedNode?.type === "Suspend" ? (
+                <div className="rp-empty">
+                  <p>This step has no log. It pauses the run until someone approves it.</p>
+                  {selectedNode.message && <p>Message from the workflow: {selectedNode.message}</p>}
+                </div>
               ) : run.local && selectedNode ? (
                 <LocalRunLogs runId={run.id} nodeId={selectedNode.id} local={run.local} />
               ) : (
@@ -948,6 +1038,11 @@ export function RunViewer({
               <span className="run-mono">{run.id}</span>
               {run.progress ? ` · ${run.progress}` : ""}
             </p>
+            {(run.approvals ?? []).map((a, i) => (
+              <p key={i} className="modal-hint run-approved">
+                Approved by {a.by}, {fmtAt(a.at)}
+              </p>
+            ))}
             {run.startedAt && (
               <p className="modal-hint run-times">
                 Started {fmtAt(run.startedAt)}
@@ -2283,7 +2378,7 @@ function RunStepRow({
         {/* Shape says the phase, colour sharpens it, and the word still reads aloud. */}
         <span className={`phase-mark phase-mark-${node.phase}`}>
           <span aria-hidden="true">{PHASE_MARK[node.phase]}</span>
-          <span className="sr-only">{phaseWord(node.phase)}</span>
+          <span className="sr-only">{node.type === "Suspend" && node.phase === "RUNNING" ? "Waiting for approval" : phaseWord(node.phase)}</span>
         </span>
         <span className="rtl-name">{name}</span>
         <span className="rtl-track">

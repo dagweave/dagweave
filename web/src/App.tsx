@@ -163,7 +163,7 @@ import {
 } from "./runOverlay";
 import { ExecutionsModal, RUNS_WINDOW_DAYS, windowLabel } from "./ExecutionsModal";
 import { ErrorState } from "./ErrorState";
-import { failureCount } from "./workflowHealth";
+import { approvalCount, failureCount } from "./workflowHealth";
 import { TriggersPage, backGuard } from "./TriggersPage";
 import { AnalysisPage } from "./AnalysisPage";
 import { ResourcesModal } from "./ResourcesModal";
@@ -2616,6 +2616,11 @@ export function FlowEditor({
     [runsHealth],
   );
 
+  const runsApprovalCount = useMemo(
+    () => (runsHealth?.workflows ?? []).reduce((n, h) => n + approvalCount(h), 0),
+    [runsHealth],
+  );
+
   // The picker's order if it has one, else the ranking this team ran with last.
   const runRanking = useCallback(async (): Promise<RunClusterTarget[] | null> => {
     if (clusterRanking) return clusterRanking;
@@ -3321,6 +3326,8 @@ export function FlowEditor({
         onTriggersClick={() => navigate({ page: "triggers" })}
         onFailedRunsClick={() => navigate({ page: "runs", phase: "failed" })}
         runsFailedCount={runsFailedCount}
+        runsApprovalCount={runsApprovalCount}
+        onApprovalRunsClick={() => navigate({ page: "runs", phase: "approval" })}
         runsFailedWindow={windowLabel(RUNS_WINDOW_DAYS)}
         onRankClusters={() => setShowClusterRank(true)}
         runWhere={runWhere}

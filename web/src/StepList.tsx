@@ -111,7 +111,7 @@ export function StepList({ nodes, selectedId, onSelect, onRetry }: Props) {
                   <>
                     <span className={"rp-dot phase-" + n.phase} aria-hidden="true" />
                     <span className="rp-step-name">{label ?? name}</span>
-                    <span className="rp-step-phase">{phaseWord(n.phase)}</span>
+                    <span className="rp-step-phase">{n.type === "Suspend" && n.phase === "RUNNING" ? "Waiting for approval" : phaseWord(n.phase)}</span>
                     {took && <span className="rp-step-took">{took}</span>}
                   </>,
                 )}

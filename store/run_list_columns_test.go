@@ -51,6 +51,7 @@ func runRunListColumns(t *testing.T, s RunStore) {
 		Resources:        json.RawMessage(`{"n1":{"requests":{"cpu":"500m"}}}`),
 		RootCauseNode:    "extract",
 		RootCauseMessage: "exit code 1",
+		AwaitingStep:     "approve-prod",
 		Params:           json.RawMessage(`{"shards":"64"}`),
 		InputArtifacts:   json.RawMessage(`{"rows.csv":"a,b\n1,2\n"}`),
 		UploadArtifacts:  json.RawMessage(`{"fixture.png":"iVBORw0KGgo="}`),

@@ -102,6 +102,41 @@
   font-weight: 600;
   line-height: 1;
 }
+/* Runs paused for an approval: amber text on a tint of itself, warn-text being the readable amber. */
+a.tb-approval-pill {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  margin-left: var(--sp-2);
+  padding: 0 var(--sp-3);
+  min-height: 22px;
+  border-radius: 11px;
+  color: var(--warn-text);
+  background: color-mix(in srgb, var(--warn-text) 12%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--warn-text) 45%, transparent);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.tb-approval-compact {
+  display: none;
+}
+@media (max-width: 640px) {
+  .tb-approval-full {
+    display: none;
+  }
+  .tb-approval-compact {
+    display: inline;
+  }
+  a.tb-approval-pill {
+    margin-left: 2px;
+    padding: 0 6px;
+    min-width: 22px;
+    justify-content: center;
+  }
+}
 /* The badge is its own link, opening the failed runs, drawn where it always sat: inside Runs. */
 .tb-runs-group {
   position: relative;
@@ -3904,6 +3939,19 @@ a.tb-runs-badge {
 .phase-tag-PENDING::before {
   background: var(--warn);
 }
+.phase-tag-APPROVAL {
+  color: var(--warn-text);
+}
+/* A pause sign drawn as two bars, so no glyph is read out. */
+.phase-tag-APPROVAL::before {
+  width: 6px;
+  height: 9px;
+  border-radius: 0;
+  background: none;
+  border-left: 2px solid var(--warn-text);
+  border-right: 2px solid var(--warn-text);
+  box-sizing: border-box;
+}
 .phase-tag-FAILED::before,
 .phase-tag-ERROR::before,
 .phase-tag-DENIED::before,
@@ -4895,6 +4943,9 @@ button.exec-stat-link[aria-pressed="true"] .exec-stat-label {
   align-items: center;
 }
 
+button.exec-stat-approval {
+  display: none;
+}
 .exec-filters {
   margin-left: var(--sp-2);
   padding-left: var(--sp-4);
@@ -9857,6 +9908,9 @@ button.workspace-meta {
   .exec-fullscreen .exec-tabs {
     display: none;
   }
+  .exec-stats button.exec-stat-approval {
+    display: flex;
+  }
   .exec-tabs {
     flex-wrap: wrap;
   }
@@ -10510,6 +10564,18 @@ button[aria-disabled="true"] {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.rp-approve-step {
+  display: inline-block;
+  vertical-align: bottom;
+  margin-left: 0.3em;
+}
+.rp-strip[data-waiting] {
+  background: color-mix(in srgb, var(--warn-text) 10%, var(--surface));
+}
+.phase-badge.phase-APPROVAL {
+  color: var(--warn-text);
+  border-color: color-mix(in srgb, var(--warn-text) 45%, transparent);
+}
 .rp-strip-actions {
   display: flex;
   gap: var(--sp-3);
@@ -10548,13 +10614,6 @@ button[aria-disabled="true"] {
 .rp-load-error h2 {
   margin: 0;
   font-size: 16px;
-}
-.rp-desktop-note {
-  display: none;
-  margin: 0;
-  padding: var(--sp-3) var(--sp-5);
-  background: #fff7e0;
-  color: #5c4500;
 }
 .ansi-bold { font-weight: 700; }
 .ansi-fg-30 { color: #8a93a4; }
@@ -11024,9 +11083,35 @@ button[aria-disabled="true"] {
   margin: 0;
   font-size: var(--fs-sm);
 }
+/* Narrow screens: the whole page scrolls as one column, so the log pane keeps a readable height. */
 @media (max-width: 800px) {
+  .rp {
+    overflow-y: auto;
+  }
+  .rp > * {
+    flex-shrink: 0;
+  }
   .rp-body {
-    grid-template-columns: minmax(0, 1fr);
+    display: block;
+    flex: none;
+  }
+  .rp-steps {
+    max-height: 30vh;
+    overflow-y: auto;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .rp-main {
+    min-height: auto;
+  }
+  .rp-log {
+    flex: none;
+  }
+  .rp-pane {
+    flex: none;
+    height: 60vh;
+    height: 60dvh;
+    min-height: 320px;
   }
 }
 /* On a phone the header's actions wrap under the title instead of running off the right edge. */
@@ -11045,10 +11130,54 @@ button[aria-disabled="true"] {
     margin-left: 0;
     width: 100%;
   }
+  .rp-strip {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--sp-3);
+    height: auto;
+    min-height: 40px;
+    padding: var(--sp-3) var(--sp-4);
+  }
+  .rp-strip-text {
+    flex: none;
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .rp-strip-actions {
+    flex-wrap: wrap;
+  }
+  .rp-strip-actions .rp-btn {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+  }
+  .rp-tools-row + .rp-tools-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .rp-tools-row + .rp-tools-row > * {
+    flex: none;
+  }
+  .rp-keys-btn {
+    display: none;
+  }
+  .rp-approve-step {
+    max-width: 24ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rp-run-toast {
+    left: 12px;
+    right: 12px;
+    transform: none;
+    flex-wrap: wrap;
+  }
 }
 
 @media (max-width: 1023px) {
-  .rp-desktop-note { display: block; }
   .rp-tools-row { flex-wrap: wrap; row-gap: 6px; }
   .rp-search { min-width: 0; flex: 1 1 100%; width: auto; }
   .rp-spacer { display: none; }

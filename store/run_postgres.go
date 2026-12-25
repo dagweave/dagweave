@@ -31,14 +31,14 @@ func (p *Postgres) CreateRun(r Run) (string, error) {
 		`INSERT INTO runs (`+runColumns+`)
 		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,
 		         $20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,
-		         COALESCE(NULLIF($35, ''), `+localOwnerOf("$3")+`), $36, $37, $38, $39, $40, $41, $42, $43, $44)`,
+		         COALESCE(NULLIF($35, ''), `+localOwnerOf("$3")+`), $36, $37, $38, $39, $40, $41, $42, $43, $44, $45)`,
 		r.ID, r.OwnerID, r.ConnectorID, r.WorkflowID, r.TriggerID, r.CommandID,
 		r.ArgoNamespace, r.ArgoName, r.ArgoUID, r.ArgoInstanceID, r.Phase, r.Message,
 		r.Progress, r.Nodes, r.Artifacts, r.Logs, r.StartedAt, r.FinishedAt, r.CreatedAt,
 		r.Source, r.ActorID, r.Resources, r.RootCauseNode, r.RootCauseMessage, r.Params, r.Test,
 		r.Manifest, r.Adopted, r.IRHash, r.TeamIDs, r.DispatchedAt, r.Placement,
 		r.InputArtifacts, r.UploadArtifacts, r.LocalOwnerUserID, r.SharedAt, r.TraceID,
-		r.TriggeredBy, r.Annotations, r.Outputs, r.GitSource, r.Archived, r.ParentRunID, r.StartFingerprint)
+		r.TriggeredBy, r.Annotations, r.Outputs, r.GitSource, r.Archived, r.ParentRunID, r.StartFingerprint, r.AwaitingStep)
 	if err != nil {
 		return "", err
 	}
@@ -59,7 +59,8 @@ func sqlPhaseFilter(param string) string {
 	return `(` + param + ` = ''
 	 OR (lower(` + param + `) = 'failed' AND upper(phase) IN ('FAILED', 'ERROR'))
 	 OR (lower(` + param + `) = 'running' AND upper(phase) IN ('RUNNING', 'PENDING'))
-	 OR (lower(` + param + `) NOT IN ('failed', 'running') AND upper(phase) = upper(` + param + `)))`
+	 OR (lower(` + param + `) = 'approval' AND awaiting_step <> '')
+	 OR (lower(` + param + `) NOT IN ('failed', 'running', 'approval') AND upper(phase) = upper(` + param + `)))`
 }
 
 // sqlRunFilter is RunFilter.matches over a runs row, for its three parameters.
@@ -459,7 +460,8 @@ func (p *Postgres) WorkflowsHealth(ownerID string, since, mid time.Time) ([]Work
 		        count(*) FILTER (WHERE created_at >= $3 AND upper(phase) IN ('FAILED','ERROR')),
 		        count(*) FILTER (WHERE created_at <  $3 AND upper(phase) IN ('SUCCEEDED','FAILED','ERROR')),
 		        count(*) FILTER (WHERE created_at <  $3 AND upper(phase) IN ('FAILED','ERROR')),
-		        max(created_at) FILTER (WHERE upper(phase) <> 'QUEUED')
+		        max(created_at) FILTER (WHERE upper(phase) <> 'QUEUED'),
+		        count(*) FILTER (WHERE awaiting_step <> '')
 		 FROM runs
 		 WHERE owner_id = $1 AND created_at >= $2 AND NOT test AND NOT adopted
 		   AND (local_owner_user_id = '' OR shared_at IS NOT NULL)
@@ -477,7 +479,7 @@ func (p *Postgres) WorkflowsHealth(ownerID string, since, mid time.Time) ([]Work
 		if err := rows.Scan(&h.WorkflowID, &h.Total, &h.Succeeded, &h.Failed, &h.Errored,
 			&h.Running, &h.Queued, &h.RuntimeSamples, &h.RuntimeP50Sec, &h.RuntimeP95Sec,
 			&h.FailedRuntimeP50Sec, &h.FailedRuntimeSamples,
-			&h.RecentTerminal, &h.RecentFailed, &h.PriorTerminal, &h.PriorFailed, &last); err != nil {
+			&h.RecentTerminal, &h.RecentFailed, &h.PriorTerminal, &h.PriorFailed, &last, &h.NeedsApproval); err != nil {
 			return nil, err
 		}
 		h.LastRunAt = last
@@ -925,6 +927,14 @@ func (p *Postgres) patchRun(u RunStatusUpdate) (Run, error) {
 			}
 			r.RootCauseNode, r.RootCauseMessage = node, msg
 		}
+	}
+	// The steps the run is paused at follow from the merged nodes and phase, so they are set after the merge.
+	if awaiting := awaitingFromNodes(r.Phase, r.Nodes); awaiting != r.AwaitingStep {
+		if _, err := p.pool.Exec(context.Background(),
+			`UPDATE runs SET awaiting_step = $2 WHERE id = $1`, r.ID, awaiting); err != nil {
+			return Run{}, err
+		}
+		r.AwaitingStep = awaiting
 	}
 	// Transient: true only on the first terminal-failure transition (see Run.JustFailed).
 	r.JustFailed = isTerminalFailure(r.Phase) && !isTerminalFailure(prevPhase)

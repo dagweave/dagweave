@@ -81,6 +81,7 @@ var shipped = map[string]string{
 	"0105_an_instance_admin_sets_up_oidc_in_the_app.sql":               "48ba7e139899d87a15e4473371c4e4882dfd7658ac9f6e0fb95048578fb7eece",
 	"0106_a_queued_run_remembers_the_workflow_it_was_started_with.sql": "67627f639bedf3e246736ae38cce4bf30335c33dbdc5edb7dc4f479c5d6699e0",
 	"0107_a_workflow_remembers_when_it_was_last_written.sql":           "0ff2c3e6caa35261c4704818eae34aa2ae3bc7600eee1b5d8a0640b58049970d",
+	"0108_a_run_knows_which_step_waits_for_approval.sql":               "99874744a179a6782e7bae1db6c3775b4d280b2dbdb00fcca413583ac91a4806",
 }
 
 // The runtime check in Migrate is the backstop for the same mistake, but it only fires on a boot against a database that already recorded the old hash, which is nobody's laptop.

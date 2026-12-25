@@ -241,13 +241,10 @@ test("the status line follows the log: a cleared search, a minimap jump, errors 
   await expect(status).not.toContainText("Errors only");
 });
 
-test("below 1024px the run page says it is a desktop screen and the toolbar does not overlap", async ({ page }) => {
+test("on a phone the run page has no desktop note and the toolbar does not overlap", async ({ page }) => {
   await mock(page, { phase: "FAILED" });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/runs/" + RUN_ID + "?step=pod-2");
-  const note = page.locator(".rp-desktop-note");
-  await expect(note).toBeVisible();
-  await expect(note).toContainText("desktop screen");
   await expect(pane(page).locator(".rp-line").first()).toBeVisible();
   const boxes = await page
     .locator(".rp-tools .rp-btn, .rp-tools .rp-search, .rp-tools label")
@@ -265,8 +262,7 @@ test("below 1024px the run page says it is a desktop screen and the toolbar does
       const overlap = Math.min(a.r, b.r) - Math.max(a.l, b.l) > 2 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 2;
       expect(overlap, "toolbar controls " + i + " and " + j + " overlap").toBe(false);
     }
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(note).toBeHidden();
+  await expect(page.locator(".rp-desktop-note")).toHaveCount(0);
 });
 
 test("the group holding the step being read can be shut and opened", async ({ page }) => {
