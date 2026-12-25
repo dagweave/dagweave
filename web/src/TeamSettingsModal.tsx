@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, type LogUsage } from "./api";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { LogStorageCard } from "./LogStorageCard";
@@ -164,6 +164,8 @@ export function TeamSettingsModal({ onSections, onSwitched, pane }: Props) {
   const [ssoError, setSsoError] = useState<string | null>(null);
   // The provider the next save names. Seeded from the connection, or the server's only provider.
   const [ssoProvider, setSsoProvider] = useState("");
+  const ssoRef = useRef(sso);
+  ssoRef.current = sso;
   const ssoProviders = sso?.providers ?? [];
   const ssoProviderId = ssoProvider || ssoProviders[0]?.id || "google";
   // SAML and a GitHub org run the same four steps as OIDC: their groups also arrive with the sign-in.
@@ -1028,10 +1030,12 @@ export function TeamSettingsModal({ onSections, onSwitched, pane }: Props) {
     if (!selectedTeam) return;
     try {
       const got = await api.getTeamSSO(selectedTeam.id);
+      // A load that lands after the user typed (a slow answer, or the window regaining focus) keeps what they typed.
+      const was = ssoRef.current;
       setSso(got);
       setSsoProvider(got.domain ? got.provider ?? "google" : "");
-      setSsoDomain(got.domain);
-      setSsoSubject(got.adminSubject);
+      setSsoDomain((typed) => (typed === (was?.domain ?? "") ? got.domain : typed));
+      setSsoSubject((typed) => (typed === (was?.adminSubject ?? "") ? got.adminSubject : typed));
       setSsoError(null);
     } catch (e) {
       setSsoError(e instanceof Error ? e.message : String(e));

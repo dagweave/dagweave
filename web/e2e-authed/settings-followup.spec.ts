@@ -118,6 +118,27 @@ test("typed and unsaved input on Sign-in, Security, API tokens and Organisation 
   }
 });
 
+// A load that lands after the user has typed must not wipe what they typed. The route holds the answer back
+// until after the fill, which is what a slow server or a window refocus does.
+test("a Sign-in load that lands after typing does not wipe the typed domain", async ({ context, page }) => {
+  await asNewOwner(context, page, "Late Load Co");
+  await openTeamPane(page, "People");
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/api\/teams\/[^/]+\/sso$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await list(page).getByRole("link", { name: "Sign-in", exact: true }).click();
+  const field = page.getByLabel(/Workspace domain|Email domain|GitHub organisation/);
+  await field.fill("typed.example");
+  release();
+  await page.waitForResponse(/\/api\/teams\/[^/]+\/sso$/);
+  await expect(field).toHaveValue("typed.example");
+  await list(page).getByRole("link", { name: "Notifications", exact: true }).click();
+  await expect(leaveAsk(page)).toBeVisible();
+});
+
 test("the notification rate line stops talking about failed runs once that alert is off", async ({ context, page }) => {
   await asNewOwner(context, page, "Notify Rate Co");
   await page.goto("/settings/notifications");
