@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { apiFetch, call, freshEmail, waitForLink, PASSWORD, signUp, tokenFrom } from "./verify";
+import { apiFetch, call, freshEmail, openVerifyLink, waitForLink, PASSWORD, signUp, tokenFrom } from "./verify";
 import { totp } from "../e2e-authed/totp";
 
 // The banner is the only thing on screen that tells a support person they are not
@@ -26,7 +26,7 @@ test("a superadmin acting as somebody else is told so, and can stop", async ({
   // to hold a session long enough to read an id.
   const target = freshEmail("actedupon");
   await signUp(context.request, target);
-  await page.goto(`/verify?token=${encodeURIComponent(tokenFrom(await waitForLink(target)))}`);
+  await openVerifyLink(page, tokenFrom(await waitForLink(target)));
   await expect(page.locator("body")).not.toContainText(/invalid|expired/i, { timeout: 20_000 });
   await call(context.request, "post", "/api/auth/login", { email: target, password: PASSWORD });
   const targetUserId = (await call<{ id: string }>(context.request, "get", "/api/auth/me")).id;
@@ -44,7 +44,7 @@ test("a superadmin acting as somebody else is told so, and can stop", async ({
   // a bare 404 that looks exactly like a route that was never mounted.
   const verifyLink = await waitForLink(SUPERADMIN);
   expect(verifyLink, "no verification link reached the mailer for the admin").toContain("token=");
-  await page.goto(`/verify?token=${encodeURIComponent(tokenFrom(verifyLink))}`);
+  await openVerifyLink(page, tokenFrom(verifyLink));
   await expect(page.locator("body")).not.toContainText(/invalid|expired/i, { timeout: 20_000 });
 
   await call(context.request, "post", "/api/auth/login", { email: SUPERADMIN, password: PASSWORD });

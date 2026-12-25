@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext } from "@playwright/test";
+import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { derivePortBase } from "../playwright.config";
@@ -100,6 +100,19 @@ export async function waitForLink(email: string, timeoutMs = 15_000): Promise<st
     }
     await new Promise((r) => setTimeout(r, 200));
   }
+}
+
+// Opens a verification link and returns once the page's POST /api/auth/verify has
+// been answered. The page renders before that request finishes, so "the page shows
+// no error" holds at once and says nothing about the account: a login sent right
+// after it can beat the verify to the server and get a 401 for an unverified address.
+export async function openVerifyLink(page: Page, token: string): Promise<void> {
+  const answered = page.waitForResponse(
+    (r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/auth/verify",
+  );
+  await page.goto(`/verify?token=${encodeURIComponent(token)}`);
+  const res = await answered;
+  expect(res.status(), `POST /api/auth/verify: ${await res.text()}`).toBeLessThan(300);
 }
 
 export function tokenFrom(link: string): string {

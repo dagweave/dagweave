@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { apiFetch, freshEmail, waitForLink, PASSWORD, signUp, tokenFrom } from "./verify";
+import { apiFetch, freshEmail, openVerifyLink, waitForLink, PASSWORD, signUp, tokenFrom } from "./verify";
 
 // The first page a new user ever lands on.
 //
@@ -31,7 +31,7 @@ test("a new account is verified by the link it was sent, and can then log in", a
   const token = tokenFrom(link);
   expect(token, "the link carries token= with nothing after it").not.toBe("");
 
-  await page.goto(`/verify?token=${encodeURIComponent(token)}`);
+  await openVerifyLink(page, token);
 
   // What the page says is the whole product here: a user who cannot tell
   // whether it worked will just try again.

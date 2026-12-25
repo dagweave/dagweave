@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { freshEmail, signUp, tokenFrom, waitForLink } from "./verify";
+import { freshEmail, openVerifyLink, signUp, tokenFrom, waitForLink } from "./verify";
 
 // F04 and F17 on a server that has email verification on, which is the only place an
 // unverified address can be seen: the resend link on the sign-in card exists only
@@ -52,7 +52,7 @@ for (const vp of VIEWPORTS) {
     await signUp(context.request, email);
     const token = tokenFrom(await waitForLink(email));
     // The link signs the new account in; the server then has a real editor session.
-    await page.goto(`/verify?token=${encodeURIComponent(token)}`);
+    await openVerifyLink(page, token);
     await expect(page.locator("body")).not.toContainText(/expired or was already used/i, { timeout: 30_000 });
 
     // The server cannot hand out an unverified session (login refuses one), so the one
