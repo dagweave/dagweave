@@ -1036,3 +1036,51 @@ Reviewer: the same independent reviewer. Build: PR 48 at 4b7a8cba (rebased past 
 | 4. Regression pass, Triggers | None. Page, row Edit (panel opens, URL gets `?trigger=`), Esc closes it and focus returns to the row's Edit button, no overflow at 1280 or 390, light and dark. `docs/design/redesign-2026-12/review-shots/pr48/recheck2-triggers-1280-light.png`, `docs/design/redesign-2026-12/review-shots/pr48/recheck2-triggers-390-dark.png` |
 
 No new findings. Not covered: the Triggers one-time-secret guard (checked in the PR 46 re-check, not repeated here), the e2e specs.
+
+## Review of L8 brief
+
+Reviewer: the same independent reviewer. Document review of l8-first-run.md at c0e8233c. No app run. Code facts were read on origin/main (41a0d033) and checked against my earlier PR 46 and PR 48 runs. Brief sections are cited as "brief 4F" and so on.
+
+**Verdict: edits needed, small.** The plan is sound and the two calls below stand. Three edits (M1 to M3) decide what the builder builds or whether a test can fail. Fix those and it is ready to build. The should-fix items can ride along.
+
+### The two calls (labelled the coordinator's)
+
+| Call | Result |
+|---|---|
+| 1. Delete the tour and the checklist instead of storing dismissal (brief 2, 5) | Agree. The cause in brief 1 is right: `finishOnboarding` is the only writer of the key (App.tsx 2384 to 2396), and the auto-show reads it on every editor mount. An empty state ends when the first workflow exists, so it needs no dismissal. Two conditions: M3 (the Library entry) and S1 (the docs target must exist before Help points at it). |
+| 2. Builder checks first whether seeded examples show in a fresh account's list (brief 2, "Step 0") | Agree with the check, but the code already answers it, so settle it in the brief and drop Step 0. `listWorkflows` returns `Store.List(ownerID)`, which keeps only rows whose owner equals the caller (store.go 496 to 501). The bundled examples come from the separate `listExamples`. `Seed` has no caller outside tests. So a fresh auth-on account gets `[]`. Auth off resolves every request to GlobalOwner and still lists only what was saved. The "no workflow the user owns" test and the "field the list already carries" are not needed: `workflows.length === 0` after a successful answer is the test. The real gap is M1. |
+
+### Must fix
+
+| # | Edit to the brief | Evidence | Brief |
+|---|---|---|---|
+| M1 | Replace Step 0 with the fact above, and say what "empty" is built on. State the predicate as "the first GET /api/workflows answered with an empty array". Say the "loaded" signal is new work in App.tsx, not conditional: WorkflowsPage today shows its empty state on `workflows.length === 0`, and App starts with `[]` (the fetch is at App.tsx ~886). So a slow list flashes "Build your first workflow" at a user who has twelve workflows. Also: today `unread` is only honoured when the list is empty, so a failed refetch after a successful one must not blank the page. Say which wins. | WorkflowsPage.tsx 488 to 496 on origin/main; App.tsx 886 to 892 | 2, 4B, AC 5 and 6 |
+| M2 | Make the wait in steps 7 and 8 testable, and say how "changes to online" is detected. The pane loads connectors when it opens. The brief never says it polls, how often, or that it stops on leave. Without that the status line cannot appear by itself and the user presses Run again, which is S7. Add: poll while the intent is held, with an interval; stop on leave and on online. AC 10 then flips the mock and waits for the status. Add one manual check to the PR text: a real cluster connects and the line appears. AC 10 and 11 fake the flip, so they cannot catch a real wait that never ends. Also say that at a loopback origin the pane shows a red notice, no Copy command and the "Run on this machine" recipe (seen on PR 48). So step 6's "helm command after Add cluster" is true only at a public origin. Name that the e2e and any local trial hit the loopback path. | PR 48 re-checks; brief 3 step 6, 4D, 9 | 3, 4F, 8 |
+| M3 | Define what "Back to" returns to for a picked example that is not saved. Step 5 says "/workflows/:id after save, or the editor at '/' before" and leaves it open. A first-time user presses Run on an unsaved example. Run sends them to /settings/clusters. "The route they left" is then "/" and the draft must still be there. State: the draft survives the trip and "Back to" shows the same graph with Run enabled. Name the button for an unsaved draft ("Back to Workflows" is wrong there: the brief says that only for no workflow open). Add this as AC 10's variant. It is the path the whole lane measures. | brief 3 steps 5 to 8, 4F | 3, 4F, AC 10 |
+
+### Should fix, not blocking
+
+| # | Edit | Why | Brief |
+|---|---|---|---|
+| S1 | Say the docs site is live and the sentence on it matches, or hold the link. "Help" and the sign-in link both go to https://docs.dagweave.com/ . A dead target on the first screen is worse than no link. One line: builder confirms the URL answers before merge. | New dependency outside the repo. | 2, 4A, AC 12 |
+| S2 | Specify the Library dialog as the first-run entry: loading, empty, and examples-failed states, and what it looks like at 390. Today it is a rare tool. After L8 it is the first thing 100 percent of new users open, and the brief says only "unchanged dialog". Add AC: examples request fails, the dialog shows its error and "Start from scratch" still works. | A missing state on the main path. | 3 step 4, 4B, 7 |
+| S3 | State the 390 outcome plainly. At 390 the editor is the "needs a bigger screen" notice (App.tsx ~3392). So "Start from an example" then Library then pick leads into a screen where nothing can be run. The brief lists this under widths but leaves two buttons that dead-end. Pick one: at 390 show only "Import YAML" and a one-line note, or keep the three and accept the dead end on purpose and say so. Add a width row for the Clusters pane and the connected line at 390 (brief 7 says "wrap", no AC covers it). AC 11 is 1280 and 1440 only, so say that the full path is not a 390 path. | Honest scope. | 4B, 7, AC 13 |
+| S4 | AC 4 contradicts itself. "No onboarded key before or after" cannot hold when the same check seeds the legacy key. Reword: the app writes no `onboarded` key, and a seeded legacy key changes nothing on screen. Test the guard both ways, as written. | Untestable as worded. | 8 AC 4 |
+| S5 | AC 10 stops at "Run is enabled", but brief 6 promises focus lands on the editor's Run button after Enter. Add it to the AC or drop the promise. Also AC 10 should check "Back to" is not stopped by the pane's leave guard right after Add cluster and copy. Check the guard against the new button on the build run. | Spec line without a test. | 6, AC 10 |
+| S6 | Step 2 hides a stop. With e-mail verification on, "Check your email" is the end of the session for a first-time user until they open their inbox. The brief marks it unchanged and measures first green run. Say that the path is measured from the first signed-in screen, and that the e-mail wait is out of scope (add to brief 9). Same for the invite path. | Honest measure. | 3 step 2, 9 |
+| S7 | AC 3 says the header "New workflow" is the only element with the primary class. State the scope as "inside the Workflows page body and header", not the whole document, or a global header element will fail it. AC 12 should say the item is a link or menuitem with the docs URL and that the popup opens, not that it "opens a new tab" by prose. | Flaky as worded. | AC 3, AC 12 |
+| S8 | AC 8 asserts nothing overlays the canvas centre using `elementFromPoint`. Before an example is picked the empty-canvas card sits at the centre by design. Say the check runs after the pick. | Order of steps. | AC 8 |
+| S9 | Section 4G ("verify only") and 4H ("L8 adds nothing") depend on L1 and on the Logs button on a step existing. AC 11 needs it. Say L8 does not wait for L1 and AC 11 uses the log reader that is on main. | Dependency. | header, 4H, AC 11 |
+
+### Answers to the four questions
+
+| Question | Answer |
+|---|---|
+| Does the path work for a real first-time user? | Up to Run: yes. Through the connect wait: only at a public origin, and the wait itself is unproven (M2). A local trial hits the loopback notice, which the brief admits in 9. M3 is the unsaved-example trip. |
+| Missing states, copy, focus, 390? | States: loaded signal (M1), Library states (S2), unsaved draft (M3). Copy: fine. Focus: Run after Back (S5). 390: dead end (S3). |
+| Are the 15 checks testable? | 12 are as written. AC 4 (S4), AC 10 (M2, M3, S5) and AC 8 (S8) need edits. AC 3 and 12 need scope (S7). AC 11 is real only with the mock flip, so it needs the manual check in M2. |
+| Scope? | In scope and right: deleting the tour, checklist and key. Out of scope and needed: polling (M2) belongs in L8, not in L5, because without it the connected line cannot exist. Everything else in brief 9 is correctly out. |
+
+### Not covered
+
+I did not run the app. Whether the Settings "Back to" link from #48 can carry the status line was not checked against a build. The docs site was not fetched.
