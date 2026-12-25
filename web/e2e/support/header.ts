@@ -33,7 +33,8 @@ export async function openHeaderItem(page: Page, label: string, opts?: { timeout
     await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Settings", exact: true }).click(opts);
     // The pane Settings opens on is already current, and its own content may sit over the list.
     const link = page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: pane, exact: true });
-    if ((await link.getAttribute("aria-current")) !== "page") await link.click(opts);
+    if ((await link.getAttribute("aria-current")) === "page") await link.dispatchEvent("click");
+    else await link.click(opts);
     return;
   }
   const [button, item] = NEW_MENU.has(label)
