@@ -1084,3 +1084,51 @@ Reviewer: the same independent reviewer. Document review of l8-first-run.md at c
 ### Not covered
 
 I did not run the app. Whether the Settings "Back to" link from #48 can carry the status line was not checked against a build. The docs site was not fetched.
+
+## Build check of PR 50 (L8 first run)
+
+Reviewer: the same independent reviewer. Build: jj workspace from head c1a6396a, Next dev server against the real Go API with auth, teams and RBAC on (in memory), so every account was a real sign-up. Walked as a first-time user at 1440x900, 1366x768 and 390x844, light and dark. No real cluster exists here and the origin is loopback, so the connect wait was driven by flipping the real `GET /api/connectors` answer to online in the browser (everything else was the real API). The PR's own specs were run under the e2e lock: `e2e/first-run.spec.ts`, `global-header`, `canvas-empty-card`, `target-size` (78 passed) and `e2e-authed/first-run.spec.ts` (11 passed). `e2e-verify/first-run-card.spec.ts` was not run. Screenshots are in `docs/design/redesign-2026-12/review-shots/pr50/`.
+
+**Verdict: PASS.** All 17 checks hold. No must-fix. Seven should-fix items, none blocks the merge. The real-cluster wait and the real log reader were not seen live (see Not covered).
+
+### The 17 checks
+
+| # | Result | Evidence |
+|---|---|---|
+| 1 | Pass | Sign-in card has the sentence and "Read the docs" (`target=_blank`, `rel=noreferrer`) before the form, in both tabs. `docs/design/redesign-2026-12/review-shots/pr50/ac01-signin-1440-light.png`. The four sign-in shots were taken before I pinned the theme and all show the dark theme whatever their file names say; light sign-in is covered only by the PR's contrast spec. Reset and invite cards: authed spec passes. The "Check your email" card is in the verify spec, not run. |
+| 2 | Pass | 390x844, light and dark: no horizontal scroll, link box x 20, y 106, 350x24. `docs/design/redesign-2026-12/review-shots/pr50/ac01-signin-390-dark.png` |
+| 3 | Pass | New account: `/` ended on /workflows, h2 "Build your first workflow", three buttons in the order example, scratch, import. The only `.primary` on the page is the header "New workflow". `docs/design/redesign-2026-12/review-shots/pr50/ac03-empty-1440-light.png` |
+| 4 | Pass | Five reloads on /workflows, plus `/` and the editor with an example: no `.modal.onboarding`, no `data-tour-target`, no "Get started", no onboarded key. With the legacy key seeded: still no tour, key not rewritten (the seeded value stays, untouched). A draft restored after a reload shows nothing over it. |
+| 5 | Pass | List held 4 s: a `role=status` "Loading workflows…" and no empty state, then the empty state. For an account with a workflow, the empty state was never seen across 5 s. `docs/design/redesign-2026-12/review-shots/pr50/ac05-loading-1440-light.png` |
+| 6 | Pass | First request answered 500: the unread notice ("Couldn't load your workflows. That's a loading error, not an account without any. Reload to try again."), no empty state, no status code. The failed-refetch-keeps-the-list half is the PR's spec (passes), not driven by me. `docs/design/redesign-2026-12/review-shots/pr50/ac06-failed-1440-light.png` |
+| 7 | Pass | Account with one workflow: 0 of the three buttons; the list shows. `docs/design/redesign-2026-12/review-shots/pr50/ac07-oneworkflow-1440-light.png` |
+| 8 | Pass | Library opens from the button; Esc closes it and focus is back on "Start from an example". After the pick the canvas shows 4 nodes, `elementFromPoint` at the centre is a node inside the pane, no tour. `docs/design/redesign-2026-12/review-shots/pr50/ac08-library-1440-light.png`, `docs/design/redesign-2026-12/review-shots/pr50/ac08-after-pick-1440-light.png` |
+| 9 | Pass (spec) | Loading, empty and failed Library states are in the PR's spec and pass. I saw the loaded Library only. |
+| 10 | Pass | Run opens the run-parameters dialog, then goes to /settings/clusters: "Connect your cluster to run", the intent hint, the name field prefilled "my-cluster". Add cluster shows the loopback notice and "Run on this machine" (as at #48). `docs/design/redesign-2026-12/review-shots/pr50/ac10-clusters-1440-light.png`, `docs/design/redesign-2026-12/review-shots/pr50/ac10-added-1440-light.png` |
+| 11 | Pass | With the intent held, the cluster list was re-fetched every 5 s (2.5, 7.5 s). After the flip, "Cluster connected." appeared on the next fetch (0.5 s), as `role=status`, and focus was on "Back to Test a repo and deploy it if it passes". Enter returned to `/`, Run enabled and focused. After online: 0 more fetches in 12 s. Without the intent (direct visit with an online cluster): no status. `docs/design/redesign-2026-12/review-shots/pr50/ac11-connected-1440-light.png`, `docs/design/redesign-2026-12/review-shots/pr50/ac11-nointent-1440-light.png` |
+| 12 | Pass | Sign up, empty Workflows, example, Run, Add cluster, Copy these commands, flip, Back: `/`, same 4 names (checkout, Build image, Run tests, Deploy to cluster), Run enabled, no browser dialog or guard. Reload: draft still there, nothing over it. `docs/design/redesign-2026-12/review-shots/pr50/ac12-back-unsaved-1440-light.png`. See S3: the example is saved the moment it is picked. |
+| 13 | Pass (mocked) | PR spec "a first run that has finished opens its step logs" passes at 1280x720 and 1440x900. No real run was possible here. |
+| 14 | Pass | Avatar menu has one "Help" link to https://docs.dagweave.com/ with `target=_blank`; it opened a popup and no overlay in this tab. docs.dagweave.com answers 200 (content not read). `docs/design/redesign-2026-12/review-shots/pr50/ac14-avatar-1440-light.png` |
+| 15 | Pass | 1366, 1440, 390, both themes: no horizontal scroll; the empty-state buttons are 32px high (44px at 390). At 390 the empty state is "Building needs a bigger screen. You can import YAML here." and "Import YAML" only. The connected line at 390 (viewport resized after Run, since the chip is absent at 390): wraps, "Back to ..." is 311x44 inside the viewport. Only sub-24px items found are the editor's hidden inspector checkboxes (16px) behind Settings and two inline text links, which pre-date L8. `docs/design/redesign-2026-12/review-shots/pr50/ac15-empty-390-dark.png`, `docs/design/redesign-2026-12/review-shots/pr50/ac15-connected-390-dark.png`, `docs/design/redesign-2026-12/review-shots/pr50/ac15-empty-1366-dark.png` |
+| 16 | Pass | Tab order after the header: example, scratch, import. Enter on scratch is covered by the spec (passes). |
+| 17 | Pass (spec) | The PR's 4.5:1 contrast checks on sign-in and empty Workflows in light and dark pass. I did not run an axe sweep of my own. |
+
+### First-time path, walked
+
+Sign up, land on /workflows with the empty state, pick an example, the graph is on the canvas, press Run, the parameters dialog, the Clusters pane, Add cluster, connected line, Back, the same graph, Run enabled. No tour, checklist or pill appeared at any step, at any width or theme, and a reload brought nothing back.
+
+### Should fix, not blocking
+
+| # | Finding | Evidence | Brief |
+|---|---|---|---|
+| S1 | The hint "Add a cluster below, run the helm command it gives you, then press Run." stays beside "Cluster connected." once a cluster is online. It tells the user to do what they have done. Hide it when the line shows. | `docs/design/redesign-2026-12/review-shots/pr50/ac11-connected-1440-light.png` | 4F |
+| S2 | At 1440 and below the three buttons wrap: example and scratch on one row, "Import YAML" alone on a second (1440 shot, 1366 shot). Brief section 7 says one row at 1280 and 1440. Widen the block or change the brief. | `docs/design/redesign-2026-12/review-shots/pr50/ac03-empty-1440-light.png` | 7 |
+| S3 | An example is saved as a real workflow the moment it is picked (the header says "Saved", the list shows it as "Template"). So the "unsaved example" of AC 12 and the "Back to Workflows" wording are the saved path in practice. Say so in the brief. A user who clicks several examples to look gets several saved workflows. | `docs/design/redesign-2026-12/review-shots/pr50/ac12-back-unsaved-1440-light.png` | 3 step 5, AC 12 |
+| S4 | The first Run opens the run-parameters form headed "Runs on Choose a cluster" before the user learns they have no cluster. The sentence is accurate and the next press explains it, but the order is odd for a first run. L7 owns the dialog. | screen after Run | 4C |
+| S5 | Below 1440 the header cluster chip is a bare grey dot (32px, no text; its aria-label says "Connect a cluster"). At 1366x768 and 1280x720 a first-time user sees no words for the one entry the brief adds to the header. Probably the existing responsive collapse; it is only now load-bearing. | `docs/design/redesign-2026-12/review-shots/pr50/chip-1366.png`, `docs/design/redesign-2026-12/review-shots/pr50/ac15-empty-1366-dark.png` | 4C |
+| S6 | With a cluster that is still "pending" (added, not connected) the chip says "Choose a cluster" and not "Connect a cluster". That is a state the user is in during step 7. | header at 1440 after Add cluster | 4C |
+| S7 | At 390 the cluster chip is not in the header, so a phone user has no route to the Clusters pane from the editor notice, and the empty page's "New workflow" still leads to "The editor needs a bigger screen." The brief accepts the dead end; the page shows a primary button that goes there. | `docs/design/redesign-2026-12/review-shots/pr50/ac15-empty-390-dark.png` | 7 |
+
+### Not covered
+
+No real cluster connected, so the real wait (brief manual check) is not seen; the poll, status line, focus and return were driven against the real API with only the online flag flipped in the browser. No real run, so the log reader was seen only in the PR's mocked spec. The helm Copy command path (public origin) was not driven (loopback). Library loading, empty and failed states, the failed-refetch half of AC 6, and the Check-your-email card were taken from the PR's specs, which pass. The Next dev overlay "1 Issue" badge appears in the screenshots; it is the dev server, not the app.
