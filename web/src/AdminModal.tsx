@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type AdminStats, type AdminTeam, type LetInResult } from "./api";
 import { usePane } from "./useDialog";
+import { useLeaveGuard } from "./settingsGuard";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 
 type Props = {
@@ -32,6 +33,7 @@ export function AdminModal({ openTeamId }: Props) {
   const [impBusy, setImpBusy] = useState(false);
   const [impError, setImpError] = useState<string | null>(null);
   const mfaInput = useRef<HTMLInputElement>(null);
+  useLeaveGuard(letInEmail.trim() || mfaCode.trim() ? "A form on this pane has text that is not submitted." : null);
 
   function pickTarget(id: string) {
     setTargetId(id);

@@ -33,9 +33,9 @@ func scanTeam(row pgx.Row) (Team, error) {
 
 func (p *PostgresStore) CreateTeam(ctx context.Context, t Team) error {
 	_, err := p.pool.Exec(ctx,
-		`INSERT INTO teams (id, name, slug, personal, created_at, mute_connector_offline)
-		 VALUES ($1, $2, $3, $4, $5, $6)`,
-		t.ID, t.Name, t.Slug, t.Personal, t.CreatedAt, t.MuteConnectorOffline)
+		`INSERT INTO teams (id, name, slug, personal, created_at, mute_connector_offline, notify_on_failure)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+		t.ID, t.Name, t.Slug, t.Personal, t.CreatedAt, t.MuteConnectorOffline, t.NotifyOnFailure)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == uniqueViolation {
 		return ErrTeamExists

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { AuthUser } from "./api";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { LeaveGuardContext } from "./settingsGuard";
@@ -47,7 +47,7 @@ export function SettingsPage({
 }: {
   pane?: string;
   user: AuthUser | null;
-  onPane: (pane: string) => void;
+  onPane: (pane: string, replace?: boolean) => void;
   onBack: () => void;
   // The team panes are one component, which tells the page which of them this team offers.
   renderTeam: (pane: string | undefined, onSections: (s: TeamSection[]) => void) => ReactNode;
@@ -87,6 +87,14 @@ export function SettingsPage({
       : teamEntries.length === 0 || teamEntries.some((e) => e.id === requested)
         ? requested
         : "people";
+
+  // /settings and /resources are not panes of their own: the address bar names the pane that shows.
+  useEffect(() => {
+    const path = window.location.pathname.replace(/\/+$/, "");
+    if (pane === undefined || path === "/resources") onPane(active, true);
+    // Runs on arrival only; after that the URL always names a pane.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pane]);
 
   const go = useCallback(
     (id: string) => {

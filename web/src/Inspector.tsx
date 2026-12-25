@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactElement } from "react";
+import { type ReactElement, useEffect, useRef } from "react";
 import { ReadOnlyContext } from "./readOnly";
 import { Section } from "./sectionTemplate";
 import { stepDisplayName } from "./graph";
@@ -61,12 +61,23 @@ export function Inspector(props: Props) {
 
   const style = maximized ? undefined : { width };
 
+  // The toggle that was pressed is replaced by its twin, so focus follows it and does not fall to BODY.
+  const toggled = useRef(false);
+  useEffect(() => {
+    if (!toggled.current) return;
+    toggled.current = false;
+    panelRef.current?.querySelector<HTMLButtonElement>(collapsed ? ".insp-expand" : ".insp-collapse")?.focus();
+  }, [collapsed, panelRef]);
+
   if (collapsed && !maximized) {
     return (
       <aside className="inspector collapsed" ref={panelRef} tabIndex={-1}>
         <button
           className="insp-expand"
-          onClick={() => setCollapsed(false)}
+          onClick={() => {
+            toggled.current = true;
+            setCollapsed(false);
+          }}
           aria-label="Expand inspector"
           title="Expand inspector"
         >
@@ -113,7 +124,10 @@ export function Inspector(props: Props) {
         </div>
         <button
           className="insp-maximize insp-collapse"
-          onClick={() => setCollapsed(true)}
+          onClick={() => {
+            toggled.current = true;
+            setCollapsed(true);
+          }}
           title="Collapse"
           aria-label="Collapse inspector"
         >

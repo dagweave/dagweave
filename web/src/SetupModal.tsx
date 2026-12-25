@@ -8,6 +8,7 @@ import {
   type SetupState,
 } from "./api";
 import { usePane } from "./useDialog";
+import { useLeaveGuard } from "./settingsGuard";
 
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -92,6 +93,8 @@ function SignInTab() {
   const [groupsClaim, setGroupsClaim] = useState("groups");
   const [found, setFound] = useState<SetupDiscovery | null>(null);
   const [preset, setPreset] = useState<(typeof PRESETS)[number] | null>(null);
+  // Issuer and client id come back from the server, so only a secret typed and not yet saved is at risk.
+  useLeaveGuard(clientSecret ? "The client secret you typed is not saved yet." : null);
 
   const load = useCallback(async () => {
     try {

@@ -5,6 +5,7 @@ import { api, ApiError } from "./api";
 import { useDialog } from "./useDialog";
 import type { Grant, GrantRelation, Group, TeamMember } from "./types";
 import { unreadNotice } from "./unreadNotice";
+import { routePath } from "./route";
 
 type Props = {
   // The object being shared. objType is one of the grantable resource types
@@ -66,6 +67,8 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
   const [error, setError] = useState<string | null>(null);
   // The instance has no grants route: sharing needs teams, which an admin turns on.
   const [unavailable, setUnavailable] = useState(false);
+  // The route exists but the object does not: the cluster or workflow is gone, which is not a teams matter.
+  const [gone, setGone] = useState(false);
   // Distinct again: the roster never arrived, so the picker is short.
   const [rosterUnread, setRosterUnread] = useState(false);
 
@@ -81,7 +84,11 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
     try {
       setGrants(await api.listGrants(objType, id));
     } catch (e) {
-      if (e instanceof ApiError && e.status === 404) setUnavailable(true);
+      if (e instanceof ApiError && e.status === 404) {
+        // A 404 the server wrote names the object; the mux's own 404 means there is no grants route.
+        if (e.serverText) setGone(true);
+        else setUnavailable(true);
+      }
       else setError(e instanceof Error ? e.message : String(e));
     }
   }, [objType, id]);
@@ -108,6 +115,24 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
     void loadGrants();
     void loadSubjects();
   }, [loadGrants, loadSubjects]);
+
+  if (gone) {
+    return (
+      <div className="modal-backdrop" {...dialog.backdrop}>
+        <div className="modal code" onClick={(e) => e.stopPropagation()}>
+          <div className="code-header">
+            <h2>Share · {name}</h2>
+            <div className="code-actions">
+              <button onClick={onClose}>Close</button>
+            </div>
+          </div>
+          <p className="modal-hint" data-testid="share-gone">
+            This {objType === "connector" ? "cluster" : objType} no longer exists, so it cannot be shared.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (unavailable) {
     return (
@@ -174,6 +199,11 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
         </div>
 
         {error && <p className="modal-error">{error}</p>}
+
+        <p className="modal-hint" data-testid="share-people-link">
+          Only people on your team can be added here.{" "}
+          <a href={routePath({ page: "settings", pane: "people" })}>Invite someone in People</a>
+        </p>
 
         {grants.length === 0 && !error ? (
           <p className="modal-hint">

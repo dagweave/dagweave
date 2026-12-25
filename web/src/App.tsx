@@ -142,7 +142,7 @@ import { GitChip } from "./GitChip";
 import { gitChipModel, shortSha } from "./gitLink";
 import { GitIntegrationModal } from "./GitIntegrationModal";
 import { ConnectorsModal } from "./ConnectorsModal";
-import { ClusterRankModal } from "./ClusterRankModal";
+import { ClusterRankModal, ClusterRankSection } from "./ClusterRankModal";
 import { AuditModal } from "./AuditModal";
 import { AdminModal } from "./AdminModal";
 import { SetupModal } from "./SetupModal";
@@ -3358,8 +3358,7 @@ export function FlowEditor({
         activeClusterId={activeClusterId}
         onPickCluster={pickCluster}
         onConnectorsClick={openClusters}
-        onSettingsClick={() => navigate({ page: "settings" })}
-        onAnalysisClick={() => navigate({ page: "analysis" })}
+        onSettingsClick={() => navigate({ page: "settings", pane: auth.mode === "authed" ? "people" : CLUSTERS_PANE })}
         onHelpClick={() => setShowOnboarding(true)}
         themeMode={themeMode}
         onThemeChange={setThemeMode}
@@ -3537,6 +3536,7 @@ export function FlowEditor({
           <ExecutionsModal
             onClose={() => leave({ page: "editor" })}
             onOpenRun={openRun}
+            onAnalysis={() => navigate({ page: "analysis" })}
             hasConnector={connectors.some((c) => c.status === "online")}
             onStartRun={() => setShowStartRun(true)}
             phase={under.page === "runs" ? under.phase : undefined}
@@ -4440,7 +4440,7 @@ export function FlowEditor({
           <SettingsPage
             pane={under.page === "settings" ? under.pane : undefined}
             user={auth.mode === "authed" ? (auth.user ?? null) : null}
-            onPane={(pane) => navigate({ page: "settings", pane })}
+            onPane={(pane, replace) => navigate({ page: "settings", pane }, replace)}
             onBack={() => leave({ page: "editor" })}
             renderTeam={(pane, onSections) => (
               <TeamSettingsModal
@@ -4468,6 +4468,21 @@ export function FlowEditor({
                       onCreate={onCreateConnector}
                       onDelete={onDeleteConnector}
                       onLogs={(connectorId) => api.connectorLogs(connectorId)}
+                      rankSection={
+                        workflowId ? (
+                          <ClusterRankSection
+                            workflowId={workflowId}
+                            onSave={setClusterRanking}
+                            machines={machines.map((m) => ({ id: m.id, name: m.name, online: m.status === "online" }))}
+                            onRunOnMachine={(id) => void startCanvasRun(id)}
+                            machineRunBlockedReason={machineRunBlockedReason}
+                          />
+                        ) : (
+                          <p className="modal-hint" data-testid="cluster-rank-none">
+                            Open a saved workflow to choose which of these clusters its runs go to.
+                          </p>
+                        )
+                      }
                     />
                   );
                 case "clusters/live":

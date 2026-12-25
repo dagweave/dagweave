@@ -187,5 +187,5 @@ export const KIND_OPTIONS: WorkflowKind[] = [
 
 export const WIDTH_KEY = "dagweave:inspector:width:v1";
 export const COLLAPSED_KEY = "dagweave:inspector:collapsed:v1";
-export const MIN_WIDTH = 300;
+export const MIN_WIDTH = 280;
 export const MAX_WIDTH = 720;

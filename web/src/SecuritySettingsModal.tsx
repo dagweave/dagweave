@@ -60,7 +60,13 @@ export function SecuritySettingsModal({ mfa, onChanged }: Props) {
   const [turnedOff, setTurnedOff] = useState(false);
 
   // Two-factor is already on while the codes show, so leaving without saving them is how someone gets locked out.
-  useLeaveGuard(phase === "codes" && !savedAck ? "Your recovery codes are not saved yet." : null);
+  useLeaveGuard(
+    phase === "codes" && !savedAck
+      ? "Your recovery codes are not saved yet."
+      : [currentPassword, newPassword, enrollCode, disableCode, passkeyName].some((v) => v !== "")
+        ? "A form on this pane has changes that are not saved."
+        : null,
+  );
   const dialog = usePane();
 
   const load = useCallback(async () => {

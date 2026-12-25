@@ -51,7 +51,13 @@ export function ApiTokensModal() {
   const [editing, setEditing] = useState<ScopeEdit | null>(null);
 
   // The token is shown once, so leaving before it is copied would lose it for good.
-  useLeaveGuard(minted?.token && !copied ? "The new token is not copied yet. You won't see it again." : null);
+  useLeaveGuard(
+    minted?.token && !copied
+      ? "The new token is not copied yet. You won't see it again."
+      : name.trim()
+        ? "The token name you typed is not saved yet."
+        : null,
+  );
   const dialog = usePane();
 
   const load = useCallback(async () => {

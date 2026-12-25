@@ -52,7 +52,7 @@ export function AuditModal({ onOpenObject }: Props) {
   const [action, setAction] = useState("");
   const [actor, setActor] = useState("");
   const [outcome, setOutcome] = useState("");
-  const [reads, setReads] = useState<"" | "hide" | "only">("");
+  const [reads, setReads] = useState<"" | "hide" | "only">("hide");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [object, setObject] = useState<ObjectFilter | null>(null);
@@ -173,8 +173,8 @@ export function AuditModal({ onOpenObject }: Props) {
             value={reads}
             onChange={(e) => setReads(e.target.value as "" | "hide" | "only")}
           >
-            <option value="">With reads</option>
-            <option value="hide">Without reads</option>
+            <option value="hide">Changes only</option>
+            <option value="">Changes and reads</option>
             <option value="only">Only reads</option>
           </select>
           <input
