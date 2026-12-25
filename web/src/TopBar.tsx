@@ -678,7 +678,7 @@ export function TopBar({
   };
   const active = clusters.find((c) => c.id === activeClusterId);
   const health = active?.status ?? "none";
-  const failedLabel = runsFailedCount + " failed runs in the last " + runsFailedWindow;
+  const failedLabel = runsFailedCount + (runsFailedCount === 1 ? " failed run" : " failed runs") + " in the last " + runsFailedWindow;
 
   return (
     <header className="topbar" ref={barRef}>

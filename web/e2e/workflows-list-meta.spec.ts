@@ -148,7 +148,7 @@ test("kind labels, and an unknown kind leaves no dangling dot", async ({ page })
   }
 });
 
-test("accessibility: the id is spelled out, separators are hidden, the open button starts with the name", async ({ page }) => {
+test("accessibility: the id is spelled out, separators are hidden, the open link starts with the name", async ({ page }) => {
   const name = `rp-a11y-${Date.now()}`;
   const rows = await seedThree(page, name);
   await mockList(page, rows.map((r) => ({ ...r, nodeCount: 2, updatedAt: new Date().toISOString() })));
@@ -159,8 +159,8 @@ test("accessibility: the id is spelled out, separators are hidden, the open butt
   expect(await id.getAttribute("aria-label")).toMatch(/^ID [0-9a-f]{6}$/);
   const dots = item.locator(".ws-item-meta [aria-hidden='true']");
   expect(await dots.count()).toBeGreaterThan(0);
-  await expect(page.getByRole("button", { name: new RegExp(`^${name}`) })).toHaveCount(3);
-  // Tab from the search box reaches each row's open button and its menu button, in order.
+  await expect(page.getByRole("link", { name: new RegExp(`^${name}`) })).toHaveCount(3);
+  // Tab from the search box reaches each row's open link and its menu button, in order.
   await page.locator(".ws-body input").first().focus();
   const seen: string[] = [];
   for (let i = 0; i < 40 && seen.length < 40; i++) {

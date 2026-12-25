@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { api } from "./api";
 import { routePath } from "./route";
 import type { AuditEvent, RunSummary } from "./types";
@@ -24,6 +24,8 @@ type Props = {
   onHistory: (id: string | undefined) => void;
   // Opens the runs that failed in the last day.
   onFailedRuns: () => void;
+  // Opens one failed run.
+  onRun: (id: string) => void;
   onNew: () => void;
   onLoad: (id: string) => void;
   onRename: (id: string, name: string) => Promise<void>;
@@ -120,7 +122,12 @@ function useEditors(workflows: WorkflowSummary[]): Map<string, string> | "off" |
 }
 
 // The runs that failed in the last day, with the step and message each died on. Nothing when none did.
-function FailedLately({ onOpen }: { onOpen: () => void }) {
+// A click the app answers itself; a modified one is left to the browser (new tab, new window).
+function plainClick(e: ReactMouseEvent) {
+  return !(e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey);
+}
+
+function FailedLately({ onOpen, onRun }: { onOpen: () => void; onRun: (id: string) => void }) {
   const [runs, setRuns] = useState<RunSummary[]>([]);
   useEffect(() => {
     let live = true;
@@ -138,11 +145,11 @@ function FailedLately({ onOpen }: { onOpen: () => void }) {
     <section className="ws-failed" aria-label="Failed in the last 24h">
       <div className="ws-failed-head">
         <strong>Failed in the last 24h</strong>
-        <span className="ws-failed-count">{runs.length >= FAILED_LIMIT ? `${FAILED_LIMIT}+` : runs.length} runs</span>
+        <span className="ws-failed-count">{runs.length >= FAILED_LIMIT ? `${FAILED_LIMIT}+` : runs.length} {runs.length === 1 ? "run" : "runs"}</span>
         <a
           href={routePath({ page: "runs", phase: "failed", range: "24h" })}
           onClick={(e) => {
-            if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            if (!plainClick(e)) return;
             e.preventDefault();
             onOpen();
           }}
@@ -153,13 +160,23 @@ function FailedLately({ onOpen }: { onOpen: () => void }) {
       <ul className="ws-failed-list">
         {runs.slice(0, 3).map((r) => (
           <li key={r.id} title={[r.rootCauseNode, r.rootCauseMessage].filter(Boolean).join(": ")}>
-            <span className="ws-failed-wf">{r.workflowName || r.workflowId}</span>
-            {(r.rootCauseNode || r.rootCauseMessage) && (
-              <span className="ws-failed-cause">
-                {r.rootCauseNode && <strong>{r.rootCauseNode}: </strong>}
-                {r.rootCauseMessage}
-              </span>
-            )}
+            <a
+              className="ws-failed-run"
+              href={routePath({ page: "run", runId: r.id })}
+              onClick={(e) => {
+                if (!plainClick(e)) return;
+                e.preventDefault();
+                onRun(r.id);
+              }}
+            >
+              <span className="ws-failed-wf">{r.workflowName || r.workflowId}</span>
+              {(r.rootCauseNode || r.rootCauseMessage) && (
+                <span className="ws-failed-cause">
+                  {r.rootCauseNode && <strong>{r.rootCauseNode}: </strong>}
+                  {r.rootCauseMessage}
+                </span>
+              )}
+            </a>
           </li>
         ))}
       </ul>
@@ -300,6 +317,7 @@ export function WorkflowsPage({
   history,
   onHistory,
   onFailedRuns,
+  onRun,
   onNew,
   onLoad,
   onRename,
@@ -311,6 +329,19 @@ export function WorkflowsPage({
 }: Props) {
   const editors = useEditors(workflows);
   const [shown, setShown] = useState(PAGE_ROWS);
+  // On a phone the facets fold behind a Filters button.
+  const [railOpen, setRailOpen] = useState(false);
+  // Back from History lands on the row it was opened from.
+  const cameFrom = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (history !== undefined) {
+      cameFrom.current = history;
+      return;
+    }
+    const id = cameFrom.current;
+    cameFrom.current = undefined;
+    if (id) document.querySelector<HTMLElement>(`[data-actions-for="${CSS.escape(id)}"]`)?.focus();
+  }, [history]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
@@ -452,7 +483,7 @@ export function WorkflowsPage({
           </div>
         </header>
 
-        <FailedLately onOpen={onFailedRuns} />
+        <FailedLately onOpen={onFailedRuns} onRun={onRun} />
 
         {workflows.length === 0 && unread ? (
           <div className="ws-empty">
@@ -472,7 +503,7 @@ export function WorkflowsPage({
           </div>
         ) : (
           <div className="ws-body">
-            <aside className="ws-rail">
+            <aside className={railOpen ? "ws-rail open" : "ws-rail"} id="ws-rail">
               <nav className="ws-nav-group">
                 {railItem("all", "All workflows", workflows.length, folder === null, () =>
                   setFolder(null),
@@ -535,6 +566,14 @@ export function WorkflowsPage({
 
             <main className="ws-main">
               <div className="ws-toolbar">
+                <button
+                  className="ws-filters-btn"
+                  aria-expanded={railOpen}
+                  aria-controls="ws-rail"
+                  onClick={() => setRailOpen((o) => !o)}
+                >
+                  Filters
+                </button>
                 <input
                   className="workflow-search ws-search"
                   type="search"
@@ -607,10 +646,15 @@ export function WorkflowsPage({
                         </form>
                       ) : (
                         <>
-                          <button
+                          <a
                             className="ws-item-open"
-                            onClick={() => open(w.id)}
-                            disabled={busy !== null}
+                            href={routePath({ page: "workflow", workflowId: w.id })}
+                            aria-disabled={busy !== null ? true : undefined}
+                            onClick={(e) => {
+                              if (!plainClick(e)) return;
+                              e.preventDefault();
+                              if (busy === null) open(w.id);
+                            }}
                             title="Open this workflow"
                           >
                             <span className="ws-item-name">{w.name || w.id}</span>
@@ -648,7 +692,7 @@ export function WorkflowsPage({
                                 <span className="ws-item-open-now">Open now</span>
                               )}
                             </span>
-                          </button>
+                          </a>
 
                           {(w.labels ?? []).length > 0 && (
                             <div className="ws-item-labels">
@@ -703,6 +747,7 @@ export function WorkflowsPage({
                             <button
                               className="ws-kebab"
                               aria-label={`Actions for ${w.name || w.id}`}
+                              data-actions-for={w.id}
                               aria-haspopup="menu"
                               aria-expanded={menuFor === w.id}
                               disabled={busy !== null}

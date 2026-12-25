@@ -2556,6 +2556,25 @@ export function FlowEditor({
   );
 
   // The Runs tab: a page of its own, a peer of the editor and not an overlay with a way back.
+  // Each page names itself in the tab. A run sets its own title (RunViewer).
+  useEffect(() => {
+    if (route.page === "run") return;
+    const names: Partial<Record<Route["page"], string>> = {
+      workflows: "Workflows",
+      runs: "Runs",
+      triggers: "Triggers",
+      analysis: "Analysis",
+      resources: "Resources",
+      settings: "Settings",
+    };
+    let title = names[route.page];
+    if (route.page === "workflows" && route.history !== undefined) {
+      const wf = workflows.find((w) => w.id === route.history);
+      title = "History of " + (wf?.name || route.history);
+    }
+    document.title = title ? title + " · Dagweave" : "Dagweave";
+  }, [route, workflows]);
+
   const openRuns = useCallback(() => navigate({ page: "runs" }), [navigate]);
 
   // Keep a light poll of the same aggregate the Runs screen draws, so the button
@@ -3318,7 +3337,13 @@ export function FlowEditor({
         Skip to content
       </a>
       <TopBar
-        page={under.page === "runs" || under.page === "triggers" || under.page === "workflows" ? under.page : null}
+        page={
+          route.page === "run"
+            ? "runs"
+            : under.page === "runs" || under.page === "triggers" || under.page === "workflows"
+              ? under.page
+              : null
+        }
         onNew={onNew}
         onWorkflowsClick={() => navigate({ page: "workflows" })}
         onImportClick={() => setShowImport(true)}
@@ -3436,6 +3461,7 @@ export function FlowEditor({
               history={under.page === "workflows" ? under.history : undefined}
               onHistory={(history) => navigate({ page: "workflows", history })}
               onFailedRuns={() => navigate({ page: "runs", phase: "failed", range: "24h" })}
+              onRun={openRun}
               // Opening a workflow means the canvas, whichever page it was picked from.
               onNew={() => {
                 navigate({ page: "editor" });
