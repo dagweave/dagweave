@@ -799,6 +799,8 @@ export type RunSummary = {
   // on FAILED/ERROR, so a failure renders in the history list with no drill-in.
   rootCauseNode?: string;
   rootCauseMessage?: string;
+  // The Suspend step a RUNNING run waits at for an approval, empty when none does.
+  awaitingStep?: string;
   startedAt?: string;
   finishedAt?: string;
   createdAt?: string;
@@ -876,6 +878,8 @@ export type WorkflowHealth = {
   failed: number;
   errored: number;
   running: number;
+  // Running runs paused at a Suspend step until someone approves them. Also counted in running.
+  needsApproval?: number;
   // Runs waiting at dagweave for a free slot, and not part of total. The list
   // under the row shows them because they exist; the numbers cannot count them
   // because nothing has been sent to a cluster, so there is no outcome and no
@@ -954,6 +958,8 @@ export type RunEvent = {
   finishedAt?: string;
   rootCauseNode?: string;
   rootCauseMessage?: string;
+  // Sent on every frame, empty once nothing waits, so it clears.
+  awaitingStep?: string;
   etaSeconds?: number;
   // Carries the end of a queue wait: the frame that releases a run is the only
   // thing that tells a watching browser the wait is over.
@@ -1242,6 +1248,10 @@ export type RunDetail = {
   phase: RunPhase;
   message?: string;
   progress?: string;
+  // The Suspend step this run waits at for an approval, empty when none does.
+  awaitingStep?: string;
+  // Who approved which step, oldest first, from the audit trail.
+  approvals?: { by: string; at: string; steps: string }[];
   nodes?: RunNode[];
   artifacts?: RunArtifact[];
   logs?: RunLog[];

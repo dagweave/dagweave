@@ -782,7 +782,7 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
           )}
           <button
             ref={keysButton}
-            className="rp-btn"
+            className="rp-btn rp-keys-btn"
             aria-haspopup="dialog"
             aria-expanded={keys}
             onClick={() => {

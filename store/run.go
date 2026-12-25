@@ -45,6 +45,10 @@ type Run struct {
 	Resources        json.RawMessage
 	RootCauseNode    string
 	RootCauseMessage string
+	// AwaitingStep names the Suspend steps a live run is paused at, joined by ", ", and is
+	// empty otherwise. It is derived from Nodes whenever a report lands, so the run list
+	// can say which runs need an approval without decoding nodes JSON per row.
+	AwaitingStep string
 
 	// Params carries the runtime parameters (name->value) this run was dispatched
 	// with, merged into the submitted Workflow's spec.arguments.parameters. It is
@@ -391,7 +395,7 @@ type RunFilter struct {
 }
 
 func (f RunFilter) matches(r Run) bool {
-	return phaseFilterMatches(r.Phase, f.Phase) &&
+	return phaseFilterMatches(r, f.Phase) &&
 		(f.ConnectorID == "" || r.ConnectorID == f.ConnectorID) &&
 		(f.Namespace == "" || r.ArgoNamespace == f.Namespace) &&
 		strings.HasPrefix(r.ArgoName, f.NamePrefix) &&
@@ -686,6 +690,8 @@ type WorkflowHealth struct {
 	Errored    int    `json:"errored"`
 	// Running counts the runs still in flight, meaning any non-terminal phase.
 	Running int `json:"running"`
+	// NeedsApproval is the runs among Running that are paused at a Suspend step.
+	NeedsApproval int `json:"needsApproval"`
 	// Queued is the runs waiting at dagweave, and it is not part of Total or of
 	// any figure above. The drill-down under the row lists them because they
 	// exist; the aggregates cannot hold them because a run that has been sent
@@ -853,8 +859,10 @@ func endsWithoutSaying(prevPhase, newPhase, patchMessage string) bool {
 // failure phases (FAILED and ERROR), so the Executions "Failed" tab surfaces an
 // errored run too, and "running" matches PENDING as well as RUNNING, the two the
 // Running count adds up; any other non-empty filter is an exact case-insensitive
-// phase match. An empty filter matches every run.
-func phaseFilterMatches(runPhase, filter string) bool {
+// phase match. "approval" matches a run that is paused at a Suspend step, which is
+// still RUNNING, so it is also in "running". An empty filter matches every run.
+func phaseFilterMatches(r Run, filter string) bool {
+	runPhase := r.Phase
 	if filter == "" {
 		return true
 	}
@@ -864,7 +872,37 @@ func phaseFilterMatches(runPhase, filter string) bool {
 	if strings.EqualFold(filter, "running") {
 		return strings.EqualFold(runPhase, "RUNNING") || strings.EqualFold(runPhase, "PENDING")
 	}
+	if strings.EqualFold(filter, "approval") {
+		return r.AwaitingStep != ""
+	}
 	return strings.EqualFold(runPhase, filter)
+}
+
+// awaitingFromNodes names the Suspend steps a run is paused at: nodes of type Suspend
+// that are RUNNING, joined by ", ". A run that is not RUNNING or PENDING returns "",
+// so a terminal run with a stale RUNNING node never reads as waiting. The connector
+// does not send a suspend's duration, so a timed suspend (a sleep) reads the same as
+// an approval.
+func awaitingFromNodes(phase string, nodes json.RawMessage) string {
+	if len(nodes) == 0 || !(strings.EqualFold(phase, "RUNNING") || strings.EqualFold(phase, "PENDING")) {
+		return ""
+	}
+	var ns []struct {
+		ID    string `json:"id"`
+		Name  string `json:"name"`
+		Phase string `json:"phase"`
+		Type  string `json:"type"`
+	}
+	if json.Unmarshal(nodes, &ns) != nil {
+		return ""
+	}
+	var names []string
+	for _, n := range ns {
+		if n.Type == "Suspend" && strings.EqualFold(n.Phase, "RUNNING") {
+			names = append(names, nodeLabel(n.Name, n.ID))
+		}
+	}
+	return strings.Join(names, ", ")
 }
 
 // rootCauseFromNodes returns the name and message of the first failed node in a
@@ -1156,7 +1194,7 @@ func (m *Memory) ListRunsByWorkflow(ownerID, workflowID, phase string, includeTe
 		if r.CreatedAt.Before(since) {
 			continue
 		}
-		if !phaseFilterMatches(r.Phase, phase) {
+		if !phaseFilterMatches(r, phase) {
 			continue
 		}
 		out = append(out, r)
@@ -1363,6 +1401,9 @@ func computeWorkflowHealth(workflowID string, rows []Run, mid time.Time) Workflo
 			}
 		default:
 			h.Running++
+			if r.AwaitingStep != "" {
+				h.NeedsApproval++
+			}
 			terminal = false
 		}
 		if terminal {
@@ -1811,6 +1852,7 @@ func (m *Memory) patchRunLocked(u RunStatusUpdate) (Run, bool) {
 		if isTerminalFailure(r.Phase) && r.RootCauseNode == "" {
 			r.RootCauseNode, r.RootCauseMessage = rootCauseFromNodes(r.Nodes)
 		}
+		r.AwaitingStep = awaitingFromNodes(r.Phase, r.Nodes)
 		m.runs[id] = r
 		// The watcher can report a Workflow before the submit that made it does, adopting a run we dispatched; the dispatch claiming the uid settles which row is true.
 		if u.CommandID != "" && prevUID == "" && r.ArgoUID != "" {

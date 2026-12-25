@@ -14,6 +14,8 @@ export type Confirmation = {
   action: string;
   // The label for backing out, when "Cancel" would read as the action itself.
   dismiss?: string;
+  // Focus the dismiss button on open, for an action nobody should hit by a stray Enter.
+  focusDismiss?: boolean;
   reason?: string;
   run: (reason: string) => Promise<void>;
 };
@@ -29,10 +31,13 @@ export function ConfirmDialog({
   const [running, setRunning] = useState(false);
   const dialog = useDialog(onClose);
   const field = useRef<HTMLInputElement>(null);
+  const dismissButton = useRef<HTMLButtonElement>(null);
 
   // Runs after useDialog's own focus call, so the field wins when there is one.
   useEffect(() => {
     field.current?.focus();
+    if (confirmation.focusDismiss) dismissButton.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function go() {
@@ -73,7 +78,7 @@ export function ConfirmDialog({
           />
         )}
         <div className="confirm-actions">
-          <button onClick={onClose} disabled={running}>
+          <button ref={dismissButton} onClick={onClose} disabled={running}>
             {confirmation.dismiss ?? "Cancel"}
           </button>
           <button

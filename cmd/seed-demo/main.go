@@ -196,6 +196,18 @@ func seed(c *client, email, password, lokiURL, sqlOut string) error {
 	}
 	log.Printf("run %s left running", hang)
 
+	// The run waiting for an approval.
+	var approval struct{ ID string }
+	aw := approvalWorkflow()
+	if err := c.do("POST", "/api/v1/workflows", map[string]string{"workflow": aw.yaml}, &approval); err != nil {
+		return fmt.Errorf("save %s: %w", aw.name, err)
+	}
+	waiting, err := startRun(c, approval.ID, connectorID, "none")
+	if err != nil {
+		return err
+	}
+	log.Printf("run %s left waiting for approval", waiting)
+
 	if err := writeSQL(sqlOut, results); err != nil {
 		return err
 	}

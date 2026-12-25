@@ -71,8 +71,12 @@ func (s *Server) commandRun(w http.ResponseWriter, r *http.Request, audit, failV
 		}
 		return
 	}
-	s.recordAudit(r, s.ownerID(r), audit, store.AuditOutcomeSuccess, "run", run.ID,
-		map[string]string{"workflowId": run.WorkflowID})
+	details := map[string]string{"workflowId": run.WorkflowID}
+	if audit == auditActionRunResume {
+		// Read before the command, so a second approval finds nothing waiting and records no steps.
+		details["steps"] = run.AwaitingStep
+	}
+	s.recordAudit(r, s.ownerID(r), audit, store.AuditOutcomeSuccess, "run", run.ID, details)
 	w.WriteHeader(http.StatusNoContent)
 }
 

@@ -2211,14 +2211,16 @@ type runSummary struct {
 	Source       string `json:"source,omitempty"`
 	ActorID      string `json:"actorId,omitempty"`
 	// Who that is, so the list can say so instead of a fragment of the id.
-	ActorEmail       string     `json:"actorEmail,omitempty"`
-	Phase            string     `json:"phase"`
-	Message          string     `json:"message"`
-	RootCauseNode    string     `json:"rootCauseNode,omitempty"`
-	RootCauseMessage string     `json:"rootCauseMessage,omitempty"`
-	StartedAt        *time.Time `json:"startedAt"`
-	FinishedAt       *time.Time `json:"finishedAt"`
-	CreatedAt        time.Time  `json:"createdAt"`
+	ActorEmail       string `json:"actorEmail,omitempty"`
+	Phase            string `json:"phase"`
+	Message          string `json:"message"`
+	RootCauseNode    string `json:"rootCauseNode,omitempty"`
+	RootCauseMessage string `json:"rootCauseMessage,omitempty"`
+	// AwaitingStep names the Suspend steps a live run is paused at; empty when none is.
+	AwaitingStep string     `json:"awaitingStep,omitempty"`
+	StartedAt    *time.Time `json:"startedAt"`
+	FinishedAt   *time.Time `json:"finishedAt"`
+	CreatedAt    time.Time  `json:"createdAt"`
 
 	// Adopted says dagweave did not start this run, and source is empty beside it
 	// because what fired it happened on a cluster we were only watching. The two
@@ -2251,6 +2253,7 @@ func toRunSummary(run store.Run, workflowName string) runSummary {
 		Message:          run.Message,
 		RootCauseNode:    run.RootCauseNode,
 		RootCauseMessage: run.RootCauseMessage,
+		AwaitingStep:     run.AwaitingStep,
 		StartedAt:        run.StartedAt,
 		FinishedAt:       run.FinishedAt,
 		CreatedAt:        run.CreatedAt,
@@ -2651,6 +2654,39 @@ func atoiOr(s string, def int) int {
 	return n
 }
 
+// runApproval is one resume that let a run past the steps it was paused at.
+type runApproval struct {
+	By    string    `json:"by"`
+	At    time.Time `json:"at"`
+	Steps string    `json:"steps"`
+}
+
+// runApprovals reads who approved a run from the audit trail, which keeps every successful
+// resume with its actor. Only a resume that found steps waiting counts: a second approval
+// with nothing waiting is recorded in the trail but is not an approval.
+func (s *Server) runApprovals(r *http.Request, run store.Run) []runApproval {
+	if s.Audit == nil {
+		return nil
+	}
+	events, err := s.Audit.ListAudit(store.AuditFilter{OwnerID: s.ownerID(r), ObjectType: "run", ObjectID: run.ID,
+		Action: auditActionRunResume, Outcome: store.AuditOutcomeSuccess})
+	if err != nil {
+		return nil
+	}
+	var out []runApproval
+	for _, e := range events {
+		var d struct {
+			Steps string `json:"steps"`
+		}
+		if json.Unmarshal(e.Details, &d) != nil || d.Steps == "" {
+			continue
+		}
+		out = append(out, runApproval{By: e.ActorEmail, At: e.OccurredAt, Steps: d.Steps})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].At.Before(out[j].At) })
+	return out
+}
+
 // runDetail is the GET /api/runs/{id} view: the run plus its decoded node,
 // artifact and log lists.
 type runDetail struct {
@@ -2669,13 +2705,17 @@ type runDetail struct {
 	// badges a "test" run so a test is never mistaken for a real production run.
 	Source string `json:"source,omitempty"`
 	// Who started a manual run, so the viewer can name them.
-	ActorEmail string        `json:"actorEmail,omitempty"`
-	Phase      string        `json:"phase"`
-	Message    string        `json:"message"`
-	Progress   string        `json:"progress"`
-	Nodes      []runNode     `json:"nodes"`
-	Artifacts  []runArtifact `json:"artifacts"`
-	Logs       []runLog      `json:"logs"`
+	ActorEmail string `json:"actorEmail,omitempty"`
+	Phase      string `json:"phase"`
+	Message    string `json:"message"`
+	Progress   string `json:"progress"`
+	// AwaitingStep names the Suspend steps the run is paused at, empty when none is.
+	AwaitingStep string `json:"awaitingStep,omitempty"`
+	// Approvals is who let the run past a step, from the audit trail, oldest first.
+	Approvals []runApproval `json:"approvals,omitempty"`
+	Nodes     []runNode     `json:"nodes"`
+	Artifacts []runArtifact `json:"artifacts"`
+	Logs      []runLog      `json:"logs"`
 	// CreatedAt is the only clock a run that has not started yet has. The list
 	// endpoint has always carried it; this one did not, so the viewer could not
 	// say how long a PENDING run had been waiting and showed nothing at all.
@@ -2812,6 +2852,7 @@ func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {
 		Phase:         run.Phase,
 		Message:       run.Message,
 		Progress:      run.Progress,
+		AwaitingStep:  run.AwaitingStep,
 		Nodes:         []runNode{},
 		Artifacts:     []runArtifact{},
 		Logs:          []runLog{},
@@ -2875,6 +2916,7 @@ func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	detail.Params = runParamsView(run.Params)
+	detail.Approvals = s.runApprovals(r, run)
 	s.attachRecommendations(r, run, detail.Nodes)
 	writeJSON(w, http.StatusOK, detail)
 }
