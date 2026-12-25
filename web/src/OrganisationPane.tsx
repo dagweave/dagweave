@@ -5,6 +5,7 @@
 // organisation admin may take.
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
+import { useLeaveGuard } from "./settingsGuard";
 import type { OrganisationState, Team } from "./types";
 
 type Props = {
@@ -21,6 +22,7 @@ export function OrganisationPane({ team, onChanged }: Props) {
   const [inviteId, setInviteId] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const owner = team.role === "owner";
+  useLeaveGuard(name.trim() || inviteId.trim() ? "A form on this pane has changes that are not saved." : null);
 
   const load = useCallback(async () => {
     setError(null);

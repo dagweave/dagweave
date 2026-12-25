@@ -3327,7 +3327,7 @@ a.tb-runs-badge {
   white-space: normal;
   overflow: visible;
   text-overflow: clip;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   line-height: 1.4;
   padding: var(--sp-2) 0;
 }
@@ -3770,7 +3770,8 @@ a.tb-runs-badge {
     flex: 1 1 calc(100% - 7rem);
   }
   .modal.mid .data-list li.data-row > .conn-versions {
-    flex: 1 1 0;
+    flex: 1 1 8rem;
+    min-width: 8rem;
   }
   .modal.mid .data-list li.data-row > div {
     flex: 1 1 100%;
@@ -5280,6 +5281,11 @@ button.exec-stat-link[aria-pressed="true"] .exec-stat-label {
 
 .audit-filters > * {
   min-width: 0;
+}
+@media (max-width: 720px) {
+  .audit-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .audit-filters label {
@@ -11299,14 +11305,21 @@ button[aria-disabled="true"] {
   }
   .settings-list {
     flex-direction: row;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
     border-right: 0;
     border-bottom: 1px solid var(--border);
-    padding: var(--sp-4);
+    padding: var(--sp-3) var(--sp-4);
+  }
+  .settings-list a,
+  .settings-list button {
+    white-space: nowrap;
   }
   .settings-group {
+    flex: 0 0 auto;
     flex-direction: row;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
   }
   .settings-group-title,

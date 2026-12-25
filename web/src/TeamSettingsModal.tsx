@@ -1097,7 +1097,7 @@ export function TeamSettingsModal({ onSections, onSwitched, pane }: Props) {
   // Anything typed into a form here and not yet submitted is lost when the pane changes.
   const typedUnsaved = [personEmail, newName, newGroupName, mapIdpGroup, mapGroupName, scopeSubject, nsName, specName, specSubject].some(
     (v) => v.trim() !== "",
-  );
+  ) || ssoDomain.trim() !== (sso?.domain ?? "") || ssoSubject.trim() !== (sso?.adminSubject ?? "");
   const renameUnsaved = renaming && !!selectedTeam && teamName.trim() !== selectedTeam.name;
   useLeaveGuard(
     notifDirty
@@ -1106,6 +1106,14 @@ export function TeamSettingsModal({ onSections, onSwitched, pane }: Props) {
         ? "A form on this pane has changes that are not saved."
         : null,
   );
+  // Leaving a pane (the guard has asked, or there was nothing to ask) drops what was typed there, so the guard does not follow you.
+  useEffect(() => {
+    for (const clear of [setPersonEmail, setNewName, setNewGroupName, setMapIdpGroup, setMapGroupName, setScopeSubject, setNsName, setSpecName, setSpecSubject]) clear("");
+    setSsoDomain(sso?.domain ?? "");
+    setSsoSubject(sso?.adminSubject ?? "");
+    // Only a change of pane clears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown]);
   const sectionsKey = JSON.stringify(navSections);
   useEffect(() => {
     onSections?.(navSections);
@@ -2752,8 +2760,13 @@ export function TeamSettingsModal({ onSections, onSwitched, pane }: Props) {
                       {notifDirty ? " You have changes that are not saved yet." : ""}
                     </p>
                     <p className="modal-hint" data-testid="notif-rate">
-                      One message the first time a run fails, and one each time a cluster stops answering. Nothing is
-                      repeated while a cluster stays down.
+                      {notifyOnFailure && !muteConnectorOffline
+                        ? "One message the first time a run fails, and one each time a cluster stops answering. Nothing is repeated while a cluster stays down."
+                        : notifyOnFailure
+                          ? "One message the first time a run fails."
+                          : !muteConnectorOffline
+                            ? "One message each time a cluster stops answering. Nothing is repeated while a cluster stays down."
+                            : "Nothing is sent."}
                     </p>
                     {notifyOnFailure && (
                       <div className="notif-preview" data-testid="notif-preview">

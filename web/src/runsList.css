@@ -109,6 +109,10 @@
 .exec-tabs {
   flex-wrap: wrap;
 }
+.exec-analysis-link {
+  margin-left: auto;
+  font-size: var(--fs-sm);
+}
 
 .exec-drawer {
   display: flex;

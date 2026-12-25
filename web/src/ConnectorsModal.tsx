@@ -257,9 +257,11 @@ export function ConnectorsModal({
   // A token is shown once, so a lost one is replaced and not recovered: the old connector goes, so its token stops working.
   async function newToken(id: string, clusterName: string) {
     await run(id, async () => {
-      await onDelete(id);
-      setCreated(await onCreate(clusterName));
+      // Create first: if it fails, the old cluster and its token are still there.
+      const made = await onCreate(clusterName);
+      setCreated(made);
       setCopiedOnce(false);
+      await onDelete(id);
     });
   }
 
@@ -321,7 +323,7 @@ export function ConnectorsModal({
               token that is shown <strong>once</strong>, so copy it now.
             </p>
             {loopbackCmd ? (
-              <p className="modal-error" data-testid="connect-loopback">
+              <p className="modal-hint" data-testid="connect-loopback">
                 This server is reachable only at {helmEndpoint(createdCmd)}, which is this machine. A cluster
                 anywhere else could never reach it, so there is no command to copy for one. Open Dagweave at
                 its public address, or run the cluster on this machine with the commands below.

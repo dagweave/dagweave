@@ -3359,7 +3359,6 @@ export function FlowEditor({
         onPickCluster={pickCluster}
         onConnectorsClick={openClusters}
         onSettingsClick={() => navigate({ page: "settings" })}
-        onAnalysisClick={() => navigate({ page: "analysis" })}
         onHelpClick={() => setShowOnboarding(true)}
         themeMode={themeMode}
         onThemeChange={setThemeMode}
@@ -3537,6 +3536,7 @@ export function FlowEditor({
           <ExecutionsModal
             onClose={() => leave({ page: "editor" })}
             onOpenRun={openRun}
+            onAnalysis={() => navigate({ page: "analysis" })}
             hasConnector={connectors.some((c) => c.status === "online")}
             onStartRun={() => setShowStartRun(true)}
             phase={under.page === "runs" ? under.phase : undefined}
@@ -4440,7 +4440,7 @@ export function FlowEditor({
           <SettingsPage
             pane={under.page === "settings" ? under.pane : undefined}
             user={auth.mode === "authed" ? (auth.user ?? null) : null}
-            onPane={(pane) => navigate({ page: "settings", pane })}
+            onPane={(pane, replace) => navigate({ page: "settings", pane }, replace)}
             onBack={() => leave({ page: "editor" })}
             renderTeam={(pane, onSections) => (
               <TeamSettingsModal

@@ -585,7 +585,6 @@ type TopBarProps = {
   onPickCluster: (id: string) => void;
   onConnectorsClick: () => void;
   onSettingsClick: () => void;
-  onAnalysisClick: () => void;
   onHelpClick: () => void;
   themeMode: ThemeMode;
   onThemeChange: (mode: ThemeMode) => void;
@@ -621,7 +620,6 @@ export function TopBar({
   onPickCluster,
   onConnectorsClick,
   onSettingsClick,
-  onAnalysisClick,
   onHelpClick,
   themeMode,
   onThemeChange,
@@ -804,9 +802,6 @@ export function TopBar({
             )}
             <button role="menuitem" onClick={() => run(onSettingsClick)}>
               Settings
-            </button>
-            <button role="menuitem" onClick={() => run(onAnalysisClick)}>
-              Analysis
             </button>
             <div className="tb-dropdown-sep" />
             <button role="menuitem" onClick={() => run(onHelpClick)}>

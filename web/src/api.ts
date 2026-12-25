@@ -333,10 +333,13 @@ export class AuthError extends Error {
 export class ApiError extends Error {
   status: number;
   detail?: string;
-  constructor(status: number, message: string, detail?: string) {
+  // The server's own error text when it sent one, even a bare status phrase that message replaces.
+  serverText?: string;
+  constructor(status: number, message: string, detail?: string, serverText?: string) {
     super(message);
     this.status = status;
     this.detail = detail;
+    this.serverText = serverText;
     this.name = "ApiError";
   }
 }
@@ -431,19 +434,21 @@ async function errorMessage(res: Response): Promise<string> {
 // GateError the caller can branch on without string-matching the message.
 async function errorInfo(
   res: Response,
-): Promise<{ message: string; code?: string; detail?: string }> {
+): Promise<{ message: string; code?: string; detail?: string; serverText?: string }> {
   let message = statusSentence(res.status);
   let code: string | undefined;
   let detail: string | undefined;
+  let serverText: string | undefined;
   try {
     const body = (await res.json()) as { error?: string; code?: string; detail?: string };
+    serverText = body.error || undefined;
     if (body.error && !isBareStatus(body.error)) message = body.error;
     if (body.code) code = body.code;
     if (body.detail) detail = body.detail;
   } catch {
     // non-JSON error body; keep status text
   }
-  return { message, code, detail };
+  return { message, code, detail, serverText };
 }
 
 // What the global runs lists can be narrowed by.
@@ -518,7 +523,8 @@ async function getRaw<T>(path: string): Promise<T> {
     throw new AuthError();
   }
   if (!res.ok) {
-    throw new ApiError(res.status, await errorMessage(res));
+    const info = await errorInfo(res);
+    throw new ApiError(res.status, info.message, undefined, info.serverText);
   }
   const text = await res.text();
   return (text ? JSON.parse(text) : undefined) as T;

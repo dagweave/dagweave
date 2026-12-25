@@ -20,7 +20,8 @@ test("the list names every pane, with Notifications first-level, and opens on Pe
   await asNewOwner(context, page, "Settings list");
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Settings", exact: true }).click();
-  expect(path(page)).toBe("/settings");
+  // /settings is replaced by the pane it opens on.
+  await expect.poll(() => path(page)).toBe("/settings/people");
   for (const name of ["People", "Notifications", "Groups", "Clusters", "Live objects", "Git", "Security", "API tokens", "Audit log"]) {
     await expect(list(page).getByRole("link", { name, exact: true }), name).toBeVisible();
   }

@@ -95,3 +95,44 @@ test("Share points at People and People points at Share", async ({ context, page
   await page.goto("/settings/people");
   await expect(page.locator(".team-pane").getByRole("link", { name: "Workflows", exact: true })).toBeVisible();
 });
+
+const leaveAsk = (page: Page) => page.getByRole("alertdialog", { name: "Leave this pane?" });
+
+test("typed and unsaved input on Sign-in, Security, API tokens and Organisation asks before leaving", async ({ context, page }) => {
+  await asNewOwner(context, page, "Guard Sweep Co");
+  await openTeamPane(page, "People");
+  await expect(list(page).getByRole("link", { name: "Sign-in" })).toBeVisible();
+  const cases: [string, () => Promise<void>][] = [
+    ["Sign-in", () => page.getByLabel(/Workspace domain|Email domain|GitHub organisation/).fill("typed.example")],
+    ["Security", () => page.getByLabel("New password").fill("a-long-password-1")],
+    ["API tokens", () => page.getByLabel("Token name").fill("ci token")],
+    ["Organisation", () => page.getByLabel(/New organisation name|Team id to invite/).first().fill("Some Org")],
+  ];
+  for (const [label, type] of cases) {
+    await list(page).getByRole("link", { name: label, exact: true }).click();
+    await type();
+    await list(page).getByRole("link", { name: "Notifications", exact: true }).click();
+    await expect(leaveAsk(page), label).toBeVisible();
+    await leaveAsk(page).getByRole("button", { name: "Leave" }).click();
+    await expect(leaveAsk(page)).toHaveCount(0);
+  }
+});
+
+test("the notification rate line stops talking about failed runs once that alert is off", async ({ context, page }) => {
+  await asNewOwner(context, page, "Notify Rate Co");
+  await page.goto("/settings/notifications");
+  await expect(page.getByTestId("notif-rate")).toContainText("run fails");
+  await page.getByLabel("Alert when a run fails").uncheck();
+  await expect(page.getByTestId("notif-rate")).not.toContainText("run fails");
+});
+
+test("at 390 the Audit filter selects are wide enough to read", async ({ context, page }) => {
+  await asNewOwner(context, page, "Audit Narrow Co");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/settings/audit");
+  const log = page.getByRole("region", { name: "Audit log" });
+  for (const name of ["Reads", "Action"]) {
+    const box = await log.getByLabel(name).boundingBox();
+    expect(box!.width, name).toBeGreaterThan(120);
+  }
+});

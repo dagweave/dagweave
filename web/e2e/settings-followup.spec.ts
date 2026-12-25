@@ -92,6 +92,8 @@ test("Connect gives no copyable command for a loopback address, and a way to run
 
   const panel = page.locator(".connector-enroll");
   await expect(panel.getByTestId("connect-loopback")).toBeVisible();
+  // Plain local dev is not an error, so the notice is a hint and not the red error style.
+  await expect(panel.getByTestId("connect-loopback")).not.toHaveClass(/modal-error/);
   await expect(panel.getByRole("button", { name: "Copy command", exact: true })).toHaveCount(0);
   const local = panel.getByTestId("connect-local");
   await expect(local).toContainText("k3d cluster create");
@@ -219,4 +221,72 @@ test("collapsing and expanding the inspector leaves focus on the toggle", async 
   await expect(page.getByRole("button", { name: "Expand inspector" })).toBeFocused();
   await page.getByRole("button", { name: "Expand inspector" }).click();
   await expect(page.getByRole("button", { name: "Collapse inspector" })).toBeFocused();
+});
+
+const GO_LIVE = /\/settings\/clusters\/live$/;
+
+test("at 390 the Versions cell stays readable when a cluster has a version but no key fingerprint", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await stubClusters(page, [{ ...onlineCluster, keyFingerprint: undefined }]);
+  await page.goto("/settings/clusters");
+  const cell = page.locator(".connector-item .conn-versions");
+  await expect(cell).toContainText("v1.4.2");
+  const box = await cell.boundingBox();
+  expect(box!.width).toBeGreaterThan(80);
+  expect(box!.height).toBeLessThan(120);
+});
+
+test("a New token that fails to create keeps the old cluster and does not delete it", async ({ page }) => {
+  let deletes = 0;
+  let creates = 0;
+  await page.route("**/api/connectors", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: [{ id: "conn-1", name: "first", status: "pending" }] });
+    creates++;
+    return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "the store is down" }) });
+  });
+  await page.route("**/api/connectors/*", (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    deletes++;
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto("/settings/clusters");
+  await page.locator(".connector-item").getByRole("button", { name: "New token" }).click();
+  await expect.poll(() => creates).toBe(1);
+  await expect(page.locator(".connector-item")).toHaveCount(1);
+  expect(deletes).toBe(0);
+});
+
+test("Share on a cluster that no longer exists says so, and not that teams are off", async ({ page }) => {
+  await stubClusters(page);
+  await page.route(/\/api\/connector\/[^/]+\/grants/, (route) =>
+    route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "connector not found" }) }),
+  );
+  await page.goto("/settings/clusters");
+  await page.locator(".connector-item").getByRole("button", { name: "Share" }).click();
+  await expect(page.getByTestId("share-gone")).toContainText("no longer exists");
+  await expect(page.getByTestId("share-unavailable")).toHaveCount(0);
+});
+
+test("a bare /settings and /resources are replaced by the pane they show", async ({ page }) => {
+  await page.goto("/settings");
+  await expect(page).toHaveURL(/\/settings\/clusters$/);
+  await page.goto("/resources");
+  await expect(page).toHaveURL(GO_LIVE);
+});
+
+test("at 390 the settings list is one row, not a third of the screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/settings/clusters");
+  const box = await page.getByRole("navigation", { name: "Settings" }).boundingBox();
+  expect(box!.height).toBeLessThan(110);
+});
+
+test("the avatar menu has no Analysis, and the Runs page links to it", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await expect(page.locator(".tb-dropdown").getByRole("menuitem", { name: "Analysis" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.goto("/runs");
+  await page.getByTestId("runs-analysis-link").click();
+  await expect(page).toHaveURL(/\/analysis$/);
 });

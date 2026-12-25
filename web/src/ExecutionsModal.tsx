@@ -44,6 +44,8 @@ type Props = {
   onClose: () => void;
   // Open the live RunViewer for a run (drill into a single run's detail).
   onOpenRun: (runId: string) => void;
+  // Global view only: the link to Analysis, which the avatar menu no longer lists.
+  onAnalysis?: () => void;
   // Global view only: whether anything can serve a run, and the way to get one.
   hasConnector?: boolean;
   onConnectCluster?: () => void;
@@ -127,6 +129,7 @@ export function ExecutionsModal({
   workflowName,
   onClose,
   onOpenRun,
+  onAnalysis,
   hasConnector,
   onConnectCluster,
   onStartRun,
@@ -147,6 +150,7 @@ export function ExecutionsModal({
     return (
       <GlobalExecutions
         onOpenRun={onOpenRun}
+        onAnalysis={onAnalysis}
         hasConnector={hasConnector}
         onConnectCluster={onConnectCluster}
         onStartRun={onStartRun}
@@ -200,6 +204,7 @@ const RUN_PHASES: { phase?: string; label: string; title: string }[] = [
 // no count.
 function GlobalExecutions({
   onOpenRun,
+  onAnalysis,
   hasConnector,
   onConnectCluster,
   onStartRun,
@@ -217,6 +222,7 @@ function GlobalExecutions({
   onOpenWorkflow,
 }: {
   onOpenRun: (runId: string) => void;
+  onAnalysis?: () => void;
   hasConnector?: boolean;
   onConnectCluster?: () => void;
   onStartRun?: () => void;
@@ -391,6 +397,16 @@ function GlobalExecutions({
             title="One row per workflow, least healthy first."
           />
         </div>
+        {onAnalysis && (
+          <a
+            className="exec-analysis-link"
+            data-testid="runs-analysis-link"
+            href="/analysis"
+            onClick={(e) => openLink(e, onAnalysis)}
+          >
+            Analysis
+          </a>
+        )}
         {view === "runs" && (
           <div className="exec-filters" role="group" aria-label="Filter runs">
             {RUN_PHASES.map((p) => (
