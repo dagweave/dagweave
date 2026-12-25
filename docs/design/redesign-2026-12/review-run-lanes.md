@@ -776,3 +776,43 @@ I ran the logic of the two new specs against the old head and the new one in the
 ### Still open from the build check (should-fix, not blocking)
 
 Bare /settings keeps its URL, the avatar menu still lists Analysis, /resources keeps its own URL, the list takes a third of a 390px screen, and the editor's Info tab is not part of this PR. The leave guard and the other team panes remain uncovered.
+
+## Build check of PR 46
+
+Reviewer: the same independent reviewer. Build: PR 46 at d693f7bb (worktree on main 49495ba6), Next dev server with the API stubbed in the browser, headless Chromium, admin login. Probed /triggers at 1280x720, 1024x768 and 390x844 in light and dark, the New trigger and Edit panels, the `?workflow=` and `?trigger=<id>` deep links, Back and Forward, keyboard and focus, and every entry to Triggers (header, editor, workflow menu, avatar menu, run page, /workflows). The "1 Issue" dev pill and stub 404s are artifacts of my stub, not findings. I did not run the new e2e specs.
+
+**Verdict: needs changes. 2 must-fix.**
+
+### What is met
+
+| Spec line or finding | Result |
+|---|---|
+| L9, line 83 and 96: Triggers is a page, table plus side panel for edit, `/triggers?workflow=` | Met. /triggers renders as a page (h1 "Triggers", no dialog, no backdrop, no inert elements). Edit opens a non-modal `aside` (352px at x=912 at 1280) beside the table. |
+| Line 57 and 50: Triggers in the main navigation | Met. Workflows, Runs, Triggers; Triggers marked current. No gear. |
+| Line 120: Run now per row, primary action New trigger | Met. Run now is primary on each row, Edit beside it, New trigger is the primary button. |
+| Section 7 at 1280 and 1024, light and dark | Met. Header 44px, no horizontal or vertical page overflow, nothing clipped or truncated, the panel scrolls inside itself. At 1024 the panel takes the width of the table (992px) instead of squeezing it. |
+| Deep links | Met. `?workflow=w1` filters and sets the select, `?trigger=<id>` opens that panel, both together do both. Clicking another row's Edit switches the panel and the URL. |
+| No old modal entry left | Met. No `TriggersModal`, no modal state in App.tsx. Header tab, editor "Triggers" and "Add a trigger" (go to `/triggers?workflow=`), run page link and /workflows link all land on the page. The workflow and avatar menus have no trigger entry. Back from /triggers returns to the editor. |
+| Tab order | Met. Skip, nav, filter, New trigger, then each row's Run now and Edit. No hidden controls are focusable. Focus moves to the panel heading on open. |
+| One-time secret guard inside the page | Met. Dismiss before copying asks "You haven't copied the signing key" with Cancel and Close anyway, as the old modal did. |
+
+### Must fix
+
+| # | Finding | Evidence | Spec line |
+|---|---|---|---|
+| 1 | Focus is lost when the panel closes. After Close, Cancel, Esc-less close or Create, focus is on BODY, not back on the row's Edit button (or New trigger). A keyboard user starts again from Skip to content. | Edit, then Close by keyboard: focus BODY. Edit, then Cancel: BODY. Create trigger: BODY. Opening works (focus on h2); only the return is missing. | Section 4 (a panel is not a trap; the opener gets focus back); coordinator brief "focus return" |
+| 2 | Leaving the page before copying the one-time secret loses it with no warning. The old modal guarded this on every close (`closeModal = leaveCredential(onClose)`); the page only guards the Dismiss button. A header click, Back or reload drops the secret silently. | Create webhook, signed: signing key shown. Click Runs: no prompt, page changes. Back: /triggers with the secret gone. Recovery is New signing key on the row, which stops the old key working. | Regression from the modal's own behaviour; the secret is shown once |
+
+My judgment on the builder's not-built list: (a) the missing leave warning blocks, see must-fix 2; a route-change confirm plus `beforeunload` while `created` is set, or keeping the secret visible until dismissed, would do. (b) The short id in the panel title ("Edit trigger #tr-3333b") does not block; the workflow and type are right below it. (c) Rows under 1280 not designed does not block: section 7 calls that "supported, not designed for", and 1024 is clean. See should-fix 3 for the one real narrow problem.
+
+### Should fix, not blocking
+
+1. Esc does not close the panel (URL and panel stay as they were). It is not a modal, so this is not a trap, but Esc is expected next to Close and Cancel.
+2. `?trigger=<unknown id>` silently opens an empty "New trigger" panel instead of saying the trigger was not found.
+3. At 390 the Workflow filter select runs past the right edge: the page scrolls horizontally by 138px and two elements sit off screen. Section 7 does not require it under 1280, but it is a one-line fix. At 390 the rows stack (name, spec, then buttons) and read well.
+4. Opening the panel uses replaceState, so Back from a first-opened panel leaves the Triggers page instead of closing the panel; Forward then restores it. Consistent but surprising; pushState for open would make Back close it.
+5. The one-time secret block sits above the table and pushes it down; on a long list the table can drop below the fold. Minor.
+
+### Not covered
+
+Cron, GitHub and SNS create forms and validation; the empty state with no triggers or no workflows; 1920 max width; the new e2e specs; a real API (the "Not a valid schedule" text under a valid cron comes from my stubbed preview endpoint). Shots: `docs/design/redesign-2026-12/review-shots/pr46/` (panel-1280-light, panel-1024-dark, panel-390-dark, list-390-light, one-time-secret-1280).
