@@ -32,7 +32,7 @@ test("the tour steps aside so the modal underneath still works", async ({
 
   // Clickability is the assertion. The button was always visible and enabled;
   // what it was not was reachable.
-  const close = page.getByRole("button", { name: "Close" }).first();
+  const close = page.getByRole("button", { name: "Back to the editor" });
   const box = await close.boundingBox();
   expect(box, "Close has no box").not.toBeNull();
   const top = await page.evaluate(

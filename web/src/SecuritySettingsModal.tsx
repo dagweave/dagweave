@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { copyText } from "./yamlActions";
 import { api, ApiError, type Passkey } from "./api";
-import { useDialog } from "./useDialog";
+import { usePane } from "./useDialog";
+import { useLeaveGuard } from "./settingsGuard";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 
 type Props = {
   // Whether the server has two-factor on at all. The password is there either way.
   mfa: boolean;
-  onClose: () => void;
   // Called after MFA is turned on or off so the app can refresh its user state.
   onChanged: () => void;
 };
@@ -23,7 +23,7 @@ type Phase = "idle" | "enrolling" | "codes";
 // server has it on. Reads the user's current state on mount, walks a fresh user
 // through QR enrollment + a confirming code, shows the recovery codes once, and
 // lets an enrolled user disable with a current code.
-export function SecuritySettingsModal({ mfa, onClose, onChanged }: Props) {
+export function SecuritySettingsModal({ mfa, onChanged }: Props) {
   const [enabled, setEnabled] = useState(false);
   // An authenticator app specifically. A passkey-only account has two-factor on and no app code to type.
   const [totp, setTotp] = useState(false);
@@ -58,21 +58,10 @@ export function SecuritySettingsModal({ mfa, onClose, onChanged }: Props) {
   const [confirming, setConfirming] = useState<Confirmation | null>(null);
   // Set when removing a passkey took the last second factor with it.
   const [turnedOff, setTurnedOff] = useState(false);
-  // Set when someone tries to close before ticking that the recovery codes are saved.
-  const [closeNudge, setCloseNudge] = useState(false);
 
-  // Two-factor is already on while the codes show, so leaving without them is how someone gets locked out.
-  function requestClose() {
-    if (phase === "codes") {
-      if (!savedAck) {
-        setCloseNudge(true);
-        return;
-      }
-      onChanged();
-    }
-    onClose();
-  }
-  const dialog = useDialog(requestClose);
+  // Two-factor is already on while the codes show, so leaving without saving them is how someone gets locked out.
+  useLeaveGuard(phase === "codes" && !savedAck ? "Your recovery codes are not saved yet." : null);
+  const dialog = usePane();
 
   const load = useCallback(async () => {
     try {
@@ -269,11 +258,10 @@ export function SecuritySettingsModal({ mfa, onClose, onChanged }: Props) {
   }
 
   return (
-    <div className="modal-backdrop" {...dialog.backdrop}>
+    <div className="settings-pane">
       <div
         className="modal code"
-        role="dialog"
-        aria-modal="true"
+        role="region"
         aria-label="Security"
         tabIndex={-1}
         ref={dialog.panel}
@@ -282,7 +270,6 @@ export function SecuritySettingsModal({ mfa, onClose, onChanged }: Props) {
         <div className="code-header">
           <h2>Security</h2>
           <div className="code-actions">
-            {!(phase === "codes" && !savedAck) && <button onClick={requestClose}>Close</button>}
           </div>
         </div>
 
@@ -372,17 +359,10 @@ export function SecuritySettingsModal({ mfa, onClose, onChanged }: Props) {
                 checked={savedAck}
                 onChange={(e) => {
                   setSavedAck(e.target.checked);
-                  setCloseNudge(false);
                 }}
               />
               I&apos;ve saved my recovery codes
             </label>
-            {closeNudge && (
-              <p className="modal-error" role="alert">
-                Tick the box once you&apos;ve saved your recovery codes. You won&apos;t see
-                them again, and without them a lost phone locks you out.
-              </p>
-            )}
             <button
               className="primary"
               disabled={!savedAck}

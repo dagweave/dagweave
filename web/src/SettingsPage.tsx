@@ -1,0 +1,168 @@
+"use client";
+
+import { useCallback, useMemo, useState, type ReactNode } from "react";
+import type { AuthUser } from "./api";
+import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
+import { LeaveGuardContext } from "./settingsGuard";
+import { routePath } from "./route";
+import type { TeamSection } from "./TeamSettingsModal";
+
+// One page with a list of panes on the left. Each pane is what a dialog used to be; the page owns
+// the list, who sees which entry, and the question before a pane that holds something is left.
+
+type Entry = { id: string; label: string; count?: number };
+type Group = { title: string; entries: Entry[] };
+
+// What a pane needs from the signed-in user. Auth off has no user, so the account panes are not offered.
+const STATIC_PANES: { id: string; label: string; group: string; needs: "none" | "user" | "superadmin" | "instanceAdmin" }[] = [
+  { id: "clusters", label: "Clusters", group: "Workspace", needs: "none" },
+  { id: "clusters/live", label: "Live objects", group: "Workspace", needs: "none" },
+  { id: "git", label: "Git", group: "Workspace", needs: "none" },
+  { id: "security", label: "Security", group: "Account", needs: "user" },
+  { id: "tokens", label: "API tokens", group: "Account", needs: "user" },
+  { id: "audit", label: "Audit log", group: "Account", needs: "user" },
+  { id: "admin", label: "Admin stats", group: "Instance", needs: "superadmin" },
+  { id: "setup", label: "Setup", group: "Instance", needs: "instanceAdmin" },
+];
+
+// What a pane that failed to render calls itself.
+export const PANE_TITLES: Record<string, string> = Object.fromEntries(STATIC_PANES.map((p) => [p.id, p.label]));
+
+const NEEDS_WORDS = {
+  user: "You need to be signed in for this. Sign in, or ask an admin to turn sign-in on.",
+  superadmin: "You need to be an instance administrator for this. Ask an admin.",
+  instanceAdmin: "You need to be an instance administrator for this. Ask an admin.",
+};
+
+// The team panes lead the list, in the order a team lead looks for them.
+const TEAM_FIRST = ["team", "people", "notifications"];
+
+export function SettingsPage({
+  pane,
+  user,
+  onPane,
+  onBack,
+  renderTeam,
+  renderPane,
+}: {
+  pane?: string;
+  user: AuthUser | null;
+  onPane: (pane: string) => void;
+  onBack: () => void;
+  // The team panes are one component, which tells the page which of them this team offers.
+  renderTeam: (pane: string | undefined, onSections: (s: TeamSection[]) => void) => ReactNode;
+  renderPane: (id: string) => ReactNode;
+}) {
+  const [teamSections, setTeamSections] = useState<TeamSection[]>([]);
+  const [guard, setGuard] = useState<string | null>(null);
+  const [asking, setAsking] = useState<Confirmation | null>(null);
+
+  const has = (needs: string) =>
+    needs === "none" || (needs === "user" && !!user) || (needs === "superadmin" && !!user?.isSuperadmin) || (needs === "instanceAdmin" && !!user?.isInstanceAdmin);
+
+  const teamEntries = useMemo(() => {
+    const rank = (id: string) => (TEAM_FIRST.includes(id) ? TEAM_FIRST.indexOf(id) : TEAM_FIRST.length);
+    return [...teamSections].sort((a, b) => rank(a.id) - rank(b.id));
+  }, [teamSections]);
+
+  const groups: Group[] = [];
+  if (user && teamEntries.length > 0) groups.push({ title: "Team", entries: teamEntries });
+  for (const title of ["Workspace", "Account", "Instance"]) {
+    const entries = STATIC_PANES.filter((p) => p.group === title && has(p.needs)).map(({ id, label }) => ({ id, label }));
+    if (entries.length > 0) groups.push({ title, entries });
+  }
+  const visible = groups.flatMap((g) => g.entries);
+
+  const staticPane = STATIC_PANES.find((p) => p.id === pane);
+  const denied = staticPane && !has(staticPane.needs) ? staticPane : null;
+  // A team pane, or none: signed in, /settings opens on People; with no team to have people, on Clusters.
+  // With auth off a team pane named in the URL still opens: it has nothing to show, but says so.
+  const teamActive = (!!user || pane !== undefined) && !staticPane;
+  const clustersLanding = !user && pane === undefined;
+  const requested = pane ?? "people";
+  const active = staticPane
+    ? staticPane.id
+    : clustersLanding
+      ? "clusters"
+      : teamEntries.length === 0 || teamEntries.some((e) => e.id === requested)
+        ? requested
+        : "people";
+
+  const go = useCallback(
+    (id: string) => {
+      if (id === pane) return;
+      if (guard) {
+        setAsking({
+          title: "Leave this pane?",
+          body: guard,
+          action: "Leave",
+          dismiss: "Stay",
+          run: async () => onPane(id),
+        });
+        return;
+      }
+      onPane(id);
+    },
+    [pane, guard, onPane],
+  );
+
+  return (
+    <LeaveGuardContext.Provider value={setGuard}>
+      <div className="settings-page" id="main-content" tabIndex={-1}>
+        <nav className="settings-list" aria-label="Settings">
+          <h1 className="settings-title">Settings</h1>
+          {groups.map((g) => (
+            <div key={g.title} className="settings-group" role="group" aria-label={g.title}>
+              <div className="settings-group-title">{g.title}</div>
+              {g.entries.map((e) => (
+                <a
+                  key={e.id}
+                  className={e.id === active ? "settings-item active" : "settings-item"}
+                  href={routePath({ page: "settings", pane: e.id })}
+                  aria-current={e.id === active ? "page" : undefined}
+                  onClick={(ev) => {
+                    if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.button !== 0) return;
+                    ev.preventDefault();
+                    go(e.id);
+                  }}
+                >
+                  <span className="settings-item-label">{e.label}</span>
+                  {e.count !== undefined && <span className="team-nav-count" aria-hidden="true">{e.count}</span>}
+                </a>
+              ))}
+            </div>
+          ))}
+          <button type="button" className="settings-back" onClick={onBack}>
+            Back to the editor
+          </button>
+        </nav>
+        <main className="settings-main">
+          {(user || (pane !== undefined && !staticPane)) && (
+            <div className="settings-team" hidden={!teamActive}>
+              {renderTeam(pane, setTeamSections)}
+            </div>
+          )}
+          {denied && (
+            <div className="settings-denied" role="status">
+              <h2>{denied.label}</h2>
+              <p>{NEEDS_WORDS[denied.needs as keyof typeof NEEDS_WORDS]}</p>
+              {visible.length > 0 && (
+                <a
+                  href={routePath({ page: "settings", pane: visible[0].id })}
+                  onClick={(ev) => {
+                    ev.preventDefault();
+                    onPane(visible[0].id);
+                  }}
+                >
+                  Go to {visible[0].label}
+                </a>
+              )}
+            </div>
+          )}
+          {!denied && !teamActive && renderPane(active)}
+        </main>
+      </div>
+      {asking && <ConfirmDialog confirmation={asking} onClose={() => setAsking(null)} />}
+    </LeaveGuardContext.Provider>
+  );
+}

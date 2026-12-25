@@ -202,7 +202,7 @@ export async function openTeamPane(page: Page, pane: string) {
     await openHeaderItem(page, "Team settings");
   }
   await expect(page.locator(".team-panel")).toBeVisible();
-  await page.locator(".team-nav-item", { hasText: pane }).click();
+  await page.locator(".settings-item", { hasText: pane }).first().click();
   return page.locator(".team-pane");
 }
 

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { featuresOff, featuresOffNote } from "./clusterCapability";
-import { useDialog } from "./useDialog";
+import { usePane } from "./useDialog";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { ShareModal } from "./ShareModal";
 import { copyText } from "./yamlActions";
@@ -23,7 +23,6 @@ type Props = {
   // missing answer and not a missing cluster. While it holds, this modal says so
   // and does not tell a team with a healthy fleet they have never enrolled one.
   unread?: boolean;
-  onClose: () => void;
   onCreate: (name: string) => Promise<CreateConnectorResult>;
   onDelete: (id: string) => Promise<void>;
   // The connector's own pod logs; rejects with the server's 403 for a non-admin.
@@ -128,7 +127,6 @@ function NoClusterRecipe() {
 export function ConnectorsModal({
   connectors,
   unread,
-  onClose,
   onCreate,
   onDelete,
   onLogs,
@@ -136,7 +134,7 @@ export function ConnectorsModal({
   runIntent,
   addSource = false,
 }: Props) {
-  const dialog = useDialog(onClose);
+  const dialog = usePane();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Empty, this left the connect-to-run panel's only button disabled on arrival.
@@ -216,11 +214,10 @@ export function ConnectorsModal({
   }
 
   return (
-    <div className="modal-backdrop" {...dialog.backdrop}>
+    <div className="settings-pane">
       <div
         className="modal mid"
-        role="dialog"
-        aria-modal="true"
+        role="region"
         aria-label="Clusters"
         tabIndex={-1}
         ref={dialog.panel}
@@ -233,7 +230,6 @@ export function ConnectorsModal({
               : "Clusters"}
           </h2>
           <div className="code-actions">
-            <button onClick={onClose}>Close</button>
           </div>
         </div>
 

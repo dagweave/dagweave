@@ -28,7 +28,7 @@ test("a signed-in person changes their password, and their other sessions end", 
 
   await openEditor(page);
   await openHeaderItem(page, "Security");
-  const panel = page.getByRole("dialog", { name: "Security" });
+  const panel = page.getByRole("region", { name: "Security" });
   const newPassword = `${PASSWORD}-new`;
 
   await panel.getByLabel("Current password").fill("not-my-password");

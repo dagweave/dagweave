@@ -154,13 +154,13 @@ test("a run names its workflow, cluster, trigger and parameters, and opens the w
 });
 
 // The connector-offline email and every "go and check the cluster" hint link here.
-test("/settings/clusters opens Clusters, not Team settings, and Close leaves it", async ({ page }) => {
+test("/settings/clusters opens Clusters, not Team settings, and Back to the editor leaves it", async ({ page }) => {
   await stubRuns(page);
   await page.goto("/settings/clusters");
-  const modal = page.locator(".modal");
-  await expect(modal.getByRole("heading", { name: "Clusters", exact: true })).toBeVisible();
-  await modal.getByRole("button", { name: "Close" }).click();
-  await expect(modal.getByRole("heading", { name: "Clusters", exact: true })).toHaveCount(0);
+  const pane = page.getByRole("region", { name: "Clusters" });
+  await expect(pane.getByRole("heading", { name: "Clusters", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Back to the editor" }).click();
+  await expect(pane).toHaveCount(0);
   expect(path(page)).toBe("/");
 
   await openHeaderItem(page, "Clusters");

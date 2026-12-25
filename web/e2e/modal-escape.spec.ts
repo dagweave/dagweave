@@ -29,7 +29,6 @@ async function gear(page: Page, label: string) {
 const MODALS = [
   { name: "Import", open: (p: Page) => wfMenu(p, "Import") },
   { name: "Library", open: (p: Page) => wfMenu(p, "Library") },
-  { name: "Clusters", open: (p: Page) => gear(p, "Clusters") },
   { name: "Triggers", open: (p: Page) => gear(p, "Triggers") },
 ];
 

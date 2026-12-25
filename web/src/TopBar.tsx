@@ -591,15 +591,8 @@ type TopBarProps = {
   activeClusterId: string | null;
   onPickCluster: (id: string) => void;
   onConnectorsClick: () => void;
+  onSettingsClick: () => void;
   onAnalysisClick: () => void;
-  onResourcesClick: () => void;
-  onGitIntegrationClick: () => void;
-  onAuditClick: () => void;
-  onAdminClick: () => void;
-  onSetupClick: () => void;
-  onTeamsClick: () => void;
-  onSecurityClick: () => void;
-  onApiTokensClick: () => void;
   onHelpClick: () => void;
   themeMode: ThemeMode;
   onThemeChange: (mode: ThemeMode) => void;
@@ -634,15 +627,8 @@ export function TopBar({
   activeClusterId,
   onPickCluster,
   onConnectorsClick,
+  onSettingsClick,
   onAnalysisClick,
-  onResourcesClick,
-  onGitIntegrationClick,
-  onAuditClick,
-  onAdminClick,
-  onSetupClick,
-  onTeamsClick,
-  onSecurityClick,
-  onApiTokensClick,
   onHelpClick,
   themeMode,
   onThemeChange,
@@ -823,52 +809,12 @@ export function TopBar({
                 {user.email}
               </p>
             )}
-            <button role="menuitem" onClick={() => run(onConnectorsClick)}>
-              Clusters
+            <button role="menuitem" onClick={() => run(onSettingsClick)}>
+              Settings
             </button>
             <button role="menuitem" onClick={() => run(onAnalysisClick)}>
               Analysis
             </button>
-            <button role="menuitem" onClick={() => run(onResourcesClick)}>
-              Resources
-            </button>
-            <button role="menuitem" onClick={() => run(onGitIntegrationClick)}>
-              Git integration
-            </button>
-            {/* Team settings and the rest are auth-only: their routes are unmounted when auth is off. */}
-            {user && (
-              <button role="menuitem" onClick={() => run(onTeamsClick)}>
-                Team settings
-              </button>
-            )}
-            {/* Password for everyone signed in, two-factor too when the server has MFA on. */}
-            {user && (
-              <button role="menuitem" onClick={() => run(onSecurityClick)}>
-                Security
-              </button>
-            )}
-            {user && (
-              <button role="menuitem" onClick={() => run(onApiTokensClick)}>
-                API tokens
-              </button>
-            )}
-            {user && (
-              <button role="menuitem" onClick={() => run(onAuditClick)}>
-                Audit log
-              </button>
-            )}
-            {/* Cross-team admin dashboard: superadmin-only. The server enforces the same gate. */}
-            {user?.isSuperadmin && (
-              <button role="menuitem" onClick={() => run(onAdminClick)}>
-                Admin stats
-              </button>
-            )}
-            {/* Sign-in provider and install checks: instance admins only, and the server checks again. */}
-            {user?.isInstanceAdmin && (
-              <button role="menuitem" onClick={() => run(onSetupClick)}>
-                Setup
-              </button>
-            )}
             <div className="tb-dropdown-sep" />
             <button role="menuitem" onClick={() => run(onHelpClick)}>
               Help and tour

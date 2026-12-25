@@ -3,12 +3,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
-import { useDialog } from "./useDialog";
+import { usePane } from "./useDialog";
 import type { LiveResource, LiveResourceKind, ClusterResourceRef, ClusterResourcesResponse, Connector, NodeType } from "./types";
 
 type Props = {
   connectors: Connector[];
-  onClose: () => void;
 };
 
 type Target = { connectorId: string; argoInstanceId: string; namespace: string };
@@ -23,8 +22,8 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 // What is live on a cluster right now: open each object's YAML, edit or delete a
 // template, suspend, resume or delete a cron workflow.
-export function ResourcesModal({ connectors, onClose }: Props) {
-  const dialog = useDialog(onClose);
+export function ResourcesModal({ connectors }: Props) {
+  const dialog = usePane();
   const targets = useMemo(
     () =>
       connectors.flatMap((c) =>
@@ -138,15 +137,14 @@ export function ResourcesModal({ connectors, onClose }: Props) {
     open && change(`Saved ${open.name}.`, () => api.updateClusterResource(ref(open), draft), () => setYaml(draft));
 
   return (
-    <div className="modal-backdrop" {...dialog.backdrop}>
-      <div className="modal wide resources-modal" role="dialog" aria-modal="true" aria-label="Resources" tabIndex={-1} ref={dialog.panel}>
+    <div className="settings-pane">
+      <div className="modal wide resources-modal" role="region" aria-label="Resources" tabIndex={-1} ref={dialog.panel}>
         <div className="code-header">
           <h2>Resources</h2>
           <div className="code-actions">
             <button onClick={() => void refresh()} disabled={busy || !current}>
               Refresh
             </button>
-            <button onClick={onClose}>Close</button>
           </div>
         </div>
 

@@ -34,7 +34,7 @@ async function openTeam(page: Page) {
     localStorage.removeItem("dagweave:draft:v1");
   });
   await page.goto("/settings/people");
-  const dialog = page.getByRole("dialog", { name: "Team settings" });
+  const dialog = page.getByRole("region", { name: "Team settings" });
   await expect(dialog).toBeVisible();
   return dialog;
 }
@@ -52,7 +52,6 @@ test("Invite for someone with no account sends them an invite instead", async ({
       });
     },
   );
-  await dialog.getByRole("button", { name: /^People/ }).click();
   await expect(dialog.getByRole("button", { name: "Invite", exact: true })).toBeDisabled();
   await dialog.getByPlaceholder("Email address").fill("new@example.com");
   await dialog.getByRole("button", { name: "Invite", exact: true }).click();
@@ -63,7 +62,6 @@ test("Invite for someone with no account sends them an invite instead", async ({
 
 test("roles say what they can do, and making someone an owner asks first", async ({ page }) => {
   const dialog = await openTeam(page);
-  await dialog.getByRole("button", { name: /^People/ }).click();
   await expect(dialog.locator(".team-role-notes")).toContainText("Builds, saves and runs workflows");
   let changed = 0;
   await page.route(

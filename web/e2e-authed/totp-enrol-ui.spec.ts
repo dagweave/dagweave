@@ -79,9 +79,11 @@ test("a user can turn on two-factor and is handed recovery codes once", async ({
   const done = page.getByRole("button", { name: "Done" });
   await expect(done).toBeDisabled();
   // Nor can they slip out any other way before ticking it.
-  await page.keyboard.press("Escape");
+  await page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Git", exact: true }).click();
+  const ask = page.getByRole("alertdialog", { name: "Leave this pane?" });
+  await expect(ask).toBeVisible();
+  await ask.getByRole("button", { name: "Stay" }).click();
   await expect(page.locator(".mfa-recovery-code").first()).toBeVisible();
-  await expect(page.getByText("Tick the box once you've saved your recovery codes")).toBeVisible();
   await page.locator(".mfa-codes input[type=checkbox]").check();
   await expect(done).toBeEnabled();
   await done.click();
@@ -90,8 +92,8 @@ test("a user can turn on two-factor and is handed recovery codes once", async ({
   // modal with it. So reopen it, as a user does to check. This is the round trip the
   // flow is for: enrol, read the codes, acknowledge them, and find two-factor on
   // afterwards.
-  await toEditor(page, 20_000);
-  await openHeaderItem(page, "Security");
+  await expect(page.getByRole("navigation", { name: "Settings" })).toBeVisible({ timeout: 20_000 });
+  await expect(page).toHaveURL(/\/settings\/security$/);
   await expect(page.locator(".mfa-enabled")).toContainText("Two-factor authentication is", {
     timeout: 15_000,
   });

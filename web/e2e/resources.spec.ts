@@ -70,13 +70,13 @@ async function mockResources(page: Page, opts: { refuseWrites?: boolean; cluster
 
 async function openResources(page: Page) {
   await page.goto("/resources");
-  await expect(page.getByRole("dialog", { name: "Resources" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Resources" })).toBeVisible();
 }
 
 test("lists templates and cron workflows, and opens a template as YAML", async ({ page }) => {
   await mockResources(page, { clusterTemplates: true });
   await openResources(page);
-  const dialog = page.getByRole("dialog", { name: "Resources" });
+  const dialog = page.getByRole("region", { name: "Resources" });
   await expect(dialog.getByText("etl")).toBeVisible();
   await expect(dialog.getByText("shared-steps")).toBeVisible();
   await expect(dialog.getByText("0 2 * * *")).toBeVisible();
@@ -90,7 +90,7 @@ test("lists templates and cron workflows, and opens a template as YAML", async (
 test("saving an edited template sends the YAML to the cluster", async ({ page }) => {
   const calls = await mockResources(page);
   await openResources(page);
-  const dialog = page.getByRole("dialog", { name: "Resources" });
+  const dialog = page.getByRole("region", { name: "Resources" });
   await dialog.getByRole("button", { name: "View YAML" }).first().click();
   const box = dialog.getByLabel("YAML of etl");
   await box.fill(TEMPLATE_YAML + "  arguments: {}\n");
@@ -104,7 +104,7 @@ test("saving an edited template sends the YAML to the cluster", async ({ page })
 test("a cron workflow suspends and resumes, and a template is deleted after a confirm", async ({ page }) => {
   const calls = await mockResources(page);
   await openResources(page);
-  const dialog = page.getByRole("dialog", { name: "Resources" });
+  const dialog = page.getByRole("region", { name: "Resources" });
   await dialog.getByRole("button", { name: "Suspend" }).click();
   await expect(dialog.getByText("Suspended", { exact: true })).toBeVisible();
   expect(calls.find((c) => c.path.endsWith("/suspend"))?.body).toMatchObject({ name: "nightly", suspend: true });
@@ -124,7 +124,7 @@ test("a cron workflow suspends and resumes, and a template is deleted after a co
 test("a refused change shows the server's reason and changes nothing", async ({ page }) => {
   await mockResources(page, { refuseWrites: true });
   await openResources(page);
-  const dialog = page.getByRole("dialog", { name: "Resources" });
+  const dialog = page.getByRole("region", { name: "Resources" });
   await dialog.getByRole("button", { name: "Suspend" }).click();
   await expect(dialog.getByText("Your role can't change resources on this cluster.")).toBeVisible();
   await expect(dialog.getByText("Active", { exact: true })).toBeVisible();
@@ -154,7 +154,7 @@ test("installs a catalogue item onto the picked cluster and namespace", async ({
     return route.fallback();
   });
   await openResources(page);
-  const dialog = page.getByRole("dialog", { name: "Resources" });
+  const dialog = page.getByRole("region", { name: "Resources" });
   const install = dialog.getByRole("button", { name: "Install", exact: true });
   await expect(install).toBeDisabled();
   await dialog.getByRole("combobox", { name: "Install from the catalogue" }).selectOption("argocd-sync");

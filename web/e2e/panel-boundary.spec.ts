@@ -46,7 +46,8 @@ test("a panel that throws names itself, and the editor behind it stands", async 
   );
 
   // What "unaffected" has to mean: the top bar, the canvas and the inspector stand.
-  await expect(page.locator(".name-input")).toBeVisible();
+  // The editor bar gives way to the Settings page by design; the header stays.
+  await expect(page.getByRole("banner")).toBeVisible();
   await expect(page.locator(".canvas-wrap .react-flow")).toBeVisible();
   await expect(page.locator(".inspector")).toBeVisible();
 });

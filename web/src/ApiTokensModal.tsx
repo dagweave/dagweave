@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type ApiToken, type ApiUsage, type ApiUsageHistory } from "./api";
 import { copyText } from "./yamlActions";
-import { useDialog } from "./useDialog";
+import { usePane } from "./useDialog";
+import { useLeaveGuard } from "./settingsGuard";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { rollUpReads } from "./tokenReads";
 import { timeAgo } from "./timeAgo";
@@ -18,9 +19,7 @@ import {
 } from "./tokenParts";
 import { TeamTokensPanel } from "./TeamTokensPanel";
 
-type Props = {
-  onClose: () => void;
-};
+
 
 // The counters sweep at 31 days, so the wider choice is the whole of what is kept.
 const READ_WINDOWS = [
@@ -29,7 +28,7 @@ const READ_WINDOWS = [
 ];
 
 // API tokens: list, mint, revoke, and the live budget the public API enforces.
-export function ApiTokensModal({ onClose }: Props) {
+export function ApiTokensModal() {
   const [tab, setTab] = useState<"personal" | "team">("personal");
   const [tokens, setTokens] = useState<ApiToken[]>([]);
   const [usage, setUsage] = useState<ApiUsage | null>(null);
@@ -51,21 +50,9 @@ export function ApiTokensModal({ onClose }: Props) {
   const [confirming, setConfirming] = useState<Confirmation | null>(null);
   const [editing, setEditing] = useState<ScopeEdit | null>(null);
 
-  // The token is shown once, so a stray Escape before it is copied would lose it for good.
-  function requestClose() {
-    if (!minted?.token || copied) {
-      onClose();
-      return;
-    }
-    setConfirming({
-      title: "Close without copying the token?",
-      body: "You won't see it again. If you lose it, revoke it and make a new one.",
-      action: "Close anyway",
-      dismiss: "Keep it open",
-      run: async () => onClose(),
-    });
-  }
-  const dialog = useDialog(requestClose);
+  // The token is shown once, so leaving before it is copied would lose it for good.
+  useLeaveGuard(minted?.token && !copied ? "The new token is not copied yet. You won't see it again." : null);
+  const dialog = usePane();
 
   const load = useCallback(async () => {
     try {
@@ -159,11 +146,10 @@ export function ApiTokensModal({ onClose }: Props) {
   }
 
   return (
-    <div className="modal-backdrop" {...dialog.backdrop}>
+    <div className="settings-pane">
       <div
         className="modal code"
-        role="dialog"
-        aria-modal="true"
+        role="region"
         aria-label="API tokens"
         tabIndex={-1}
         ref={dialog.panel}
@@ -172,7 +158,6 @@ export function ApiTokensModal({ onClose }: Props) {
         <div className="code-header">
           <h2>API tokens</h2>
           <div className="code-actions">
-            <button onClick={requestClose}>Close</button>
           </div>
         </div>
 

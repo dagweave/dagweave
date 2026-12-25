@@ -14,21 +14,21 @@ import {
 
 // The first tests in this repo that reach a screen behind auth.
 
-test("a signed-in user is offered Team settings, which nothing could open before", async ({
+test("a signed-in user is offered Settings, which nothing could open before", async ({
   context,
   page,
 }) => {
   await asNewOwner(context, page, "Reachable");
   await page.getByRole("button", { name: "Account menu" }).click();
   await expect(
-    page.locator(".tb-dropdown").getByRole("menuitem", { name: "Team settings", exact: true }),
+    page.locator(".tb-dropdown").getByRole("menuitem", { name: "Settings", exact: true }),
   ).toBeVisible();
 });
 
 // .team-nav-item is worn by the team list as well as the pane list, so a bare
 // match finds two of some names. The panes live in the last rail group.
 function manageRail(page: Page) {
-  return page.locator(".team-rail-group").last().locator(".team-nav-item");
+  return page.locator('.settings-group[aria-label="Team"] .settings-item');
 }
 
 // The panes behind canManage had no test, and the rail is the

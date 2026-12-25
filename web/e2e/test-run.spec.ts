@@ -239,7 +239,7 @@ test("an account with no sources still hears that it has none", async ({ page })
 
   // And the empty state is a way to add one, not a sentence about it.
   await panel.getByRole("button", { name: "Add a data source" }).click();
-  const sources = page.getByRole("dialog", { name: "Clusters" }).getByRole("region", { name: "Data sources" });
+  const sources = page.getByRole("region", { name: "Clusters" }).getByRole("region", { name: "Data sources" });
   await expect(sources.getByLabel("Name")).toBeVisible();
   await expect(sources.getByLabel("Cluster")).toHaveValue("conn-d");
 });

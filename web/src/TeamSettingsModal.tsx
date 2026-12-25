@@ -5,7 +5,7 @@ import { api, ApiError, type LogUsage } from "./api";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { LogStorageCard } from "./LogStorageCard";
 import { OrganisationPane } from "./OrganisationPane";
-import { useDialog } from "./useDialog";
+import { usePane } from "./useDialog";
 import type {
   Connector,
   ConnectorMenu,
@@ -26,12 +26,12 @@ import type {
 } from "./types";
 
 type Props = {
-  onClose: () => void;
+  // Told which panes this team offers, so the Settings list can show them.
+  onSections?: (sections: TeamSection[]) => void;
   // Called after a successful team switch so the app can refresh its scoping.
   onSwitched: () => void;
   // The pane in the URL (/settings/<pane>). An unavailable or unknown pane falls back to people the same way a stale one does.
   pane?: string;
-  onPane: (pane: Section) => void;
 };
 
 const ROLES: TeamRole[] = ["owner", "admin", "editor", "viewer"];
@@ -50,8 +50,11 @@ function roleName(r: TeamRole): string {
   return r.charAt(0).toUpperCase() + r.slice(1);
 }
 
-// Which pane of the selected team the rail is pointing at.
+export type TeamSection = { id: string; label: string; count?: number };
+
+// Which pane of the selected team the Settings list is pointing at.
 type Section =
+  | "team"
   | "people"
   | "groups"
   | "signin"
@@ -139,15 +142,14 @@ const IDENTITY_OFF =
 // holds a section at a time. People is the main section, where the roster and the
 // not-yet-accepted invites read as one list. Add/role/remove controls only render
 // for an owner or admin; otherwise the roster is read-only.
-export function TeamSettingsModal({ onClose, onSwitched, pane, onPane }: Props) {
-  const dialog = useDialog(onClose);
+export function TeamSettingsModal({ onSections, onSwitched, pane }: Props) {
+  const dialog = usePane();
   const [teams, setTeams] = useState<Team[]>([]);
   const [activeTeamId, setActiveTeamId] = useState("");
   // Which team's members are shown. Defaults to the active team once loaded.
   const [selectedId, setSelectedId] = useState("");
   const [members, setMembers] = useState<TeamMember[]>([]);
   const section = (pane ?? "people") as Section;
-  const setSection = onPane;
   const [openAt] = useState(pane);
   const [sso, setSso] = useState<SSOConnection | null>(null);
   const [ssoDomain, setSsoDomain] = useState("");
@@ -1043,6 +1045,7 @@ export function TeamSettingsModal({ onClose, onSwitched, pane, onPane }: Props) 
   }, [section, loadSSO]);
 
   const navSections: { id: Section; label: string; count?: number }[] = [
+    { id: "team", label: "Team" },
     { id: "people", label: "People", count: members.length },
     { id: "groups", label: "Groups", count: groups.length },
   ];
@@ -1083,21 +1086,21 @@ export function TeamSettingsModal({ onClose, onSwitched, pane, onPane }: Props) 
   if (activeTeam && (usage || usageError)) navSections.push({ id: "storage", label: "Log storage" });
   // A section can disappear under you when the selected team changes.
   const shown = navSections.some((s) => s.id === section) ? section : "people";
+  const sectionsKey = JSON.stringify(navSections);
+  useEffect(() => {
+    onSections?.(navSections);
+    // navSections is rebuilt each render; its contents are the key.
+  }, [sectionsKey]);
 
   return (
-    <div className="team-overlay" {...dialog.backdrop}>
+    <div className="settings-pane">
       <div
         className="team-panel"
         ref={dialog.panel}
         tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
+        role="region"
         aria-label="Team settings"
       >
-        <header className="team-head">
-          <h2>Team settings</h2>
-          <button onClick={onClose}>Close</button>
-        </header>
 
         {error && <p className="modal-error">{error}</p>}
 
@@ -1130,7 +1133,7 @@ export function TeamSettingsModal({ onClose, onSwitched, pane, onPane }: Props) 
           </div>
         ) : (
           <div className="team-body">
-            <aside className="team-rail">
+            {shown === "team" && (<aside className="team-rail">
               <nav className="team-rail-group">
                 <div className="team-rail-title">Teams</div>
                 {teams.map((t) => (
@@ -1166,27 +1169,7 @@ export function TeamSettingsModal({ onClose, onSwitched, pane, onPane }: Props) 
                 </form>
               </nav>
 
-              {selectedTeam && (
-                <nav className="team-rail-group">
-                  <div className="team-rail-title">Manage</div>
-                  {navSections.map((s) => (
-                    <button
-                      key={s.id}
-                      className={
-                        s.id === shown ? "team-nav-item active" : "team-nav-item"
-                      }
-                      aria-current={s.id === shown ? "true" : undefined}
-                      onClick={() => setSection(s.id)}
-                    >
-                      <span className="team-nav-label">{s.label}</span>
-                      {s.count !== undefined && (
-                        <span className="team-nav-count">{s.count}</span>
-                      )}
-                    </button>
-                  ))}
-                </nav>
-              )}
-            </aside>
+            </aside>)}
 
             <main className="team-main">
               {selectedTeam && (

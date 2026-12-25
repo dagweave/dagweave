@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { api } from "./api";
-import { useDialog } from "./useDialog";
 import {
   repoLoadFailedNotice,
   unreachableAccountNotice,
@@ -10,7 +9,6 @@ import {
 import type { GitRepo, GitStatus, WorkflowSummary } from "./types";
 
 type Props = {
-  onClose: () => void;
   onImportFrom: (repo: string) => void;
   onDisconnected: () => void;
 };
@@ -21,8 +19,7 @@ type Props = {
 // behind them. The middle one is where every team starts, and while a team is in it
 // none of the App's repositories are theirs and none of its deliveries fire their
 // triggers.
-export function GitIntegrationModal({ onClose, onImportFrom, onDisconnected }: Props) {
-  const dialog = useDialog(onClose);
+export function GitIntegrationModal({ onImportFrom, onDisconnected }: Props) {
   const [status, setStatus] = useState<GitStatus | null>(null);
   const [repos, setRepos] = useState<GitRepo[]>([]);
   const [missing, setMissing] = useState<string | null>(null);
@@ -92,12 +89,11 @@ export function GitIntegrationModal({ onClose, onImportFrom, onDisconnected }: P
   const unclaimed = !!status?.claimable && accounts.length === 0;
 
   return (
-    <div className="modal-backdrop" {...dialog.backdrop}>
+    <div className="settings-pane">
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="code-header">
           <h2>Git integration</h2>
           <div className="code-actions">
-            <button onClick={onClose}>Close</button>
           </div>
         </div>
 

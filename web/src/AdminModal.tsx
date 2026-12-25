@@ -2,11 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api, type AdminStats, type AdminTeam, type LetInResult } from "./api";
-import { useDialog } from "./useDialog";
+import { usePane } from "./useDialog";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 
 type Props = {
-  onClose: () => void;
   // The team to open straight away.
   openTeamId?: string;
 };
@@ -16,8 +15,8 @@ type Props = {
 // capped per-team workflow/run leaderboard. The server enforces the superadmin
 // gate; this modal is only mounted for a superadmin, and a lost session surfaces
 // as a plain error.
-export function AdminModal({ onClose, openTeamId }: Props) {
-  const dialog = useDialog(onClose);
+export function AdminModal({ openTeamId }: Props) {
+  const dialog = usePane();
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,11 +68,10 @@ export function AdminModal({ onClose, openTeamId }: Props) {
   }, []);
 
   return (
-    <div className="modal-backdrop" {...dialog.backdrop}>
+    <div className="settings-pane">
       <div
         className="modal code"
-        role="dialog"
-        aria-modal="true"
+        role="region"
         aria-label="Admin"
         tabIndex={-1}
         ref={dialog.panel}
@@ -82,7 +80,6 @@ export function AdminModal({ onClose, openTeamId }: Props) {
         <div className="code-header">
           <h2>Admin · signups and usage</h2>
           <div className="code-actions">
-            <button onClick={onClose}>Close</button>
           </div>
         </div>
 
