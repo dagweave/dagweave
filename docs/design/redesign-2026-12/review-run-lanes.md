@@ -699,3 +699,49 @@ Reviewer: the same independent reviewer. Build: dagweave PR 41 at 24d64958 (fix 
 ### Not covered
 
 Opening a workflow into /workflows/:id and Back (no single-workflow endpoint in my stub), the PR's e2e suites, and 1366x768.
+
+
+## Build check of PR 42
+
+Reviewer: the same independent reviewer. Build: dagweave PR 42 at 5b4bfc80 (L5, the Settings page, jj workspace l5-settings-page), checked against the L5 rows of spec.md (lines 57, 71, 72, 85, 86, 97 to 99, finding 5 at 321). Method as before: the checkout's Next dev server, one headless Chromium 159, sign-in stand-in API (admin, plain user, auth off), browser calls stubbed (teams, members, invites, notifications, connectors, audit). Every pane at 1280x720, 1024x768 and 390x844, light and dark where it matters (page geometry for all panes in both), real mouse clicks on every list link, the avatar path, /resources, a plain user and auth off, and a Tab sweep from page load. The not-built items in the PR body (guided Connect page, Notifications preview and rate, run-failure alert default-on, Audit fixed-width When column, filter by object and changes-only default, the Git not-configured text, invite links from the public URL, Share and People cross-links, ClusterRank as a section of Clusters, the leave guard beyond Security and API tokens) are agreed follow-ups; one of them is called out below because it is the spec's named defect. Screenshots are in docs/design/redesign-2026-12/review-shots/pr42/. The "1 Issue" pill is the Next dev overlay from stub 404s; the red "stub" lines are my stubs.
+
+**Verdict: needs changes.** Two must-fix items: the editor stays live behind the Settings page, and the Audit When column is still clipped at 1280.
+
+### The two test changes
+
+- **page-urls:157 / header.ts dispatchEvent.** A real user is sent to the right place. From the avatar, Settings lands on /settings; a real mouse click on Clusters (hit-tested: the link is the top element) goes to /settings/clusters and shows the Clusters pane, at 1280 and at 390 (docs/design/redesign-2026-12/review-shots/pr42/clusters-real-click-1280.png). Clicking the already-current Clusters link does nothing harmful and stays on /settings/clusters. Every other list link was clicked with the mouse and each goes to its own URL (team, people, notifications, groups, clusters, clusters/live, git, security, tokens, audit, admin, setup). So the dispatchEvent branch, which only runs when the wanted pane is already current, hides no real failure. I could not reproduce any overlay over the list links that would need it; the reason in its comment is unproven, and I found no user-visible fault behind it.
+- **settings-url.spec.ts expecting /settings/people.** True to what a user gets once they click People: from bare /settings, a real click on People goes to /settings/people. Bare /settings shows People as current but keeps the URL /settings (should-fix 1).
+
+### What is met
+
+| Spec line or finding | Result |
+|---|---|
+| One page, left list, /settings/:pane (85, 86, 321) | Met. Nav "Settings" with Team, People, Notifications, Groups and the other team panes, then Clusters, Live objects, Git, then Security, API tokens, Audit log, then (admin) Admin stats and Setup; aria-current on the current link (docs/design/redesign-2026-12/review-shots/pr42/people-1280-light.png, docs/design/redesign-2026-12/review-shots/pr42/people-1024-light.png). |
+| Notifications is first level (51, 321) | Met once the team API answers: it is the third link, with its own pane (docs/design/redesign-2026-12/review-shots/pr42/notifications-1280-dark.png). It is missing only while /api/teams fails. |
+| Gear and hamburger retired (57), avatar menu (72) | Met for the gear and the nine dialogs: one Settings item opens the page. The menu also lists Analysis (should-fix 2). |
+| Manage clusters in the chip popover (71) | Met. It opens /settings/clusters with the Clusters pane. |
+| Resources is /settings/clusters/live (85) | Met in content: /resources shows Resources with "Live objects" current (docs/design/redesign-2026-12/review-shots/pr42/resources-redirect.png). The URL stays /resources (should-fix 3). |
+| Denied panes | Met. A plain user sees no Admin stats or Setup in the list; /settings/admin and /settings/setup say "You need to be an instance administrator for this. Ask an admin." with a Go to Team link (docs/design/redesign-2026-12/review-shots/pr42/denied-admin-user.png). Auth off: Security says sign-in is needed, with Go to Clusters, and the list is the three workspace panes. |
+| Sizing, no sideways scroll (289 to 296) | Met for page scroll. At 1280, 1024 and 390 every pane has zero document overflow in light and dark. The header is 44px at 1280 and 1024 and 56px at 390. |
+| 390px | Met in structure. The list becomes wrapped chips above the pane, the pane stacks, Clusters rows reflow (docs/design/redesign-2026-12/review-shots/pr42/clusters-390-light.png, docs/design/redesign-2026-12/review-shots/pr42/people-390-light.png). It takes 281px of the 844px screen (should-fix 4). |
+| Keyboard focus ring and Enter | Met. Links take a 2px ring and Enter on a focused link changes the pane and URL with focus on the link. |
+| Regressions | None found. /runs and /workflows keep their header and Tab order. |
+
+### Must fix
+
+| # | Finding | Evidence | Spec line |
+|---|---|---|---|
+| 1 | **The editor stays live behind the Settings page.** The page covers the editor but does not remove it: 27 editor controls (Zoom In, Zoom Out, Fit View, Add a trigger, Add a step, Import YAML, the Workflow, Info and YAML tabs, every Parameters and Pod resources toggle, and more) stay in the Tab order, all covered by the page, with no visible focus. From the header it takes 34 Tab presses to reach the first Settings link ("Team"), and a screen reader still reads the editor. /runs and /workflows do not do this. The editor should not be rendered or should be inert while Settings is shown. | Tab sweep from /settings/git: stops 8 to 34 are editor buttons reported covered; first nav link at tab 34. No inert or aria-hidden on the editor. | spec.md 57, 321 (Settings replaces the dialogs, a page of its own); keyboard use is in the brief |
+| 2 | **The Audit When column is still clipped.** At 1280 the time reads "Dec 25, 2026, 0…" in a 1036px pane with room to spare; at 390 the Actor, Action and Object cells read "dana…", "work…", "work…". This is the defect the spec names as the reason for the move off the modal, and it is listed in the PR body as not built (fixed-width When column). It should block: the L5 page is meant to remove this clip. | docs/design/redesign-2026-12/review-shots/pr42/audit-1280-dark.png, docs/design/redesign-2026-12/review-shots/pr42/audit-390-dark.png | spec.md 97 (Audit's time column is clipped at 1280 inside a modal); 289 to 296 (nothing clipped) |
+
+### Should fix, not blocking
+
+1. **Bare /settings keeps the URL /settings** while showing People as current; replace it with /settings/people so the URL names the pane (the new e2e expects /settings/people after a click, but the landing does not show it).
+2. **The avatar menu lists Analysis** besides Settings, Help and tour, Documentation, Theme and Sign out; spec line 72 has no Analysis item.
+3. **/resources keeps its own URL** and does not move to /settings/clusters/live as spec line 85 says; the pane is right.
+4. **At 390 the list takes a third of the screen** (281px of 844) before the pane starts; a Settings menu button or a one-row scroller would give the pane room.
+5. The editor still has an Info tab (finding 5 says it is removed, section 5); it is not in this PR's body, so I leave it to its own lane.
+
+### Not covered
+
+The leave guard on Security and API tokens (it needs unsaved recovery codes or an uncopied token, which my stubs do not produce); the error boundary of a pane; Groups, Sign-in, Dispatch scoping, Namespaces, Run identity and Organisation panes beyond page geometry (their API calls 404 in my stubs); invite links; Admin stats and Setup content beyond the heading and geometry.
