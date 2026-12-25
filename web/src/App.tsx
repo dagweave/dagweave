@@ -142,7 +142,7 @@ import { GitChip } from "./GitChip";
 import { gitChipModel, shortSha } from "./gitLink";
 import { GitIntegrationModal } from "./GitIntegrationModal";
 import { ConnectorsModal } from "./ConnectorsModal";
-import { ClusterRankModal } from "./ClusterRankModal";
+import { ClusterRankModal, ClusterRankSection } from "./ClusterRankModal";
 import { AuditModal } from "./AuditModal";
 import { AdminModal } from "./AdminModal";
 import { SetupModal } from "./SetupModal";
@@ -4468,6 +4468,21 @@ export function FlowEditor({
                       onCreate={onCreateConnector}
                       onDelete={onDeleteConnector}
                       onLogs={(connectorId) => api.connectorLogs(connectorId)}
+                      rankSection={
+                        workflowId ? (
+                          <ClusterRankSection
+                            workflowId={workflowId}
+                            onSave={setClusterRanking}
+                            machines={machines.map((m) => ({ id: m.id, name: m.name, online: m.status === "online" }))}
+                            onRunOnMachine={(id) => void startCanvasRun(id)}
+                            machineRunBlockedReason={machineRunBlockedReason}
+                          />
+                        ) : (
+                          <p className="modal-hint" data-testid="cluster-rank-none">
+                            Open a saved workflow to choose which of these clusters its runs go to.
+                          </p>
+                        )
+                      }
                     />
                   );
                 case "clusters/live":

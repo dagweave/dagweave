@@ -397,6 +397,31 @@ export function setOnUnauthorized(cb: (() => void) | null) {
   onUnauthorized = cb;
 }
 
+// A body that is only a status phrase ("not found", "502 Bad Gateway") tells a person nothing,
+// so the dialog shows the shared sentence for the status instead.
+const BARE_STATUS =
+  /^(?:[45]\d\d\b.*|(?:\w+ )?(?:not found|forbidden|unauthorized|bad request|conflict|internal server error|bad gateway|service unavailable|gateway timeout|too many requests))\.?$/i;
+function isBareStatus(text: string): boolean {
+  return BARE_STATUS.test(text.trim());
+}
+
+// The server builds an invite link from the host it was reached on. Behind the web app's proxy that
+// is the API host (often localhost), which nobody else can open, so a loopback link is re-pointed
+// at the address this page was loaded from.
+export function browserOriginLink(link: string, origin: string): string {
+  try {
+    const u = new URL(link);
+    const loopback = ["localhost", "127.0.0.1", "[::1]", "0.0.0.0"].includes(u.hostname);
+    if (!loopback || u.origin === origin) return link;
+    return origin + u.pathname + u.search + u.hash;
+  } catch {
+    return link;
+  }
+}
+function withBrowserOrigin<T extends { link: string }>(inv: T): T {
+  return { ...inv, link: browserOriginLink(inv.link, window.location.origin) };
+}
+
 async function errorMessage(res: Response): Promise<string> {
   return (await errorInfo(res)).message;
 }
@@ -412,7 +437,7 @@ async function errorInfo(
   let detail: string | undefined;
   try {
     const body = (await res.json()) as { error?: string; code?: string; detail?: string };
-    if (body.error) message = body.error;
+    if (body.error && !isBareStatus(body.error)) message = body.error;
     if (body.code) code = body.code;
     if (body.detail) detail = body.detail;
   } catch {
@@ -1934,7 +1959,7 @@ export const api = {
         method: "POST",
         body: JSON.stringify({ email, role }),
       },
-    );
+    ).then(withBrowserOrigin);
   },
 
   // Pending invites for a team, owner/admin only.
@@ -1948,10 +1973,10 @@ export const api = {
     teamId: string,
     inviteId: string,
   ): Promise<{ id: string; email: string; role: TeamRole; link: string; mail: InviteMail }> {
-    return req(
+    return req<{ id: string; email: string; role: TeamRole; link: string; mail: InviteMail }>(
       `/api/teams/${encodeURIComponent(teamId)}/invites/${encodeURIComponent(inviteId)}/resend`,
       { method: "POST" },
-    );
+    ).then(withBrowserOrigin);
   },
 
   async revokeInvite(teamId: string, inviteId: string): Promise<void> {

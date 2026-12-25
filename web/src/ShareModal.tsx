@@ -5,6 +5,7 @@ import { api, ApiError } from "./api";
 import { useDialog } from "./useDialog";
 import type { Grant, GrantRelation, Group, TeamMember } from "./types";
 import { unreadNotice } from "./unreadNotice";
+import { routePath } from "./route";
 
 type Props = {
   // The object being shared. objType is one of the grantable resource types
@@ -174,6 +175,11 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
         </div>
 
         {error && <p className="modal-error">{error}</p>}
+
+        <p className="modal-hint" data-testid="share-people-link">
+          Only people on your team can be added here.{" "}
+          <a href={routePath({ page: "settings", pane: "people" })}>Invite someone in People</a>
+        </p>
 
         {grants.length === 0 && !error ? (
           <p className="modal-hint">

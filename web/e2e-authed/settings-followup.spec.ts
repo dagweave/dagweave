@@ -1,0 +1,97 @@
+import { test, expect, type Page } from "@playwright/test";
+import { asNewOwner, call, openTeamPane } from "./authed";
+
+// L5 follow-up on a signed-in instance: invite links, Notifications, the leave guard, Audit and the
+// Share and People cross-links.
+
+const list = (page: Page) => page.getByRole("navigation", { name: "Settings" });
+
+test("an invite link opens on the address the app is served from, not the API's", async ({ context, page }) => {
+  await asNewOwner(context, page, "Invite Origin Co");
+  const pane = await openTeamPane(page, "People");
+  await pane.getByPlaceholder("Email address").fill(`origin-${Date.now()}@example.test`);
+  await pane.getByRole("button", { name: "Invite", exact: true }).click();
+  const link = pane.getByLabel("Invite link");
+  await expect(link).toHaveValue(/\/invite\?token=./);
+  const origin = new URL(page.url()).origin;
+  expect(new URL(await link.inputValue()).origin).toBe(origin);
+  // The pending row's own copy comes from the same link.
+  await page.reload();
+  const row = (await openTeamPane(page, "People")).locator(".team-person.pending");
+  await expect(row).toHaveCount(1);
+});
+
+test("a team starts with the run-failure alert on, and the pane shows status, rate and a preview", async ({ context, page }) => {
+  await asNewOwner(context, page, "Notify Default Co");
+  await page.goto("/settings/notifications");
+  const failure = page.getByLabel("Alert when a run fails");
+  await expect(failure).toBeChecked();
+  await expect(page.getByTestId("notif-status")).toBeVisible();
+  await expect(page.getByTestId("notif-rate")).toBeVisible();
+  await expect(page.getByTestId("notif-preview")).toBeVisible();
+  await failure.uncheck();
+  await expect(page.getByTestId("notif-preview")).toHaveCount(0);
+  await expect(page.getByTestId("notif-status")).not.toHaveText("");
+});
+
+test("an unsaved notification change asks before leaving the pane, and a saved one does not", async ({ context, page }) => {
+  await asNewOwner(context, page, "Notify Guard Co");
+  await page.goto("/settings/notifications");
+  const failure = page.getByLabel("Alert when a run fails");
+  await expect(failure).toBeChecked();
+  await failure.uncheck();
+  await list(page).getByRole("link", { name: "People", exact: true }).click();
+  const ask = page.getByRole("alertdialog", { name: "Leave this pane?" });
+  await expect(ask).toBeVisible();
+  await ask.getByRole("button", { name: "Stay" }).click();
+  await expect(failure).not.toBeChecked();
+
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible();
+  await list(page).getByRole("link", { name: "People", exact: true }).click();
+  await expect(ask).toHaveCount(0);
+  expect(new URL(page.url()).pathname).toBe("/settings/people");
+});
+
+test("an invite email typed and not sent asks before leaving People", async ({ context, page }) => {
+  await asNewOwner(context, page, "People Guard Co");
+  const pane = await openTeamPane(page, "People");
+  await pane.getByPlaceholder("Email address").fill("someone@example.test");
+  await list(page).getByRole("link", { name: "Notifications", exact: true }).click();
+  await expect(page.getByRole("alertdialog", { name: "Leave this pane?" })).toBeVisible();
+});
+
+test("the Audit pane opens on changes only, and its header row is one face", async ({ context, page }) => {
+  await asNewOwner(context, page, "Audit Head Co");
+  await page.goto("/settings/audit");
+  const log = page.getByRole("region", { name: "Audit log" });
+  await expect(log.locator(".audit-head")).toBeVisible();
+  await expect(log.getByLabel("Reads")).toHaveValue("hide");
+  await expect(log.getByLabel("Action")).toBeVisible();
+  const heads = log.locator(".audit-head > span");
+  const faces = await heads.evaluateAll((els) =>
+    els.map((el) => {
+      const s = getComputedStyle(el);
+      return [s.fontFamily, s.fontSize, s.fontWeight, s.textTransform, s.color].join("|");
+    }),
+  );
+  expect(faces.length).toBeGreaterThanOrEqual(5);
+  expect(new Set(faces).size).toBe(1);
+});
+
+test("Share points at People and People points at Share", async ({ context, page }) => {
+  await asNewOwner(context, page, "Cross Link Co");
+  const name = `xlink-${Date.now()}`;
+  await call(context.request, "post", "/api/workflows", { name, nodes: [], edges: [] });
+  await page.goto("/");
+  await page.getByRole("link", { name: "Workflows", exact: true }).click();
+  const row = page.locator(".ws-item").filter({ hasText: name });
+  await row.getByRole("button", { name: "Actions" }).click();
+  await page.getByRole("menu").getByRole("menuitem", { name: "Share", exact: true }).click();
+  await expect(page.locator(".modal.code").filter({ hasText: "Share ·" })).toBeVisible();
+  const link = page.getByTestId("share-people-link").getByRole("link");
+  await expect(link).toHaveAttribute("href", "/settings/people");
+
+  await page.goto("/settings/people");
+  await expect(page.locator(".team-pane").getByRole("link", { name: "Workflows", exact: true })).toBeVisible();
+});

@@ -81,7 +81,7 @@ export function useInspectorEnv(props: Props) {
   }, [maximized, onMaximizedChange]);
   const [width, setWidth] = useState<number>(() => {
     const raw = Number(localStorage.getItem(WIDTH_KEY));
-    return raw >= MIN_WIDTH && raw <= MAX_WIDTH ? raw : 340;
+    return raw >= MIN_WIDTH && raw <= MAX_WIDTH ? raw : 290;
   });
   // Folded to a narrow rail so the canvas gets the room; kept across visits like the width.
   const [collapsed, setCollapsed] = useState<boolean>(() => {

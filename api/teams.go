@@ -198,6 +198,9 @@ func (s *Server) createTeam(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	// The id is 128 fresh random bits and the slug is null, so a taken key here is ours, not a name clash.
 	if err := ts.CreateTeam(r.Context(), auth.Team{ID: id, Name: body.Name, CreatedAt: now,
+		// A team an owner creates alerts them when a run fails until they turn it off. Teams that
+		// already exist keep what they stored: switching those on would start mailing owners who never asked.
+		NotifyOnFailure:      true,
 		MuteConnectorOffline: mutesConnectorOffline(r.Context(), ts, u.ID)}); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return

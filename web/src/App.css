@@ -1270,7 +1270,7 @@ a.tb-runs-badge {
    ============================================================ */
 .inspector {
   position: relative;
-  width: 340px;
+  width: 290px;
   flex-shrink: 0;
   border-left: 1px solid var(--border);
   background: var(--surface);
@@ -3319,6 +3319,22 @@ a.tb-runs-badge {
   white-space: nowrap;
 }
 
+/* A version cell wraps onto a second line, so "Argo 3.7.4" is never cut. */
+.connector-list li.data-row {
+  grid-template-rows: minmax(2.25rem, auto);
+}
+.connector-list li.data-row > .conn-versions {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  padding: var(--sp-2) 0;
+}
+.conn-versions .conn-ver-line {
+  display: block;
+}
+
 /* Same template and gap as a body row, so captions land on the data's edges. */
 .workflow-list li.data-head {
   font: 500 var(--fs-xs) / 1 var(--font-mono);
@@ -4451,6 +4467,9 @@ a.tb-runs-badge {
   width: 900px;
   max-width: 94vw;
 }
+.cluster-rank-embedded {
+  margin-top: var(--sp-6);
+}
 .cluster-rank-heading {
   margin: var(--sp-5) 0 var(--sp-2);
   font-size: var(--fs-sm);
@@ -5322,6 +5341,12 @@ button.exec-stat-link[aria-pressed="true"] .exec-stat-label {
   border-bottom-color: var(--hairline-strong);
 }
 
+/* The caption row shares one face: .audit-actor's body size must not reach its header. */
+.workflow-list li.audit-head > span {
+  font: inherit;
+  color: inherit;
+}
+
 .audit-when {
   font: 400 var(--fs-xs) / 1 var(--font-mono);
   color: var(--text-muted);
@@ -5524,6 +5549,15 @@ button.audit-when {
 
 .sso-step-warn {
   color: var(--warn);
+}
+
+.notif-preview pre {
+  margin: 0 0 var(--sp-3);
+  padding: var(--sp-3);
+  border: 1px solid var(--hairline);
+  font: 400 var(--fs-xs) / 1.5 var(--font-mono);
+  white-space: pre-wrap;
+  color: var(--text-muted);
 }
 
 .notif-toggle {
@@ -7137,7 +7171,8 @@ button.import-result-open {
 }
 .raw-child-row > .expr-field {
   flex: 0 0 34%;
-  min-width: 0;
+  /* The field shares its row with the Builder switch; in the narrower inspector 34% left the input 20px wide. */
+  min-width: 10rem;
 }
 .expr-field-row > .raw-child-when {
   flex: 1;
@@ -11234,8 +11269,8 @@ button[aria-disabled="true"] {
   margin: 0 0 var(--sp-3);
 }
 /* A pane is what a dialog used to be: the same markup, laid out as the page's content. */
-.settings-pane .modal,
-.settings-pane .team-panel {
+.settings-pane > .modal,
+.settings-pane > .team-panel {
   position: static;
   width: auto;
   height: auto;

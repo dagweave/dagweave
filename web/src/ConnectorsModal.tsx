@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { featuresOff, featuresOffNote } from "./clusterCapability";
 import { usePane } from "./useDialog";
+import { useLeaveGuard } from "./settingsGuard";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { ShareModal } from "./ShareModal";
 import { copyText } from "./yamlActions";
@@ -33,6 +34,8 @@ type Props = {
   // with no connector able to serve it, so frame enrollment as "connect to run"
   // instead of a bare connector manager.
   runIntent?: boolean;
+  // The workflow open in the editor, whose clusters can be ranked here; none when only the settings page is open.
+  rankSection?: ReactNode;
   // Opened from the test panel to add a data source, so that form is open on arrival.
   addSource?: boolean;
 };
@@ -88,6 +91,39 @@ const LOCAL_CLUSTER_CMDS = [
   "kubectl apply -n argo --server-side -f https://github.com/argoproj/argo-workflows/releases/download/v4.1.8/quick-start-minimal.yaml",
 ].join("\n");
 
+// The endpoint the command points the connector at, or null when it carries none.
+function helmEndpoint(cmd: string): string | null {
+  return /dagweaveEndpoint=(\S+)/.exec(cmd)?.[1] ?? null;
+}
+
+function isLoopback(url: string): boolean {
+  try {
+    return ["localhost", "127.0.0.1", "[::1]", "0.0.0.0"].includes(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
+// The server builds the endpoint from the host it was reached on, which behind the web app's proxy
+// is the API's own address. A command with a loopback address in it can only work on the machine
+// it was copied from, so it is re-pointed at the address this page was opened on.
+export function publicHelmCommand(cmd: string, origin: string): string {
+  const endpoint = helmEndpoint(cmd);
+  if (!endpoint || !isLoopback(endpoint) || isLoopback(origin)) return cmd;
+  return cmd.replace(endpoint, origin);
+}
+
+// k3d reaches the machine it runs on as host.k3d.internal, not as localhost.
+function localMachineCommands(cmd: string): string {
+  const endpoint = helmEndpoint(cmd);
+  let onMachine = cmd;
+  if (endpoint && isLoopback(endpoint)) {
+    const port = new URL(endpoint).port;
+    onMachine = cmd.replace(endpoint, `http://host.k3d.internal${port ? `:${port}` : ""}`);
+  }
+  return `${LOCAL_CLUSTER_CMDS}\n${onMachine}`;
+}
+
 // Chart 0.9.0 renders the ArgoConnection, so the helm command is the whole setup.
 const GITOPS_DOCS = "https://docs.dagweave.com/connector/#install-with-flux-or-argo-cd";
 
@@ -133,6 +169,7 @@ export function ConnectorsModal({
   onMachineRuns,
   runIntent,
   addSource = false,
+  rankSection,
 }: Props) {
   const dialog = usePane();
   const [busy, setBusy] = useState<string | null>(null);
@@ -150,6 +187,8 @@ export function ConnectorsModal({
   // command). Shown until dismissed / another is created.
   const [created, setCreated] = useState<CreateConnectorResult | null>(null);
   const [copied, setCopied] = useState(false);
+  const [copiedOnce, setCopiedOnce] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
   const [confirming, setConfirming] = useState<Confirmation | null>(null);
   // The list is the main view, so the add form waits for its button. With no clusters there is nothing else to do.
   const [adding, setAdding] = useState(false);
@@ -176,6 +215,7 @@ export function ConnectorsModal({
     try {
       const result = await onCreate(trimmed);
       setCreated(result);
+      setCopiedOnce(false);
       setName("");
       setAdding(false);
     } catch (e) {
@@ -208,10 +248,27 @@ export function ConnectorsModal({
 
   async function copyHelm() {
     if (!created) return;
-    await copyText(created.helmCommand);
+    await copyText(publicHelmCommand(created.helmCommand, window.location.origin));
     setCopied(true);
+    setCopiedOnce(true);
     window.setTimeout(() => setCopied(false), 1500);
   }
+
+  // A token is shown once, so a lost one is replaced and not recovered: the old connector goes, so its token stops working.
+  async function newToken(id: string, clusterName: string) {
+    await run(id, async () => {
+      await onDelete(id);
+      setCreated(await onCreate(clusterName));
+      setCopiedOnce(false);
+    });
+  }
+
+  // The token is shown once, so leaving before it is copied would lose it for good.
+  useLeaveGuard(
+    created && !copiedOnce ? "The new cluster's token is not copied yet. You won't see it again." : null,
+  );
+  const createdCmd = created ? publicHelmCommand(created.helmCommand, window.location.origin) : "";
+  const loopbackCmd = created ? isLoopback(helmEndpoint(createdCmd) ?? "") : false;
 
   return (
     <div className="settings-pane">
@@ -263,7 +320,34 @@ export function ConnectorsModal({
               Run this in a Kubernetes cluster that has Argo Workflows. It contains a
               token that is shown <strong>once</strong>, so copy it now.
             </p>
-            <pre className="connector-helm">{created.helmCommand}</pre>
+            {loopbackCmd ? (
+              <p className="modal-error" data-testid="connect-loopback">
+                This server is reachable only at {helmEndpoint(createdCmd)}, which is this machine. A cluster
+                anywhere else could never reach it, so there is no command to copy for one. Open Dagweave at
+                its public address, or run the cluster on this machine with the commands below.
+              </p>
+            ) : (
+              <pre className="connector-helm">{createdCmd}</pre>
+            )}
+            <details
+              className="connector-no-cluster"
+              data-testid="connect-local"
+              open={loopbackCmd || undefined}
+              onToggle={(e) => setLocalOpen(e.currentTarget.open)}
+            >
+              <summary>Run on this machine</summary>
+              {(loopbackCmd || localOpen) && (
+                <>
+                  <p className="modal-hint">
+                    Run these in order, in one terminal. They start a cluster with Argo Workflows and enrol it.
+                  </p>
+                  <pre className="connector-helm">{localMachineCommands(createdCmd)}</pre>
+                  <div className="modal-actions">
+                    <button onClick={() => void copyText(localMachineCommands(createdCmd))}>Copy these commands</button>
+                  </div>
+                </>
+              )}
+            </details>
             <p className="modal-hint">
               Workflows run in the <code>argo</code> namespace. To use others, add{" "}
               <code>{"--set 'argoConnection.namespaces={argo,team-a}'"}</code>.
@@ -274,8 +358,13 @@ export function ConnectorsModal({
               .
             </p>
             <div className="modal-actions">
-              <button className="primary" onClick={() => void copyHelm()}>
-                {copied ? "Copied" : "Copy command"}
+              {!loopbackCmd && (
+                <button className="primary" onClick={() => void copyHelm()}>
+                  {copied ? "Copied" : "Copy command"}
+                </button>
+              )}
+              <button onClick={() => void newToken(created.id, created.name)} disabled={busy !== null}>
+                New token
               </button>
               <button onClick={() => setCreated(null)}>Done</button>
             </div>
@@ -369,7 +458,15 @@ export function ConnectorsModal({
                     {c.keyFingerprint || "—"}
                   </span>
                   <span className="conn-versions row-mono" title={versions}>
-                    {versions || "—"}
+                    {versions
+                      ? [c.connectorVersion, ...clusterVersions(c).split(" · ")]
+                          .filter(Boolean)
+                          .map((v) => (
+                            <span key={v} className="conn-ver-line">
+                              {v}
+                            </span>
+                          ))
+                      : "—"}
                   </span>
                   <span className="conn-seen row-mono">
                     {c.status !== "pending" && c.lastSeenAt
@@ -466,8 +563,13 @@ export function ConnectorsModal({
                       <p className="modal-hint">
                         {justCreated
                           ? "Run the command above. This row turns online by itself when the cluster connects."
-                          : "Run the helm command you copied when you added this cluster. Lost it? Remove this cluster and add it again to get a new one."}
+                          : "Run the helm command you copied when you added this cluster. Lost it? Make a new token, which replaces this one."}
                       </p>
+                      {!justCreated && (
+                        <button onClick={() => void newToken(c.id, c.name)} disabled={busy !== null}>
+                          New token
+                        </button>
+                      )}
                     </div>
                   )}
 
@@ -527,6 +629,8 @@ export function ConnectorsModal({
         {!unread && (
           <DataSourcesSection connectors={connectors} openForm={addSource} />
         )}
+
+        {rankSection}
       </div>
 
       {confirming && (

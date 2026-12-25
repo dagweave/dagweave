@@ -6,6 +6,8 @@ import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { LogStorageCard } from "./LogStorageCard";
 import { OrganisationPane } from "./OrganisationPane";
 import { usePane } from "./useDialog";
+import { routePath } from "./route";
+import { useLeaveGuard } from "./settingsGuard";
 import type {
   Connector,
   ConnectorMenu,
@@ -200,6 +202,8 @@ export function TeamSettingsModal({ onSections, onSwitched, pane }: Props) {
   const [notifSaving, setNotifSaving] = useState(false);
   const [notifError, setNotifError] = useState<string | null>(null);
   const [notifSaved, setNotifSaved] = useState(false);
+  // The four fields as last loaded or saved, to tell an unsaved edit from a pane that was only opened.
+  const [notifBase, setNotifBase] = useState<string | null>(null);
 
   // Groups. Built here, with or without an identity provider behind them.
   const [groups, setGroups] = useState<Group[]>([]);
@@ -345,6 +349,7 @@ export function TeamSettingsModal({ onSections, onSwitched, pane }: Props) {
       setMuteConnectorOffline(s.muteConnectorOffline);
       setNotifyEmail(s.notifyEmail);
       setSlackWebhookUrl(s.slackWebhookUrl);
+      setNotifBase(notifKey(s.notifyOnFailure, s.muteConnectorOffline, s.notifyEmail, s.slackWebhookUrl));
       setOwnerEmails(s.ownerEmails ?? []);
     } catch (e) {
       setNotifError(e instanceof Error ? e.message : String(e));
@@ -472,6 +477,7 @@ export function TeamSettingsModal({ onSections, onSwitched, pane }: Props) {
         slackWebhookUrl: slackWebhookUrl.trim(),
       });
       setNotifSaved(true);
+      setNotifBase(notifKey(notifyOnFailure, muteConnectorOffline, notifyEmail, slackWebhookUrl));
     } catch (e) {
       setNotifError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -1086,6 +1092,20 @@ export function TeamSettingsModal({ onSections, onSwitched, pane }: Props) {
   if (activeTeam && (usage || usageError)) navSections.push({ id: "storage", label: "Log storage" });
   // A section can disappear under you when the selected team changes.
   const shown = navSections.some((s) => s.id === section) ? section : "people";
+  const notifDirty =
+    notifBase !== null && notifKey(notifyOnFailure, muteConnectorOffline, notifyEmail, slackWebhookUrl) !== notifBase;
+  // Anything typed into a form here and not yet submitted is lost when the pane changes.
+  const typedUnsaved = [personEmail, newName, newGroupName, mapIdpGroup, mapGroupName, scopeSubject, nsName, specName, specSubject].some(
+    (v) => v.trim() !== "",
+  );
+  const renameUnsaved = renaming && !!selectedTeam && teamName.trim() !== selectedTeam.name;
+  useLeaveGuard(
+    notifDirty
+      ? "The notification settings you changed are not saved."
+      : typedUnsaved || renameUnsaved
+        ? "A form on this pane has changes that are not saved."
+        : null,
+  );
   const sectionsKey = JSON.stringify(navSections);
   useEffect(() => {
     onSections?.(navSections);
@@ -1261,7 +1281,10 @@ export function TeamSettingsModal({ onSections, onSwitched, pane }: Props) {
                     </span>
                   </div>
                   <p className="modal-lead">
-                    Who is on this team, and what each person can do.
+                    Who is on this team, and what each person can do. To give one person
+                    access to a single workflow, cluster or template, use its Share
+                    action (<a href={routePath({ page: "workflows" })}>Workflows</a>,{" "}
+                    <a href={routePath({ page: "settings", pane: "clusters" })}>Clusters</a>).
                   </p>
                   <dl className="team-role-notes">
                     {ROLES.map((r) => (
@@ -2722,6 +2745,25 @@ export function TeamSettingsModal({ onSections, onSwitched, pane }: Props) {
                       Every alert ticked above also posts here, whoever the email goes to.
                     </p>
 
+                    <p className="modal-hint" data-testid="notif-status">
+                      {notifyOnFailure || !muteConnectorOffline
+                        ? `On for ${[notifyOnFailure && "failed runs", !muteConnectorOffline && "clusters going offline"].filter(Boolean).join(" and ")}.`
+                        : "Off. Nothing is sent."}
+                      {notifDirty ? " You have changes that are not saved yet." : ""}
+                    </p>
+                    <p className="modal-hint" data-testid="notif-rate">
+                      One message the first time a run fails, and one each time a cluster stops answering. Nothing is
+                      repeated while a cluster stays down.
+                    </p>
+                    {notifyOnFailure && (
+                      <div className="notif-preview" data-testid="notif-preview">
+                        <p className="modal-hint">What a failed run sends:</p>
+                        <pre>
+                          {`Subject: dagweave run failed: nightly-etl\n\nYour dagweave run for "nightly-etl" failed.\n\nFailed step: load\nError: exit code 1\n\nView the run: <link to the run>`}
+                        </pre>
+                      </div>
+                    )}
+
                     <div className="team-form-foot">
                       <button
                         className="primary"
@@ -2747,6 +2789,10 @@ export function TeamSettingsModal({ onSections, onSwitched, pane }: Props) {
       )}
     </div>
   );
+}
+
+function notifKey(onFailure: boolean, muteOffline: boolean, email: string, slack: string): string {
+  return JSON.stringify([onFailure, muteOffline, email.trim(), slack.trim()]);
 }
 
 function SsoStepHead({ n, done, children }: { n: number; done: boolean; children: React.ReactNode }) {

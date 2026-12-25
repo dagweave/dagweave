@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
-import { useDialog } from "./useDialog";
+import { useDialog, usePane } from "./useDialog";
 import type { RunClusterOption, RunClusterTarget } from "./types";
 
 // What the server's reason tokens say out loud; an unknown one is left unworded.
@@ -85,15 +85,8 @@ function Load({ o }: { o: RunClusterOption }) {
   return <span className="cluster-rank-load">{parts.join(" · ")}</span>;
 }
 
-export function ClusterRankModal({
-  workflowId,
-  onSave,
-  onClose,
-  onOpenConnectors,
-  machines = [],
-  onRunOnMachine,
-  machineRunBlockedReason = null,
-}: {
+type RankProps = {
+  embedded?: boolean;
   workflowId: string;
   onSave: (ranking: RunClusterTarget[]) => void;
   onClose: () => void;
@@ -101,8 +94,31 @@ export function ClusterRankModal({
   machines?: { id: string; name: string; online: boolean }[];
   onRunOnMachine?: (id: string) => void;
   machineRunBlockedReason?: string | null;
+};
+
+export function ClusterRankModal(props: Omit<RankProps, "embedded">) {
+  return <RankBody {...props} dialog={useDialog(props.onClose)} />;
+}
+
+// The same ranking, laid into the Clusters pane: no backdrop, no Escape, no focus trap.
+export function ClusterRankSection(props: Omit<RankProps, "embedded" | "onClose">) {
+  const pane = usePane();
+  return <RankBody {...props} onClose={() => {}} embedded dialog={{ ...pane, backdrop: {} }} />;
+}
+
+function RankBody({
+  workflowId,
+  onSave,
+  onClose,
+  onOpenConnectors,
+  machines = [],
+  onRunOnMachine,
+  machineRunBlockedReason = null,
+  embedded = false,
+  dialog,
+}: RankProps & {
+  dialog: { panel: React.RefObject<HTMLDivElement | null>; backdrop: React.HTMLAttributes<HTMLDivElement> };
 }) {
-  const dialog = useDialog(onClose);
   const [options, setOptions] = useState<RunClusterOption[] | null>(null);
   const [ranking, setRanking] = useState<RunClusterTarget[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -164,19 +180,20 @@ export function ClusterRankModal({
   );
 
   return (
-    <div className="modal-backdrop" {...dialog.backdrop}>
+    <div className={embedded ? undefined : "modal-backdrop"} {...dialog.backdrop}>
       <div
-        className="modal cluster-rank"
-        role="dialog"
-        aria-modal="true"
+        className={embedded ? "cluster-rank-embedded" : "modal cluster-rank"}
+        data-testid={embedded ? "cluster-rank-pane" : undefined}
+        role={embedded ? "group" : "dialog"}
+        aria-modal={embedded ? undefined : "true"}
         aria-label="Where this runs"
         tabIndex={-1}
         ref={dialog.panel}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="code-header">
-          <h2>Where this runs</h2>
-          <button onClick={onClose}>Close</button>
+          {embedded ? <h3 className="connector-step">Where this runs</h3> : <h2>Where this runs</h2>}
+          {!embedded && <button onClick={onClose}>Close</button>}
         </div>
         <p className="connector-meta">
           Runs go to your first choice. If it can&apos;t take them, or its pods are waiting much
@@ -295,7 +312,7 @@ export function ClusterRankModal({
                 disabled={ranking.length === 0}
                 onClick={() => {
                   onSave(ranking);
-                  onClose();
+                  if (!embedded) onClose();
                 }}
               >
                 Use for my next run

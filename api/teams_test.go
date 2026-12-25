@@ -595,3 +595,25 @@ func TestRenameTeam(t *testing.T) {
 		t.Fatalf("the invite names the team %q, want Acme Inc", m.team)
 	}
 }
+
+// A team an owner creates alerts them when a run fails until they switch it off.
+func TestNewTeamAlertsOnRunFailureByDefault(t *testing.T) {
+	s, as := teamServer()
+	owner := mkTeamUser(t, as, "owner@test")
+	tid := createTeamAs(t, s, owner, "Acme")
+
+	r := reqAsUser(http.MethodGet, "", owner)
+	r.SetPathValue("id", tid)
+	w := httptest.NewRecorder()
+	s.getNotificationSettings(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("get notifications: status %d, body %s", w.Code, w.Body)
+	}
+	var v notificationSettingsView
+	if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil {
+		t.Fatalf("decode notifications: %v", err)
+	}
+	if !v.NotifyOnFailure {
+		t.Fatalf("a new team starts with run-failure alerts off: %+v", v)
+	}
+}

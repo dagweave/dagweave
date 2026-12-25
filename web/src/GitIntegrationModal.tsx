@@ -101,14 +101,31 @@ export function GitIntegrationModal({ onImportFrom, onDisconnected }: Props) {
         {status === null ? (
           <p className="modal-hint">Checking git integration…</p>
         ) : !status.configured ? (
-          <p className="modal-hint">
-            <span className="status-badge status-pending">Not configured</span> This server has
-            no Dagweave GitHub App, so Push to Git asks for a personal access token each time.
-            Whoever runs the server can set the App up.{" "}
-            <a href="https://docs.dagweave.com/publishing-to-git/#choose-a-repository" target="_blank" rel="noreferrer">
-              Pushing with a token
-            </a>
-          </p>
+          <div className="modal-hint" data-testid="git-not-configured">
+            <p>
+              <span className="status-badge status-pending">Not configured</span> This server has
+              no Dagweave GitHub App, so Push to Git asks for a personal access token each time.
+              Setting the App up needs a GitHub App and access to the server's environment, so
+              whoever runs the server does it.
+            </p>
+            <ol>
+              <li>Create a GitHub App on the account or organisation that owns your repositories.</li>
+              <li>
+                Set <code>GITHUB_APP_ID</code> and either <code>GITHUB_APP_PRIVATE_KEY</code> or{" "}
+                <code>GITHUB_APP_PRIVATE_KEY_PATH</code> on the server.
+              </li>
+              <li>
+                To let people connect their own accounts, also set <code>GITHUB_APP_CLIENT_ID</code>{" "}
+                and <code>GITHUB_APP_CLIENT_SECRET</code>.
+              </li>
+              <li>Restart the server, then reopen this page.</li>
+            </ol>
+            <p>
+              <a href="https://docs.dagweave.com/publishing-to-git/#choose-a-repository" target="_blank" rel="noreferrer">
+                Pushing with a token
+              </a>
+            </p>
+          </div>
         ) : unclaimed ? (
           <>
             <p className="modal-hint">
