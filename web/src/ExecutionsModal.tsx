@@ -22,6 +22,7 @@ import {
 import type { Strip, StripState } from "./workflowHealth";
 import { LocalMachine, LocalTag } from "./localRun";
 import { HistoryGlyph } from "./TopBar";
+import { causeMessage } from "./causeMessage";
 import { fmtAt, phaseTitle, phaseWord, sourceWord } from "./runWords";
 import type {
   RunDayBucket,
@@ -964,7 +965,8 @@ function GlobalRunRow({
   const label = runLabel(run);
   const href = `/runs/${encodeURIComponent(run.id)}`;
   const when = relTime(run);
-  const cause = [run.rootCauseNode ? `${run.rootCauseNode}: ` : "", run.rootCauseMessage ?? ""].join("");
+  const causeMsg = causeMessage(run.rootCauseNode, run.rootCauseMessage);
+  const cause = [run.rootCauseNode ? `${run.rootCauseNode}: ` : "", causeMsg].join("");
   const queued = run.phase === "QUEUED" || run.phase === "PENDING";
   const running = run.phase === "RUNNING";
   const canRetry = failed && !run.adopted && !run.archived;
@@ -1001,7 +1003,7 @@ function GlobalRunRow({
           cause && (
             <>
               {run.rootCauseNode && <strong>{run.rootCauseNode}: </strong>}
-              {run.rootCauseMessage}
+              {causeMsg}
             </>
           )
         ) : running ? (
@@ -2088,7 +2090,7 @@ function RunRow({
         {failed && (run.rootCauseNode || run.rootCauseMessage) && (
           <span className="exec-cause">
             {run.rootCauseNode && <strong>{run.rootCauseNode}: </strong>}
-            {run.rootCauseMessage}
+            {causeMessage(run.rootCauseNode, run.rootCauseMessage)}
           </span>
         )}
       </button>
