@@ -65,7 +65,7 @@ const envOpenFGA = "DAGWEAVE_TEST_OPENFGA"
 // scripts/integration-test.sh.
 //
 // renovate: datasource=docker depName=openfga/openfga
-const openFGAImage = "openfga/openfga:v1.18.1"
+const openFGAImage = "openfga/openfga:v1.23.1"
 
 // startOpenFGA returns the HTTP API URL of a healthy OpenFGA: the one envOpenFGA names, or
 // an ephemeral container removed with t.Cleanup. It never skips: a run with the

@@ -163,7 +163,7 @@ gateway:
 # prove a run end to end. The workflow needs sh and echo. Point it at a mirror if the
 # cluster cannot pull from Docker Hub.
 selftest:
-  image: busybox:1.37
+  image: busybox:1.38
   # Submit only to this namespace. Empty tries each namespace the connector serves until
   # one takes the run, since a namespace with submit off refuses it.
   namespace: ""

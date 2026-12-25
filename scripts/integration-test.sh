@@ -144,7 +144,7 @@ PKGS=(./api/ ./auth/ ./db/ ./store/ ./internal/pgtest/)
 # renovate: datasource=docker depName=postgres
 POSTGRES_IMAGE=postgres:18
 # renovate: datasource=docker depName=openfga/openfga
-OPENFGA_IMAGE=openfga/openfga:v1.18.1
+OPENFGA_IMAGE=openfga/openfga:v1.23.1
 IMAGES=("$POSTGRES_IMAGE" "$OPENFGA_IMAGE")
 
 if [ -n "${DAGWEAVE_TEST_POSTGRES:-}" ] && [ -n "${DAGWEAVE_TEST_OPENFGA:-}" ]; then
