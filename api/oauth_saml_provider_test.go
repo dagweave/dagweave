@@ -175,6 +175,8 @@ func newSAMLTest(t *testing.T, s *Server) (*samlTestSessions, func(location stri
 func postACS(s *Server, form url.Values) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(http.MethodPost, "/api/auth/saml/acs", strings.NewReader(form.Encode()))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	// crewjam/saml 0.6.5 checks the assertion's SubjectConfirmationData Address against the client; the test IdP is reached from 127.0.0.1.
+	r.RemoteAddr = "127.0.0.1:1234"
 	w := httptest.NewRecorder()
 	s.Handler().ServeHTTP(w, r)
 	return w
