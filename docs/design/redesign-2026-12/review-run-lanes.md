@@ -621,3 +621,45 @@ Reviewer: the same independent reviewer. Build: dagweave PR 39 at cb40e6ab (fix 
 ### Not covered
 
 With one stubbed cluster I could not switch between clusters, so the radio change was not exercised. The Git chip (#35) needs the Go API. The should-fix items from the first check (Runs not marked on run pages, tab shift between pages, the tab title, the avatar with auth off) were not re-judged.
+
+
+## Build check of PR 41
+
+Reviewer: the same independent reviewer. Build: dagweave PR 41 at e4e45ef5 (L6, the Workflows home page, jj workspace l6-workflows-home), checked against the L6 row and finding 2 and 3 of spec.md (home is /workflows, recent workflows, a "Failed in the last 24h" strip with causes, Edited by and Edited columns, History, landing redirect). Method as before: the checkout's Next dev server, one headless Chromium 159, sign-in stand-in API, browser calls stubbed (workflows, audit, failed runs). Pages: /workflows at 1280x720, 1440x900 and 390x844, light and dark, with 0, 1, 5 and 150 workflows; the / redirect for a signed-in user with and without a draft, and with auth off; search; Show more; the row menu and History; keyboard. The not-built items in the PR body (Pin, Settings Templates page, disabled New workflow for Viewers, a backend updatedBy, the 0/1/10/500 drawings) are agreed follow-ups and are not judged. Screenshots are in docs/design/redesign-2026-12/review-shots/pr41/. The "1 Issue" pill is the Next dev overlay from stub 404s.
+
+**Verdict: needs changes.** One must-fix item, the phone width. Everything else met.
+
+### What is met
+
+| Spec line or finding | Result |
+|---|---|
+| Home is a page at /workflows | Met. A level-1 heading "Workflows", no dialog, no editor bar, the Workflows tab is a link with aria-current="page" and a filled tab, the page reloads in place (docs/design/redesign-2026-12/review-shots/pr41/workflows-1280-light.png). |
+| Header, L4 regression | None. 44px at 1280 and 1440, no sideways or vertical page scroll, the badge counts the 24h failures (2 and 1 in my stubs, the same number as the strip), Skip to content is the first Tab stop, the cluster chip is a dot at 1280 and dot with name at 1440. |
+| Edited by and Edited columns | Met. Name, Edited by (the audit actor's email), Edited ("7 minutes ago"), row menu; most recently edited first; with audit off every row says "Not recorded" and the time still shows (docs/design/redesign-2026-12/review-shots/pr41/edited-by-audit-off.png). |
+| Failed in the last 24h strip | Met. Heading with the count, the workflow, the failing step and message per run, a "See failed runs" link to /runs?phase=failed&range=24h; the strip is absent with no failures; a long message is cut to one line with no overflow. |
+| Search | Met. A labelled box; "WORKFLOW-003" finds one (case-insensitive), "prod" finds the two by label, "team/" finds the one by folder; no match says "No workflows match the current filters" with Clear filters (docs/design/redesign-2026-12/review-shots/pr41/workflows-no-match.png). |
+| 0, 1, many | Met. 0: "No workflows yet" with New workflow (docs/design/redesign-2026-12/review-shots/pr41/workflows-empty-1280.png); 1: "1 workflow"; 150: 100 rows and "Show more (50 left)", one click shows all 150 and the button goes (docs/design/redesign-2026-12/review-shots/pr41/workflows-150-show-more.png). |
+| History | Met. The row menu has Open, Rename, Duplicate, History, Move to folder, Add label, Runs, Share, Delete; History shows one line per edit with the actor and a full timestamp ("Dec 25, 2026, 1:13:42 AM"), and Back to workflows returns to the list (docs/design/redesign-2026-12/review-shots/pr41/history-1280.png). |
+| Landing redirect | Met. Signed in with no draft, / goes to /workflows; with a draft in progress, / stays in the editor; with auth off, / stays in the editor; a reload of /runs stays on /runs. |
+| New workflow, first-time user | Met. From the empty list, New workflow opens the editor with the welcome tour (docs/design/redesign-2026-12/review-shots/pr41/new-workflow-tour.png). |
+| Keyboard | Met. Tab order: Skip, header tabs, New workflow, cluster, Account, page New workflow, See failed runs, the facets, search, sort, then each row's open button, every stop with a 2px ring (docs/design/redesign-2026-12/review-shots/pr41/focus-first-row.png). |
+| Regressions L2 and L1 | None. /runs is 44px, Runs marked current, no Back to editor, no overflow (docs/design/redesign-2026-12/review-shots/pr41/regression-runs.png); the run page keeps its header, strip, steps and Retry from build-image. |
+
+### Must fix
+
+| # | Finding | Evidence | Spec line |
+|---|---|---|---|
+| 1 | **The page is broken at phone width.** At 390px the page scrolls sideways by 62px. The folder and namespace facets take over the first screen (the list starts below a tall empty block), the header has no Workflows or Triggers tab, and the rows are 56px high with their text overlapping: "3 steps" and "#w1" are set on top of the Edited by email and the columns heading squeezes Name, Edited by and Edited into 30px. Each row's content is 68px wider than the row. At 1280 and 1440 the rows are clean. | docs/design/redesign-2026-12/review-shots/pr41/workflows-390-light.png (document 62px wider than the window; rows scrollWidth minus clientWidth 68) | spec.md 289 to 296 (nothing clipped, no horizontal scroll at each size); the first brief asks for phone width |
+
+### Should fix, not blocking
+
+1. **The failed-strip rows are not links.** Each shows the workflow, step and message, but only "See failed runs" goes anywhere; a failed run's own row should open /runs/:id.
+2. **Focus is lost after History.** Back to workflows (and Esc) leave focus on the page body rather than the row's Actions button or the History heading.
+3. **Rows open with a button, not a link.** "Open this workflow" is a button, so it cannot open in a new tab, although the PR body makes the Workflows tab a link for that reason.
+4. **Strip count grammar.** "1 runs"; the nav label says "1 failed runs in the last 30d" (older text).
+5. **The tab title is "Dagweave" on /workflows**, like every page.
+6. **The Runs tab is not marked on a run page**, as in the earlier check.
+
+### Not covered
+
+Opening a workflow into /workflows/:id and Back (my stub has no single-workflow endpoint; the PR's own e2e covers it), the e2e suites, a real audit trail (a 500-event cap is the PR's stated limit), and the 1366x768 size. Dark theme was checked for the page at 1280, 1440 and 390 and not for each menu.
