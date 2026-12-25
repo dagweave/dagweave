@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openSection } from "./support/inspector";
 
 test("a catalog step's Info tab shows its release notes", async ({ page }) => {
   const items = (await (await page.request.get("/api/catalog")).json()) as { typeId: string; version: string }[];
@@ -26,7 +27,7 @@ test("a catalog step's Info tab shows its release notes", async ({ page }) => {
   await page.locator(".ws-item").filter({ hasText: name }).locator(".ws-item-open").click();
 
   await page.locator(".wf-node").click();
-  await page.locator("aside .tabs").getByRole("button", { name: "Info" }).click();
-  await expect(page.locator(".node-info-sub")).toHaveText("Changelog");
+  await openSection(page, /^About this step$/);
+  await expect(page.locator(".node-info .node-info-sub")).toHaveText("Changelog");
   await expect(page.locator(".changelog .changelog-h").first()).toContainText(curl!.version);
 });

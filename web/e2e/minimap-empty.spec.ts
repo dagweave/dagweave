@@ -73,9 +73,9 @@ test("maximising the inspector hides the map and restoring it brings it back", a
   await page.setViewportSize({ width: 1440, height: 900 });
   await openGrid(page, 12);
   await expect(page.locator(MAP)).toHaveCount(1);
-  await page.locator(".insp-maximize").click();
+  await page.locator(".insp-maximize:not(.insp-collapse)").click();
   await expect(page.locator(MAP)).toHaveCount(0);
-  await page.locator(".insp-maximize").click();
+  await page.locator(".insp-maximize:not(.insp-collapse)").click();
   await expect(page.locator(MAP)).toHaveCount(1);
 });
 

@@ -26,7 +26,7 @@ const STEPS = [
   },
   {
     title: "Get the YAML",
-    body: "Click the arrow next to Run, then Get YAML. Copy it or download it.",
+    body: "Click YAML next to Run. Copy it or download it.",
   },
 ];
 

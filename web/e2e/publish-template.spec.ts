@@ -1,4 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openSection, openWorkflowAdvanced } from "./support/inspector";
+
 import { openHeaderItem } from "./support/header";
 
 // The name typed into the publish prompt; its sanitized form is the picker label.
@@ -78,7 +80,7 @@ test("publish a canvas as a reusable template, then reference it from My Templat
   await refNode.click();
   const panel = page.locator("aside .tabs");
   await expect(panel).toBeVisible();
-  await panel.getByRole("button", { name: "YAML" }).click();
+  await openSection(page, /^YAML$/);
   const shown = page.locator(".yaml-preview .cm-content");
   await expect(shown).toBeVisible();
   await expect(shown).toContainText("kind: WorkflowTemplate");
@@ -99,6 +101,8 @@ test("a cluster template publishes as one and is referenced cluster-scoped", asy
   await expect(page.locator(".wf-node")).toHaveCount(1);
 
   await openHeaderItem(page, "Workflow settings");
+
+  await openWorkflowAdvanced(page);
   const output = page.locator("#sec-output");
   await expect(output).toBeVisible();
   await output.locator("select").first().selectOption("ClusterWorkflowTemplate");
@@ -128,14 +132,13 @@ test("a cluster template publishes as one and is referenced cluster-scoped", asy
   await page.locator(".wf-node").first().click();
   const panel = page.locator("aside .tabs");
   await expect(panel).toBeVisible();
-  await panel.getByRole("button", { name: "YAML" }).click();
+  await openSection(page, /^YAML$/);
   const shown = page.locator(".yaml-preview .cm-content");
   await expect(shown).toBeVisible();
   await expect(shown).toContainText("kind: ClusterWorkflowTemplate");
 
   // And the compiled reference resolves it at cluster scope, which is what the apply keys on.
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Get YAML", exact: true }).click();
+  await page.getByRole("button", { name: "YAML", exact: true }).click();
   const drawer = page.locator(".yaml-drawer");
   await expect(drawer).toBeVisible();
   await expect

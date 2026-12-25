@@ -1338,6 +1338,24 @@ a.tb-runs-badge {
   background: transparent;
 }
 
+.inspector.collapsed {
+  width: 32px;
+}
+
+.insp-expand {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-muted);
+  padding: var(--sp-5) 0;
+  font-size: var(--fs-lg);
+}
+
+.insp-expand:hover {
+  color: var(--text);
+  background: transparent;
+}
+
 .insp-search {
   padding: var(--sp-4) var(--sp-6);
   border-bottom: 1px solid var(--border);
@@ -8541,24 +8559,27 @@ button.workspace-meta {
   overflow: hidden;
 }
 
-.tb-close {
+.tb-crumbs {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.tb-crumb {
   flex: none;
-  min-width: 24px;
-  min-height: 24px;
-  padding: 2px var(--sp-2);
   font-size: var(--fs-sm);
 }
-.tb-close-glyph {
-  display: none;
+.tb-crumb-sep {
+  color: var(--text-faint);
 }
-/* Below 1280px the name field needs the room: the button shrinks to its glyph. */
-@media (max-width: 1279px) {
-  .tb-close-text {
-    display: none;
-  }
-  .tb-close-glyph {
-    display: inline;
-  }
+.tb-lastrun {
+  flex: none;
+  font-size: var(--fs-sm);
+  color: var(--danger);
+  white-space: nowrap;
+}
+.tb-yaml {
+  flex: none;
 }
 
 /* A fact about a run that is gone or empty: muted, not an error. */
@@ -8628,7 +8649,12 @@ button.workspace-meta {
   padding: 7px 10px;
   border-radius: var(--r-md);
 }
-.tb-dropdown button:hover:not(:disabled),
+.tb-dropdown button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.tb-dropdown button:hover:not(:disabled):not([aria-disabled="true"]),
 .tb-dropdown .tb-dropdown-link:hover {
   background: var(--surface-3);
   border-color: transparent;
@@ -8651,14 +8677,6 @@ button.workspace-meta {
   background: var(--border);
 }
 
-/* Split primary CTA: main action + caret to the alternatives. */
-.tb-cta {
-  gap: 0;
-}
-.tb-cta-main {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
-}
 /* A disabled primary Run/Deploy must not read as a clickable accent button:
    drop the accent fill for an unmistakably-disabled neutral surface, so the
    reason on its tooltip/aria isn't fighting a blue "click me". */
@@ -8706,33 +8724,6 @@ button.workspace-meta {
    surface, so it doesn't read as "ready" while the workflow has an error. It stays
    clickable: the click reveals what's broken. Distinct from :disabled: still interactive, keeps a normal cursor. */
 .tb-cta-main.primary.invalid {
-  background: var(--surface-3);
-  border-color: var(--border);
-  color: var(--text-muted);
-  box-shadow: none;
-}
-.tb-cta-caret {
-  align-self: stretch;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  padding: 0;
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
-  border-left: 1px solid var(--accent-hover);
-}
-/* Run blocked or invalid: the caret takes the same neutral face, so the split button reads as one control. */
-.tb-cta:has(> .tb-cta-main[aria-disabled="true"]) > .tb-cta-caret.primary,
-.tb-cta:has(> .tb-cta-main[aria-disabled="true"]) > .tb-cta-caret.primary:hover {
-  background: var(--surface-3);
-  border: 1px dashed var(--text-faint);
-  border-left-width: 0;
-  color: var(--text-muted);
-  box-shadow: none;
-}
-.tb-cta:has(> .tb-cta-main.invalid) > .tb-cta-caret.primary,
-.tb-cta:has(> .tb-cta-main.invalid) > .tb-cta-caret.primary:hover {
   background: var(--surface-3);
   border-color: var(--border);
   color: var(--text-muted);
@@ -9796,7 +9787,6 @@ button.workspace-meta {
   .tb-name,
   .tb-test,
   .tb-where,
-  .tb-cta,
   .theme-toggle,
   .user-email {
     display: none;

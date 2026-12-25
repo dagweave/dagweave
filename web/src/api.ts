@@ -70,6 +70,7 @@ import type {
   WorkflowSummary,
 } from "./types";
 import { drawableIR } from "./graph";
+import { statusSentence } from "./statusSentence";
 
 // Empty (the default) makes client requests same-origin (/api), which the Next
 // rewrite proxies to the Go API. Override with NEXT_PUBLIC_API_BASE only to point
@@ -406,7 +407,7 @@ async function errorMessage(res: Response): Promise<string> {
 async function errorInfo(
   res: Response,
 ): Promise<{ message: string; code?: string; detail?: string }> {
-  let message = `${res.status} ${res.statusText}`;
+  let message = statusSentence(res.status);
   let code: string | undefined;
   let detail: string | undefined;
   try {
@@ -765,7 +766,7 @@ export const api = {
       body: yaml,
     });
     if (!res.ok) {
-      let message = `${res.status} ${res.statusText}`;
+      let message = statusSentence(res.status);
       try {
         const body = (await res.json()) as { error?: string };
         if (body.error) message = body.error;

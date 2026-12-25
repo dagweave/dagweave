@@ -64,6 +64,8 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // The instance has no grants route: sharing needs teams, which an admin turns on.
+  const [unavailable, setUnavailable] = useState(false);
   // Distinct again: the roster never arrived, so the picker is short.
   const [rosterUnread, setRosterUnread] = useState(false);
 
@@ -79,7 +81,8 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
     try {
       setGrants(await api.listGrants(objType, id));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (e instanceof ApiError && e.status === 404) setUnavailable(true);
+      else setError(e instanceof Error ? e.message : String(e));
     }
   }, [objType, id]);
 
@@ -105,6 +108,24 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
     void loadGrants();
     void loadSubjects();
   }, [loadGrants, loadSubjects]);
+
+  if (unavailable) {
+    return (
+      <div className="modal-backdrop" {...dialog.backdrop}>
+        <div className="modal code" onClick={(e) => e.stopPropagation()}>
+          <div className="code-header">
+            <h2>Share · {name}</h2>
+            <div className="code-actions">
+              <button onClick={onClose}>Close</button>
+            </div>
+          </div>
+          <p className="modal-hint" data-testid="share-unavailable">
+            Sharing needs teams. Ask an admin to turn them on.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   // Resolve a grant to something readable, falling back to the raw id.
   const labelFor = (g: Grant) =>

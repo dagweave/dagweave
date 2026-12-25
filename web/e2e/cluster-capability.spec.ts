@@ -1,4 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openWorkflowAdvanced } from "./support/inspector";
+
 import { openHeaderItem } from "./support/header";
 
 // podResources and pendingTimeout only survive on some clusters: both need Argo
@@ -72,6 +74,7 @@ async function openWorkflowPodResources(page: Page, served: Served | null) {
   await mockCluster(page, served);
   await openBlank(page);
   await gearMenu(page, "Workflow settings");
+  await openWorkflowAdvanced(page);
   const section = page.locator("#sec-pod-resources");
   await expect(section).toBeVisible();
   // Pod resources ships collapsed, so open it before reading the note.
@@ -267,6 +270,7 @@ async function openWorkflowResourceClaims(page: Page, served: Served | null) {
   await mockCluster(page, served);
   await openBlank(page);
   await gearMenu(page, "Workflow settings");
+  await openWorkflowAdvanced(page);
   const section = page.locator("#sec-resource-claims");
   await section.scrollIntoViewIfNeeded();
   if ((await section.locator(".insp-section-body").count()) === 0) {

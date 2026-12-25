@@ -306,7 +306,7 @@ test("clicking a card the run has reached opens the run on that step, not its se
   await expect(run.getByRole("heading", { name: /^Run / })).toBeAttached();
   await expect(run.locator(".rp-step[aria-current='step']")).toContainText(a);
   // The Inspector underneath went back to the workflow and did not open the step's config.
-  await expect(page.locator(".inspector .insp-head .tabs button").first()).toHaveText("Workflow");
+  await expect(page.locator(".inspector .insp-head .tabs button.active")).toHaveText("Workflow");
 });
 
 // A run waiting in Dagweave's queue sat on the rail as a bare badge: no place in

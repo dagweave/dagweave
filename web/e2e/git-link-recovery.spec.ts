@@ -163,8 +163,8 @@ test("a push can link the workflow to the file it wrote", async ({ page }) => {
   await page.locator(".ws-item").filter({ hasText: name }).locator(".ws-item-open").click();
   await expect(page.locator(".name-input")).toHaveValue(name);
 
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.locator(".tb-cta .tb-dropdown").getByRole("menuitem", { name: "Push to Git", exact: true }).click();
+  await page.getByRole("button", { name: "Workflow actions" }).click();
+  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Push to Git", exact: true }).click();
   const modal = page.locator(".modal").filter({ hasText: "Push to Git" });
   await modal.getByLabel("Path").fill("argo/x.yaml");
   await modal.getByLabel("Mode").selectOption("commit");
@@ -214,8 +214,8 @@ test("Push to Git on a canvas that isn't saved yet says why it's off", async ({ 
     localStorage.removeItem("dagweave:draft:v1");
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "More actions" }).click();
-  const menu = page.locator(".tb-cta .tb-dropdown");
+  await page.getByRole("button", { name: "Workflow actions" }).click();
+  const menu = page.locator(".tb-dropdown");
   await expect(menu.getByRole("menuitem", { name: "Push to Git", exact: true })).toBeDisabled();
   await expect(menu).toContainText("Push to Git needs a saved workflow.");
 });

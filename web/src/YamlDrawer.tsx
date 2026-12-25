@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CodeEditor } from "./CodeEditor";
 import { copyText, downloadYaml, yamlFilename } from "./yamlActions";
 
@@ -36,6 +36,16 @@ export function YamlDrawer({
   onClose,
 }: Props) {
   const [copied, setCopied] = useState(false);
+  const panelRef = useRef<HTMLElement>(null);
+
+  // Focus moves into the drawer on open and goes back to what opened it on close.
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    panelRef.current?.focus();
+    return () => {
+      if (opener?.isConnected) opener.focus();
+    };
+  }, []);
 
   // Close on Escape, matching the rest of the overlay surfaces.
   useEffect(() => {
@@ -54,7 +64,7 @@ export function YamlDrawer({
   return (
     <div className="yaml-drawer-wrap">
       <div className="yaml-drawer-scrim" onClick={onClose} />
-      <aside className="yaml-drawer" role="dialog" aria-label="Workflow YAML">
+      <aside className="yaml-drawer" role="dialog" aria-label="Workflow YAML" tabIndex={-1} ref={panelRef}>
         <div className="yaml-drawer-head">
           <div className="yaml-drawer-title">
             <h2>Your Argo YAML</h2>

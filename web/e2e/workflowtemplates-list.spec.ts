@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openSection } from "./support/inspector";
 
 // The WorkflowTemplates list: who uses each one, every version, and moving the
 // users to the newest published version.
@@ -146,7 +147,7 @@ test("a step shows which version it calls and moves to the newest with one click
   const step = page.locator(".wf-node");
   await expect(step.locator(".wf-node-type")).toHaveText("WorkflowTemplate v1");
   await step.click();
-  await page.locator("aside .tabs").getByRole("button", { name: "Info" }).click();
+  await openSection(page, /^About this step$/);
   const info = page.getByTestId("wft-version");
   await expect(info).toContainText("v1 · v2 is the latest");
   await info.getByRole("button", { name: "Use v2" }).click();

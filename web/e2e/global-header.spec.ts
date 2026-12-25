@@ -25,7 +25,7 @@ test("the header carries three tabs, a cluster chip and the avatar, and no edito
   for (const gone of ["Workflow menu", "Settings"]) {
     await expect(page.getByRole("button", { name: gone, exact: true })).toHaveCount(0);
   }
-  for (const editorOnly of [".name-input", ".tb-cta", ".tb-test"]) {
+  for (const editorOnly of [".name-input", ".tb-cta-main", ".tb-test"]) {
     await expect(page.locator(`.topbar ${editorOnly}`)).toHaveCount(0);
     await expect(page.locator(`.editorbar ${editorOnly}`).first()).toBeVisible();
   }
@@ -90,6 +90,7 @@ test("the editor's Workflow actions menu holds workflow settings, runs and publi
     "Runs for this workflow",
     "History",
     "Publish as WorkflowTemplate",
+    "Push to Git",
   ]);
 });
 

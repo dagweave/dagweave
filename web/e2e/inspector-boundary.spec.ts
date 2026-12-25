@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openSection } from "./support/inspector";
 
 // The one boundary panel-boundary.spec.ts cannot reach. That file makes a
 // panel throw by route-mocking the reply it renders; the inspector renders from
@@ -49,7 +50,7 @@ async function openWithPoisonedType(page: Page) {
 // The description sits on the Info tab, so this lands on a pane that worked a click ago.
 async function throwInspector(page: Page) {
   await page.locator(".wf-node").first().click();
-  await page.getByRole("button", { name: "Info", exact: true }).click();
+  await openSection(page, /^About this step$/);
 }
 
 test("the inspector's own fallback names the pane, and the canvas beside it stands", async ({
@@ -86,6 +87,6 @@ test("nothing closes the inspector, so its Close drops the selection and mounts 
   await page.locator(".wf-node").first().click();
   await expect(pane.locator(".modal-error")).toHaveCount(0);
   await expect(pane.locator(".insp-head .tabs button.active")).toHaveText(
-    "Config",
+    "Step",
   );
 });

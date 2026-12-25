@@ -1,4 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
+import { secOpen, openSection, openWorkflowAdvanced } from "./support/inspector";
+
 import { openHeaderItem } from "./support/header";
 
 // Open the app on a clean slate: onboarding dismissed, no restored draft. Confirms
@@ -43,11 +45,9 @@ async function answerPrompt(page: Page, value: string, action: string) {
   await panel.getByRole("button", { name: action, exact: true }).click();
   await expect(panel).toHaveCount(0);
 }
-// Run is always the primary CTA; Get YAML rides the caret. Open the caret, then
-// the Get YAML menu item, to reach the read-only YAML slide-out.
+// Run is always the primary CTA; YAML is its own button beside it and opens the read-only slide-out.
 async function openYaml(page: Page) {
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Get YAML", exact: true }).click();
+  await page.getByRole("button", { name: "YAML", exact: true }).click();
   const drawer = page.locator(".yaml-drawer");
   await expect(drawer).toBeVisible();
   return drawer;
@@ -312,12 +312,12 @@ test("a CronWorkflow canvas swaps the primary CTA to Deploy schedule", async ({ 
   await expect(page.locator(".wf-node")).toHaveCount(1);
 
   // The primary CTA is Deploy schedule (Run's cron-doc analogue); the one-shot
-  // Run verb sits under the caret.
+  // Run verb sits in the Workflow actions menu.
   await expect(
     page.getByRole("button", { name: "Deploy schedule", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "More actions" }).click();
-  await expect(page.getByRole("menuitem", { name: "Run", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Workflow actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Run once", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
 });
 
@@ -374,14 +374,14 @@ test("a deployed schedule says where it is, can be taken back, and a refusal say
 
   await deploy.click();
   await expect(status).toContainText("Schedule deployed to prod-cluster, namespace argo.");
-  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("button", { name: "Workflow actions" }).click();
   await expect(page.locator(".tb-deployed")).toHaveText("Deployed to prod-cluster (argo)");
   await page.getByRole("menuitem", { name: "Remove schedule" }).click();
   await answerConfirm(page, "Remove schedule");
   await expect(status).toContainText("Schedule removed from prod-cluster (argo).");
   expect(removed).toBe(true);
 
-  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("button", { name: "Workflow actions" }).click();
   await expect(page.getByRole("menuitem", { name: "Remove schedule" })).toHaveCount(0);
   await page.keyboard.press("Escape");
 });
@@ -408,7 +408,7 @@ test("minted WorkflowTemplate versions are history on the Info tab, and nothing 
 
   // Target a step node (.wf-node) so the click doesn't land on the entry trigger.
   await page.locator(".wf-node").first().click();
-  await page.getByRole("button", { name: "Info", exact: true }).click();
+  await openSection(page, /^About this step$/);
   const info = page.locator(".node-info");
   // Nothing to pick from, then both minted versions listed as the export record they are.
   await expect(info.locator(".node-info-published")).toBeVisible();
@@ -420,7 +420,7 @@ test("minted WorkflowTemplate versions are history on the Info tab, and nothing 
   await expect(page.locator(".wf-node-version")).toHaveCount(0);
 
   // The claim the badge assertion never made: the tab leaves no node the compiler refuses.
-  await page.locator("aside .tabs").getByRole("button", { name: "YAML" }).click();
+  await openSection(page, /^YAML$/);
   const compiled = page.locator(".yaml-preview .cm-content");
   // Named after the step's label, where the split view keeps the step type's name.
   await expect(compiled).toContainText("name: container");
@@ -463,7 +463,7 @@ test("a node pinned to a node type version shows the badge and still compiles", 
   await expect(badge).toHaveAttribute("title", "Pinned to step type version 1.0.0");
 
   await page.locator(".wf-node").first().click();
-  await page.locator("aside .tabs").getByRole("button", { name: "YAML" }).click();
+  await openSection(page, /^YAML$/);
   const compiled = page.locator(".yaml-preview .cm-content");
   // A document written without a label names its template after the step's id.
   await expect(compiled).toContainText("name: n1");
@@ -500,17 +500,14 @@ test("New button clears the canvas", async ({ page }) => {
   await expect(page.locator(".name-input")).toHaveValue("Untitled workflow");
 });
 
-test("Run is always the primary action; Get YAML rides the caret", async ({ page }) => {
+test("Run is always the primary action; YAML sits beside it", async ({ page }) => {
   await openBlank(page);
   // Run is the app's core verb, so it is always the visible primary CTA (with no
   // connector, clicking it opens the connect-to-run flow).
   await expect(page.getByRole("button", { name: "Run", exact: true })).toBeVisible();
-  // Get YAML is one click away under the caret.
-  await page.getByRole("button", { name: "More actions" }).click();
-  await expect(
-    page.getByRole("menuitem", { name: "Get YAML", exact: true }),
-  ).toBeVisible();
-  await page.keyboard.press("Escape");
+  // YAML is its own button beside Run, and there is no caret.
+  await expect(page.getByRole("button", { name: "YAML", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "More actions" })).toHaveCount(0);
   // The old standing peers are gone from the top bar.
   await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "View YAML" })).toHaveCount(0);
@@ -671,6 +668,7 @@ test('a node with a loop shows the "for each" badge on the canvas', async ({ pag
 
   // Turn on a per-item loop from the Repeat section of the inspector.
   await page.locator(".wf-node").first().click();
+  await openSection(page, /^Run this once per item/);
   await page.locator(".foreach-select").selectOption("withItems");
   await page.locator("textarea.foreach-items").fill("dev\nstaging\nprod");
 
@@ -1102,7 +1100,7 @@ test("a raw node exposes its pod labels and annotations", async ({ page }) => {
     .locator(".react-flow__node", { hasText: "print-message" })
     .first()
     .click();
-  const meta = page.locator("#sec-raw-podmeta");
+  const meta = await secOpen(page, "#sec-raw-podmeta");
   await expect(meta).toBeVisible();
   // Annotations renders the same widget, so pick Labels by name, not position.
   await expect(
@@ -1122,7 +1120,7 @@ test("a raw node exposes its daemon flag", async ({ page }) => {
     .locator(".react-flow__node", { hasText: "nginx-server" })
     .first()
     .click();
-  const dm = page.locator("#sec-raw-daemon");
+  const dm = await secOpen(page, "#sec-raw-daemon");
   await expect(dm).toBeVisible();
   await expect(dm.locator('input[type="checkbox"]')).toBeChecked();
 });
@@ -1135,7 +1133,7 @@ test("a raw node exposes its synchronization mutex", async ({ page }) => {
     .locator(".react-flow__node", { hasText: "acquire-lock" })
     .first()
     .click();
-  const sync = page.locator("#sec-raw-sync");
+  const sync = await secOpen(page, "#sec-raw-sync");
   await expect(sync).toBeVisible();
   await expect(sync.getByLabel("Mutex")).toHaveValue("welcome");
 });
@@ -1145,7 +1143,7 @@ test("a raw node exposes its memoize cache", async ({ page }) => {
   // memoize-simple's world-to-file leaf memoizes with key cache-key, maxAge 10s.
   await loadExample(page, "Memoization", true);
   await page.locator(".react-flow__node").first().click();
-  const memo = page.locator("#sec-raw-memoize");
+  const memo = await secOpen(page, "#sec-raw-memoize");
   await expect(memo).toBeVisible();
   await expect(memo.getByLabel("Key", { exact: true })).toHaveValue("cache-key");
   await expect(memo.getByLabel("Max age")).toHaveValue("10s");
@@ -1159,7 +1157,7 @@ test("a raw node exposes its prometheus metrics", async ({ page }) => {
     .locator(".react-flow__node", { hasText: "random-int" })
     .first()
     .click();
-  const met = page.locator("#sec-raw-metrics");
+  const met = await secOpen(page, "#sec-raw-metrics");
   await expect(met).toBeVisible();
   // Two metrics here: index the metric blocks, then name the field inside one.
   await expect(
@@ -1192,7 +1190,7 @@ test("a raw node exposes its pod spec patch", async ({ page }) => {
   // pod-spec-patch's single container-leaf entrypoint carries a podSpecPatch string.
   await loadExample(page, "pod spec patch");
   await page.locator(".react-flow__node").first().click();
-  const patch = page.locator("#sec-raw-podspecpatch");
+  const patch = await secOpen(page, "#sec-raw-podspecpatch");
   await expect(patch).toBeVisible();
   // The imported patch JSON is shown in the editor.
   await expect(patch.locator(".cm-content").first()).toContainText("containers");
@@ -1203,7 +1201,7 @@ test("a raw node exposes its node selector", async ({ page }) => {
   // hello-windows' single container-leaf entrypoint has nodeSelector kubernetes.io/os=windows.
   await loadExample(page, "hello windows");
   await page.locator(".react-flow__node").first().click();
-  const place = page.locator("#sec-raw-nodeselector");
+  const place = await secOpen(page, "#sec-raw-nodeselector");
   await expect(place).toBeVisible();
   await expect(place.locator(".params-value").first()).toHaveValue("windows");
 });
@@ -1216,7 +1214,7 @@ test("a raw node exposes its output parameter path", async ({ page }) => {
     .locator(".react-flow__node", { hasText: "hello-world-to-file" })
     .first()
     .click();
-  const out = page.locator("#sec-raw-outputs");
+  const out = await secOpen(page, "#sec-raw-outputs");
   await expect(out).toBeVisible();
   // The imported path is pre-filled and editable.
   const pathInput = out
@@ -1237,7 +1235,7 @@ test("a raw node exposes its execution limits", async ({ page }) => {
   // timeouts-step's sleep leaf carries activeDeadlineSeconds 10.
   await loadExample(page, "Step Deadline", true);
   await page.locator(".react-flow__node").first().click();
-  const exec = page.locator("#sec-raw-exec");
+  const exec = await secOpen(page, "#sec-raw-exec");
   await expect(exec).toBeVisible();
   // The imported deadline is pre-filled; changing it patches the manifest.
   const deadline = exec.getByLabel("Active deadline (seconds)");
@@ -1255,7 +1253,7 @@ test("a raw node's retry overlay covers limit, policy, backoff and expression", 
   // retry-script's single script-leaf entrypoint carries retryStrategy.limit "10".
   await loadExample(page, "retry script");
   await page.locator(".react-flow__node").first().click();
-  const retry = page.locator("#sec-raw-retry");
+  const retry = await secOpen(page, "#sec-raw-retry");
   await expect(retry).toBeVisible();
   // The imported limit is pre-filled.
   await expect(retry.getByLabel("Limit", { exact: true })).toHaveValue("10");
@@ -1328,7 +1326,7 @@ test("a raw http node exposes method and url", async ({ page }) => {
   await loadExample(page, "HTTP Template", true);
   await page.locator(".react-flow__node", { hasText: "http" }).first().click();
   // The http template also declares an input parameter (url), shown in Inputs.
-  const inputs = page.locator("#sec-raw-inputs");
+  const inputs = await secOpen(page, "#sec-raw-inputs");
   await expect(inputs).toBeVisible();
   await expect(inputs.locator(".raw-child-name").first()).toHaveText(/url/);
   const httpSec = page.locator("#sec-raw-http");
@@ -1513,6 +1511,8 @@ test("changing a CronWorkflow's kind leaves its cron-only keys behind", async ({
   await page.locator(".yaml-drawer-close").click();
 
   await gearMenu(page, "Workflow settings");
+
+  await openWorkflowAdvanced(page);
   const output = page.locator("#sec-output");
   await expect(output).toBeVisible();
   await output.locator("select").first().selectOption("Workflow");
@@ -1531,6 +1531,7 @@ test("workflow volumes compile into the manifest via the Storage editor", async 
 
   // Open the workflow (settings) view and its Storage section.
   await gearMenu(page, "Workflow settings");
+  await openWorkflowAdvanced(page);
   const storage = page.locator("#sec-storage");
   await expect(storage).toBeVisible();
   // Folded until it holds a volume.
@@ -1581,6 +1582,7 @@ test("workflow lifecycle controls compile podGC and timeout into the manifest", 
   await openBlank(page);
   await loadExample(page, "hello world");
   await gearMenu(page, "Workflow settings");
+  await openWorkflowAdvanced(page);
   const life = page.locator("#sec-lifecycle");
   await expect(life).toBeVisible();
   await life.locator(".insp-section-head").click();
@@ -1607,6 +1609,7 @@ test("workflow artifact repo and image pull secret compile into the manifest", a
   await openBlank(page);
   await loadExample(page, "hello world");
   await gearMenu(page, "Workflow settings");
+  await openWorkflowAdvanced(page);
 
   const placement = page.locator("#sec-placement");
   await placement.locator(".insp-section-head").click();
@@ -1632,6 +1635,7 @@ test("workflow metadata labels and artifact GC compile into the manifest", async
   await openBlank(page);
   await loadExample(page, "hello world");
   await gearMenu(page, "Workflow settings");
+  await openWorkflowAdvanced(page);
 
   // Both sections stay folded until they hold a value.
   for (const sec of ["#sec-artifacts", "#sec-metadata"]) {
@@ -1661,6 +1665,7 @@ test("a parameter marked Required compiles with no default at all", async ({ pag
   await openBlank(page);
   await loadExample(page, "hello world");
   await gearMenu(page, "Workflow settings");
+  await openWorkflowAdvanced(page);
 
   const section = page.locator("#sec-params");
   await section.getByRole("button", { name: "Add parameter", exact: true }).click();
@@ -1685,7 +1690,7 @@ test("the panel YAML tab scopes to just the selected node's template", async ({ 
   await page.locator(".react-flow__node").first().click();
   const panel = page.locator("aside .tabs");
   await expect(panel).toBeVisible();
-  await panel.getByRole("button", { name: "YAML" }).click();
+  await openSection(page, /^YAML$/);
 
   const shown = page.locator(".yaml-preview .cm-content");
   await expect(shown).toBeVisible();
@@ -2221,9 +2226,9 @@ test("Phase E: Push to Git under the CTA caret opens the git-sync flow", async (
   await waitSaved(page);
 
   // Run is the primary CTA; Push to Git rides under the caret.
-  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("button", { name: "Workflow actions" }).click();
   await page
-    .locator(".tb-cta .tb-dropdown")
+    .locator(".tb-dropdown")
     .getByRole("menuitem", { name: "Push to Git", exact: true })
     .click();
 
@@ -2275,9 +2280,9 @@ async function mockGitRepos(
 
 // Open the Publish modal via the CTA caret (Run is the primary action).
 async function openPublish(page: Page) {
-  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("button", { name: "Workflow actions" }).click();
   await page
-    .locator(".tb-cta .tb-dropdown")
+    .locator(".tb-dropdown")
     .getByRole("menuitem", { name: "Push to Git", exact: true })
     .click();
   return page.locator(".modal");

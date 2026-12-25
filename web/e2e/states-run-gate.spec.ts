@@ -37,8 +37,8 @@ test.describe("blocked Run and Test", () => {
       await expect(b).toHaveJSProperty("disabled", false);
       await expect(b).not.toHaveAttribute("title", /.+/);
     }
-    // The caret is not part of the gate.
-    await expect(page.getByRole("button", { name: "More actions" })).not.toHaveAttribute("aria-disabled", "true");
+    // YAML is not part of the gate.
+    await expect(page.getByRole("button", { name: "YAML", exact: true })).not.toHaveAttribute("aria-disabled", "true");
   });
 
   test("the keyboard reaches them and the reason is their description", async ({ page }) => {
@@ -154,7 +154,7 @@ test.describe("blocked Run and Test", () => {
     await openBlank(page);
     await run(page).click({ force: true });
     await expect.poll(() => shown(page)).toBe(true);
-    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("button", { name: "Workflow actions" }).click();
     await expect.poll(() => shown(page)).toBe(false);
   });
 

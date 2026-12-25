@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Fragment,
   useCallback,
   useEffect,
   useRef,
@@ -15,6 +14,8 @@ import type { AuthUser } from "./api";
 import type { ConnectorStatus } from "./types";
 import { Logo } from "./Logo";
 import { routePath } from "./route";
+import { timeAgo } from "./timeAgo";
+import { useLastFailedRun } from "./useLastFailedRun";
 import type { ThemeMode } from "./useTheme";
 
 // The autosave indicator shown beside the workflow name.
@@ -24,10 +25,10 @@ export type SaveState = "idle" | "saving" | "saved" | "error" | "blocked";
 // The contextual actions the primary CTA + its caret offer. Which one is primary
 // depends on the canvas kind (Deploy schedule for a CronWorkflow, else Run); the
 // rest live under the caret so nothing is lost.
-type ActionKey = "yaml" | "git" | "run" | "deploy";
+type ActionKey = "git" | "run" | "deploy";
 
 type EditorBarProps = {
-  // The first-run tour is pointing at the Run caret.
+  // The first-run tour is pointing at the YAML button.
   tourRing?: boolean;
   name: string;
   onNameChange: (name: string) => void;
@@ -36,7 +37,10 @@ type EditorBarProps = {
   saveState: SaveState;
   onRetrySave: () => void;
   // Absent when nothing is open.
-  onCloseWorkflow?: () => void;
+  onCloseWorkflow: () => void;
+  onOpenRun: (id: string) => void;
+  // The saved workflow on the canvas, for its last run.
+  workflowId: string | null;
   // Publish the current canvas as a named, reusable WorkflowTemplate.
   onPublishTemplate: () => void;
 
@@ -96,7 +100,6 @@ type EditorBarProps = {
 const UNSAVED_RUNS = "This workflow hasn't been saved yet, so it has no runs.";
 
 const ACTION_LABEL: Record<ActionKey, string> = {
-  yaml: "Get YAML",
   git: "Push to Git",
   run: "Run",
   deploy: "Deploy schedule",
@@ -109,6 +112,8 @@ export function EditorBar({
   saveState,
   onRetrySave,
   onCloseWorkflow,
+  onOpenRun,
+  workflowId,
   onPublishTemplate,
   onGetYaml,
   onSyncToGit,
@@ -245,12 +250,11 @@ export function EditorBar({
     fn();
   };
 
-  // reason is the sentence a disabled action owes the reader; the caret menu prints it.
+  // reason is the sentence a disabled action owes the reader; the actions menu prints it.
   const action: Record<
     ActionKey,
     { fire: () => void; disabled: boolean; reason: string | null }
   > = {
-    yaml: { fire: onGetYaml, disabled: false, reason: null },
     git: {
       fire: onSyncToGit,
       disabled: !canPublish,
@@ -259,17 +263,13 @@ export function EditorBar({
     run: { fire: onRun, disabled: !canRun, reason: runBlockedReason },
     deploy: { fire: onDeploySchedule, disabled: !canRun, reason: runBlockedReason },
   };
-  // Run is the app's core verb, so it is normally the visible primary action.
-  // A CronWorkflow canvas has no one-shot run: its verb is Deploy schedule, which
-  // becomes primary while Run drops to the caret. With no connector enrolled either
-  // CTA opens the "connect your cluster" just-in-time nudge. Get YAML and Push to Git
-  // always ride the caret.
+  // Run is the app's core verb, so it is the one visible primary action. A CronWorkflow
+  // canvas has no one-shot run: its verb is Deploy schedule, which becomes primary while
+  // Run once moves into the actions menu. With no connector enrolled either button opens
+  // the "connect your cluster" just-in-time nudge.
   const primary: ActionKey = isCron ? "deploy" : "run";
-  // deploy is a CronWorkflow-only action; it never appears on a non-cron canvas.
-  // Run stays available either way (primary when non-cron, caret item when cron).
-  const rest = (["yaml", "git", "run", "deploy"] as ActionKey[]).filter(
-    (a) => a !== primary && (a !== "deploy" || isCron),
-  );
+
+  const lastRun = useLastFailedRun(workflowId);
 
   const saveLabel = gitStatusText
     ? gitStatusText
@@ -280,33 +280,28 @@ export function EditorBar({
         : saveState === "error"
           ? "Save failed"
           : saveState === "blocked"
-            ? "Not saved"
+            ? "Unsaved changes"
             : "";
 
   return (
     <div className="editorbar" ref={barRef}>
       <span className="tb-name">
-        <input
-          className="name-input"
-          title={name}
-          value={name}
-          placeholder="Workflow name"
-          onChange={(e) => onNameChange(e.target.value)}
-        />
-        {onCloseWorkflow && (
-          <button
-            type="button"
-            className="tb-close"
-            onClick={onCloseWorkflow}
-            title="Close workflow"
-            aria-label="Close workflow"
-          >
-            <span className="tb-close-text">Close workflow</span>
-            <span className="tb-close-glyph" aria-hidden="true">
-              ×
-            </span>
+        <nav className="tb-crumbs" aria-label="Breadcrumb">
+          <button type="button" className="link-button tb-crumb" onClick={onCloseWorkflow}>
+            Workflows
           </button>
-        )}
+          <span className="tb-crumb-sep" aria-hidden="true">
+            /
+          </span>
+          <input
+            className="name-input"
+            title={name}
+            value={name}
+            placeholder="Workflow name"
+            aria-label="Workflow name"
+            onChange={(e) => onNameChange(e.target.value)}
+          />
+        </nav>
         {saveLabel && (
           <span
             className={`tb-save tb-save-${gitStatusText ? "saved tb-save-git" : saveState}`}
@@ -331,6 +326,17 @@ export function EditorBar({
       </span>
 
       {gitChip}
+
+      {lastRun && (
+        <button
+          type="button"
+          className="link-button tb-lastrun"
+          title={`Run ${lastRun.id.slice(0, 8)}, failed ${timeAgo(lastRun.at)}`}
+          onClick={() => onOpenRun(lastRun.id)}
+        >
+          Last run failed {timeAgo(lastRun.at)}
+        </button>
+      )}
 
       <span className="tb-menu">
         <button
@@ -359,6 +365,58 @@ export function EditorBar({
             <button role="menuitem" onClick={() => run(onPublishTemplate)}>
               Publish as WorkflowTemplate
             </button>
+            <div className="tb-dropdown-sep" />
+            {isCron && deployedTo && (
+              <>
+                <p className="tb-dropdown-why tb-deployed">Deployed to {deployedTo}</p>
+                <button role="menuitem" onClick={() => run(onRemoveSchedule)}>
+                  Remove schedule
+                </button>
+              </>
+            )}
+            {/* A schedule needs a cluster that is always on, so a CronWorkflow offers no laptop. */}
+            {!isCron &&
+              machines.map((m) => (
+                <button
+                  key={m.id}
+                  role="menuitem"
+                  onClick={() => run(() => onRunOnMachine(m.id))}
+                  disabled={!m.online || machineRunBlockedReason !== null}
+                >
+                  On {m.name}
+                  {!m.online && <span className="tb-machine-offline"> offline</span>}
+                </button>
+              ))}
+            {!isCron &&
+              machines.length > 0 &&
+              (machineRunBlockedReason ? (
+                <p className="tb-dropdown-why">{machineRunBlockedReason}</p>
+              ) : (
+                machines.some((m) => !m.online) && (
+                  <p className="tb-dropdown-why">Run dagweave listen on a machine to bring it online.</p>
+                )
+              ))}
+            {isCron && (
+              <>
+                <button role="menuitem" onClick={() => run(action.run.fire)} disabled={action.run.disabled}>
+                  Run once
+                </button>
+                {action.run.disabled && action.run.reason && (
+                  <p className="tb-dropdown-why">{action.run.reason}</p>
+                )}
+              </>
+            )}
+            <button
+              role="menuitem"
+              onClick={() => !action.git.disabled && run(action.git.fire)}
+              aria-disabled={action.git.disabled || undefined}
+              className={action.git.disabled ? "is-disabled" : undefined}
+            >
+              Push to Git
+            </button>
+            {action.git.disabled && action.git.reason && (
+              <p className="tb-dropdown-why">{action.git.reason}</p>
+            )}
           </div>
         )}
       </span>
@@ -389,91 +447,26 @@ export function EditorBar({
         </button>
       )}
 
-      {!hideRun && (
-      <>
-      {/* One contextual primary CTA + caret with the alternatives. */}
-      {(
-        <div className="tb-cta tb-menu">
-          <button
-            className={
-              "tb-cta-main primary" +
-              // An invalid (but not gate-disabled) workflow keeps Run clickable (the
-              // click surfaces the "what's broken" banner) but drops the confident
-              // accent fill so the CTA doesn't read as "ready" when it isn't.
-              (runInvalidReason && !action[primary].disabled ? " invalid" : "")
-            }
-            {...gateProps(() => run(action[primary].fire))}
-            // A blocked Run/Deploy says why in the popover. An invalid-but-enabled
-            // Run explains itself on hover.
-            title={action[primary].disabled ? undefined : (runInvalidReason ?? undefined)}
-          >
-            {ACTION_LABEL[primary]}
-          </button>
-          <button
-            className="tb-cta-caret primary"
-            aria-label="More actions"
-            data-tour-target={tourRing ? "true" : undefined}
-            aria-haspopup="menu"
-            aria-expanded={open === "cta"}
-            onClick={() => setOpen(open === "cta" ? null : "cta")}
-          >
-            <CaretGlyph />
-          </button>
-          {open === "cta" && (
-            <div className="tb-dropdown tb-dropdown-right" role="menu">
-              {isCron && deployedTo && (
-                <>
-                  <p className="tb-dropdown-why tb-deployed">Deployed to {deployedTo}</p>
-                  <button role="menuitem" onClick={() => run(onRemoveSchedule)}>
-                    Remove schedule
-                  </button>
-                  <div className="tb-dropdown-sep" />
-                </>
-              )}
-              {/* A schedule needs a cluster that is always on, so a CronWorkflow offers no laptop. */}
-              {!isCron && machines.length > 0 && (
-                <>
-                  {machines.map((m) => (
-                    <button
-                      key={m.id}
-                      role="menuitem"
-                      onClick={() => run(() => onRunOnMachine(m.id))}
-                      disabled={!m.online || machineRunBlockedReason !== null}
-                    >
-                      On {m.name}
-                      {!m.online && <span className="tb-machine-offline"> offline</span>}
-                    </button>
-                  ))}
-                  {machineRunBlockedReason ? (
-                    <p className="tb-dropdown-why">{machineRunBlockedReason}</p>
-                  ) : (
-                    machines.some((m) => !m.online) && (
-                      <p className="tb-dropdown-why">Run dagweave listen on a machine to bring it online.</p>
-                    )
-                  )}
-                  <div className="tb-dropdown-sep" />
-                </>
-              )}
-              {rest.map((a) => (
-                <Fragment key={a}>
-                  <button
-                    role="menuitem"
-                    onClick={() => run(action[a].fire)}
-                    disabled={action[a].disabled}
-                  >
-                    {ACTION_LABEL[a]}
-                  </button>
-                  {action[a].disabled && action[a].reason && (
-                    <p className="tb-dropdown-why">{action[a].reason}</p>
-                  )}
-                </Fragment>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+      <button type="button" className="tb-yaml" data-tour-target={tourRing ? "true" : undefined} onClick={onGetYaml}>
+        YAML
+      </button>
 
-      </>
+      {!hideRun && (
+        <button
+          className={
+            "tb-cta-main primary" +
+            // An invalid (but not gate-disabled) workflow keeps Run clickable (the
+            // click surfaces the "what's broken" banner) but drops the confident
+            // accent fill so the button doesn't read as "ready" when it isn't.
+            (runInvalidReason && !action[primary].disabled ? " invalid" : "")
+          }
+          {...gateProps(() => run(action[primary].fire))}
+          // A blocked Run/Deploy says why in the popover. An invalid-but-enabled
+          // Run explains itself on hover.
+          title={action[primary].disabled ? undefined : (runInvalidReason ?? undefined)}
+        >
+          {ACTION_LABEL[primary]}
+        </button>
       )}
 
       {gateReason && (

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openSection } from "./support/inspector";
 
 // The one vendored catalog item the Go server serves at /api/catalog today. Its
 // label + config fields are asserted end-to-end below.
@@ -131,7 +132,7 @@ test("catalog items appear as a Catalog picker group and drop a catalog-ref node
 
   // The Info tab surfaces the item's description (resolved from the catalog, not
   // the registry).
-  await page.getByRole("button", { name: "Info", exact: true }).click();
+  await openSection(page, /^About this step$/);
   await expect(page.locator(".node-info")).toContainText("Slack channel");
 });
 

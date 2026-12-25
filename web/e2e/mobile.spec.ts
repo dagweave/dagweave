@@ -215,7 +215,7 @@ test("the runs list reads at a glance on a phone", async ({ page }) => {
   expect(await edge(2)).toBe("none");
 
   // The editor's controls are not in the bar, and the desktop view switch is gone.
-  await expect(page.locator(".tb-cta")).toBeHidden();
+  await expect(page.locator(".tb-cta-main")).toBeHidden();
   await expect(page.getByRole("button", { name: "By workflow" })).toBeHidden();
   expect(await smallTargets(page)).toEqual([]);
   await shot(page, "runs-light");

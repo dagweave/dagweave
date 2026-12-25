@@ -104,11 +104,16 @@ for (const vp of VIEWPORTS) {
       await page.locator(".react-flow__node").first().click();
       const space = parseFloat(await token(page));
       await page.getByRole("button", { name: "Edit in Workflow settings" }).click();
-      await expect(page.locator("#sec-wf-raw")).toBeVisible();
+      await expect(page.locator("#sec-wf-advanced")).toBeVisible();
       const body = page.locator(".insp-content .tab-body");
-      const gap = await gapAfterSettle(page, "#sec-wf-raw");
-      const atMax = await body.evaluate((e) => e.scrollTop + e.clientHeight >= e.scrollHeight - 1);
-      expect(atMax || Math.abs(gap - space) <= 1, `gap ${gap}`).toBe(true);
+      // The fold opens in the same render as the jump, so the scroll can start after the first settle.
+      await expect
+        .poll(async () => {
+          const gap = await gapAfterSettle(page, "#sec-wf-advanced");
+          const atMax = await body.evaluate((e) => e.scrollTop + e.clientHeight >= e.scrollHeight - 1);
+          return atMax || Math.abs(gap - space) <= 1;
+        })
+        .toBe(true);
     });
 
     test("the maximized section nav lands each section with the same air", async ({ page }) => {
