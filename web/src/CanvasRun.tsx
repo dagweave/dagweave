@@ -9,6 +9,7 @@ import type { RFNode } from "./graph";
 import { mapRunNodes, type RunOverlay } from "./runOverlay";
 import { phaseTitle, phaseWord, startedBy, type Viewer } from "./runWords";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
+import { causeMessage } from "./causeMessage";
 
 type Props = {
   runId: string;
@@ -247,7 +248,7 @@ export function CanvasRun({
   const etaLabel = !terminal && run?.etaSeconds != null ? fmtClock(run.etaSeconds) : null;
   const failedNode = run?.nodes?.find((n) => n.phase === "FAILED" || n.phase === "ERROR");
   const causeNode = run?.rootCauseNode || failedNode?.name;
-  const causeMsg = run?.rootCauseMessage || failedNode?.message;
+  const causeMsg = causeMessage(causeNode, run?.rootCauseMessage || failedNode?.message);
 
   return (
     <>

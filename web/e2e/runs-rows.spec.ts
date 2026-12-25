@@ -116,6 +116,17 @@ test("a run is a link, and its Retry button names the run", async ({ page }) => 
   await expect(page).toHaveURL(/\/runs\/fail1111$/);
 });
 
+test("a cause that already opens with the step name says it once", async ({ page }) => {
+  await open(page, {
+    runs: [
+      run({ id: "dup11111", phase: "FAILED", rootCauseNode: "unit-tests", rootCauseMessage: "unit-tests: exit 1 (TestSettlementMatch)" }),
+      run({ id: "plain222", phase: "FAILED", rootCauseNode: "build-image", rootCauseMessage: "exit code 1" }),
+    ],
+  });
+  await expect(rows(page).first().locator(".exec-cause")).toHaveText("unit-tests: exit 1 (TestSettlementMatch)");
+  await expect(rows(page).nth(1).locator(".exec-cause")).toHaveText("build-image: exit code 1");
+});
+
 test("Retry shows it is working, then where it went, and cannot be sent twice", async ({ page }) => {
   let release: () => void = () => {};
   const gate = new Promise<void>((r) => (release = r));
