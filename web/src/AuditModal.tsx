@@ -2,12 +2,11 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { api, type AuditQuery } from "./api";
-import { useDialog } from "./useDialog";
+import { usePane } from "./useDialog";
 import { fmtAt } from "./runWords";
 import type { AuditEvent } from "./types";
 
 type Props = {
-  onClose: () => void;
   // Opens a row's object where the app has a page for it: a workflow, a run, triggers.
   onOpenObject?: (objectType: string, objectId: string) => void;
 };
@@ -48,7 +47,7 @@ function toRfc3339(local: string): string | undefined {
 // Audit log viewer: the team's append-only activity trail,
 // newest first. Filterable by action, actor, outcome, reads and a from/to date
 // range; paginated by a "before" cursor; exportable to CSV with those filters applied.
-export function AuditModal({ onClose, onOpenObject }: Props) {
+export function AuditModal({ onOpenObject }: Props) {
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [action, setAction] = useState("");
   const [actor, setActor] = useState("");
@@ -65,7 +64,7 @@ export function AuditModal({ onClose, onOpenObject }: Props) {
   // The action filter's options, read off the trail and not a copy of them.
   const [actions, setActions] = useState<string[]>([]);
 
-  const dialog = useDialog(onClose);
+  const dialog = usePane();
 
   // The current filter set as an API query (before/limit added per call).
   const filters = useMemo<AuditQuery>(
@@ -117,11 +116,10 @@ export function AuditModal({ onClose, onOpenObject }: Props) {
   }, []);
 
   return (
-    <div className="modal-backdrop" {...dialog.backdrop}>
+    <div className="settings-pane">
       <div
         className="modal code"
-        role="dialog"
-        aria-modal="true"
+        role="region"
         aria-label="Audit log"
         tabIndex={-1}
         ref={dialog.panel}
@@ -140,7 +138,6 @@ export function AuditModal({ onClose, onOpenObject }: Props) {
             >
               Export CSV
             </button>
-            <button onClick={onClose}>Close</button>
           </div>
         </div>
 

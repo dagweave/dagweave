@@ -11,7 +11,7 @@ async function openSignIn(page: Page, request: APIRequestContext) {
   await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
   await page.goto("/");
   await openHeaderItem(page, "Setup");
-  const setup = page.getByRole("dialog", { name: "Setup" });
+  const setup = page.getByRole("region", { name: "Setup" });
   await expect(setup.getByLabel("Issuer URL")).toBeVisible({ timeout: 30_000 });
   return setup;
 }

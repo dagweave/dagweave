@@ -62,7 +62,7 @@ async function shot(page: Page, name: string) {
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await expect(page.locator("html")).toHaveAttribute("data-theme", scheme);
-    await page.getByRole("dialog", { name: "Setup" }).screenshot({ path: resolve(shotsDir, `${name}-${scheme}.png`) });
+    await page.getByRole("region", { name: "Setup" }).screenshot({ path: resolve(shotsDir, `${name}-${scheme}.png`) });
   }
   await page.emulateMedia({ colorScheme: "light" });
 }
@@ -87,7 +87,7 @@ test("an instance admin sets up OIDC in the app and turns it on without a restar
     await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
     await page.goto("/");
     await openHeaderItem(page, "Setup");
-    const setup = page.getByRole("dialog", { name: "Setup" });
+    const setup = page.getByRole("region", { name: "Setup" });
     await expect(setup.getByLabel("Issuer URL")).toBeVisible({ timeout: 30_000 });
 
     // A wrong issuer shows discovery's own words and saves nothing.

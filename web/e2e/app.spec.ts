@@ -266,7 +266,7 @@ test("the Audit log gear item is hidden when not signed in", async ({ page }) =>
   await page.getByRole("button", { name: "Account menu" }).click();
   const menu = page.locator(".tb-dropdown");
   await expect(menu.getByRole("menuitem", { name: "Team settings" })).toHaveCount(0);
-  await expect(menu.getByRole("menuitem", { name: "Clusters" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Settings" })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Audit log" })).toHaveCount(0);
 });
 

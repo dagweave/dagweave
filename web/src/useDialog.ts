@@ -90,3 +90,9 @@ export function useDialog(onClose: () => void) {
     },
   };
 }
+
+// A settings pane is a page, not an overlay: no backdrop, no Escape, no focus trap. The panel ref
+// stays so a pane keeps the same markup as the dialog it replaced.
+export function usePane() {
+  return { panel: useRef<HTMLDivElement>(null) };
+}

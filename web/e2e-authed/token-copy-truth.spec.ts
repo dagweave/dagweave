@@ -38,10 +38,10 @@ test("a clipboard that refuses does not get reported as a copy", async ({
   await expect(copy).toHaveText("Copy");
   await expect(copy).not.toHaveText("Copied");
 
-  // An uncopied token is one Escape from gone, so leaving asks first.
-  await page.keyboard.press("Escape");
-  const ask = page.getByRole("alertdialog", { name: "Close without copying the token?" });
+  // An uncopied token is one click from gone, so leaving the pane asks first.
+  await page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Git", exact: true }).click();
+  const ask = page.getByRole("alertdialog", { name: "Leave this pane?" });
   await expect(ask).toBeVisible();
-  await ask.getByRole("button", { name: "Keep it open" }).click();
+  await ask.getByRole("button", { name: "Stay" }).click();
   await expect(secret).toBeVisible();
 });

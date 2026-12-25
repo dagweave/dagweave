@@ -26,6 +26,9 @@ const CLICK = { timeout: 8000 };
 async function menu(page: Page, _button: string, item: string) {
   await openHeaderItem(page, item, CLICK);
   await page.waitForTimeout(700);
+  // Settings is a page, so the next item is reached from the editor again.
+  const backToEditor = page.getByRole("button", { name: "Back to the editor" });
+  if (await backToEditor.isVisible().catch(() => false)) await backToEditor.click({ timeout: 3000 });
   // Not every modal closes on Escape, and a leftover backdrop eats the next
   // click and not this one, which reads as a missing menu item.
   // Skip the top bar's Close: it closes the workflow, not the panel.
@@ -79,6 +82,7 @@ test("a new user's first session asks for nothing the server refuses", async ({
 
   // Team settings. Signup mints the account its own personal team, membership row and all, so the rail already has a team in it and the create form sits there and not on an empty state.
   await openHeaderItem(page, "Team settings", CLICK);
+  await page.locator(".settings-item", { hasText: /^Team$/ }).click(CLICK);
   const rail = page.locator(".team-rail");
   await expect(rail).toBeVisible({ timeout: 10_000 });
   // A shared team as well, because that is the usual case and the panes below are swept on it and not on the personal one.
@@ -102,27 +106,29 @@ test("a new user's first session asks for nothing the server refuses", async ({
   if (!new URL(page.url()).pathname.startsWith("/settings")) {
     await openHeaderItem(page, "Team settings", CLICK);
   }
+  await page.locator(".settings-item", { hasText: /^Team$/ }).click(CLICK);
   await expect(rail).toBeVisible({ timeout: 10_000 });
   await rail.locator(".team-nav-item", { hasText: "Sweep Co" }).click(CLICK);
   await page.waitForTimeout(1200);
 
-  const sections = (await page.locator(".team-rail-group").last().locator(".team-nav-item").allInnerTexts())
+  const sections = (await page.locator('.settings-group[aria-label="Team"] .settings-item').allInnerTexts())
     .map((x) => x.split("\n")[0].trim())
     .filter(Boolean);
   // Named and not counted, so a pane that stops being offered fails here and is
   // not swept as an empty list and reported as clean.
   expect(sections).toEqual([
+    "Team",
     "People",
+    "Notifications",
     "Groups",
     "Sign-in",
-    "Notifications",
     "Dispatch scoping",
     "Namespaces",
     "Run identity",
     "Organisation",
   ]);
   for (const sec of sections) {
-    await page.locator(".team-nav-item", { hasText: sec }).last().click(CLICK);
+    await page.locator(".settings-item", { hasText: sec }).first().click(CLICK);
     await page.waitForTimeout(800);
   }
 

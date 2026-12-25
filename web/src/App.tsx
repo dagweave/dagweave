@@ -118,6 +118,7 @@ import { downloadYaml, extractNodeTemplates } from "./yamlActions";
 import { runDisabledReason } from "./runGate";
 import { expressionScope } from "./expressionScope";
 import { loadPastRun, type PastRun } from "./pastRunValues";
+import { SettingsPage, PANE_TITLES } from "./SettingsPage";
 import { CLUSTERS_PANE, parseRoute, routePath, type Route } from "./route";
 import { WorkflowNode } from "./WorkflowNode";
 import { TriggerNode } from "./TriggerNode";
@@ -432,7 +433,6 @@ export function FlowEditor({
   const [connectorsUnread, setConnectorsUnread] = useState(false);
   const [workflowsUnread, setWorkflowsUnread] = useState(false);
   const [runsHealth, setRunsHealth] = useState<WorkflowsHealth | null>(null);
-  const [showConnectors, setShowConnectors] = useState(false);
   const [addSourceIntent, setAddSourceIntent] = useState(false);
   // The cluster ranking a run goes out with, first choice first; null until asked for.
   const [showClusterRank, setShowClusterRank] = useState(false);
@@ -491,20 +491,13 @@ export function FlowEditor({
   const view = under.page === "runs" ? "runs" : "editor";
   // Clusters has a settings path so an email or a hint can link to it, and is still its own panel.
   const showClustersPage = under.page === "settings" && under.pane === CLUSTERS_PANE;
-  const showTeams = under.page === "settings" && !showClustersPage;
+  const showSettings = under.page === "settings";
   const showWorkflows = under.page === "workflows";
   const showTriggers = under.page === "triggers";
   const showAnalysis = under.page === "analysis";
-  const showResources = under.page === "resources";
   const viewingRunId = route.page === "run" ? route.runId : null;
-  const [showAudit, setShowAudit] = useState(false);
-  const [showAdmin, setShowAdmin] = useState(false);
-  const [showSetup, setShowSetup] = useState(false);
   // The team an operator's /admin?team= link opens the admin screen on.
   const [adminTeamId, setAdminTeamId] = useState<string | undefined>();
-  const [showSecurity, setShowSecurity] = useState(false);
-  const [showApiTokens, setShowApiTokens] = useState(false);
-  const [showGitIntegration, setShowGitIntegration] = useState(false);
   // Set when Connectors is opened as the just-in-time step off Run (no connector
   // can serve the run yet), so the modal frames enrollment as "connect to run".
   const [connectIntent, setConnectIntent] = useState(false);
@@ -526,6 +519,15 @@ export function FlowEditor({
   const openRun = useCallback((id: string) => navigate({ page: "run", runId: id }), [navigate]);
   // Every link to Clusters goes through its path, so each one is also a URL.
   const openClusters = useCallback(() => navigate({ page: "settings", pane: CLUSTERS_PANE }), [navigate]);
+  // Connecting a cluster is a step of Run, and the Clusters page says so while it holds the intent.
+  const openConnectIntent = useCallback(() => {
+    setConnectIntent(true);
+    navigate({ page: "settings", pane: CLUSTERS_PANE });
+  }, [navigate]);
+  const openAddSource = useCallback(() => {
+    setAddSourceIntent(true);
+    navigate({ page: "settings", pane: CLUSTERS_PANE });
+  }, [navigate]);
   // A phone gets runs and no canvas, so the editor is a notice there.
   const narrow = useNarrow();
   const [showStartRun, setShowStartRun] = useState(false);
@@ -771,8 +773,8 @@ export function FlowEditor({
     if (!superadmin || !team || !/^\/admin\/?$/.test(window.location.pathname)) return;
     window.history.replaceState(null, "", "/");
     setAdminTeamId(team);
-    setShowAdmin(true);
-  }, [superadmin]);
+    navigate({ page: "settings", pane: "admin" });
+  }, [superadmin, navigate]);
 
   // Probe the marketplace once at mount so the library can hide its Marketplace tab
   // when the gallery is empty. One cheap call (limit 1), cached in state, no polling;
@@ -2603,18 +2605,17 @@ export function FlowEditor({
   // reopening. Stops once nothing is pending, or the modal closes.
   const hasPending = connectors.some((c) => c.status === "pending");
   useEffect(() => {
-    if (!(showConnectors || showClustersPage) || !hasPending) return;
+    if (!showClustersPage || !hasPending) return;
     const h = window.setInterval(() => void refreshConnectors(), 5000);
     return () => window.clearInterval(h);
-  }, [showConnectors, showClustersPage, hasPending, refreshConnectors]);
+  }, [showClustersPage, hasPending, refreshConnectors]);
 
-  // Closing the page steps back off its path; closing the just-in-time panel only hides it.
-  const closeClusters = useCallback(() => {
-    setShowConnectors(false);
+  // The intents belong to the Clusters page, so they end when it does.
+  useEffect(() => {
+    if (showClustersPage) return;
     setConnectIntent(false);
     setAddSourceIntent(false);
-    if (showClustersPage) leave({ page: "editor" });
-  }, [showClustersPage, leave]);
+  }, [showClustersPage]);
 
   // /workflows/<id> opens that workflow once node types are known, then gives the editor its own path back.
   const typesReady = Object.keys(typesMap).length > 0;
@@ -2741,8 +2742,7 @@ export function FlowEditor({
       const ranking = await runRanking();
       const online = clusters.filter((c) => c.status === "online");
       if (!ranking && online.length === 0) {
-        setConnectIntent(true);
-        setShowConnectors(true);
+        openConnectIntent();
         return;
       }
       // A ranking names its own first choice; without one, the old single target.
@@ -2835,8 +2835,7 @@ export function FlowEditor({
       const online = clusters.filter((c) => c.status === "online");
       if (!ranking && online.length === 0) {
         setShowTestPanel(false);
-        setConnectIntent(true);
-        setShowConnectors(true);
+        openConnectIntent();
         return;
       }
       // The same target Run would use, so a test never lands somewhere a real run wouldn't.
@@ -2948,8 +2947,7 @@ export function FlowEditor({
     const ranking = await runRanking();
     const online = clusters.filter((c) => c.status === "online");
     if (!ranking && online.length === 0) {
-      setConnectIntent(true);
-      setShowConnectors(true);
+      openConnectIntent();
       return;
     }
     const target = ranking
@@ -3205,18 +3203,9 @@ export function FlowEditor({
     showLibrary ||
     showWorkflows ||
     showTemplates ||
-    showConnectors ||
-    showClustersPage ||
-    showAudit ||
-    showAdmin ||
-    showSetup ||
-    showTeams ||
-    showSecurity ||
-    showApiTokens ||
+    showSettings ||
     showTriggers ||
     showAnalysis ||
-    showResources ||
-    showGitIntegration ||
     showPublish ||
     picker !== null ||
     executionsFor !== null ||
@@ -3360,15 +3349,8 @@ export function FlowEditor({
         activeClusterId={activeClusterId}
         onPickCluster={pickCluster}
         onConnectorsClick={openClusters}
+        onSettingsClick={() => navigate({ page: "settings" })}
         onAnalysisClick={() => navigate({ page: "analysis" })}
-        onResourcesClick={() => navigate({ page: "resources" })}
-        onGitIntegrationClick={() => setShowGitIntegration(true)}
-        onAuditClick={() => setShowAudit(true)}
-        onAdminClick={() => setShowAdmin(true)}
-        onSetupClick={() => setShowSetup(true)}
-        onTeamsClick={() => navigate({ page: "settings" })}
-        onSecurityClick={() => setShowSecurity(true)}
-        onApiTokensClick={() => setShowApiTokens(true)}
         onHelpClick={() => setShowOnboarding(true)}
         themeMode={themeMode}
         onThemeChange={setThemeMode}
@@ -3376,7 +3358,7 @@ export function FlowEditor({
         onLogout={auth.logout}
       />
       {/* The workflow's own controls sit under the global header, and only on the editor. */}
-      {view === "editor" && under.page !== "triggers" && !showWorkflows && (
+      {view === "editor" && under.page !== "triggers" && under.page !== "settings" && !showWorkflows && (
       <EditorBar
         tourRing={showOnboarding && tourStep === 3}
         name={name}
@@ -3525,8 +3507,7 @@ export function FlowEditor({
             onConnectCluster={() => {
               // Back to the editor first: that is where Run lives afterwards.
               navigate({ page: "editor" });
-              setConnectIntent(true);
-              setShowConnectors(true);
+              openConnectIntent();
             }}
           />
           </ErrorBoundary>
@@ -3757,8 +3738,7 @@ export function FlowEditor({
           onDismiss={finishOnboarding}
           onConnect={() => {
             finishOnboarding();
-            setConnectIntent(true);
-            setShowConnectors(true);
+            openConnectIntent();
           }}
         />
         </ErrorBoundary>
@@ -4044,8 +4024,7 @@ export function FlowEditor({
                   deselectNode();
                 }}
                 onAddSource={() => {
-                  setAddSourceIntent(true);
-                  setShowConnectors(true);
+                  openAddSource();
                 }}
               />
               </ErrorBoundary>
@@ -4395,57 +4374,103 @@ export function FlowEditor({
         </ErrorBoundary>
       )}
 
-      {showGitIntegration && (
+      {showSettings && (
         <ErrorBoundary
           fallback={
             <PanelFallback
-              title="Git"
-              what="The Git integration panel"
-              onClose={() => setShowGitIntegration(false)}
+              title="Settings"
+              what="The settings page"
+              onClose={() => leave({ page: "editor" })}
             />
           }
         >
-        <GitIntegrationModal
-          onClose={() => setShowGitIntegration(false)}
-          onImportFrom={(repo) => {
-            setShowGitIntegration(false);
-            setShowImport({ repo });
-          }}
-          onDisconnected={() => {
-            void refreshWorkflows();
-            if (linked) void onLoad(linked.workflowId);
-          }}
-        />
-        </ErrorBoundary>
-      )}
-
-      {(showConnectors || showClustersPage) && (
-        <ErrorBoundary
-          fallback={
-            <PanelFallback
-              title="Clusters"
-              what="The clusters panel"
-              onClose={closeClusters}
-            />
-          }
-        >
-        <ConnectorsModal
-          connectors={connectors}
-          unread={connectorsUnread}
-          runIntent={connectIntent}
-          addSource={addSourceIntent}
-          onClose={closeClusters}
-          onMachineRuns={(id) => {
-            // Pushed on top of Clusters, so Back returns to it.
-            setShowConnectors(false);
-            setConnectIntent(false);
-            setAddSourceIntent(false);
-            navigate({ page: "runs", connector: id });
-          }}
-          onCreate={onCreateConnector}
-          onDelete={onDeleteConnector}
-          onLogs={(id) => api.connectorLogs(id)}
-        />
+          <SettingsPage
+            pane={under.page === "settings" ? under.pane : undefined}
+            user={auth.mode === "authed" ? (auth.user ?? null) : null}
+            onPane={(pane) => navigate({ page: "settings", pane })}
+            onBack={() => leave({ page: "editor" })}
+            renderTeam={(pane, onSections) => (
+              <TeamSettingsModal
+                pane={pane}
+                onSections={onSections}
+                onSwitched={() => window.location.reload()}
+              />
+            )}
+            renderPane={(id) => {
+              const pane = (() => {
+                switch (id) {
+                case "clusters":
+                  return (
+                    <ConnectorsModal
+                      connectors={connectors}
+                      unread={connectorsUnread}
+                      runIntent={connectIntent}
+                      addSource={addSourceIntent}
+                      onMachineRuns={(machineId) => {
+                        // Pushed on top of Clusters, so Back returns to it.
+                        setConnectIntent(false);
+                        setAddSourceIntent(false);
+                        navigate({ page: "runs", connector: machineId });
+                      }}
+                      onCreate={onCreateConnector}
+                      onDelete={onDeleteConnector}
+                      onLogs={(connectorId) => api.connectorLogs(connectorId)}
+                    />
+                  );
+                case "clusters/live":
+                  return <ResourcesModal connectors={clusters} />;
+                case "git":
+                  return (
+                    <GitIntegrationModal
+                      onImportFrom={(repo) => setShowImport({ repo })}
+                      onDisconnected={() => {
+                        void refreshWorkflows();
+                        if (linked) void onLoad(linked.workflowId);
+                      }}
+                    />
+                  );
+                case "security":
+                  return <SecuritySettingsModal mfa={mfaEnabled} onChanged={() => window.location.reload()} />;
+                case "tokens":
+                  return <ApiTokensModal />;
+                case "audit":
+                  return (
+                    <AuditModal
+                      onOpenObject={(type, objectId) => {
+                        if (type === "run") navigate({ page: "run", runId: objectId });
+                        else if (type === "trigger") navigate({ page: "triggers" });
+                        else {
+                          navigate({ page: "editor" });
+                          void onLoad(objectId);
+                        }
+                      }}
+                    />
+                  );
+                case "admin":
+                  return <AdminModal openTeamId={adminTeamId} />;
+                case "setup":
+                  return <SetupModal />;
+                  default:
+                    return null;
+                }
+              })();
+              // One pane failing leaves the list, and the other panes, standing.
+              return (
+                <ErrorBoundary
+                  key={id}
+                  fallback={
+                    <PanelFallback
+                      title={PANE_TITLES[id] ?? "Settings"}
+                      what={`The ${(PANE_TITLES[id] ?? "settings").toLowerCase()} panel`}
+                      onClose={() => leave({ page: "editor" })}
+                    />
+                  }
+                >
+                  {pane}
+                </ErrorBoundary>
+              );
+            }}
+          />
         </ErrorBoundary>
       )}
 
@@ -4476,127 +4501,6 @@ export function FlowEditor({
         </ErrorBoundary>
       )}
 
-      {showAudit && (
-        <ErrorBoundary
-          fallback={
-            <PanelFallback
-              title="Audit log"
-              what="The audit log"
-              onClose={() => setShowAudit(false)}
-            />
-          }
-        >
-          <AuditModal
-            onClose={() => setShowAudit(false)}
-            onOpenObject={(type, id) => {
-              setShowAudit(false);
-              if (type === "run") navigate({ page: "run", runId: id });
-              else if (type === "trigger") navigate({ page: "triggers" });
-              else {
-                navigate({ page: "editor" });
-                void onLoad(id);
-              }
-            }}
-          />
-        </ErrorBoundary>
-      )}
-      {showAdmin && (
-        <ErrorBoundary
-          fallback={
-            <PanelFallback
-              title="Admin"
-              what="The admin panel"
-              onClose={() => setShowAdmin(false)}
-            />
-          }
-        >
-          <AdminModal
-            openTeamId={adminTeamId}
-            onClose={() => {
-              setShowAdmin(false);
-              setAdminTeamId(undefined);
-            }}
-          />
-        </ErrorBoundary>
-      )}
-      {showSetup && (
-        <ErrorBoundary
-          fallback={
-            <PanelFallback
-              title="Setup"
-              what="The setup page"
-              onClose={() => setShowSetup(false)}
-            />
-          }
-        >
-          <SetupModal onClose={() => setShowSetup(false)} />
-        </ErrorBoundary>
-      )}
-      {showTeams && (
-        <ErrorBoundary
-          fallback={
-            <PanelFallback
-              title="Team"
-              what="The team settings panel"
-              onClose={() => leave({ page: "editor" })}
-            />
-          }
-        >
-        <TeamSettingsModal
-          pane={under.page === "settings" ? under.pane : undefined}
-          onPane={(pane) => navigate({ page: "settings", pane })}
-          onClose={() => leave({ page: "editor" })}
-          onSwitched={() => window.location.reload()}
-        />
-        </ErrorBoundary>
-      )}
-
-      {showSecurity && (
-        <ErrorBoundary
-          fallback={
-            <PanelFallback
-              title="Security"
-              what="The security settings panel"
-              onClose={() => setShowSecurity(false)}
-            />
-          }
-        >
-        <SecuritySettingsModal
-          mfa={mfaEnabled}
-          onClose={() => setShowSecurity(false)}
-          onChanged={() => window.location.reload()}
-        />
-        </ErrorBoundary>
-      )}
-
-      {showApiTokens && (
-        <ErrorBoundary
-          fallback={
-            <PanelFallback
-              title="API tokens"
-              what="The API tokens panel"
-              onClose={() => setShowApiTokens(false)}
-            />
-          }
-        >
-        <ApiTokensModal onClose={() => setShowApiTokens(false)} />
-        </ErrorBoundary>
-      )}
-
-      {showResources && (
-        <ErrorBoundary
-          fallback={
-            <PanelFallback
-              title="Resources"
-              what="The resources panel"
-              onClose={() => leave({ page: "editor" })}
-            />
-          }
-        >
-          <ResourcesModal connectors={clusters} onClose={() => leave({ page: "editor" })} />
-        </ErrorBoundary>
-      )}
-
       {showTriggers && (
         <ErrorBoundary
           fallback={
@@ -4617,9 +4521,7 @@ export function FlowEditor({
           onOpenRun={openRun}
           onOpenClusters={openClusters}
           onConnectCluster={() => {
-            leave({ page: "editor" });
-            setConnectIntent(true);
-            setShowConnectors(true);
+            openConnectIntent();
           }}
         />
         </ErrorBoundary>

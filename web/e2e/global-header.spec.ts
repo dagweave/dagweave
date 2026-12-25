@@ -72,7 +72,7 @@ test("the New workflow menu holds Blank workflow, Import, WorkflowTemplates and 
 test("the avatar menu keeps what the gear held, and shows no account with auth off", async ({ page }) => {
   await openBlank(page);
   await page.getByRole("button", { name: "Account menu" }).click();
-  for (const item of ["Clusters", "Analysis", "Resources", "Git integration", "Help and tour", "Documentation"]) {
+  for (const item of ["Settings", "Analysis", "Help and tour", "Documentation"]) {
     await expect(menu(page).getByRole("menuitem", { name: item, exact: true })).toBeVisible();
   }
   await expect(menu(page).getByRole("menuitemradio")).toHaveCount(3);

@@ -12,8 +12,6 @@ export type Route =
   // workflow opens the team's triggers filtered to that workflow's.
   | { page: "triggers"; workflow?: string }
   | { page: "analysis" }
-  // The live Argo templates and cron workflows on a connected cluster.
-  | { page: "resources" }
   // Opens that workflow in the editor, for a link from a run, an email or a check.
   | { page: "workflow"; workflowId: string }
   | { page: "settings"; pane?: string }
@@ -22,6 +20,8 @@ export type Route =
 
 // The Clusters page is a settings pane in the URL and its own panel on screen.
 export const CLUSTERS_PANE = "clusters";
+// Live cluster objects: /settings/clusters/live.
+export const LIVE_PANE = "clusters/live";
 
 export function parseRoute(pathname: string, search = ""): Route {
   const parts = pathname.split("/").filter(Boolean).map(decodeURIComponent);
@@ -44,10 +44,12 @@ export function parseRoute(pathname: string, search = ""): Route {
   }
   if (head === "analysis" && arg === undefined) return { page: "analysis" };
   if (head === "triggers" && arg === undefined) return { page: "triggers", workflow: q.get("workflow") ?? undefined };
-  if (head === "resources" && arg === undefined) return { page: "resources" };
+  // Live objects moved under Settings, Clusters; the old path still opens them.
+  if (head === "resources" && arg === undefined) return { page: "settings", pane: LIVE_PANE };
   if (head === "workflows" && arg === undefined) return { page: "workflows", history: q.get("history") ?? undefined };
   if (head === "workflows" && arg && extra === undefined) return { page: "workflow", workflowId: arg };
   if (head === "settings" && extra === undefined) return { page: "settings", pane: arg };
+  if (head === "settings" && arg === CLUSTERS_PANE && extra === "live" && parts.length === 3) return { page: "settings", pane: LIVE_PANE };
   return { page: "editor" };
 }
 
@@ -79,14 +81,12 @@ export function routePath(r: Route): string {
       return r.workflow ? `/triggers?workflow=${encodeURIComponent(r.workflow)}` : "/triggers";
     case "analysis":
       return "/analysis";
-    case "resources":
-      return "/resources";
     case "workflows":
       return r.history ? `/workflows?history=${encodeURIComponent(r.history)}` : "/workflows";
     case "workflow":
       return `/workflows/${encodeURIComponent(r.workflowId)}`;
     case "settings":
-      return r.pane ? `/settings/${encodeURIComponent(r.pane)}` : "/settings";
+      return r.pane ? `/settings/${r.pane.split("/").map(encodeURIComponent).join("/")}` : "/settings";
     default:
       return "/";
   }

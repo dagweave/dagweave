@@ -94,10 +94,9 @@ test("a scope's namespace is picked from the cluster, and an empty scope can be 
   await openHeaderItem(page, "Clusters");
   const row = page.locator(".connector-item", { hasText: "prod" });
   await expect(row.getByTestId("conn-namespaces")).toHaveText("Runs in argo, team-a (not healthy)");
-  await page.getByRole("dialog", { name: "Clusters" }).getByRole("button", { name: "Close" }).click();
 
   await openHeaderItem(page, "Team settings");
-  await page.locator(".team-nav-item", { hasText: "Dispatch scoping" }).click();
+  await page.locator(".settings-item", { hasText: "Dispatch scoping" }).click();
   const pane = page.locator(".team-pane");
   await pane.getByLabel("Cluster").selectOption({ label: "prod" });
   const where = pane.getByLabel("Namespace");

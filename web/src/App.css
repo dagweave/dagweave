@@ -11051,3 +11051,125 @@ button[aria-disabled="true"] {
   .rp-spacer { display: none; }
   .rp-log-title { flex: 1 1 100%; overflow-wrap: anywhere; }
 }
+
+/* ---- Settings page (/settings/:pane): a list of panes on the left, one pane on the right ---- */
+.settings-page {
+  position: fixed;
+  inset: var(--topbar-h) 0 0 0;
+  /* Under the top bar (11), so its menus open over the page. */
+  z-index: 10;
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  background: var(--bg);
+  min-width: 0;
+}
+.settings-list {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  padding: var(--sp-6) var(--sp-4);
+  border-right: 1px solid var(--border);
+}
+.settings-title {
+  margin: 0 var(--sp-4);
+  font-size: var(--fs-2xl);
+  font-weight: 680;
+  letter-spacing: -0.02em;
+}
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.settings-group-title {
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 600;
+  color: var(--text-faint);
+  padding: 0 var(--sp-4);
+  margin-bottom: var(--sp-2);
+}
+.settings-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: 6px 10px;
+  border-radius: var(--r-md);
+  color: var(--text-muted);
+  text-decoration: none;
+}
+.settings-item:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.settings-item.active {
+  background: var(--surface-3);
+  color: var(--text);
+  font-weight: 600;
+}
+.settings-back {
+  align-self: flex-start;
+  margin: auto var(--sp-4) 0;
+}
+.settings-main {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--sp-6) var(--sp-7);
+}
+.settings-denied h2 {
+  margin: 0 0 var(--sp-3);
+}
+/* A pane is what a dialog used to be: the same markup, laid out as the page's content. */
+.settings-pane .modal,
+.settings-pane .team-panel {
+  position: static;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: none;
+  overflow: visible;
+}
+.settings-pane .team-body {
+  display: block;
+}
+.settings-pane .team-rail {
+  border-right: 0;
+  padding-right: 0;
+  margin-bottom: var(--sp-5);
+}
+@media (max-width: 700px) {
+  .settings-page {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .settings-list {
+    flex-direction: row;
+    flex-wrap: wrap;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    padding: var(--sp-4);
+  }
+  .settings-group {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .settings-group-title,
+  .settings-back {
+    display: none;
+  }
+  .settings-main {
+    padding: var(--sp-4);
+  }
+}

@@ -4,6 +4,18 @@ import type { Page } from "@playwright/test";
 // wants and these open the right menu: the New workflow menu, the editor's Workflow actions menu,
 // the Account menu, or the tab itself.
 const NEW_MENU = new Set(["New", "Import", "WorkflowTemplates", "Library"]);
+// Where each retired menu entry lives on the Settings page: the pane's name in its left list.
+const SETTINGS_PANES: Record<string, string> = {
+  Clusters: "Clusters",
+  Resources: "Live objects",
+  "Git integration": "Git",
+  "Team settings": "People",
+  Security: "Security",
+  "API tokens": "API tokens",
+  "Audit log": "Audit log",
+  "Admin stats": "Admin stats",
+  Setup: "Setup",
+};
 const ACTIONS_MENU = new Set(["Workflow settings", "Runs for this workflow", "Publish as WorkflowTemplate"]);
 
 export async function openHeaderItem(page: Page, label: string, opts?: { timeout?: number }): Promise<void> {
@@ -13,6 +25,13 @@ export async function openHeaderItem(page: Page, label: string, opts?: { timeout
   }
   if (label === "Triggers") {
     await page.getByRole("link", { name: "Triggers", exact: true }).click(opts);
+    return;
+  }
+  const pane = SETTINGS_PANES[label];
+  if (pane) {
+    await page.getByRole("button", { name: "Account menu" }).click(opts);
+    await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Settings", exact: true }).click(opts);
+    await page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: pane, exact: true }).click(opts);
     return;
   }
   const [button, item] = NEW_MENU.has(label)

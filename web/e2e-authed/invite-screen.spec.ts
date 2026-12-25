@@ -106,6 +106,7 @@ test("an owner renames the team and the switcher shows the new name", async ({ c
   await page.locator(".team-identity").getByRole("button", { name: "Save" }).click();
 
   await expect(page.locator(".team-identity-name")).toHaveText("Acme");
+  await page.locator(".settings-item", { hasText: /^Team$/ }).click();
   await expect(page.locator(".team-rail .team-nav-label", { hasText: /^Acme$/ })).toBeVisible();
   const { teams } = await call<{ teams: { id: string; name: string }[] }>(context.request, "get", "/api/teams");
   expect(teams.find((t) => t.id === teamId)?.name).toBe("Acme");

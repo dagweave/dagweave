@@ -22,6 +22,9 @@ const CLICK = { timeout: 8000 };
 async function menu(page: Page, _button: string, item: string) {
   await openHeaderItem(page, item, CLICK);
   await page.waitForTimeout(700);
+  // Settings is a page, so the next item is reached from the editor again.
+  const backToEditor = page.getByRole("button", { name: "Back to the editor" });
+  if (await backToEditor.isVisible().catch(() => false)) await backToEditor.click({ timeout: 3000 });
   // Skip the top bar's Close: it closes the workflow, not the panel.
   const close = page
     .getByRole("button", { name: "Close" })
@@ -91,7 +94,7 @@ test("an invited editor's first session asks for nothing the server refuses", as
   // and does not retry the way an expect does. Reading straight after the panel
   // appeared returned [] often enough to make this flaky, and a flaky guard over a
   // privilege boundary gets re-run until it passes.
-  const rail = page.locator(".team-rail-group").last().locator(".team-nav-item");
+  const rail = page.locator('.settings-group[aria-label="Team"] .settings-item');
   await expect(rail.first()).toBeVisible();
   const sections = (await rail.allInnerTexts())
     .map((x) => x.split("\n")[0].trim())
@@ -102,9 +105,9 @@ test("an invited editor's first session asks for nothing the server refuses", as
   // meant to, a privilege leak no 4xx would report, because the server would answer
   // a request the screen should never have made.
   // An owner is offered seven of these; an editor three: Organisation is on an editor's list too, and tells them it is not theirs to change.
-  expect(sections, "the panes an editor may open have changed").toEqual(["People", "Groups", "Organisation"]);
+  expect(sections, "the panes an editor may open have changed").toEqual(["Team", "People", "Groups", "Organisation"]);
   for (const sec of sections) {
-    await page.locator(".team-nav-item", { hasText: sec }).last().click(CLICK);
+    await page.locator(".settings-item", { hasText: sec }).first().click(CLICK);
     await page.waitForTimeout(800);
   }
 
@@ -113,6 +116,7 @@ test("an invited editor's first session asks for nothing the server refuses", as
   // wrong. Dispatch scoping, Namespaces and Run identity read the active team, and
   // their seams take no team id, so offering them here asks the server for a team
   // it will not scope to and would name the wrong team over the answer.
+  await page.locator(".settings-item", { hasText: /^Team$/ }).click(CLICK);
   const otherTeam = page
     .locator(".team-rail-group")
     .first()
@@ -129,10 +133,11 @@ test("an invited editor's first session asks for nothing the server refuses", as
   // an over-tight guard that took those away would pass a test that only counted
   // the three that must go.
   expect(ownedSections, "the panes offered on a team the caller owns but is not pinned to").toEqual([
+    "Team",
     "People",
+    "Notifications",
     "Groups",
     "Sign-in",
-    "Notifications",
   ]);
 
   expect(seen, "an editor's first session hit a refusal the owner does not").toEqual([]);

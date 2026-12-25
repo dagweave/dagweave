@@ -23,7 +23,7 @@ test("a token's read is in the audit log, and the Reads filter finds it", async 
 
   await openEditor(page);
   await openHeaderItem(page, "Audit log");
-  const log = page.getByRole("dialog", { name: "Audit log" });
+  const log = page.getByRole("region", { name: "Audit log" });
   const readRow = log.locator(".audit-row", { hasText: "workflow.list" });
   const createRow = log.locator(".audit-row", { hasText: "apitoken.create" });
 
@@ -60,7 +60,7 @@ test("a row opens to its details, and the export is every row", async ({ page, c
 
   await openEditor(page);
   await openHeaderItem(page, "Audit log");
-  const log = page.getByRole("dialog", { name: "Audit log" });
+  const log = page.getByRole("region", { name: "Audit log" });
   await log.getByLabel("Action").selectOption("workflow.delete");
   const row = log.locator(".audit-row", { hasText: "workflow.delete" });
   await expect(row).toContainText("workflow nightly etl");

@@ -7,23 +7,21 @@ import {
   type SetupDiscovery,
   type SetupState,
 } from "./api";
-import { useDialog } from "./useDialog";
+import { usePane } from "./useDialog";
 
-type Props = { onClose: () => void };
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 // The instance admin's setup page: the sign-in provider for the whole install, and what else the install needs.
-export function SetupModal({ onClose }: Props) {
-  const dialog = useDialog(onClose);
+export function SetupModal() {
+  const dialog = usePane();
   const [tab, setTab] = useState<"signin" | "checks">("signin");
 
   return (
-    <div className="modal-backdrop" {...dialog.backdrop}>
+    <div className="settings-pane">
       <div
         className="modal code"
-        role="dialog"
-        aria-modal="true"
+        role="region"
         aria-label="Setup"
         tabIndex={-1}
         ref={dialog.panel}
@@ -32,7 +30,6 @@ export function SetupModal({ onClose }: Props) {
         <div className="code-header">
           <h2>Setup</h2>
           <div className="code-actions">
-            <button onClick={onClose}>Close</button>
           </div>
         </div>
         <div className="tabs" role="tablist" aria-label="Setup sections">
