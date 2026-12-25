@@ -981,3 +981,41 @@ None found. At 1280 and 390, light and dark: no page overflow in either directio
 ### Not covered
 
 Cron, GitHub and SNS create forms; the empty states; 1024 and 1920; the e2e specs; a real trigger API (stubbed in the browser, so the key text is mine).
+
+## Re-check of PR 48
+
+Reviewer: the same independent reviewer. Build: PR 48 at 551d2b7f, Next dev server with the API stubbed in the browser (admin login; connectors, organisation, audit and share calls faked). Driven at 1280, 1440 and 390 in light and dark. The "1 Issue" dev pill and the stub 404 text ("Your machines couldn't be loaded") are not findings. I did not run the e2e specs. Shots: `docs/design/redesign-2026-12/review-shots/pr48/recheck-*.png`.
+
+**Verdict: needs changes. 1 must-fix.** Both earlier must-fixes and five of six should-fixes are fixed; the Analysis move leaves no way to Analysis at phone width.
+
+### Previous items
+
+| Item | Result |
+|---|---|
+| Must 1: Clusters Versions cell at 390 | Fixed. 309 and 322px wide, wrapping, for an online row and an offline row with no fingerprint (was 1px). At 1280 and 1440 the column is 88px and a long unbroken version string breaks mid-word, but readable. No overflow. `docs/design/redesign-2026-12/review-shots/pr48/recheck-clusters-390-light.png`, `docs/design/redesign-2026-12/review-shots/pr48/recheck-clusters-1280-light.png` |
+| Must 2: leave guard on Sign-in, Security, API tokens, Organisation | Fixed. Typing in Workspace domain, a password field, Token name or New organisation name, then clicking Audit log, asks "Leave this pane?". Stay keeps the value and the pane. Leave moves on. No second prompt on the next pane change, and none when going back to the pane without typing. Team: the typed value is dropped after Leave and returning does not re-ask. Same at 1280 and 390. `docs/design/redesign-2026-12/review-shots/pr48/recheck-guard-signin-390.png` |
+| Should: /settings and /resources | Fixed. /settings becomes /settings/people (People current) and /resources becomes /settings/clusters/live (Live objects current). Back from /settings returns to the page before it. |
+| Should: 390 settings list as one scrolling row | Fixed. One 44px row that scrolls sideways (1608px of content in 390), the current pane is in view, no page overflow, light and dark. `docs/design/redesign-2026-12/review-shots/pr48/recheck-list-390-light.png` |
+| Should: Analysis moved to a link on Runs | Fixed at 1280 (link beside the tabs, goes to /analysis, avatar menu no longer lists it). Broken at 390, see must-fix 1. `docs/design/redesign-2026-12/review-shots/pr48/recheck-runs-1280-light.png` |
+| Should: 404 Share wording | Fixed. A 404 the server wrote ("connector not found") shows "This cluster no longer exists, so it cannot be shared." The router's own 404 keeps "Sharing needs teams." `docs/design/redesign-2026-12/review-shots/pr48/recheck-share-404-1280.png` |
+| Should: New token, create before delete | Fixed. Calls are POST then DELETE; when the create fails there is no DELETE and the row stays, with "The server hit a problem. Try again in a moment." |
+| Should: Audit selects at 390 | Fixed. Two columns, each 181px, the values read in full ("All actions", "Any outcome", "Changes only"). `docs/design/redesign-2026-12/review-shots/pr48/recheck-audit-390-dark.png` |
+| Should: Notifications rate line | Fixed. The line follows the toggles, down to "Nothing is sent." |
+
+### Must fix
+
+| # | Finding | Steps to reproduce | Spec line |
+|---|---|---|---|
+| 1 | Analysis cannot be reached at 390. The PR removed it from the avatar menu and put the link in `.exec-tabs` on the Runs page, but `.exec-fullscreen .exec-tabs { display: none }` hides that whole row at phone width (App.css, the max-width block near line 9890). The link measures 0x0 at 390, with runs or without. | Open /runs at 390 wide (light or dark). There is no Analysis link and no tabs row. Open the avatar menu: Settings, Help and tour, Documentation, themes, Sign out. Only /analysis typed by hand works. Fix: show the link outside the hidden row at 390, or keep Analysis in the avatar menu at phone width. `docs/design/redesign-2026-12/review-shots/pr48/recheck-runs-390-dark.png` | Analysis stays reachable at every width |
+
+### Should fix, not blocking
+
+1. At 1280 and 1440 the Versions column is 88px, so a long unbroken Argo version breaks mid-word and the row grows to about 85px. Real versions are short; a wider column would help.
+
+### Regressions
+
+None other found at 1280 or 390, light and dark: no overflow on Clusters, Audit, Settings list, Runs or the guard dialogs.
+
+### Not covered
+
+The e2e specs, Dispatch scoping, Namespaces and Run identity guards (my stubs do not render them), the Go default notification, and the Kubernetes line in Versions (my stub did not carry that field).
