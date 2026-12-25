@@ -3358,7 +3358,7 @@ export function FlowEditor({
         activeClusterId={activeClusterId}
         onPickCluster={pickCluster}
         onConnectorsClick={openClusters}
-        onSettingsClick={() => navigate({ page: "settings" })}
+        onSettingsClick={() => navigate({ page: "settings", pane: auth.mode === "authed" ? "people" : CLUSTERS_PANE })}
         onHelpClick={() => setShowOnboarding(true)}
         themeMode={themeMode}
         onThemeChange={setThemeMode}

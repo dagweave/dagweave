@@ -3327,7 +3327,7 @@ a.tb-runs-badge {
   white-space: normal;
   overflow: visible;
   text-overflow: clip;
-  overflow-wrap: break-word;
+  overflow-wrap: normal;
   line-height: 1.4;
   padding: var(--sp-2) 0;
 }
@@ -3417,7 +3417,7 @@ a.tb-runs-badge {
 /* state · cluster · fingerprint · versions · last seen · actions. Only the name grows with the data.
    Actions fit "Hide logs", so opening a row's logs moves no column. The modal is the one scroller. */
 .connector-list {
-  --cols: 5.5rem minmax(0, 1fr) 6rem 5.5rem 5rem 12.5rem;
+  --cols: 5.5rem minmax(0, 1fr) 6rem 9rem 5rem 12.5rem;
   max-height: none;
   overflow: visible;
 }

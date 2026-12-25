@@ -382,6 +382,13 @@ function GlobalExecutions({
         )}
       </div>
 
+      {onAnalysis && (
+        <div className="exec-links">
+          <a className="exec-analysis-link" data-testid="runs-analysis-link" href="/analysis" onClick={(e) => openLink(e, onAnalysis)}>
+            Analysis
+          </a>
+        </div>
+      )}
       <div className="exec-tabs">
         <div className="exec-views" role="group" aria-label="Executions view">
           <FilterTab
@@ -397,16 +404,6 @@ function GlobalExecutions({
             title="One row per workflow, least healthy first."
           />
         </div>
-        {onAnalysis && (
-          <a
-            className="exec-analysis-link"
-            data-testid="runs-analysis-link"
-            href="/analysis"
-            onClick={(e) => openLink(e, onAnalysis)}
-          >
-            Analysis
-          </a>
-        )}
         {view === "runs" && (
           <div className="exec-filters" role="group" aria-label="Filter runs">
             {RUN_PHASES.map((p) => (

@@ -109,8 +109,13 @@
 .exec-tabs {
   flex-wrap: wrap;
 }
+/* Outside .exec-tabs, which a phone hides, so the link stays reachable. */
+.exec-links {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--sp-2) 0;
+}
 .exec-analysis-link {
-  margin-left: auto;
   font-size: var(--fs-sm);
 }
 

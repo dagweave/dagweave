@@ -281,6 +281,29 @@ test("at 390 the settings list is one row, not a third of the screen", async ({ 
   expect(box!.height).toBeLessThan(110);
 });
 
+test("at 390 the Runs page still reaches Analysis", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/runs");
+  const link = page.getByTestId("runs-analysis-link");
+  const box = await link.boundingBox();
+  expect(box!.width).toBeGreaterThan(20);
+  await link.click();
+  await expect(page).toHaveURL(/\/analysis$/);
+});
+
+test("at 1280 each version sits on its own line and none is cut mid-word", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await stubClusters(page);
+  await page.goto("/settings/clusters");
+  const lines = page.locator(".connector-item .conn-ver-line");
+  await expect(lines.first()).toBeVisible();
+  expect(await lines.count()).toBeGreaterThan(1);
+  for (const l of await lines.all()) {
+    const oneLine = await l.evaluate((el) => el.getBoundingClientRect().height <= parseFloat(getComputedStyle(el).lineHeight) * 1.5);
+    expect(oneLine, await l.innerText()).toBe(true);
+  }
+});
+
 test("the avatar menu has no Analysis, and the Runs page links to it", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Account menu" }).click();
