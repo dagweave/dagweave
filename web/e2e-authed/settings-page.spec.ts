@@ -46,3 +46,28 @@ test("the old /resources path opens the live objects pane", async ({ context, pa
   await page.goto("/resources");
   await expect(list(page).getByRole("link", { name: "Live objects", exact: true })).toHaveAttribute("aria-current", "page");
 });
+
+test("Tab from the header reaches the Settings list, not the covered editor", async ({ context, page }) => {
+  await asNewOwner(context, page, "Settings tab");
+  await page.goto("/settings/git");
+  await expect(list(page)).toBeVisible();
+  await page.getByRole("button", { name: "Account menu" }).focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  const inList = await page.evaluate(() => !!document.activeElement?.closest('nav[aria-label="Settings"]'));
+  expect(inList).toBe(true);
+});
+
+for (const size of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
+  test(`no audit cell overflows at ${size.width}px`, async ({ context, page }) => {
+    await asNewOwner(context, page, "Settings audit");
+    await page.setViewportSize(size);
+    await page.goto("/settings/audit");
+    const rows = page.locator(".audit-row:not(.audit-head)");
+    await expect(rows.first()).toBeVisible();
+    const clipped = await page.locator(".audit-row > *").evaluateAll((cells) =>
+      cells.filter((c) => c.scrollWidth > c.clientWidth + 1 && getComputedStyle(c).display !== "none").map((c) => c.className),
+    );
+    expect(clipped).toEqual([]);
+  });
+}

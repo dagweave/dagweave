@@ -5154,7 +5154,7 @@ button.exec-stat-link[aria-pressed="true"] .exec-stat-label {
 /* The same data-row grid as the run list. Outcome is the identical 5.5rem status
    slot, so its header and its dots land on one left edge. */
 .audit-list {
-  --audit-cols: 7rem minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) 5.5rem;
+  --audit-cols: 12.5rem minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) 5.5rem;
   gap: 0;
 }
 
@@ -5163,16 +5163,22 @@ button.exec-stat-link[aria-pressed="true"] .exec-stat-label {
   grid-template-columns: var(--audit-cols);
   align-items: center;
   gap: var(--sp-5);
-  height: 2.75rem;
-  padding: 0;
+  min-height: 2.75rem;
+  padding: var(--sp-2) 0;
   border-bottom: 1px solid var(--hairline);
 }
 
+/* Cells wrap instead of clipping: a time or an object name that is cut off cannot be read. */
 .workflow-list li.audit-row > * {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  .audit-list { --audit-cols: minmax(0, 1fr); }
+  .workflow-list li.audit-row { gap: var(--sp-1); }
+  .workflow-list li.audit-head { display: none; }
 }
 
 /* Identical template, gap and padding as a body row. */
@@ -5199,9 +5205,8 @@ button.exec-stat-link[aria-pressed="true"] .exec-stat-label {
 }
 
 .audit-actor > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .audit-credential {

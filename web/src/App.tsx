@@ -2566,7 +2566,6 @@ export function FlowEditor({
       runs: "Runs",
       triggers: "Triggers",
       analysis: "Analysis",
-      resources: "Resources",
       settings: "Settings",
     };
     let title = names[route.page];
@@ -3425,7 +3424,8 @@ export function FlowEditor({
         />
       )}
 
-      <div className="body">
+      {/* The editor stays mounted under Settings so the draft survives, but must not take focus. */}
+      <div className="body" inert={showSettings}>
         {showWorkflows ? (
           <ErrorBoundary
             fallback={
