@@ -903,3 +903,50 @@ Reviewer: the same independent reviewer. Build: PR 47 at 8e72e920, same rig as "
 ### Not covered
 
 390 (still "The editor needs a bigger screen", as before), the Git-linked chip, cron header, viewer mode, the specs. Shots: `docs/design/redesign-2026-12/review-shots/pr47-recheck/`.
+
+## Build check of PR 48
+
+Reviewer: the same independent reviewer. Build: jj workspace from head a22267fd, Next dev server against the real Go API (auth off, in memory) with browser stubs for the team, notification, audit, connector and cluster calls. Driven at 1280, 1440 and 390 in light and dark. A second origin (127.0.0.2) was used for the public-origin Connect case. Screenshots are in `docs/design/redesign-2026-12/review-shots/pr48/`.
+
+**Verdict: needs changes.** Two must-fixes. Everything else the PR body claims was met.
+
+### What is met
+
+| Item | Result |
+|---|---|
+| Guided Connect, loopback origin | Met. No Copy command; the red notice names http://localhost:8080; "Run on this machine" is open with the k3d, kubectl and helm steps and "Copy these commands"; New token deletes then creates and shows the token. `docs/design/redesign-2026-12/review-shots/pr48/connect-1280light.png`, `docs/design/redesign-2026-12/review-shots/pr48/connect-390dark.png` |
+| Guided Connect, public origin | Met. The command points at the page origin, Copy command is present, no loopback notice. `docs/design/redesign-2026-12/review-shots/pr48/connect-public-1280light.png` |
+| Notifications preview, rate, status, owners' default | Met in the UI. Status line changes with the toggles; preview shows only while run-failure alerts are on; recipients line names the owners. The Go default is covered by Go tests only, not driven. `docs/design/redesign-2026-12/review-shots/pr48/notif-1280light.png`, `docs/design/redesign-2026-12/review-shots/pr48/notif-390dark.png` |
+| Audit filter, changes-only default, ACTOR font | Met. Opens with reads=hide, Action is grouped, header cells are all the same 11px mono. No When clipping, no overflow at any width. `docs/design/redesign-2026-12/review-shots/pr48/audit-1280light.png` |
+| Git not configured text | Met at 1280 and 390. `docs/design/redesign-2026-12/review-shots/pr48/git-1280light.png` |
+| Invite links | Met. A localhost link is shown at the page origin. `docs/design/redesign-2026-12/review-shots/pr48/invite-link-1280light.png` |
+| Share and People cross-links | Met. Share links to People and closes; People links to Workflows and Clusters. |
+| ClusterRank in Clusters | Met at 1280, 1440 and 390: ranked list, unavailable cluster struck through with its reason, reorder and Remove buttons, no overflow. `docs/design/redesign-2026-12/review-shots/pr48/rank-1280light.png`, `docs/design/redesign-2026-12/review-shots/pr48/rank-390light.png` |
+| Full Argo version in Clusters | Met at 1280 ("0.9.0 / Argo v4.1.8-rc2-... / Kubernetes ..."). Broken at 390 for some rows, see must-fix 1. |
+| Share dialog from Settings > Clusters | Met. Surface, radius, shadow and backdrop match the other dialogs; full-screen at 390. `docs/design/redesign-2026-12/review-shots/pr48/share-clusters-1280light.png` |
+| Plain 4xx and 5xx errors | Met for bare 502 and 500: "The server hit a problem. Try again in a moment." A 403 with a real message shows it. Checked in the Share dialog only. |
+| Dirty guard | Met on Team, People, Notifications, Groups, Admin, Connect (uncopied token). Stay keeps the pane, Leave moves on. See must-fix 2 for the panes that do not. `docs/design/redesign-2026-12/review-shots/pr48/notif-guard-1280light.png` |
+| PR 42 must-fix 1 (editor live behind Settings) | Fixed. Editor is inert; first Settings link is the 8th Tab stop at 1280, 6th at 390. |
+| PR 42 must-fix 2 (Audit When clipped) | Fixed. |
+| PR 47 leftover: inspector width | Met. 290px at 1280 and 1440, and after expand. `docs/design/redesign-2026-12/review-shots/pr48/insp-1280light.png` |
+| PR 47 leftover: focus on expand and collapse | Met. Focus stays on the toggle after click, Enter and Space, both directions. |
+
+### Must fix
+
+| # | Finding | Evidence / steps to reproduce | Spec line |
+|---|---|---|---|
+| 1 | Clusters row at 390: the Versions cell collapses to 1 to 7px, one character per line, 331px tall, for any connector with no key fingerprint (shows "—"), such as an offline or just-enrolled cluster. | Settings > Clusters at 390 with a connector that has a connectorVersion and no keyFingerprint. Measured `.conn-versions` width 1px. With a fingerprint it is 257px. Cause: the PR's `overflow-wrap: anywhere` on `.conn-versions` makes its min-content 0 and the existing phone rule `.modal.mid .data-list li.data-row > .conn-versions { flex: 1 1 0 }` shrinks it. Fix: give it a min-width or flex-basis at max-width 720px, or use `overflow-wrap: break-word`. `docs/design/redesign-2026-12/review-shots/pr48/clusters-390light.png` (row "staging"), `docs/design/redesign-2026-12/review-shots/pr48/clusters-390-offline.png` | The full Argo version in Clusters |
+| 2 | "The dirty guard on every pane" is not true. Typed, unsaved input does not prompt on Sign-in, Security or API tokens. | At /settings/signin type in "Workspace domain", click Audit log: URL changes, no "Leave this pane?". Same at /settings/security (password fields) and /settings/tokens (Token name). Dispatch scoping, Namespaces, Run identity, Organisation and Setup could not be driven with my stubs; check them in the same pass. | PR body: dirty guard on every pane |
+
+### Should fix, not blocking
+
+1. At 390 the Audit filter selects are about 58px wide: Action shows "wo", Outcome "Any", Reads "Change", so the chosen value is unreadable. `docs/design/redesign-2026-12/review-shots/pr48/audit-390dark.png`
+2. New token deletes the connector before it creates the new one. If the create fails, the cluster and its old token are gone. Create first, or make it one call.
+3. The loopback notice in Connect is styled as a red error even in plain local development, where nothing is wrong.
+4. A 404 from the Share grants call reads "Sharing needs teams. Ask an admin to turn them on." even when the cluster is the thing that is missing.
+5. The Notifications rate line still talks about failed runs after run-failure alerts are switched off.
+6. PR 42 should-fixes (bare /settings URL, Analysis in the avatar menu, /resources URL, list height at 390) were not re-checked.
+
+### Not covered
+
+The Go default notification for new teams (Go tests only). The step "when" field minimum (no such input found on the step I opened). Guards on panes my stubs could not render (see must-fix 2). Plain-error text in dialogs other than Share. Keyboard order inside the new dialogs.
