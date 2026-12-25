@@ -745,3 +745,34 @@ Reviewer: the same independent reviewer. Build: dagweave PR 42 at 5b4bfc80 (L5, 
 ### Not covered
 
 The leave guard on Security and API tokens (it needs unsaved recovery codes or an uncopied token, which my stubs do not produce); the error boundary of a pane; Groups, Sign-in, Dispatch scoping, Namespaces, Run identity and Organisation panes beyond page geometry (their API calls 404 in my stubs); invite links; Admin stats and Setup content beyond the heading and geometry.
+
+
+## Re-check of PR 42 at 5cae8533
+
+Reviewer: the same independent reviewer. Build: dagweave PR 42 at 5cae8533 (the build check was at 5b4bfc80; the branch was rebased onto PR 41 and one fix commit added). Method as before: the checkout's Next dev server, headless Chromium 159, sign-in stand-in API, browser calls stubbed. Screenshots are in docs/design/redesign-2026-12/review-shots/pr42/recheck-*.png.
+
+**Verdict: pass.** Both must-fix items are fixed, the Workflows home still works beside Settings, and both new tests fail on the old head and pass on the new one.
+
+### Must fix 1: the editor behind Settings
+
+| Check | Result |
+|---|---|
+| Tab from the header | Fixed. From load: Skip to content, Workflows, Runs, Triggers, New workflow, cluster chip, Account, then Team, the first Settings link, on the next press. No editor control appears in 40 presses. Before: 34 presses. |
+| Nothing covered is focusable or read | Fixed. The editor .body is the only inert element and its buttons (Zoom In and the rest) are inside it; the browser accessibility tree (CDP Accessibility.getFullAXTree) lists none of Zoom In, Fit View, Add a step or Import YAML as exposed, and does list the Settings navigation. |
+| The editor comes back | Fixed. Back to the editor (mouse and keyboard Enter) goes to / with no inert element left; Tab then walks the header and the editor (title input, Workflow actions, Test). Runs from Settings has no inert element either, and the browser Back returns to /settings/git with the list. Note: after Back to the editor, focus is on the page body, not on a control (the old button unmounts); one Tab reaches Skip to content. Not blocking. |
+
+### Must fix 2: the Audit cells
+
+At 1280x720, 1024x768 and 390x844, light and dark, with a long email and object id: no page overflow, and the same selector the builder's test uses (.audit-row > * with scrollWidth over clientWidth) finds nothing clipped. The When cell shows the whole time ("Dec 25, 2026, 04:26:32 AM GMT+0", wrapped to two lines at 1280 and 1024); a long email wraps; below 720px the header row goes and each row stacks (time, actor, action and object, outcome) with no sideways scroll (docs/design/redesign-2026-12/review-shots/pr42/recheck-audit-1280-light.png, docs/design/redesign-2026-12/review-shots/pr42/recheck-audit-1024-dark.png, docs/design/redesign-2026-12/review-shots/pr42/recheck-audit-390-light.png, docs/design/redesign-2026-12/review-shots/pr42/recheck-audit-390-dark.png). The Object cell still shows a shortened id ("workflow a-fairly", "connector prod-clu"); the full id is in the opened row, so that is the design, not a clip. A bad answer from the audit API still lands in the pane's own error boundary ("The audit log panel couldn't be shown") and the rest of the page works.
+
+### Regressions after the rebase
+
+None. /workflows shows its Workflows heading; from it Account, Settings opens /settings; browser Back returns to /workflows and Forward to /settings; the Workflows header link from Settings returns to /workflows; Runs from Settings opens /runs and Back returns to /settings/git; / redirects a signed-in user to /workflows; /resources still shows Live objects as current. Every Settings list link still goes to its own URL.
+
+### Tests
+
+I ran the logic of the two new specs against the old head and the new one in the same browser harness (the full e2e-authed suite needs the Go API and a standalone build, so I did not run it): the Tab-from-the-header check is false on the old head (the second press from Account lands in the editor) and true on 5cae8533; the audit overflow check lists audit-when at 1280 and audit-action, audit-object and audit-when at 390 on the old head, and nothing on 5cae8533. Both tests would fail before the fix and pass after it.
+
+### Still open from the build check (should-fix, not blocking)
+
+Bare /settings keeps its URL, the avatar menu still lists Analysis, /resources keeps its own URL, the list takes a third of a 390px screen, and the editor's Info tab is not part of this PR. The leave guard and the other team panes remain uncovered.
