@@ -663,3 +663,39 @@ Reviewer: the same independent reviewer. Build: dagweave PR 41 at e4e45ef5 (L6, 
 ### Not covered
 
 Opening a workflow into /workflows/:id and Back (my stub has no single-workflow endpoint; the PR's own e2e covers it), the e2e suites, a real audit trail (a 500-event cap is the PR's stated limit), and the 1366x768 size. Dark theme was checked for the page at 1280, 1440 and 390 and not for each menu.
+
+
+## Re-check of 24d64958
+
+Reviewer: the same independent reviewer. Build: dagweave PR 41 at 24d64958 (fix on top of e4e45ef5), same method as the first check. Screenshots are in docs/design/redesign-2026-12/review-shots/pr41/recheck-*.png.
+
+**Verdict: pass.** The must-fix item is fixed and five of the six should-fix items are fixed; one small gap is left (below).
+
+### The must-fix item
+
+| # | Result |
+|---|---|
+| 1 Phone width | Fixed. At 390 (light and dark) the page has no sideways scroll (document equals window width). The header shows all three tabs, Workflows, Runs with its badge, and Triggers, beside the avatar. The folder, namespace and label facets sit behind a Filters button (aria-expanded false, then true; opening it shows them with no sideways scroll). Rows are cards, 100px high, name, meta line, then Edited by and Edited on one line with the menu; nothing overlaps and no row is wider than its card (docs/design/redesign-2026-12/review-shots/pr41/recheck-390-light.png, recheck-390-dark.png, recheck-390-filters-open.png). |
+
+### The should-fix items
+
+| # | Result |
+|---|---|
+| Rows are links | Fixed. The open control is an anchor with href /workflows/:id, at 390 and 1280. |
+| Failed-strip rows are links | Fixed. Each failed run links to /runs/:id; "See failed runs" still goes to /runs?phase=failed&range=24h. |
+| "1 run" | Fixed. "1 run" in the strip and "1 failed run in the last 30d" on the badge. |
+| Focus after Back | Fixed for the Back to workflows button: focus returns to the Actions button of the row. Not fixed for Esc: pressing Esc in History still leaves focus on the page body (see Should fix, not blocking). |
+| Per-page titles | Fixed. "Workflows · Dagweave", "Runs · Dagweave", "Triggers · Dagweave", "History of workflow-001 · Dagweave" and "ci-example · Failed in 3m20s · a3f9c2d1" on a run page. |
+| Runs marked on a run page | Fixed. aria-current="page" on Runs at /runs/:id. |
+
+### Spot-checks
+
+1280 and 1440, light and dark: 44px header, no overflow, columns Name, Edited by and Edited, the strip, search, 0, 1 and 150 workflows (100 rows, Show more to 150) all as before (docs/design/redesign-2026-12/review-shots/pr41/recheck-1280.png). L4 header: Skip to content first, the cluster chip a dot at 1280, the badge. L2 runs list: rows are links, Retry present, no Back to editor, no overflow. L1 run page: header, strip, steps and Retry from build-image unchanged.
+
+### Should fix, not blocking
+
+1. **Esc in History drops focus to the page body** (Back works). Return it to the row's Actions button.
+
+### Not covered
+
+Opening a workflow into /workflows/:id and Back (no single-workflow endpoint in my stub), the PR's e2e suites, and 1366x768.
