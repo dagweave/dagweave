@@ -406,7 +406,12 @@ export function EditorBar({
                 )}
               </>
             )}
-            <button role="menuitem" onClick={() => run(action.git.fire)} disabled={action.git.disabled}>
+            <button
+              role="menuitem"
+              onClick={() => !action.git.disabled && run(action.git.fire)}
+              aria-disabled={action.git.disabled || undefined}
+              className={action.git.disabled ? "is-disabled" : undefined}
+            >
               Push to Git
             </button>
             {action.git.disabled && action.git.reason && (

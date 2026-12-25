@@ -209,22 +209,18 @@ test.describe("status flashes", () => {
     await expect(status).toHaveCount(0, { timeout: 6_000 });
   });
 
-  test("opening a saved workflow says Opened <name>", async ({ page }) => {
+  test("opening a saved workflow shows no Opened text in the header", async ({ page }) => {
     const name = `opened-${Date.now()}`;
     await openWorkflowNamed(page, name);
-    await expect(page.locator(".status .status-text")).toHaveText(`Opened ${name}`);
+    await expect(page.locator(".name-input")).toHaveValue(name);
+    await page.waitForTimeout(500);
+    await expect(page.locator(".status")).toHaveCount(0);
   });
 
   test("a long name is cut in the text and complete in the title, and the topbar still fits at 1072", async ({ page }) => {
     await page.setViewportSize({ width: 1072, height: 670 });
     const name = `${"x".repeat(36)}${Date.now()}`;
     await openWorkflowNamed(page, name);
-    const text = page.locator(".status .status-text");
-    await expect(text).toBeVisible();
-    expect((await text.innerText()).includes("…")).toBe(true);
-    expect(await text.getAttribute("title")).toBe(`Opened ${name}`);
-    const sbox = (await page.locator(".status").boundingBox())!;
-    expect(sbox.width).toBeLessThanOrEqual(221);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     const run = (await page.locator(".tb-cta-main").boundingBox())!;
     expect(run.x + run.width).toBeLessThanOrEqual(1072);

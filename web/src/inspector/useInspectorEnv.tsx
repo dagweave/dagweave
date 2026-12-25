@@ -16,6 +16,7 @@ import {
   type Props,
   ADVANCED_SECTIONS,
   WIDTH_KEY,
+  COLLAPSED_KEY,
   MIN_WIDTH,
   MAX_WIDTH,
   type Tab,
@@ -82,6 +83,21 @@ export function useInspectorEnv(props: Props) {
     const raw = Number(localStorage.getItem(WIDTH_KEY));
     return raw >= MIN_WIDTH && raw <= MAX_WIDTH ? raw : 340;
   });
+  // Folded to a narrow rail so the canvas gets the room; kept across visits like the width.
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(COLLAPSED_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(COLLAPSED_KEY, collapsed ? "1" : "0");
+    } catch {
+      /* storage unavailable: not fatal */
+    }
+  }, [collapsed]);
   // The section anchor to scroll to when a two-pane nav item is clicked.
   const bodyRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
@@ -155,6 +171,7 @@ export function useInspectorEnv(props: Props) {
   useEffect(() => {
     if (!revealSettings) return;
     setTab("workflow");
+    setCollapsed(false);
     setFilter("");
     bodyRef.current?.scrollTo({ top: 0, behavior: "smooth" });
     panelRef.current?.focus();
@@ -301,6 +318,8 @@ export function useInspectorEnv(props: Props) {
     setMaximized,
     width,
     setWidth,
+    collapsed,
+    setCollapsed,
     bodyRef,
     panelRef,
     configUi,

@@ -1338,6 +1338,24 @@ a.tb-runs-badge {
   background: transparent;
 }
 
+.inspector.collapsed {
+  width: 32px;
+}
+
+.insp-expand {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-muted);
+  padding: var(--sp-5) 0;
+  font-size: var(--fs-lg);
+}
+
+.insp-expand:hover {
+  color: var(--text);
+  background: transparent;
+}
+
 .insp-search {
   padding: var(--sp-4) var(--sp-6);
   border-bottom: 1px solid var(--border);
@@ -8631,7 +8649,12 @@ button.workspace-meta {
   padding: 7px 10px;
   border-radius: var(--r-md);
 }
-.tb-dropdown button:hover:not(:disabled),
+.tb-dropdown button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.tb-dropdown button:hover:not(:disabled):not([aria-disabled="true"]),
 .tb-dropdown .tb-dropdown-link:hover {
   background: var(--surface-3);
   border-color: transparent;

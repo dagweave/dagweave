@@ -101,7 +101,7 @@ export function buildNodeSections(env: InspectorEnv): ReactNode[] {
             <span>Name</span>
             <input
               value={selectedNode.data.name ?? ""}
-              placeholder={selectedType?.label ?? "Step name"}
+              placeholder="Step name"
               onChange={(e) => onNodeNameChange(selectedNode.id, e.target.value)}
             />
             <p className="node-name-hint">
@@ -258,6 +258,7 @@ export function buildNodeSections(env: InspectorEnv): ReactNode[] {
           key="when"
           title="Only run this when…"
           active={!!when}
+          defaultOpen={!!when}
           anchorId={navItem("sec-when", "Condition")}
         >
           <label className="foreach-field-label">This step runs only if…</label>
@@ -315,6 +316,7 @@ export function buildNodeSections(env: InspectorEnv): ReactNode[] {
           key="loop"
           title="Run this once per item…"
           active={loopActive}
+          defaultOpen={loopActive}
           anchorId={navItem("sec-loop", "Repeat")}
         >
           <label className="foreach-field-label">Repeat this step</label>

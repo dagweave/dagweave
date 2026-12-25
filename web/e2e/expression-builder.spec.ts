@@ -1,6 +1,7 @@
 // The expression builder on a step's `when`, withParam and depends fields, and
 // the plain box plus its one-line check.
 import { test, expect, type Page } from "@playwright/test";
+import { openSection } from "./support/inspector";
 
 const MANIFEST = `apiVersion: argoproj.io/v1alpha1
 kind: Workflow
@@ -76,6 +77,7 @@ async function open(page: Page) {
 }
 
 async function openBuilder(page: Page, label = WHEN) {
+  if (label === WHEN) await openSection(page, /^Only run this when/);
   await page.getByRole("button", { name: `Open the builder for ${label}` }).click();
   const editor = page.getByRole("textbox", { name: label });
   await expect(editor).toHaveAttribute("contenteditable", "true");
@@ -186,6 +188,7 @@ test("snippets fill in the patterns people get wrong, with this step's names", a
 
 test("the plain box still says when a field won't parse", async ({ page }) => {
   await open(page);
+  await openSection(page, /^Only run this when/);
   const box = page.getByRole("textbox", { name: WHEN });
   await box.fill("{{tasks.fetch.outputs.parameters.rows}} > 0");
   await expect(page.locator(".expr-error")).toHaveText(
@@ -195,6 +198,7 @@ test("the plain box still says when a field won't parse", async ({ page }) => {
 
 test("the builder reads the items typed for a loop, one per line", async ({ page }) => {
   await open(page);
+  await openSection(page, /^Run this once per item/);
   await page.locator("#sec-loop select").selectOption("withItems");
   const editor = await openBuilder(page, "Items");
   await typeInto(page, editor, "{{workflow.parameters.env}}");
@@ -209,6 +213,7 @@ test("the builder reads the items typed for a loop, one per line", async ({ page
 
 test("the builder reads a range's count, start and end", async ({ page }) => {
   await open(page);
+  await openSection(page, /^Run this once per item/);
   await page.locator("#sec-loop select").selectOption("withSequence");
   const editor = await openBuilder(page, "Count");
   await typeInto(page, editor, "{{workflow.parameters.nope}}");

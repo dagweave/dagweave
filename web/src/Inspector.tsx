@@ -14,7 +14,7 @@ import { YamlTab } from "./inspector/YamlTab";
 
 export function Inspector(props: Props) {
   const env = useInspectorEnv(props);
-  const { selectedNode, readOnly, tab, setTab, filter, setFilter, maximized, setMaximized, width, bodyRef, panelRef, onResizeStart, scrollTo, navRef } = env;
+  const { selectedNode, readOnly, tab, setTab, filter, setFilter, maximized, setMaximized, collapsed, setCollapsed, width, bodyRef, panelRef, onResizeStart, scrollTo, navRef } = env;
   const nodeSections = buildNodeSections(env);
   const workflowSections = buildWorkflowSections(env);
 
@@ -61,6 +61,21 @@ export function Inspector(props: Props) {
 
   const style = maximized ? undefined : { width };
 
+  if (collapsed && !maximized) {
+    return (
+      <aside className="inspector collapsed" ref={panelRef} tabIndex={-1}>
+        <button
+          className="insp-expand"
+          onClick={() => setCollapsed(false)}
+          aria-label="Expand inspector"
+          title="Expand inspector"
+        >
+          ‹
+        </button>
+      </aside>
+    );
+  }
+
   return (
     <ReadOnlyContext.Provider value={readOnly}>
     <aside
@@ -96,6 +111,14 @@ export function Inspector(props: Props) {
             Workflow
           </button>
         </div>
+        <button
+          className="insp-maximize insp-collapse"
+          onClick={() => setCollapsed(true)}
+          title="Collapse"
+          aria-label="Collapse inspector"
+        >
+          ›
+        </button>
         <button
           className="insp-maximize"
           onClick={() => setMaximized((m) => !m)}

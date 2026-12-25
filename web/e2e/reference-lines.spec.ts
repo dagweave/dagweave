@@ -2,6 +2,7 @@
 // that step, drawn off the text and never saved. A reference to a step that
 // doesn't run first is marked, and its problem offers to make it run first.
 import { readFileSync } from "node:fs";
+import { openSection } from "./support/inspector";
 import { fileURLToPath } from "node:url";
 import { test, expect, type Page } from "@playwright/test";
 import { expressionScope } from "../src/expressionScope";
@@ -73,6 +74,7 @@ test("a reference to a step that doesn't run first offers to run after it", asyn
   const when = page
     .locator("aside.inspector .insp-section")
     .filter({ has: page.locator(".insp-section-title", { hasText: "Only run this when…" }) });
+  await openSection(page, /^Only run this when/);
   await expect(when.locator(".expr-error")).toContainText("The step 'a' doesn't finish before this one");
   await when.getByRole("button", { name: "Run after a" }).click();
 

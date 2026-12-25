@@ -25,7 +25,7 @@ import { TemplatePick, TemplateBody } from "./outputs";
 import { type InspectorEnv } from "./useInspectorEnv";
 
 export function buildWorkflowSections(env: InspectorEnv): ReactNode[] {
-  const { selectedNode, settings, onSettingsChange, params, onParamsChange, kind, onKindChange, cron, onCronChange, dark, cluster, unusedClaims, subflow, templateNames, lifecycleYaml, navItem, q, show } = env;
+  const { settings, onSettingsChange, params, onParamsChange, kind, onKindChange, cron, onCronChange, dark, cluster, unusedClaims, subflow, templateNames, lifecycleYaml, navItem, q, show } = env;
   const s = settings;
   const patch = (p: Partial<WorkflowSettings>) =>
     onSettingsChange({ ...s, ...p });
@@ -36,7 +36,7 @@ export function buildWorkflowSections(env: InspectorEnv): ReactNode[] {
   );
 
   const workflowSections: ReactNode[] = [];
-  if (!selectedNode && subflow && show("inputs", "subflow")) {
+  if (subflow && show("inputs", "subflow")) {
     workflowSections.push(
       <Section
         key="subflow-inputs"
@@ -71,7 +71,7 @@ export function buildWorkflowSections(env: InspectorEnv): ReactNode[] {
       </Section>,
     );
   }
-  if (!selectedNode) {
+  {
     if (show("output", "kind", "schedule", "cron", "timezone")) {
       workflowSections.push(
         <Section

@@ -668,6 +668,7 @@ test('a node with a loop shows the "for each" badge on the canvas', async ({ pag
 
   // Turn on a per-item loop from the Repeat section of the inspector.
   await page.locator(".wf-node").first().click();
+  await openSection(page, /^Run this once per item/);
   await page.locator(".foreach-select").selectOption("withItems");
   await page.locator("textarea.foreach-items").fill("dev\nstaging\nprod");
 

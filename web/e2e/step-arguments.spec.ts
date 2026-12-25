@@ -102,6 +102,7 @@ test("a step inside a subflow can read the subflow's inputs", async ({ page }) =
   await expect(args.getByLabel("Value of message", { exact: true })).toHaveValue("{{inputs.parameters.message}}B");
 
   // The check knows which inputs exist here: a wrong one is named, a right one passes.
+  await openSection(page, /^Run this once per item/);
   const loop = section(page, "Run this once per item…");
   await loop.locator(".foreach-select").selectOption("withParam");
   const list = loop.getByLabel("List to repeat over", { exact: true });

@@ -2174,7 +2174,6 @@ export function FlowEditor({
         setCanvasGen((g) => g + 1);
         setSaveState("saved");
         setOpenFailure(null);
-        flashStatus(...subjectFlash("Opened", ir.name));
         return true;
       } catch (e) {
         if (e instanceof ApiError && e.status === 404) {

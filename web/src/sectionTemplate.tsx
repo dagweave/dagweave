@@ -111,12 +111,24 @@ function matchesFilter(name: string, title: string, filter: string): boolean {
   return `${name} ${title}`.toLowerCase().includes(filter);
 }
 
+// Is any of a section's fields set? The Options section stays folded until one is.
+function hasValue(data: unknown, fields: string[]): boolean {
+  const d = (data ?? {}) as Record<string, unknown>;
+  return fields.some((f) => {
+    const v = d[f];
+    if (v === undefined || v === null || v === "" || v === false) return false;
+    if (Array.isArray(v)) return v.length > 0;
+    if (typeof v === "object") return Object.keys(v).length > 0;
+    return true;
+  });
+}
+
 // Build a custom rjsf ObjectFieldTemplate that groups the ROOT object's
 // properties into the sections carried on formContext. Nested objects (the
 // Resources sub-object, array items, …) render as ordinary labelled groups.
 export function makeSectionTemplate() {
   return function SectionObjectTemplate(props: ObjectFieldTemplateProps) {
-    const { properties, fieldPathId, registry, schema, title, description } =
+    const { properties, fieldPathId, registry, schema, title, description, formData } =
       props;
     const ctx = registry.formContext as SectionContext | undefined;
     const isRoot = (fieldPathId?.path?.length ?? 0) === 0;
@@ -175,7 +187,7 @@ export function makeSectionTemplate() {
           <Section
             key={r.spec.id}
             title={r.spec.title}
-            defaultOpen={!r.spec.advanced}
+            defaultOpen={r.spec.id === "config" ? hasValue(formData, r.spec.fields) : !r.spec.advanced}
           >
             {/* Names each field, so a selector can tell one section's notes apart. */}
             {r.fields.map((p) => (

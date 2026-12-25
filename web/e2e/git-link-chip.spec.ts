@@ -245,7 +245,7 @@ test("an unlink the server refuses stays in the confirm with the reason", async 
   await expect(chipOf(page)).toHaveAttribute("data-git-state", "sync");
 });
 
-test("at 1280x720 the header fits with the longest name and a flash message: no overlap, no clipped text", async ({ page }) => {
+test("at 1280x720 the header fits with the longest name: no overlap, no clipped text", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   const long = "A very long workflow name that someone really did write into the box ".repeat(2).slice(0, 120);
   const created = await page.request.post("/api/workflows", {
@@ -257,7 +257,6 @@ test("at 1280x720 the header fits with the longest name and a flash message: no 
     await openLinked(page, { image: "alpine:3.20" }, { repo: "acme-platform/data-pipelines", ref: "feature/DAG-1234-add-nightly-compaction" }, { id, name: long });
     await page.locator(".name-input").fill(`${long} edited`);
     await expect(chipOf(page)).toHaveAttribute("data-git-state", "changes");
-    await expect(page.locator(".status")).toBeVisible();
     const report = await page.evaluate(() => {
       const bar = document.querySelector(".editorbar")!;
       const vw = window.innerWidth;

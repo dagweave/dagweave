@@ -76,3 +76,36 @@ test("a failed last run shows as a link to that run", async ({ page }) => {
   await link.click();
   await expect(page).toHaveURL(/\/runs\/run-x/);
 });
+test("opening a workflow leaves no Opened text in the header", async ({ page }) => {
+  const id = await createOverApi(page, `quiet-${Date.now()}`);
+  await page.goto(`/workflows/${id}`);
+  await expect(page.locator(".wf-node")).toHaveCount(1);
+  await expect(page.locator(".name-input")).toBeVisible();
+  await expect(page.locator(".status")).toHaveCount(0);
+  await expect(page.getByText(/^Opened /)).toHaveCount(0);
+});
+
+test("the YAML drawer takes focus on open and hands it back on close", async ({ page }) => {
+  const id = await createOverApi(page, `focus-${Date.now()}`);
+  await page.goto(`/workflows/${id}`);
+  await expect(page.locator(".wf-node")).toHaveCount(1);
+  const yaml = page.getByRole("button", { name: "YAML", exact: true });
+  await yaml.focus();
+  await yaml.press("Enter");
+  const drawer = page.getByRole("dialog", { name: "Workflow YAML" });
+  await expect(drawer).toBeVisible();
+  await expect.poll(() => drawer.evaluate((d) => d.contains(document.activeElement))).toBe(true);
+  await drawer.getByRole("button", { name: "Close" }).click();
+  await expect(drawer).toHaveCount(0);
+  await expect(yaml).toBeFocused();
+});
+
+test("Push to Git on an unsaved canvas is aria-disabled with its reason", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".name-input")).toBeVisible();
+  await page.getByRole("button", { name: "Workflow actions" }).click();
+  const item = page.getByRole("menuitem", { name: "Push to Git" });
+  await expect(item).toHaveAttribute("aria-disabled", "true");
+  await expect(item).not.toHaveAttribute("disabled", /.*/);
+  await expect(page.locator(".tb-dropdown-why").filter({ hasText: "Push to Git needs" })).toBeVisible();
+});
