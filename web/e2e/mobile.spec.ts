@@ -372,10 +372,12 @@ test("a saved workflow opened on a phone points at its own runs", async ({ page 
   // The Triggers page fits too, lists the team's triggers under their workflow
   // and not an arbitrary draft's, and its Run now opens the run.
   await page.goto("/triggers");
-  const triggers = page.locator(".modal.wide");
+  const triggers = page.locator(".trig-panel");
   await expect(triggers.getByRole("button", { name: "Run now" })).toBeVisible();
   await expect(triggers.locator(".trigger-group")).toHaveText(["customer-export"]);
-  await expect(triggers.locator(".trigger-id")).toHaveText("#t1");
+  await triggers.getByRole("button", { name: "Edit" }).click();
+  await expect(triggers.getByRole("heading", { level: 2, name: "Edit trigger #t1" })).toBeVisible();
+  await triggers.getByRole("button", { name: "Close" }).click();
   await expect(triggers).not.toContainText("Add a step");
   expect(await sideways(page)).toBe("");
   await shot(page, "triggers");

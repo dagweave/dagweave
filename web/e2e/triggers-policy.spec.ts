@@ -63,7 +63,7 @@ async function openTriggers(page: Page) {
   await expect(page.locator(".react-flow__node")).toHaveCount(1);
   await page.waitForTimeout(1800);
   await openHeaderItem(page, "Triggers");
-  const modal = page.locator(".modal");
+  const modal = page.locator(".trig-panel");
   await expect(modal.getByRole("heading", { name: "Triggers" })).toBeVisible();
   return modal;
 }

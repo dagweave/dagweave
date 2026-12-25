@@ -22,14 +22,9 @@ async function wfMenu(page: Page, label: string) {
   await openHeaderItem(page, label);
 }
 
-async function gear(page: Page, label: string) {
-  await openHeaderItem(page, label);
-}
-
 const MODALS = [
   { name: "Import", open: (p: Page) => wfMenu(p, "Import") },
   { name: "Library", open: (p: Page) => wfMenu(p, "Library") },
-  { name: "Triggers", open: (p: Page) => gear(p, "Triggers") },
 ];
 
 for (const m of MODALS) {

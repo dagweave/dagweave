@@ -9,8 +9,8 @@ export type Route =
   // step opens the run on one of its steps; /runs/<id>?node=<id> is read the same way.
   // tab is one of the run page's sections (?tab=changes); absent is the log.
   | { page: "run"; runId: string; step?: string; tab?: string }
-  // workflow opens the team's triggers filtered to that workflow's.
-  | { page: "triggers"; workflow?: string }
+  // workflow opens the team's triggers filtered to that workflow's; trigger opens that one's side panel.
+  | { page: "triggers"; workflow?: string; trigger?: string }
   | { page: "analysis" }
   // Opens that workflow in the editor, for a link from a run, an email or a check.
   | { page: "workflow"; workflowId: string }
@@ -43,7 +43,7 @@ export function parseRoute(pathname: string, search = ""): Route {
     };
   }
   if (head === "analysis" && arg === undefined) return { page: "analysis" };
-  if (head === "triggers" && arg === undefined) return { page: "triggers", workflow: q.get("workflow") ?? undefined };
+  if (head === "triggers" && arg === undefined) return { page: "triggers", workflow: q.get("workflow") ?? undefined, trigger: q.get("trigger") ?? undefined };
   // Live objects moved under Settings, Clusters; the old path still opens them.
   if (head === "resources" && arg === undefined) return { page: "settings", pane: LIVE_PANE };
   if (head === "workflows" && arg === undefined) return { page: "workflows", history: q.get("history") ?? undefined };
@@ -77,8 +77,13 @@ export function routePath(r: Route): string {
       const qs = q.toString();
       return `/runs/${encodeURIComponent(r.runId)}${qs ? `?${qs}` : ""}`;
     }
-    case "triggers":
-      return r.workflow ? `/triggers?workflow=${encodeURIComponent(r.workflow)}` : "/triggers";
+    case "triggers": {
+      const q = new URLSearchParams();
+      if (r.workflow) q.set("workflow", r.workflow);
+      if (r.trigger) q.set("trigger", r.trigger);
+      const qs = q.toString();
+      return qs ? `/triggers?${qs}` : "/triggers";
+    }
     case "analysis":
       return "/analysis";
     case "workflows":

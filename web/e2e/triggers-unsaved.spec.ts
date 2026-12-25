@@ -21,7 +21,7 @@ async function openBlank(page: Page) {
 
 async function openTriggers(page: Page) {
   await openHeaderItem(page, "Triggers");
-  await expect(page.locator(".modal.wide")).toBeVisible();
+  await expect(page.locator(".trig-panel")).toBeVisible();
 }
 
 test("an unsaved workflow asks the server for nothing", async ({ page }) => {
@@ -43,8 +43,8 @@ test("and says why, instead of refusing after the form is filled in", async ({ p
   await page.locator(".canvas-empty").getByRole("button", { name: "Add a trigger" }).click();
   await page.locator(".node-picker-item").first().click();
   await openTriggers(page);
-  await page.locator(".modal.wide").getByRole("button", { name: "New trigger" }).click();
-  await expect(page.locator(".modal.wide")).toContainText("hasn't been saved yet");
+  await page.locator(".trig-panel").getByRole("button", { name: "New trigger" }).click();
+  await expect(page.locator(".trig-panel")).toContainText("hasn't been saved yet");
 });
 
 // The list is the team's, so a phone with no canvas and a team with no saved
@@ -55,7 +55,7 @@ test("with nothing saved anywhere, the form says a trigger needs a saved workflo
   );
   await openBlank(page);
   await openTriggers(page);
-  const modal = page.locator(".modal.wide");
+  const modal = page.locator(".trig-panel");
   await modal.getByRole("button", { name: "New trigger" }).click();
   await expect(modal).toContainText("A trigger fires a saved workflow, and there isn't one yet.");
   await expect(modal.getByRole("button", { name: "Create trigger" })).toHaveCount(0);

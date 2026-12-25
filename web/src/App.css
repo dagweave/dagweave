@@ -3429,7 +3429,7 @@ a.tb-runs-badge {
 
 /* state · target · source · spec · last run · next run · actions */
 .trigger-list {
-  --cols: 5.5rem minmax(0, 1.15fr) 4rem minmax(0, 1fr) 5rem 7rem 8.5rem;
+  --cols: 5.5rem minmax(0, 1.15fr) 4rem minmax(0, 1fr) 5rem 7rem 9.5rem;
 }
 
 /* A trigger that failed to fire gets its own line under the row. */
@@ -3471,7 +3471,121 @@ a.tb-runs-badge {
   max-width: 100%;
 }
 
-/* Each table is as wide as its own columns need: seven for Triggers, six here. */
+/* The Triggers page: the table, and beside it a side panel for the form. */
+.trig-panel {
+  width: min(1760px, 100%);
+}
+.trig-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-6);
+}
+.trig-body.has-side {
+  grid-template-columns: minmax(0, 1fr) 22rem;
+}
+.trig-main {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+.trig-main .workflow-list {
+  max-height: none;
+  overflow: visible;
+}
+.trig-main .trigger-filter,
+.ws-head-actions .trigger-filter {
+  margin: 0;
+}
+.trigger-row[aria-current="true"] {
+  background: var(--surface-2);
+}
+.trig-side {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-5);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+}
+.trig-side label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.trig-side label.settings-check {
+  flex-direction: row;
+}
+.trig-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.trig-side-head h2 {
+  margin: 0;
+  font-size: var(--fs-xl);
+  font-weight: 680;
+  letter-spacing: -0.02em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.trig-tools {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--hairline);
+}
+.trig-tools-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+/* With the panel open the list keeps what identifies a trigger and drops the timing columns. */
+.trig-body.has-side .trigger-list {
+  --cols: 5.5rem minmax(0, 1fr) minmax(0, 1fr) 9.5rem;
+}
+.trig-body.has-side .trigger-source,
+.trig-body.has-side .trigger-last,
+.trig-body.has-side .trigger-next {
+  display: none;
+}
+/* Under 1280 the panel takes the width and the list waits behind it. */
+@media (max-width: 1279px) {
+  .trig-body.has-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .trig-body.has-side .trig-main {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .ws-head {
+    flex-wrap: wrap;
+  }
+  .ws-head-actions {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  .ws-head-actions .trigger-filter {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .ws-head-actions .trigger-filter select {
+    flex: 1;
+  }
+}
+
+/* Each table is as wide as its own columns need. */
 .modal.wide {
   width: 840px;
   max-width: 94vw;
