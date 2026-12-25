@@ -816,3 +816,49 @@ My judgment on the builder's not-built list: (a) the missing leave warning block
 ### Not covered
 
 Cron, GitHub and SNS create forms and validation; the empty state with no triggers or no workflows; 1920 max width; the new e2e specs; a real API (the "Not a valid schedule" text under a valid cron comes from my stubbed preview endpoint). Shots: `docs/design/redesign-2026-12/review-shots/pr46/` (panel-1280-light, panel-1024-dark, panel-390-dark, list-390-light, one-time-secret-1280).
+
+## Build check of PR 47
+
+Reviewer: the same independent reviewer. Build: PR 47 at 7fd9093a, the real Go API (in-memory, no auth) behind a Next dev server, headless Chromium; a failed last run and Share's 500 were stubbed in the browser, Share's 404 is the real server's. Probed the editor at 1280x720, 1024x768 and 390x844 in light and dark, the header and Workflow actions menu, the YAML drawer, both inspector tabs, the Advanced folds, "Last run of this step", Share, and the keyboard order. The "1 Issue" dev pill is not a finding. I did not run the new specs.
+
+**Verdict: needs changes. 2 must-fix.**
+
+### What is met
+
+| Spec line or finding | Result |
+|---|---|
+| L7, line 58 and 117: breadcrumb, saved text, one Run, YAML and Test beside it | Met. "Workflows / name", then Saved, the Git chip, a last-run link and a Workflow actions menu; Test, YAML, Run on the right. No Close, no theme toggle, no red badge. |
+| Last failed run | Met. "Last run failed 10m ago" is a link to the run. |
+| Header at 1280 and 1024, light and dark | Met. 44px bar, no overflow, nothing clipped (Run at x=1223 of 1280, x=967 of 1024). |
+| Line 276: Push to Git reason | Met. Unsaved workflow: the menu item is disabled and "Push to Git needs a saved workflow. This one saves itself once it has a step." sits under it. It uses `disabled`, not `aria-disabled`, see should-fix 4. |
+| Line 255: inspector opens on Step with a selection, Workflow without | Met. Workflow tab opens with Parameters first and Advanced folded; the step tab leads with name, then Last run, then Options (image, command). |
+| Line 255: "Last run of this step" (status, time, Open run) | Met. "Failed 10m ago  Open run"; with no run it says "This step hasn't run yet". |
+| Line 320 and 4: no raw HTTP text in Share | Met. Real 404: "Sharing needs teams. Ask an admin to turn them on." 500: "The server hit a problem. Try again in a moment." |
+| Header YAML drawer | Met. Opens as a labelled dialog ("Workflow YAML") and Esc closes it. |
+| Tab order | Met. Skip, nav, New workflow, cluster, account, breadcrumb, name, Git chip, last-run link, actions, Test, YAML, Run. |
+
+### Must fix
+
+| # | Finding | Evidence | Spec line |
+|---|---|---|---|
+| 1 | The Workflow tab is empty while a step is selected. Click a step, then the Workflow tab: only the heading and the sentence show, no Parameters and no Advanced. The user has to click the empty canvas to get the workflow settings back. | `WorkflowTab.tsx` builds its sections under `if (!selectedNode)` (line 74), and `Inspector.tsx` now shows that body whenever the Workflow tab is active. Seen at 1280: `review-shots/pr47/workflow-tab-blank-with-step-selected-1280.png`. The new specs only click the Workflow tab with nothing selected. | Line 255: tabs Step and Workflow; the Workflow tab leads with Parameters |
+| 2 | Old editor chrome is left: "Opened nightly-etl  x" still shows in the header every time a workflow is opened (about 10 seconds). | `review-shots/pr47/header-opened-banner-1280.png`; text present at 3s, gone at 12s. | Line 58: the header loses "Opened workflow x" |
+
+My judgment on the builder's not-built list: none of the five blocks once the two must-fixes are done.
+- Workflow facts on the Workflow tab: not blocking. The spec puts "Edited by" in the Workflows list and History in the actions menu, and both exist.
+- No inspector drawer under 1280: does not block. At 1024 the editor is usable, the header fits, the inspector keeps 340px and the canvas gets 684px, no overflow. At 390 the editor says "The editor needs a bigger screen" with a link to the runs, which is how it was; section 7 calls under 1280 "supported, not designed for". It is the biggest gap, though, see should-fix 1.
+- Whole-workflow YAML in the inspector: not blocking; the header drawer shows it and Esc closes it.
+- No per-modal error sweep beyond Share: not blocking. The shared status sentence covers the common path and the Share cases pass. The spec's L7 row does ask for "the error states of every modal", so it needs a ticket, not silence.
+- Thin "Last run of this step": not blocking; it does what line 255 lists.
+
+### Should fix, not blocking
+
+1. The inspector is a fixed 340px at 1280 and 1024 and has no collapse button (only maximise). Section 7 asks for 280 to 300 at 1280, collapsible, and a drawer under 1280. At 1024 the canvas is left with 684px.
+2. The YAML drawer does not take focus when it opens (focus stays on the YAML button, Tab goes on into the canvas behind it). Esc closes it and focus is still on YAML, so return is fine.
+3. On the Step tab, Options (image, command, args, working dir, environment, result file), "Only run this when" and "Run this once per item" are all open. Retries and timeouts, Storage and Environment are inside Advanced, not their own folds as line 255 lists them. It reads long: the tab scrolls 1626px in a 538px panel.
+4. The disabled Push to Git item uses `disabled`, so a keyboard user cannot land on it. The reason text is printed beside it, so it is readable; line 276 asks for `aria-disabled`.
+5. The step Name field shows "Container" as a placeholder for a step called n1, which reads as a value that is not there.
+
+### Not covered
+
+Cron "Deploy" header state, the Git-linked chip menu, the run page's own header, read-only (viewer) mode, a 2-step workflow (the edges need the object form the API wants, I used one step), the specs. Shots: `docs/design/redesign-2026-12/review-shots/pr47/` (workflow-tab-blank-with-step-selected-1280, header-opened-banner-1280, step-tab-1280, yaml-drawer-1280, editor-1024-dark, editor-390-light).
