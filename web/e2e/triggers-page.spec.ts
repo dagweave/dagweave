@@ -331,7 +331,8 @@ test("an uncopied secret is guarded against the header, Back and a reload", asyn
   await expect(panel(page)).toHaveCount(0);
   await page.goBack();
   await expect(asked(page)).toBeVisible();
-  expect(path(page)).toBe("/triggers");
+  // The guard shows at once and history.go(1) puts the URL back a moment later.
+  await expect(page).toHaveURL(/\/triggers$/);
   await expect(page.locator(".connector-enroll")).toContainText("fresh-s3cret");
   await asked(page).getByRole("button", { name: "Cancel" }).click();
 
