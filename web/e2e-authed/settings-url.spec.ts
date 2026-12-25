@@ -11,7 +11,7 @@ test("Settings keeps its pane through a refresh, and Back leaves it", async ({ c
   await asNewOwner(context, page, "Settings path");
   await openHeaderItem(page, "Team settings");
   await expect(page.locator(".team-panel")).toBeVisible();
-  expect(path(page)).toBe("/settings");
+  expect(path(page)).toBe("/settings/people");
 
   await list(page).getByRole("link", { name: "Groups", exact: true }).click();
   expect(path(page)).toBe("/settings/groups");
