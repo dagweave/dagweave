@@ -76,8 +76,9 @@ export function SettingsPage({
   const staticPane = STATIC_PANES.find((p) => p.id === pane);
   const denied = staticPane && !has(staticPane.needs) ? staticPane : null;
   // A team pane, or none: signed in, /settings opens on People; with no team to have people, on Clusters.
-  const teamActive = !!user && !staticPane;
-  const clustersLanding = !user && !staticPane;
+  // With auth off a team pane named in the URL still opens: it has nothing to show, but says so.
+  const teamActive = (!!user || pane !== undefined) && !staticPane;
+  const clustersLanding = !user && pane === undefined;
   const requested = pane ?? "people";
   const active = staticPane
     ? staticPane.id
@@ -89,7 +90,7 @@ export function SettingsPage({
 
   const go = useCallback(
     (id: string) => {
-      if (id === active) return;
+      if (id === pane) return;
       if (guard) {
         setAsking({
           title: "Leave this pane?",
@@ -102,7 +103,7 @@ export function SettingsPage({
       }
       onPane(id);
     },
-    [active, guard, onPane],
+    [pane, guard, onPane],
   );
 
   return (
@@ -136,7 +137,7 @@ export function SettingsPage({
           </button>
         </nav>
         <main className="settings-main">
-          {user && (
+          {(user || (pane !== undefined && !staticPane)) && (
             <div className="settings-team" hidden={!teamActive}>
               {renderTeam(pane, setTeamSections)}
             </div>
