@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { freshEmail, signUp, signIn, openEditor } from "./authed";
+import { freshEmail, signUp, signIn, openEditor, toEditor } from "./authed";
 import { totp } from "./totp";
 import { openHeaderItem } from "../e2e/support/header";
 
@@ -90,7 +90,7 @@ test("a user can turn on two-factor and is handed recovery codes once", async ({
   // modal with it. So reopen it, as a user does to check. This is the round trip the
   // flow is for: enrol, read the codes, acknowledge them, and find two-factor on
   // afterwards.
-  await expect(page.locator(".name-input")).toBeVisible({ timeout: 20_000 });
+  await toEditor(page, 20_000);
   await openHeaderItem(page, "Security");
   await expect(page.locator(".mfa-enabled")).toContainText("Two-factor authentication is", {
     timeout: 15_000,

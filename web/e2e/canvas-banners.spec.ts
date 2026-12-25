@@ -71,7 +71,7 @@ test("the save conflict and the run rail stack, the problem first", async ({ pag
   await mockOnlineConnector(page);
   await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
   await page.goto("/");
-  await page.getByRole("button", { name: "Workflows", exact: true }).click();
+  await page.getByRole("link", { name: "Workflows", exact: true }).click();
   await page.locator(".ws-item").filter({ hasText: name }).locator(".ws-item-open").click();
   await expect(page.locator(".name-input")).toHaveValue(name);
   const changed = await page.request.put(`/api/workflows/${id}`, { data: { ...doc, name: "changed over the api" } });

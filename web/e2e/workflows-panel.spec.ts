@@ -15,7 +15,7 @@ async function createOverApi(page: Page, name: string) {
 }
 
 async function openWorkflowsPanel(page: Page) {
-  await page.getByRole("button", { name: "Workflows", exact: true }).click();
+  await page.getByRole("link", { name: "Workflows", exact: true }).click();
 }
 
 test.beforeEach(async ({ page }) => {

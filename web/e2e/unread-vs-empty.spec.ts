@@ -102,7 +102,7 @@ test("a team with no connectors still hears that it has none", async ({ page }) 
 });
 
 async function openShare(page: Page) {
-  await page.getByRole("button", { name: "Workflows", exact: true }).click();
+  await page.getByRole("link", { name: "Workflows", exact: true }).click();
   const row = page.locator(".ws-item").first();
   await expect(row).toBeVisible();
   await row.getByRole("button", { name: "Actions" }).click();
@@ -166,7 +166,7 @@ test("a workflow list that will not load never reads as an account with none", a
     await route.fulfill({ status: 500, json: { error: "boom" } });
   });
   await open(page);
-  await page.getByRole("button", { name: "Workflows", exact: true }).click();
+  await page.getByRole("link", { name: "Workflows", exact: true }).click();
   const modal = page.locator(".ws-panel");
   await expect(modal).toBeVisible();
   await expect(modal.getByTestId("workflows-unread")).toBeVisible();

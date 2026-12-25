@@ -68,7 +68,7 @@ async function openWorkflowModal(page: Page) {
   });
   await page.goto("/");
   await expect(page.locator(".name-input")).toBeVisible();
-  await page.getByRole("button", { name: "Workflows", exact: true }).click();
+  await page.getByRole("link", { name: "Workflows", exact: true }).click();
   await page
     .locator(".ws-item")
     .filter({ hasText: "nightly-load" })

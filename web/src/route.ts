@@ -16,7 +16,9 @@ export type Route =
   | { page: "resources" }
   // Opens that workflow in the editor, for a link from a run, an email or a check.
   | { page: "workflow"; workflowId: string }
-  | { page: "settings"; pane?: string };
+  | { page: "settings"; pane?: string }
+// The list of workflows, the app's home. history opens one workflow's edits on it.
+| { page: "workflows"; history?: string };
 
 // The Clusters page is a settings pane in the URL and its own panel on screen.
 export const CLUSTERS_PANE = "clusters";
@@ -43,6 +45,7 @@ export function parseRoute(pathname: string, search = ""): Route {
   if (head === "analysis" && arg === undefined) return { page: "analysis" };
   if (head === "triggers" && arg === undefined) return { page: "triggers", workflow: q.get("workflow") ?? undefined };
   if (head === "resources" && arg === undefined) return { page: "resources" };
+  if (head === "workflows" && arg === undefined) return { page: "workflows", history: q.get("history") ?? undefined };
   if (head === "workflows" && arg && extra === undefined) return { page: "workflow", workflowId: arg };
   if (head === "settings" && extra === undefined) return { page: "settings", pane: arg };
   return { page: "editor" };
@@ -78,6 +81,8 @@ export function routePath(r: Route): string {
       return "/analysis";
     case "resources":
       return "/resources";
+    case "workflows":
+      return r.history ? `/workflows?history=${encodeURIComponent(r.history)}` : "/workflows";
     case "workflow":
       return `/workflows/${encodeURIComponent(r.workflowId)}`;
     case "settings":

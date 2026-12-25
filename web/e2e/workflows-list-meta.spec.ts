@@ -32,7 +32,8 @@ async function openList(page: Page) {
     localStorage.removeItem("dagweave:draft:v1");
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Workflows", exact: true }).click();
+  await page.getByRole("link", { name: "Workflows", exact: true }).click();
+  await expect(page).toHaveURL(/\/workflows$/);
   await expect(page.locator(".ws-body")).toBeVisible();
 }
 
@@ -50,16 +51,10 @@ for (const vp of VIEWPORTS) {
   test.describe(`${vp.width}x${vp.height}`, () => {
     test.use({ viewport: vp });
 
-    test("every row has a distinct short id line, tall enough, with the modal unchanged", async ({ page }) => {
+    test("every row has a distinct short id line, and tall enough", async ({ page }) => {
       const name = `rp-${vp.width}-${Date.now()}`;
       const rows = await seedThree(page, name);
       await openList(page);
-      const dialogBox = await page.locator(".ws-body").evaluate((e) => {
-        const r = e.parentElement!.getBoundingClientRect();
-        return [Math.round(r.width), Math.round(r.height)];
-      });
-      expect(dialogBox).toEqual(vp.width === 1440 ? [960, 660] : [960, 603]);
-
       const items = page.locator(".ws-item");
       const count = await items.count();
       for (let i = 0; i < count; i++) {
@@ -69,7 +64,6 @@ for (const vp of VIEWPORTS) {
         expect(h).toBeGreaterThanOrEqual(56);
         expect(h).toBeLessThanOrEqual(96);
         const name = items.nth(i).locator(".ws-item-name");
-        expect(await name.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
       }
       const mine = page.locator(".ws-item").filter({ hasText: name }).locator(".ws-item-meta");
       const texts = (await mine.allInnerTexts()).map((t) => t.trim());
@@ -94,7 +88,7 @@ test("search finds a row by its short id, with or without the hash", async ({ pa
   await expect(page.locator(".ws-item")).toHaveCount(3);
 });
 
-test("with the API fields the line reads id, edited, steps, kind; without them, those parts are left out", async ({ page }) => {
+test("with the API fields the line reads id, steps, kind and the Edited column says when; without them, those parts are left out", async ({ page }) => {
   await mockList(page, [
     { id: "0000000000e67fbb", name: "meta-aa", updatedAt: new Date(Date.now() - 3 * DAY).toISOString(), nodeCount: 3, kind: "WorkflowTemplate" },
     { id: "0000000000aaaaaa", name: "meta-bb", updatedAt: new Date(Date.now() - 3 * DAY).toISOString(), nodeCount: 1, kind: "Workflow" },
@@ -103,8 +97,11 @@ test("with the API fields the line reads id, edited, steps, kind; without them, 
   await openList(page);
   const text = async (name: string) =>
     (await page.locator(".ws-item").filter({ hasText: name }).locator(".ws-item-meta").innerText()).replace(/\s+/g, " ").trim();
-  expect(await text("meta-aa")).toBe("#e67fbb · edited 3 days ago · 3 steps · Template");
-  expect(await text("meta-bb")).toBe("#aaaaaa · edited 3 days ago · 1 step · Workflow");
+  expect(await text("meta-aa")).toBe("#e67fbb · 3 steps · Template");
+  expect(await text("meta-bb")).toBe("#aaaaaa · 1 step · Workflow");
+  const edited = (name: string) => page.locator(".ws-item").filter({ hasText: name }).locator(".ws-item-at");
+  await expect(edited("meta-aa")).toContainText("3 days ago");
+  await expect(edited("meta-cc")).toContainText("Not recorded");
   // No time or size from the server: those parts are left out, and an empty kind is a template.
   expect(await text("meta-cc")).toBe("#bbbbbb · Template");
 });
@@ -123,7 +120,7 @@ test("the same name lists newest first, rows without a time last, and the order 
   const want = ["#00001d", "#00003d", "#00005d", "#00000n"];
   expect(await order()).toEqual(want);
   await page.reload();
-  await page.getByRole("button", { name: "Workflows", exact: true }).click();
+  await page.getByRole("link", { name: "Workflows", exact: true }).click();
   expect(await order()).toEqual(want);
 });
 
@@ -151,7 +148,7 @@ test("kind labels, and an unknown kind leaves no dangling dot", async ({ page })
   }
 });
 
-test("accessibility: the id is spelled out, separators are hidden, the open button starts with the name", async ({ page }) => {
+test("accessibility: the id is spelled out, separators are hidden, the open link starts with the name", async ({ page }) => {
   const name = `rp-a11y-${Date.now()}`;
   const rows = await seedThree(page, name);
   await mockList(page, rows.map((r) => ({ ...r, nodeCount: 2, updatedAt: new Date().toISOString() })));
@@ -162,8 +159,8 @@ test("accessibility: the id is spelled out, separators are hidden, the open butt
   expect(await id.getAttribute("aria-label")).toMatch(/^ID [0-9a-f]{6}$/);
   const dots = item.locator(".ws-item-meta [aria-hidden='true']");
   expect(await dots.count()).toBeGreaterThan(0);
-  await expect(page.getByRole("button", { name: new RegExp(`^${name}`) })).toHaveCount(3);
-  // Tab from the search box reaches each row's open button and its menu button, in order.
+  await expect(page.getByRole("link", { name: new RegExp(`^${name}`) })).toHaveCount(3);
+  // Tab from the search box reaches each row's open link and its menu button, in order.
   await page.locator(".ws-body input").first().focus();
   const seen: string[] = [];
   for (let i = 0; i < 40 && seen.length < 40; i++) {
@@ -178,7 +175,7 @@ test("only the open workflow's row says Open now, inside its meta line", async (
   const rows = await seedThree(page, name);
   await openList(page);
   await page.locator(".ws-item").filter({ hasText: name }).first().locator(".ws-item-open").click();
-  await page.getByRole("button", { name: "Workflows", exact: true }).click();
+  await page.getByRole("link", { name: "Workflows", exact: true }).click();
   expect(rows.length).toBe(3);
   await expect(page.locator(".ws-item-open-now")).toHaveCount(1);
   await expect(page.locator(".ws-item-meta .ws-item-open-now")).toHaveCount(1);

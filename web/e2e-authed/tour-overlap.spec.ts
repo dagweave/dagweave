@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { createTeam, freshEmail, openTeamPane, signIn, signUp } from "./authed";
+import { createTeam, freshEmail, openTeamPane, signIn, signUp, toEditor } from "./authed";
 
 // A first-time user sees the tour and can still reach Settings, so both modals
 // end up open at once. The tour renders above everything, so the foot of whatever
@@ -19,6 +19,8 @@ test("the tour steps aside so the modal underneath still works", async ({
   await createTeam(context.request, "Tour Co");
 
   await page.goto("/");
+  // A first visit lands on the workflows list. The tour waits there and opens with the editor.
+  await toEditor(page);
   await expect(page.locator(".modal.onboarding")).toBeVisible();
 
   const pane = await openTeamPane(page, "People");

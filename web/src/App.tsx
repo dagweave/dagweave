@@ -171,7 +171,7 @@ import { useNarrow } from "./useNarrow";
 import { CodeModal } from "./CodeModal";
 import { ImportModal } from "./ImportModal";
 import { LibraryModal } from "./LibraryModal";
-import { WorkflowsModal } from "./WorkflowsModal";
+import { WorkflowsPage } from "./WorkflowsPage";
 import { WorkspaceModal } from "./WorkspaceModal";
 import { NodeConfigDialog } from "./NodeConfigDialog";
 import { OnboardingModal } from "./OnboardingModal";
@@ -420,7 +420,6 @@ export function FlowEditor({
   // "cluster" opens Import on its From cluster tab.
   const [showImport, setShowImport] = useState<boolean | "cluster" | { repo: string }>(false);
   const [showLibrary, setShowLibrary] = useState(false);
-  const [showWorkflows, setShowWorkflows] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [tourStep, setTourStep] = useState(0);
@@ -475,11 +474,25 @@ export function FlowEditor({
     return () => window.removeEventListener("popstate", onPop);
   }, [showRoute]);
   const { route, under } = nav;
+  // Signed in at "/" with no draft in progress, the home is the workflows list, not a blank canvas.
+  // A path of its own (a run link, a workflow) is kept: signing in comes back to it.
+  useEffect(() => {
+    if (auth.mode !== "authed" || window.location.pathname !== "/" || window.location.search) return;
+    try {
+      if ((JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null") as IR | null)?.nodes?.length) return;
+    } catch {
+      /* corrupt draft: treat as none */
+    }
+    navigate({ page: "workflows" }, true);
+    // Once, on the first load: New workflow and Close workflow come back to "/" on purpose.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // The editor stays mounted under every page, so the canvas and its draft survive.
   const view = under.page === "runs" ? "runs" : "editor";
   // Clusters has a settings path so an email or a hint can link to it, and is still its own panel.
   const showClustersPage = under.page === "settings" && under.pane === CLUSTERS_PANE;
   const showTeams = under.page === "settings" && !showClustersPage;
+  const showWorkflows = under.page === "workflows";
   const showTriggers = under.page === "triggers";
   const showAnalysis = under.page === "analysis";
   const showResources = under.page === "resources";
@@ -2543,6 +2556,25 @@ export function FlowEditor({
   );
 
   // The Runs tab: a page of its own, a peer of the editor and not an overlay with a way back.
+  // Each page names itself in the tab. A run sets its own title (RunViewer).
+  useEffect(() => {
+    if (route.page === "run") return;
+    const names: Partial<Record<Route["page"], string>> = {
+      workflows: "Workflows",
+      runs: "Runs",
+      triggers: "Triggers",
+      analysis: "Analysis",
+      resources: "Resources",
+      settings: "Settings",
+    };
+    let title = names[route.page];
+    if (route.page === "workflows" && route.history !== undefined) {
+      const wf = workflows.find((w) => w.id === route.history);
+      title = "History of " + (wf?.name || route.history);
+    }
+    document.title = title ? title + " · Dagweave" : "Dagweave";
+  }, [route, workflows]);
+
   const openRuns = useCallback(() => navigate({ page: "runs" }), [navigate]);
 
   // Keep a light poll of the same aggregate the Runs screen draws, so the button
@@ -3305,9 +3337,15 @@ export function FlowEditor({
         Skip to content
       </a>
       <TopBar
-        page={under.page === "runs" || under.page === "triggers" ? under.page : null}
+        page={
+          route.page === "run"
+            ? "runs"
+            : under.page === "runs" || under.page === "triggers" || under.page === "workflows"
+              ? under.page
+              : null
+        }
         onNew={onNew}
-        onWorkflowsClick={() => setShowWorkflows(true)}
+        onWorkflowsClick={() => navigate({ page: "workflows" })}
         onImportClick={() => setShowImport(true)}
         onTemplatesClick={() => setShowTemplates(true)}
         onLibraryClick={() => setShowLibrary(true)}
@@ -3338,7 +3376,7 @@ export function FlowEditor({
         onLogout={auth.logout}
       />
       {/* The workflow's own controls sit under the global header, and only on the editor. */}
-      {view === "editor" && under.page !== "triggers" && (
+      {view === "editor" && under.page !== "triggers" && !showWorkflows && (
       <EditorBar
         tourRing={showOnboarding && tourStep === 3}
         name={name}
@@ -3365,6 +3403,7 @@ export function FlowEditor({
         runInvalidReason={validityError}
         onWorkflowSettingsClick={openWorkflowSettings}
         onWorkflowRunsClick={() => navigate({ page: "runs", workflow: workflowId })}
+        onWorkflowHistoryClick={() => navigate({ page: "workflows", history: workflowId })}
         hasSavedWorkflow={!!workflowId}
         status={status}
         statusTitle={statusTitle}
@@ -3405,7 +3444,42 @@ export function FlowEditor({
       )}
 
       <div className="body">
-        {showAnalysis ? (
+        {showWorkflows ? (
+          <ErrorBoundary
+            fallback={
+              <PanelFallback
+                title="Workflows"
+                what="The workflows page"
+                onClose={() => navigate({ page: "editor" })}
+              />
+            }
+          >
+            <WorkflowsPage
+              workflows={workflows}
+              unread={workflowsUnread}
+              currentId={workflowId}
+              history={under.page === "workflows" ? under.history : undefined}
+              onHistory={(history) => navigate({ page: "workflows", history })}
+              onFailedRuns={() => navigate({ page: "runs", phase: "failed", range: "24h" })}
+              onRun={openRun}
+              // Opening a workflow means the canvas, whichever page it was picked from.
+              onNew={() => {
+                navigate({ page: "editor" });
+                onNew();
+              }}
+              onLoad={(id) => {
+                navigate({ page: "editor" });
+                return onLoad(id);
+              }}
+              onRename={onRenameWorkflow}
+              onDuplicate={onDuplicateWorkflow}
+              onDelete={onDeleteWorkflow}
+              onMove={onMoveWorkflow}
+              onSetLabels={onSetWorkflowLabels}
+              onExecutions={(id, name) => setExecutionsFor({ id, name })}
+            />
+          </ErrorBoundary>
+        ) : showAnalysis ? (
           <ErrorBoundary
             fallback={
               <PanelFallback
@@ -3719,7 +3793,7 @@ export function FlowEditor({
                     <button
                       onClick={() => {
                         setWorkflowMissing(false);
-                        setShowWorkflows(true);
+                        navigate({ page: "workflows" });
                       }}
                     >
                       Open workflows
@@ -4176,43 +4250,6 @@ export function FlowEditor({
           }}
           hasNodes={hasCanvasContent}
           hasMarketplace={marketplaceHasListings}
-        />
-        </ErrorBoundary>
-      )}
-
-      {showWorkflows && (
-        <ErrorBoundary
-          fallback={
-            <PanelFallback
-              title="Workflows"
-              what="The workflows panel"
-              onClose={() => setShowWorkflows(false)}
-            />
-          }
-        >
-        <WorkflowsModal
-          workflows={workflows}
-          unread={workflowsUnread}
-          currentId={workflowId}
-          onClose={() => setShowWorkflows(false)}
-          // Opening a workflow means the canvas, whichever page it was picked from.
-          onNew={() => {
-            navigate({ page: "editor" });
-            onNew();
-          }}
-          onLoad={(id) => {
-            navigate({ page: "editor" });
-            return onLoad(id);
-          }}
-          onRename={onRenameWorkflow}
-          onDuplicate={onDuplicateWorkflow}
-          onDelete={onDeleteWorkflow}
-          onMove={onMoveWorkflow}
-          onSetLabels={onSetWorkflowLabels}
-          onExecutions={(id, name) => {
-            setShowWorkflows(false);
-            setExecutionsFor({ id, name });
-          }}
         />
         </ErrorBoundary>
       )}

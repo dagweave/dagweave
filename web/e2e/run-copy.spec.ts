@@ -149,7 +149,7 @@ async function openWorkflowNamed(page: Page, name: string) {
     localStorage.removeItem("dagweave:draft:v1");
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Workflows", exact: true }).click();
+  await page.getByRole("link", { name: "Workflows", exact: true }).click();
   await page.locator(".ws-item").filter({ hasText: name }).locator(".ws-item-open").click();
   await expect(page.locator(".name-input")).toHaveValue(name);
 }

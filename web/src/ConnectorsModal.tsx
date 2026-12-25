@@ -124,7 +124,7 @@ function NoClusterRecipe() {
 // Manage connectors: list with status badges, add one (which returns a one-time
 // enrollment token + helm command), and delete. Mutations run through the parent
 // (which refreshes the list); this component drives the actions and surfaces
-// busy/error state. Modeled on WorkflowsModal.
+// busy/error state. Modeled on WorkflowsPage.
 export function ConnectorsModal({
   connectors,
   unread,

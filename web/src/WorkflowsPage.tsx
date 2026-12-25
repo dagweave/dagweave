@@ -1,6 +1,9 @@
 "use client";
 
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { api } from "./api";
+import { routePath } from "./route";
+import type { AuditEvent, RunSummary } from "./types";
 import {
   ConfirmDialog,
   PromptDialog,
@@ -8,7 +11,6 @@ import {
   type PromptRequest,
 } from "./ConfirmDialog";
 import { ShareModal } from "./ShareModal";
-import { useDialog } from "./useDialog";
 import type { WorkflowSummary } from "./types";
 import { unreadNotice } from "./unreadNotice";
 
@@ -17,7 +19,13 @@ type Props = {
   // True when the list never arrived, which is not the user having none.
   unread?: boolean;
   currentId: string;
-  onClose: () => void;
+  // The workflow whose edit history is up, or none for the list.
+  history?: string;
+  onHistory: (id: string | undefined) => void;
+  // Opens the runs that failed in the last day.
+  onFailedRuns: () => void;
+  // Opens one failed run.
+  onRun: (id: string) => void;
   onNew: () => void;
   onLoad: (id: string) => void;
   onRename: (id: string, name: string) => Promise<void>;
@@ -53,11 +61,191 @@ function editedAgo(iso: string): string | null {
   const t = Date.parse(iso);
   if (Number.isNaN(t)) return null;
   const min = Math.floor((Date.now() - t) / 60_000);
-  const n = (v: number, unit: string) => `edited ${v} ${unit}${v === 1 ? "" : "s"} ago`;
-  if (min < 1) return "edited just now";
+  const n = (v: number, unit: string) => `${v} ${unit}${v === 1 ? "" : "s"} ago`;
+  if (min < 1) return "just now";
   if (min < 60) return n(min, "minute");
   if (min < 24 * 60) return n(Math.floor(min / 60), "hour");
   return n(Math.floor(min / (24 * 60)), "day");
+}
+
+// What counts as somebody editing a workflow, in the audit trail's words. A run or a read is not an edit.
+const EDIT_ACTIONS = new Set(["workflow.create", "workflow.update", "workflow.labels", "workflow.upgrade"]);
+const EDIT_WORDS: Record<string, string> = {
+  "workflow.create": "Created",
+  "workflow.update": "Edited",
+  "workflow.labels": "Changed labels",
+  "workflow.upgrade": "Upgraded",
+};
+const isEdit = (e: AuditEvent) => EDIT_ACTIONS.has(e.action) && e.outcome === "success";
+const actorOf = (e: AuditEvent) => e.actorEmail || e.actorTokenName || "System";
+// Saves by one person this close together are one sitting, and the autosave writes every few seconds.
+const SITTING_MS = 10 * 60_000;
+
+// The trail is newest first. One line per sitting: a run of the same action by the same actor with no
+// gap above SITTING_MS between its saves.
+function sittings(events: AuditEvent[]): { id: string; at: string; who: string; what: string; saves: number }[] {
+  const out: { id: string; at: string; who: string; what: string; saves: number; first: number }[] = [];
+  for (const e of events.filter(isEdit)) {
+    const t = Date.parse(e.occurredAt);
+    const last = out[out.length - 1];
+    if (last && last.who === actorOf(e) && last.what === EDIT_WORDS[e.action] && last.first - t <= SITTING_MS) {
+      last.saves++;
+      last.first = t;
+      continue;
+    }
+    out.push({ id: e.id, at: e.occurredAt, who: actorOf(e), what: EDIT_WORDS[e.action], saves: 1, first: t });
+  }
+  return out;
+}
+
+const fullTime = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
+
+// Who last edited each workflow, from the team's audit trail. "off" when the trail is not on or not readable here.
+function useEditors(workflows: WorkflowSummary[]): Map<string, string> | "off" | null {
+  const [editors, setEditors] = useState<Map<string, string> | "off" | null>(null);
+  useEffect(() => {
+    let live = true;
+    api
+      .getAudit({ objectType: "workflow", reads: "hide", limit: 500 })
+      .then((events) => {
+        if (!live) return;
+        const m = new Map<string, string>();
+        for (const e of events) if (e.objectId && isEdit(e) && !m.has(e.objectId)) m.set(e.objectId, actorOf(e));
+        setEditors(m);
+      })
+      .catch(() => live && setEditors("off"));
+    return () => {
+      live = false;
+    };
+  }, [workflows]);
+  return editors;
+}
+
+// The runs that failed in the last day, with the step and message each died on. Nothing when none did.
+// A click the app answers itself; a modified one is left to the browser (new tab, new window).
+function plainClick(e: ReactMouseEvent) {
+  return !(e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey);
+}
+
+function FailedLately({ onOpen, onRun }: { onOpen: () => void; onRun: (id: string) => void }) {
+  const [runs, setRuns] = useState<RunSummary[]>([]);
+  useEffect(() => {
+    let live = true;
+    const since = new Date(Date.now() - 24 * 3_600_000).toISOString();
+    api
+      .listRuns({ phase: "failed", since, limit: FAILED_LIMIT })
+      .then((r) => live && setRuns(r))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (runs.length === 0) return null;
+  return (
+    <section className="ws-failed" aria-label="Failed in the last 24h">
+      <div className="ws-failed-head">
+        <strong>Failed in the last 24h</strong>
+        <span className="ws-failed-count">{runs.length >= FAILED_LIMIT ? `${FAILED_LIMIT}+` : runs.length} {runs.length === 1 ? "run" : "runs"}</span>
+        <a
+          href={routePath({ page: "runs", phase: "failed", range: "24h" })}
+          onClick={(e) => {
+            if (!plainClick(e)) return;
+            e.preventDefault();
+            onOpen();
+          }}
+        >
+          See failed runs
+        </a>
+      </div>
+      <ul className="ws-failed-list">
+        {runs.slice(0, 3).map((r) => (
+          <li key={r.id} title={[r.rootCauseNode, r.rootCauseMessage].filter(Boolean).join(": ")}>
+            <a
+              className="ws-failed-run"
+              href={routePath({ page: "run", runId: r.id })}
+              onClick={(e) => {
+                if (!plainClick(e)) return;
+                e.preventDefault();
+                onRun(r.id);
+              }}
+            >
+              <span className="ws-failed-wf">{r.workflowName || r.workflowId}</span>
+              {(r.rootCauseNode || r.rootCauseMessage) && (
+                <span className="ws-failed-cause">
+                  {r.rootCauseNode && <strong>{r.rootCauseNode}: </strong>}
+                  {r.rootCauseMessage}
+                </span>
+              )}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+const FAILED_LIMIT = 50;
+
+// One workflow's edits, newest first: who, and when to the second. It is the audit trail narrowed to the workflow.
+function History({ id, name, onBack }: { id: string; name: string; onBack: () => void }) {
+  const [events, setEvents] = useState<AuditEvent[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setEvents(null);
+    setFailed(false);
+    api
+      .getAudit({ objectType: "workflow", objectId: id, reads: "hide", limit: 500 })
+      .then((e) => live && setEvents(e))
+      .catch(() => live && setFailed(true));
+    return () => {
+      live = false;
+    };
+  }, [id, attempt]);
+  const lines = useMemo(() => sittings(events ?? []), [events]);
+  return (
+    <div className="ws-history">
+      <header className="ws-head">
+        <h1 id="ws-title">History of {name || id}</h1>
+        <div className="ws-head-actions">
+          <button onClick={onBack}>Back to workflows</button>
+        </div>
+      </header>
+      {failed ? (
+        <div className="ws-empty">
+          <p className="modal-error" data-testid="history-unread">
+            We couldn&apos;t read this workflow&apos;s history. The audit log may be off on this server, or you may not be allowed to read it.
+          </p>
+          <button onClick={() => setAttempt((n) => n + 1)}>Try again</button>
+        </div>
+      ) : events === null ? (
+        <p className="ws-empty-hint">Loading the history…</p>
+      ) : lines.length === 0 ? (
+        <div className="ws-empty">
+          <p className="ws-empty-title">No edits recorded for this workflow</p>
+        </div>
+      ) : (
+        <table className="ws-history-table">
+          <thead>
+            <tr>
+              <th scope="col">When</th>
+              <th scope="col">Who</th>
+              <th scope="col">What</th>
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((l) => (
+              <tr key={l.id}>
+                <td className="ws-history-when">{fullTime(l.at)}</td>
+                <td>{l.who}</td>
+                <td>{l.saves > 1 ? `${l.what} (${l.saves} saves)` : l.what}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
 }
 
 // What tells same-named workflows apart: a short id, when it was last edited, how big it is
@@ -73,9 +261,6 @@ function baseMeta(w: WorkflowSummary): { key: string; node: ReactNode }[] {
       </span>
     ),
   });
-  const edited = w.updatedAt ? editedAgo(w.updatedAt) : null;
-  if (edited)
-    parts.push({ key: "edited", node: <span title={new Date(w.updatedAt!).toLocaleString()}>{edited}</span> });
   if (w.nodeCount !== undefined)
     parts.push({ key: "size", node: <span>{w.nodeCount === 1 ? "1 step" : `${w.nodeCount} steps`}</span> });
   const kind = kindLabel(w.kind);
@@ -103,9 +288,11 @@ function countBy(
   return counts;
 }
 
-type Sort = "name-asc" | "name-desc";
+type Sort = "recent" | "name-asc" | "name-desc";
+// Rows drawn at once. A longer list grows by this much on each Show more.
+const PAGE_ROWS = 100;
 
-// The workspace browser for a user's saved workflows: a wide two-pane panel with
+// The Workflows page, the home of the app: a user's saved workflows, a two-pane page with
 // a left rail (All workflows / Folders / Namespaces / Labels as filterable nav)
 // and a main list of workflows. Each row shows the name plus its folder,
 // namespace and label chips; the row body opens the workflow and a per-row
@@ -115,8 +302,6 @@ type Sort = "name-asc" | "name-desc";
 // Mutations run through the parent (which refreshes the list), so this component
 // just drives the actions and surfaces busy/error state.
 //
-// Follow-up: WorkflowSummary carries no last-modified timestamp, so sort is by
-// name only. Add a "recently updated" sort once the API returns one.
 // Said instead of the first-run empty state, which would tell the user they have
 // built nothing on the strength of a request that never came back.
 const UNREAD_NOTICE = unreadNotice(
@@ -125,11 +310,14 @@ const UNREAD_NOTICE = unreadNotice(
   "Reload to try again.",
 );
 
-export function WorkflowsModal({
+export function WorkflowsPage({
   workflows,
   unread,
   currentId,
-  onClose,
+  history,
+  onHistory,
+  onFailedRuns,
+  onRun,
   onNew,
   onLoad,
   onRename,
@@ -139,7 +327,21 @@ export function WorkflowsModal({
   onSetLabels,
   onExecutions,
 }: Props) {
-  const dialog = useDialog(onClose);
+  const editors = useEditors(workflows);
+  const [shown, setShown] = useState(PAGE_ROWS);
+  // On a phone the facets fold behind a Filters button.
+  const [railOpen, setRailOpen] = useState(false);
+  // Back from History lands on the row it was opened from.
+  const cameFrom = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (history !== undefined) {
+      cameFrom.current = history;
+      return;
+    }
+    const id = cameFrom.current;
+    cameFrom.current = undefined;
+    if (id) document.querySelector<HTMLElement>(`[data-actions-for="${CSS.escape(id)}"]`)?.focus();
+  }, [history]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
@@ -156,7 +358,7 @@ export function WorkflowsModal({
   const [folder, setFolder] = useState<string | null>(null);
   const [namespace, setNamespace] = useState("");
   const [activeLabels, setActiveLabels] = useState<string[]>([]);
-  const [sort, setSort] = useState<Sort>("name-asc");
+  const [sort, setSort] = useState<Sort>("recent");
 
   const folders = useMemo(() => distinct(workflows.map((w) => w.folder)), [workflows]);
   const namespaces = useMemo(() => distinct(workflows.map((w) => w.namespace)), [workflows]);
@@ -181,16 +383,24 @@ export function WorkflowsModal({
       if (namespace && w.namespace !== namespace) return false;
       if (activeLabels.length && !activeLabels.every((l) => (w.labels ?? []).includes(l)))
         return false;
-      if (q && !(w.name || w.id).toLowerCase().includes(q) && !w.id.toLowerCase().includes(q.replace(/^#/, "")))
+      if (
+        q &&
+        !(w.name || w.id).toLowerCase().includes(q) &&
+        !w.id.toLowerCase().includes(q.replace(/^#/, "")) &&
+        !(w.folder ?? "").toLowerCase().includes(q) &&
+        !(w.labels ?? []).some((l) => l.toLowerCase().includes(q))
+      )
         return false;
       return true;
     });
     const dir = sort === "name-desc" ? -1 : 1;
-    // Same name: newest edit first, those with no edit time last, then by id so the order never wobbles.
+    // Newest edit first, those with no edit time last. Same name: newest edit first. Then by id so the order never wobbles.
     const at = (w: WorkflowSummary) => (w.updatedAt ? Date.parse(w.updatedAt) || 0 : 0);
-    return rows.sort(
-      (a, b) =>
-        dir * (a.name || a.id).localeCompare(b.name || b.id) || at(b) - at(a) || a.id.localeCompare(b.id),
+    const byName = (a: WorkflowSummary, b: WorkflowSummary) => (a.name || a.id).localeCompare(b.name || b.id);
+    return rows.sort((a, b) =>
+      sort === "recent"
+        ? at(b) - at(a) || byName(a, b) || a.id.localeCompare(b.id)
+        : dir * byName(a, b) || at(b) - at(a) || a.id.localeCompare(b.id),
     );
   }, [workflows, search, folder, namespace, activeLabels, sort]);
 
@@ -199,6 +409,9 @@ export function WorkflowsModal({
       prev.includes(label) ? prev.filter((l) => l !== label) : [...prev, label],
     );
   }
+
+  // A new filter or search starts the list from its top again.
+  useEffect(() => setShown(PAGE_ROWS), [search, folder, namespace, activeLabels, sort]);
 
   function clearFilters() {
     setSearch("");
@@ -225,11 +438,9 @@ export function WorkflowsModal({
 
   function open(id: string) {
     onLoad(id);
-    onClose();
   }
 
   function newWorkflow() {
-    onClose();
     onNew();
   }
 
@@ -253,24 +464,26 @@ export function WorkflowsModal({
 
   return (
     <>
-    <div className="ws-overlay" {...dialog.backdrop}>
-      <div
-        className="ws-panel"
-        ref={dialog.panel}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="ws-title"
-      >
+    <div className="ws-page">
+      <div className="ws-panel">
+      {history !== undefined ? (
+        <History
+          id={history}
+          name={workflows.find((w) => w.id === history)?.name ?? ""}
+          onBack={() => onHistory(undefined)}
+        />
+      ) : (
+        <>
         <header className="ws-head">
-          <h2 id="ws-title">Workflows</h2>
+          <h1 id="ws-title">Workflows</h1>
           <div className="ws-head-actions">
             <button className="primary" onClick={newWorkflow}>
               New workflow
             </button>
-            <button onClick={onClose}>Close</button>
           </div>
         </header>
+
+        <FailedLately onOpen={onFailedRuns} onRun={onRun} />
 
         {workflows.length === 0 && unread ? (
           <div className="ws-empty">
@@ -290,7 +503,7 @@ export function WorkflowsModal({
           </div>
         ) : (
           <div className="ws-body">
-            <aside className="ws-rail">
+            <aside className={railOpen ? "ws-rail open" : "ws-rail"} id="ws-rail">
               <nav className="ws-nav-group">
                 {railItem("all", "All workflows", workflows.length, folder === null, () =>
                   setFolder(null),
@@ -353,16 +566,26 @@ export function WorkflowsModal({
 
             <main className="ws-main">
               <div className="ws-toolbar">
+                <button
+                  className="ws-filters-btn"
+                  aria-expanded={railOpen}
+                  aria-controls="ws-rail"
+                  onClick={() => setRailOpen((o) => !o)}
+                >
+                  Filters
+                </button>
                 <input
                   className="workflow-search ws-search"
                   type="search"
-                  placeholder="Search workflows by name…"
+                  placeholder="Search by name, label or folder"
+                  aria-label="Search workflows"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
                 <label className="ws-sort">
                   <span>Sort</span>
                   <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+                    <option value="recent">Recently edited</option>
                     <option value="name-asc">Name A to Z</option>
                     <option value="name-desc">Name Z to A</option>
                   </select>
@@ -380,11 +603,17 @@ export function WorkflowsModal({
                   <button onClick={clearFilters}>Clear filters</button>
                 </div>
               ) : (
+                <>
+                <div className="ws-cols" aria-hidden="true">
+                  <span className="ws-col-name">Name</span>
+                  <span className="ws-col-by">Edited by</span>
+                  <span className="ws-col-at">Edited</span>
+                </div>
                 <ul className="ws-list">
-                  {filtered.map((w, i) => {
+                  {filtered.slice(0, shown).map((w, i, rows) => {
                     // Anchor the actions menu upward for the last rows so a long
                     // menu is not clipped by the scrolling list's bottom edge.
-                    const menuUp = filtered.length > 4 && i >= filtered.length - 3;
+                    const menuUp = rows.length > 4 && i >= rows.length - 3;
                     return (
                     <li
                       key={w.id}
@@ -417,10 +646,15 @@ export function WorkflowsModal({
                         </form>
                       ) : (
                         <>
-                          <button
+                          <a
                             className="ws-item-open"
-                            onClick={() => open(w.id)}
-                            disabled={busy !== null}
+                            href={routePath({ page: "workflow", workflowId: w.id })}
+                            aria-disabled={busy !== null ? true : undefined}
+                            onClick={(e) => {
+                              if (!plainClick(e)) return;
+                              e.preventDefault();
+                              if (busy === null) open(w.id);
+                            }}
                             title="Open this workflow"
                           >
                             <span className="ws-item-name">{w.name || w.id}</span>
@@ -458,7 +692,7 @@ export function WorkflowsModal({
                                 <span className="ws-item-open-now">Open now</span>
                               )}
                             </span>
-                          </button>
+                          </a>
 
                           {(w.labels ?? []).length > 0 && (
                             <div className="ws-item-labels">
@@ -497,10 +731,23 @@ export function WorkflowsModal({
                             </div>
                           )}
 
+                          <span className="ws-cell ws-item-by" title={editors instanceof Map ? editors.get(w.id) : undefined}>
+                            <span className="sr-only">Edited by </span>
+                            {editors === null ? "" : (editors instanceof Map && editors.get(w.id)) || "Not recorded"}
+                          </span>
+                          <span
+                            className="ws-cell ws-item-at"
+                            title={w.updatedAt ? fullTime(w.updatedAt) : undefined}
+                          >
+                            <span className="sr-only">Edited </span>
+                            {(w.updatedAt && editedAgo(w.updatedAt)) || "Not recorded"}
+                          </span>
+
                           <div className="ws-item-actions">
                             <button
                               className="ws-kebab"
-                              aria-label="Actions"
+                              aria-label={`Actions for ${w.name || w.id}`}
+                              data-actions-for={w.id}
                               aria-haspopup="menu"
                               aria-expanded={menuFor === w.id}
                               disabled={busy !== null}
@@ -558,6 +805,15 @@ export function WorkflowsModal({
                                     }
                                   >
                                     Duplicate
+                                  </button>
+                                  <button
+                                    role="menuitem"
+                                    onClick={() => {
+                                      setMenuFor(null);
+                                      onHistory(w.id);
+                                    }}
+                                  >
+                                    History
                                   </button>
                                   <button
                                     role="menuitem"
@@ -644,12 +900,20 @@ export function WorkflowsModal({
                     );
                   })}
                 </ul>
+                {filtered.length > shown && (
+                  <button className="ws-more" onClick={() => setShown((n) => n + PAGE_ROWS)}>
+                    Show more ({filtered.length - shown} left)
+                  </button>
+                )}
+                </>
               )}
             </main>
           </div>
         )}
 
         {error && <p className="modal-error ws-error">{error}</p>}
+        </>
+      )}
       </div>
     </div>
 

@@ -161,7 +161,16 @@ export async function openEditor(page: Page): Promise<void> {
     localStorage.removeItem("dagweave:draft:v1");
   });
   await page.goto("/");
-  await expect(page.locator(".name-input")).toBeVisible();
+  await toEditor(page);
+}
+
+// Signed in with no draft, "/" lands on the workflows list: start a blank workflow from it.
+export async function toEditor(page: Page, timeout?: number): Promise<void> {
+  await expect(page.locator(".name-input").or(page.locator(".ws-panel"))).toBeVisible({ timeout });
+  if (await page.locator(".ws-panel").isVisible()) {
+    await page.locator(".ws-head").getByRole("button", { name: "New workflow" }).click();
+  }
+  await expect(page.locator(".name-input")).toBeVisible({ timeout });
 }
 
 // Team settings lists these only once the team has a cluster, and nothing here enrols one.

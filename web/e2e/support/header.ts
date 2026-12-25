@@ -8,7 +8,7 @@ const ACTIONS_MENU = new Set(["Workflow settings", "Runs for this workflow", "Pu
 
 export async function openHeaderItem(page: Page, label: string, opts?: { timeout?: number }): Promise<void> {
   if (label === "Workflows") {
-    await page.getByRole("button", { name: "Workflows", exact: true }).click(opts);
+    await page.getByRole("link", { name: "Workflows", exact: true }).click(opts);
     return;
   }
   if (label === "Triggers") {
@@ -20,6 +20,8 @@ export async function openHeaderItem(page: Page, label: string, opts?: { timeout
     : ACTIONS_MENU.has(label)
       ? ["Workflow actions", label]
       : ["Account menu", label === "How Dagweave works" ? "Help and tour" : label];
-  await page.getByRole("button", { name: button }).click(opts);
+  // The Workflows page has its own New workflow button, so that one is the header's only.
+  const scope = button === "New workflow" ? page.locator(".topbar") : page;
+  await scope.getByRole("button", { name: button }).click(opts);
   await page.locator(".tb-dropdown").getByRole("menuitem", { name: item, exact: true }).click(opts);
 }

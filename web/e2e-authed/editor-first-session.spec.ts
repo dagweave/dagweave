@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { addMember, apiFetch, createTeam, freshEmail, signIn, signOut, signUp, switchTeam } from "./authed";
+import { addMember, apiFetch, createTeam, freshEmail, signIn, signOut, signUp, switchTeam, toEditor } from "./authed";
 import { openHeaderItem } from "../e2e/support/header";
 
 // The colleague's first session. no-unexpected-4xx.spec.ts does this for the
@@ -67,7 +67,7 @@ test("an invited editor's first session asks for nothing the server refuses", as
   await page.goto("/");
   await page.evaluate(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
   await page.goto("/");
-  await expect(page.locator(".name-input")).toBeVisible({ timeout: 30_000 });
+  await toEditor(page, 30_000);
 
   // A saved workflow, because an editor is meant to be able to build. If this is
   // refused the role is not an editor in practice, whatever the roster says.
