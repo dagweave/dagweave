@@ -950,3 +950,34 @@ Reviewer: the same independent reviewer. Build: jj workspace from head a22267fd,
 ### Not covered
 
 The Go default notification for new teams (Go tests only). The step "when" field minimum (no such input found on the step I opened). Guards on panes my stubs could not render (see must-fix 2). Plain-error text in dialogs other than Share. Keyboard order inside the new dialogs.
+
+## Re-check of PR 46
+
+Reviewer: the same independent reviewer. Build: PR 46 at 1f4929e0 (rebased on main 6477b15d), Next dev server against the real Go API (in memory, no auth) for the workflows, with the connector and trigger calls stubbed in the browser so a webhook can be created and its one-time key shown. Headless Chromium at 1280x720 and 390x844, light and dark. Each guard path was tried by hand, in a fresh page, not through e2e. The "1 Issue" dev pill is not a finding. Shots: `docs/design/redesign-2026-12/review-shots/pr46/recheck-*.png`.
+
+**Verdict: pass.** Both must-fixes and all five should-fixes are fixed. Two minor should-fixes are new.
+
+### Previous items
+
+| # | Item | Result |
+|---|---|---|
+| Must 1 | Focus returns when the panel closes | Fixed. Edit then Close, Cancel or Esc: focus is on that row's Edit button. New trigger then Close or Esc: focus is on New trigger. Create trigger: focus is on New trigger. Opening still puts focus on the panel heading. |
+| Must 2 | Uncopied one-time secret guarded on every way out | Fixed. With a signed webhook created and the key uncopied, "You haven't copied the signing key" (Cancel, Close anyway) appears on: another row's Edit, New trigger, a header link (Runs, Workflows), Dismiss and browser Back. Cancel keeps the page and the key. Close anyway goes on to where the user was heading (Back lands on /runs). A reload raises the browser's beforeunload prompt. After Copy signing key, leaving asks nothing. `docs/design/redesign-2026-12/review-shots/pr46/recheck-guard-switch-row-1280.png` |
+| Should 1 | Esc closes the panel | Fixed. New and Edit panels, URL goes back to /triggers. |
+| Should 2 | Unknown `?trigger=` | Fixed. Panel titled "Trigger not found" with "This trigger doesn't exist, or you can't see it." at 1280 and 390; Esc clears it. `docs/design/redesign-2026-12/review-shots/pr46/recheck-not-found-1280-light.png` |
+| Should 3 | Workflow filter at 390 | Fixed. No horizontal overflow, select ends at x=382 of 390, light and dark. `docs/design/redesign-2026-12/review-shots/pr46/recheck-list-390-light.png` |
+| Should 4 | Opening the panel pushes history | Fixed. First open adds one entry; Back closes the panel and a second Back leaves for the previous page. Switching rows replaces, so one Back still closes the panel. |
+| Should 5 | Secret block above the table | Unchanged and still minor; at 390 the table starts below the fold while the key is shown. `docs/design/redesign-2026-12/review-shots/pr46/recheck-secret-390-dark.png` |
+
+### Regressions
+
+None found. At 1280 and 390, light and dark: no page overflow in either direction, no off-screen elements, header 44px (56px at 390), the panel is 352px at x=912 at 1280 and full width at 390. `docs/design/redesign-2026-12/review-shots/pr46/recheck-list-1280-light.png`, `docs/design/redesign-2026-12/review-shots/pr46/recheck-panel-1280-dark.png`
+
+### New, minor, not blocking
+
+1. "Close anyway" on a row switch or New trigger opens the next panel but leaves the key block on the page, so the next switch asks again. The key is not lost, but "Close anyway" reads as if it dismisses it. Either clear it on Close anyway, or word the button "Leave".
+2. Changing the Workflow filter with an uncopied key does not ask. Nothing is lost (the key block stays), so this only matters if item 1 is fixed by clearing it.
+
+### Not covered
+
+Cron, GitHub and SNS create forms; the empty states; 1024 and 1920; the e2e specs; a real trigger API (stubbed in the browser, so the key text is mine).
