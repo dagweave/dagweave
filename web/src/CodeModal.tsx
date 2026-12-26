@@ -13,6 +13,8 @@ type Props = {
   compileBusy: string | null;
   dark: boolean;
   onApply: (yaml: string) => Promise<void>;
+  // Someone who may read the YAML but not change the workflow.
+  readOnly?: boolean;
   // Fetches the versioned-WorkflowTemplate export bundle (mode=registry). It
   // writes vN rows server-side, so it is only called on demand: when this modal opens
   // in the default "versioned" view or the user toggles back to it, never on the
@@ -39,6 +41,7 @@ export function CodeModal({
   compileBusy,
   dark,
   onApply,
+  readOnly,
   onDecompose,
   onClose,
 }: Props) {
@@ -139,7 +142,7 @@ export function CodeModal({
   // the workflow has an error the shown YAML is the last valid version, so
   // editing it back would apply stale content. The versioned bundle is always
   // read-only (export target, not an edit surface).
-  const editable = !versioned && !yamlError;
+  const editable = !versioned && !yamlError && !readOnly;
 
   return (
     <div className="modal-backdrop" {...dialog.backdrop}>

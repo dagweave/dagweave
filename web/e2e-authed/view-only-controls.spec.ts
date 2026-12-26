@@ -95,7 +95,7 @@ test.describe("at 1366px", () => {
       const menu = page.getByRole("menu");
       for (const name of ["Publish as WorkflowTemplate", "Push to Git"]) {
         const item = menu.getByRole("menuitem", { name });
-        if (gated) await expect(item).toHaveAttribute("aria-disabled", "true");
+        if (gated) await expect(item).toHaveCount(0);
         else if (name !== "Push to Git") await expect(item).not.toHaveAttribute("aria-disabled", "true");
       }
     }

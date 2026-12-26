@@ -15,6 +15,8 @@ export type CanvasActions = {
   onOpenWorkflowTemplate?: (nodeId: string) => void;
   // True for a WorkflowTemplate already on screen, which a step calling it can't open again.
   isWorkflowTemplateOpen?: (name: string) => boolean;
+  // True for someone who may look but not change: cards drop their add and delete buttons.
+  readOnly?: boolean;
 };
 
 export const CanvasActionsContext = createContext<CanvasActions>({

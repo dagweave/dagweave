@@ -12,6 +12,7 @@ type Props = {
   cron: CronConfig;
   onChangeTriggerKind: (nodeId: string, kind: TriggerKind) => void;
   onCronChange: (cron: CronConfig) => void;
+  readOnly?: boolean;
   // Context the webhook option needs to actually create a record.
   workflowId: string;
   connectors: Connector[];
@@ -27,6 +28,7 @@ export function TriggerPanel({
   cron,
   onChangeTriggerKind,
   onCronChange,
+  readOnly,
   workflowId,
   connectors,
   onOpenTriggers,
@@ -66,6 +68,7 @@ export function TriggerPanel({
             type="button"
             role="radio"
             aria-checked={kind === t.kind}
+            disabled={readOnly}
             className={`trigger-type-choice${kind === t.kind ? " active" : ""}`}
             onClick={() => onChangeTriggerKind(node.id, t.kind)}
           >
@@ -82,6 +85,7 @@ export function TriggerPanel({
               <span>Schedule</span>
               <input
                 className="trigger-cron-input"
+                readOnly={readOnly}
                 value={cron.schedule ?? ""}
                 placeholder="e.g. 0 9 * * 1-5"
                 onChange={(e) => patchCron({ schedule: e.target.value })}
@@ -95,6 +99,7 @@ export function TriggerPanel({
             <label className="settings-field">
               <span>Timezone</span>
               <input
+                readOnly={readOnly}
                 value={cron.timezone ?? ""}
                 placeholder="e.g. America/Los_Angeles"
                 onChange={(e) => patchCron({ timezone: e.target.value })}
