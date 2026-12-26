@@ -12,7 +12,7 @@ import { CONTROL_HANDLE } from "./types";
 import {
   CATALOG_REF_TYPE,
   handleId,
-  isGeneratedId,
+  stepDisplayName,
   subflowShellName,
   subflowStepCount,
   SUBFLOW_TYPE,
@@ -109,9 +109,8 @@ function WorkflowNodeCard({ id, data, selected }: NodeProps<RFNode>) {
   // nodes get no separate name), so fall back to a semantic id before the generic
   // type label; that turns "Imported container" into "hello-world". A freshly
   // dropped node has a synthetic genId id and keeps its type label.
-  const stepName = isGeneratedId(id) ? undefined : id;
   const templateName = isSubflow ? shellName : raw?.title;
-  const title = d.name || stepName || templateName || d.label;
+  const title = stepDisplayName(id, d, "");
   const tmplPrefix = templateName && templateName !== title ? `${templateName} · ` : "";
   const subtitle = isSubflow
     ? `${tmplPrefix}subflow`

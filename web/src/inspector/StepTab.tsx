@@ -4,7 +4,7 @@ import { type ReactNode } from "react";
 import Form from "@rjsf/core";
 import type { IChangeEvent } from "@rjsf/core";
 import { validator } from "../rjsfValidator";
-import { CATALOG_REF_TYPE, SUBFLOW_TYPE } from "../graph";
+import { CATALOG_REF_TYPE, SUBFLOW_TYPE, stepDisplayName } from "../graph";
 import { patchChild } from "../subflow";
 import type { NodeAdvanced, NodeLoop, ResourceClaim } from "../types";
 import { podResourcesVerdict, resourceClaimsVerdict } from "../clusterCapability";
@@ -100,7 +100,7 @@ export function buildNodeSections(env: InspectorEnv): ReactNode[] {
           <label className="node-name-field">
             <span>Name</span>
             <input
-              value={selectedNode.data.name ?? ""}
+              value={stepDisplayName(selectedNode.id, selectedNode.data, "")}
               placeholder="Step name"
               onChange={(e) => onNodeNameChange(selectedNode.id, e.target.value)}
             />
