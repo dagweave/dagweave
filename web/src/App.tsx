@@ -4450,11 +4450,12 @@ export function FlowEditor({
             renderTeam={(pane, onSections) => (
               <TeamSettingsModal
                 pane={pane}
+                instanceAdmin={auth.mode === "authed" && !!auth.user?.isInstanceAdmin}
                 onSections={onSections}
                 onSwitched={() => window.location.reload()}
               />
             )}
-            renderPane={(id) => {
+            renderPane={(id, go) => {
               const pane = (() => {
                 switch (id) {
                 case "clusters":
@@ -4496,6 +4497,7 @@ export function FlowEditor({
                 case "git":
                   return (
                     <GitIntegrationModal
+                      instanceAdmin={auth.mode === "authed" && !!auth.user?.isInstanceAdmin}
                       onImportFrom={(repo) => setShowImport({ repo })}
                       onDisconnected={() => {
                         void refreshWorkflows();
@@ -4504,7 +4506,14 @@ export function FlowEditor({
                     />
                   );
                 case "security":
-                  return <SecuritySettingsModal mfa={mfaEnabled} onChanged={() => window.location.reload()} />;
+                  return (
+                    <SecuritySettingsModal
+                      mfa={mfaEnabled}
+                      instanceAdmin={auth.mode === "authed" && !!auth.user?.isInstanceAdmin}
+                      onOpenSetup={() => go("setup")}
+                      onChanged={() => window.location.reload()}
+                    />
+                  );
                 case "tokens":
                   return <ApiTokensModal />;
                 case "audit":

@@ -28,6 +28,8 @@ import type {
 } from "./types";
 
 type Props = {
+  // Opens the server setup steps on Sign-in.
+  instanceAdmin: boolean;
   // Told which panes this team offers, so the Settings list can show them.
   onSections?: (sections: TeamSection[]) => void;
   // Called after a successful team switch so the app can refresh its scoping.
@@ -144,7 +146,7 @@ const IDENTITY_OFF =
 // holds a section at a time. People is the main section, where the roster and the
 // not-yet-accepted invites read as one list. Add/role/remove controls only render
 // for an owner or admin; otherwise the roster is read-only.
-export function TeamSettingsModal({ onSections, onSwitched, pane }: Props) {
+export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane }: Props) {
   const dialog = usePane();
   const [teams, setTeams] = useState<Team[]>([]);
   const [activeTeamId, setActiveTeamId] = useState("");
@@ -2431,12 +2433,19 @@ export function TeamSettingsModal({ onSections, onSwitched, pane }: Props) {
                     <h4 className="team-pane-title">Sign-in</h4>
                   </div>
                   {sso && ssoProviders.length === 0 ? (
-                    <p className="modal-lead">
-                      Single sign-on isn&apos;t set up on this server. Whoever runs
-                      it needs to set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or
-                      OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET, and register
-                      both callbacks, or set SAML_IDP_METADATA_URL.
-                    </p>
+                    <>
+                      <p className="modal-lead">
+                        Single sign-on isn&apos;t set up on this server. Ask whoever runs it to set it up.
+                      </p>
+                      <details open={instanceAdmin}>
+                        <summary>Server setup steps</summary>
+                        <p className="modal-hint">
+                          Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or OIDC_ISSUER, OIDC_CLIENT_ID
+                          and OIDC_CLIENT_SECRET, and register both callbacks, or set
+                          SAML_IDP_METADATA_URL.
+                        </p>
+                      </details>
+                    </>
                   ) : (
                   <>
                   <p className="modal-lead">

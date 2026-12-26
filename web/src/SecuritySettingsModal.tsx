@@ -4,12 +4,16 @@ import { useCallback, useEffect, useState } from "react";
 import { copyText } from "./yamlActions";
 import { api, ApiError, type Passkey } from "./api";
 import { usePane } from "./useDialog";
+import { routePath } from "./route";
 import { useLeaveGuard } from "./settingsGuard";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 
 type Props = {
   // Whether the server has two-factor on at all. The password is there either way.
   mfa: boolean;
+  // Who is told where to look when it is off.
+  instanceAdmin: boolean;
+  onOpenSetup: () => void;
   // Called after MFA is turned on or off so the app can refresh its user state.
   onChanged: () => void;
 };
@@ -23,7 +27,7 @@ type Phase = "idle" | "enrolling" | "codes";
 // server has it on. Reads the user's current state on mount, walks a fresh user
 // through QR enrollment + a confirming code, shows the recovery codes once, and
 // lets an enrolled user disable with a current code.
-export function SecuritySettingsModal({ mfa, onChanged }: Props) {
+export function SecuritySettingsModal({ mfa, instanceAdmin, onOpenSetup, onChanged }: Props) {
   const [enabled, setEnabled] = useState(false);
   // An authenticator app specifically. A passkey-only account has two-factor on and no app code to type.
   const [totp, setTotp] = useState(false);
@@ -324,7 +328,27 @@ export function SecuritySettingsModal({ mfa, onChanged }: Props) {
           </form>
         )}
 
-        {mfa && <h3 className="security-mfa-head">Two-factor</h3>}
+        <h3 className="security-mfa-head">Two-factor</h3>
+        {!mfa && (
+          <p className="modal-hint">
+            Two-factor isn&apos;t available on this server. Ask whoever runs it to turn it on.
+            {instanceAdmin && (
+              <>
+                {" "}
+                <a
+                  href={routePath({ page: "settings", pane: "setup" })}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                    e.preventDefault();
+                    onOpenSetup();
+                  }}
+                >
+                  Open Setup
+                </a>
+              </>
+            )}
+          </p>
+        )}
         {error && <p className="modal-error">{error}</p>}
         {turnedOff && (
           <p className="modal-error" role="status">

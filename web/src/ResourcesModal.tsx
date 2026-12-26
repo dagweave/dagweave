@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { usePane } from "./useDialog";
@@ -43,8 +43,12 @@ export function ResourcesModal({ connectors }: Props) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const errorRef = useRef<HTMLParagraphElement>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Confirmation | null>(null);
+  useEffect(() => {
+    if (error) errorRef.current?.focus();
+  }, [error]);
   const [catalogItems, setCatalogItems] = useState<NodeType[]>([]);
   const [itemId, setItemId] = useState("");
 
@@ -147,6 +151,12 @@ export function ResourcesModal({ connectors }: Props) {
             </button>
           </div>
         </div>
+
+        {error && (
+          <p className="modal-error" role="alert" tabIndex={-1} ref={errorRef}>
+            {error}
+          </p>
+        )}
 
         {targets.length === 0 ? (
           <p className="modal-hint">No connected cluster serves a namespace yet. Connect one under Clusters.</p>
@@ -257,7 +267,6 @@ export function ResourcesModal({ connectors }: Props) {
         )}
 
         {notice && <p className="modal-hint" role="status">{notice}</p>}
-        {error && <p className="modal-error">{error}</p>}
       </div>
 
       {confirming && <ConfirmDialog confirmation={confirming} onClose={() => setConfirming(null)} />}

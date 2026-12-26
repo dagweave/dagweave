@@ -20,6 +20,10 @@ export function AdminModal({ openTeamId }: Props) {
   const dialog = usePane();
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (error) errorRef.current?.focus();
+  }, [error]);
 
   // The address the let-in form holds.
   const [letInEmail, setLetInEmail] = useState("");
@@ -85,12 +89,17 @@ export function AdminModal({ openTeamId }: Props) {
           </div>
         </div>
 
+        {error && (
+          <p className="modal-error" role="alert" tabIndex={-1} ref={errorRef}>
+            {error}
+          </p>
+        )}
+
         <div className="admin-body">
           <TeamsSection openTeamId={openTeamId} onImpersonate={pickTarget} />
           <LetInSection email={letInEmail} onEmail={setLetInEmail} />
         </div>
 
-        {error && <p className="modal-error">{error}</p>}
         {!stats && !error && <p className="modal-hint">Loading stats…</p>}
 
         {stats && (

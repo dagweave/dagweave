@@ -53,7 +53,8 @@ export function SettingsPage({
   onBack: () => void;
   // The team panes are one component, which tells the page which of them this team offers.
   renderTeam: (pane: string | undefined, onSections: (s: TeamSection[]) => void) => ReactNode;
-  renderPane: (id: string) => ReactNode;
+  // go moves to another pane, asking first when this one holds unsaved input.
+  renderPane: (id: string, go: (id: string) => void) => ReactNode;
 }) {
   const [teamSections, setTeamSections] = useState<TeamSection[]>([]);
   const [guard, setGuard] = useState<string | null>(null);
@@ -204,7 +205,7 @@ export function SettingsPage({
               Loading…
             </p>
           )}
-          {!denied && !waiting && !teamActive && renderPane(active)}
+          {!denied && !waiting && !teamActive && renderPane(active, go)}
         </main>
       </div>
       {asking && <ConfirmDialog confirmation={asking} onClose={() => setAsking(null)} />}
