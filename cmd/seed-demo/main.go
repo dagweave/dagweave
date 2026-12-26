@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -51,38 +52,77 @@ func newClient(base, token string) *client {
 	}}
 }
 
+// throttleWait is how long to pause on a 429 that carries no Retry-After: the
+// login/signup limiter refills one slot every 3 seconds (api/auth.go).
+const throttleWait = 3 * time.Second
+
+// maxThrottleRetries bounds the retries of one request, so a limiter that never
+// lets up fails the seed rather than hanging it.
+const maxThrottleRetries = 6
+
+// pause is time.Sleep, replaced in tests.
+var pause = time.Sleep
+
+// retryAfter reads a Retry-After header in seconds. It reports false when the
+// header is absent or not a whole number of seconds.
+func retryAfter(h http.Header) (time.Duration, bool) {
+	n, err := strconv.Atoi(strings.TrimSpace(h.Get("Retry-After")))
+	if err != nil || n < 0 {
+		return 0, false
+	}
+	return time.Duration(n) * time.Second, true
+}
+
+// do sends one request and decodes a 2xx body into out. A 429 from the login and
+// signup throttle is waited out, for the server's Retry-After when it sends one,
+// and then sent again, because the seed signs in more often than the burst allows.
 func (c *client) do(method, path string, in any, out any) error {
-	var body io.Reader
+	var payload []byte
 	if in != nil {
-		b, _ := json.Marshal(in)
-		body = bytes.NewReader(b)
+		payload, _ = json.Marshal(in)
 	}
-	req, err := http.NewRequest(method, c.base+path, body)
-	if err != nil {
-		return err
+	// Every write on /api/v1 needs a key, so a retry cannot start a second run.
+	key := fmt.Sprintf("seed-demo-%d", atomic.AddInt64(&keySeq, 1))
+	for attempt := 0; ; attempt++ {
+		var body io.Reader
+		if payload != nil {
+			body = bytes.NewReader(payload)
+		}
+		req, err := http.NewRequest(method, c.base+path, body)
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Requested-With", "dagweave-demo")
+		if method != "GET" {
+			req.Header.Set("Idempotency-Key", key)
+		}
+		if c.token != "" {
+			req.Header.Set("Authorization", "Bearer "+c.token)
+		}
+		resp, err := c.http.Do(req)
+		if err != nil {
+			return err
+		}
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode == http.StatusTooManyRequests && attempt < maxThrottleRetries {
+			wait, ok := retryAfter(resp.Header)
+			if !ok {
+				wait = throttleWait
+			}
+			log.Printf("%s %s throttled, retrying in %s", method, path, wait)
+			pause(wait)
+			continue
+		}
+		if resp.StatusCode/100 != 2 {
+			return fmt.Errorf("%s %s: %d %s", method, path, resp.StatusCode, strings.TrimSpace(string(b)))
+		}
+		if out != nil {
+			return json.Unmarshal(b, out)
+		}
+		return nil
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Requested-With", "dagweave-demo")
-	if method != "GET" {
-		// Every write on /api/v1 needs a key, so a retry cannot start a second run.
-		req.Header.Set("Idempotency-Key", fmt.Sprintf("seed-demo-%d", atomic.AddInt64(&keySeq, 1)))
-	}
-	if c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
-	}
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	b, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode/100 != 2 {
-		return fmt.Errorf("%s %s: %d %s", method, path, resp.StatusCode, strings.TrimSpace(string(b)))
-	}
-	if out != nil {
-		return json.Unmarshal(b, out)
-	}
-	return nil
 }
 
 type account struct{ Email, Password, Role string }

@@ -38,15 +38,18 @@ export function scopeLabel(value: string): string {
 export function ScopeCell({
   scopes,
   className,
+  label,
 }: {
   scopes: string[];
   className?: string;
+  // Names the cell on the phone, where the column heads are gone.
+  label?: string;
 }) {
   const title = scopes
     .map((v) => (scopeLabel(v) === v ? v : `${scopeLabel(v)} (${v})`))
     .join("\n");
   return (
-    <span className={className} title={title}>
+    <span className={className} title={title} data-label={label}>
       {scopes.map(scopeLabel).join(", ") || "—"}
     </span>
   );

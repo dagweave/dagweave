@@ -231,14 +231,14 @@ export function TeamTokensPanel({
                 <span className="row-name" title={t.name}>
                   {t.name}
                 </span>
-                <ScopeCell className="row-mono" scopes={t.scopes} />
-                <span className="row-mono" title={t.createdByEmail}>
+                <ScopeCell className="row-mono" label="Scopes" scopes={t.scopes} />
+                <span className="row-mono" title={t.createdByEmail} data-label="Created by">
                   {t.createdByEmail || "A former member"}
                 </span>
-                <span className="row-mono">
+                <span className="row-mono" data-label="Last used">
                   {t.lastUsedAt ? timeAgo(t.lastUsedAt) : "Never"}
                 </span>
-                <span className="row-mono">
+                <span className="row-mono" data-label="Expires">
                   {t.expiresAt ? fmtDate(t.expiresAt) : "Never"}
                 </span>
                 <div className="row-acts">

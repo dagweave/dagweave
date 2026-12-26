@@ -492,13 +492,14 @@ function TokenRow({
       </span>
       <ScopeCell
         className="token-scope-list row-mono"
+        label="Scopes"
         scopes={token.scopes}
       />
-      <span className="token-created row-mono">{fmtDate(token.createdAt)}</span>
-      <span className="token-used row-mono">
+      <span className="token-created row-mono" data-label="Created">{fmtDate(token.createdAt)}</span>
+      <span className="token-used row-mono" data-label="Last used">
         {token.lastUsedAt ? timeAgo(token.lastUsedAt) : "Never"}
       </span>
-      <span className="token-expires row-mono">
+      <span className="token-expires row-mono" data-label="Expires">
         {token.expiresAt ? fmtDate(token.expiresAt) : "Never"}
       </span>
       {/* Rendered empty on a dead row too, so the right edge stays straight. */}

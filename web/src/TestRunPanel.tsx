@@ -34,6 +34,8 @@ type Props = {
   // The cluster and namespace the test goes to, as a phrase; null when none is online.
   target: string | null;
   onChangeTarget: () => void;
+  // Offered in place of Change when no cluster is connected at all.
+  onConnect?: () => void;
   onClose: () => void;
   onOpenParameters: () => void;
   onAddSource?: () => void;
@@ -53,6 +55,7 @@ export function TestRunPanel({
   onRun,
   target,
   onChangeTarget,
+  onConnect,
   onClose,
   onOpenParameters,
   onAddSource,
@@ -290,12 +293,20 @@ export function TestRunPanel({
           <>
             Runs on <strong>{target}</strong>, the same place Run uses.{" "}
           </>
+        ) : onConnect ? (
+          "No cluster connected yet. "
         ) : (
           "No cluster is online. Run test will ask you to connect one. "
         )}
-        <button type="button" className="trp-link" onClick={onChangeTarget}>
-          Change
-        </button>
+        {!target && onConnect ? (
+          <button type="button" className="primary" onClick={onConnect}>
+            Connect a cluster
+          </button>
+        ) : (
+          <button type="button" className="trp-link" onClick={onChangeTarget}>
+            Change
+          </button>
+        )}
       </div>
 
       <div className="trp-foot">

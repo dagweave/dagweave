@@ -28,7 +28,7 @@ async function openBlank(page: Page) {
 
 async function openLibrary(page: Page) {
   await page.getByRole("button", { name: "New workflow" }).click();
-  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Library", exact: true }).click();
+  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Start from an example", exact: true }).click();
   await expect(page.locator(".modal-gallery")).toBeVisible();
 }
 
@@ -36,11 +36,11 @@ function tab(page: Page, name: string) {
   return page.locator(".library-tab").filter({ hasText: new RegExp(`^${name}$`) });
 }
 
-test("one Library entry replaces the separate gallery menu items", async ({ page }) => {
+test("one Start from an example entry replaces the separate gallery menu items", async ({ page }) => {
   await openBlank(page);
   await page.getByRole("button", { name: "New workflow" }).click();
   const menu = page.locator(".tb-dropdown");
-  await expect(menu.getByRole("menuitem", { name: "Library", exact: true })).toHaveCount(1);
+  await expect(menu.getByRole("menuitem", { name: "Start from an example", exact: true })).toHaveCount(1);
   for (const gone of ["Examples", "Blueprints", "Marketplace"]) {
     await expect(menu.getByRole("menuitem", { name: gone, exact: true })).toHaveCount(0);
   }

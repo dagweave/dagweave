@@ -579,7 +579,7 @@ type TopBarProps = {
   // Opens the ranked cluster picker: first choice, second, third.
   onRankClusters: () => void;
   // The cluster runs go to first: its name, "Choose a cluster", or "Connect a cluster" when there is none.
-  runWhere: string;
+  runWhere: string | null;
   // The clusters the chip's popover switches between, and the one runs go to first.
   clusters: { id: string; name: string; status: ConnectorStatus }[];
   activeClusterId: string | null;
@@ -761,7 +761,7 @@ export function TopBar({
               WorkflowTemplates
             </button>
             <button role="menuitem" onClick={() => run(onLibraryClick)}>
-              Library
+              Start from an example
             </button>
           </div>
         )}
@@ -775,13 +775,13 @@ export function TopBar({
           type="button"
           className="tb-where"
           title="Where this runs"
-          aria-label={noCluster ? "Connect a cluster" : "Cluster " + runWhere + (active ? ", " + active.status : "")}
+          aria-label={noCluster ? "Connect a cluster" : "Cluster " + (runWhere ?? "Choose a cluster") + (active ? ", " + active.status : "")}
           aria-haspopup={noCluster ? undefined : "menu"}
           aria-expanded={noCluster ? undefined : open === "cluster"}
           onClick={() => (noCluster ? run(onConnectCluster) : setOpen(open === "cluster" ? null : "cluster"))}
         >
           <span className="tb-dot" data-health={health} aria-hidden="true" />
-          <span className="tb-where-name">{noCluster ? "Connect a cluster" : runWhere}</span>
+          <span className="tb-where-name">{noCluster ? "Connect a cluster" : (runWhere ?? "Choose a cluster")}</span>
         </button>
         {open === "cluster" && (
           <div className="tb-dropdown tb-dropdown-right" role="menu" onKeyDown={menuKeys}>

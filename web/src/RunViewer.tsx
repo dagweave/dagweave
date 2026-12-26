@@ -898,7 +898,7 @@ export function RunViewer({
       )}
       {approved !== null && (
         <div className="rp-run-toast" role="status">
-          Approved {approved}. The run is going on.
+          <span className="rp-run-toast-msg">Approved {approved}. The run is going on.</span>
           <button type="button" className="rp-btn" onClick={() => setApproved(null)} aria-label="Dismiss">
             Dismiss
           </button>
@@ -906,17 +906,19 @@ export function RunViewer({
       )}
       {startedRun && (
         <div className="rp-run-toast" role="status">
-          Started a new run.{" "}
-          <a
-            href={"/runs/" + encodeURIComponent(startedRun)}
-            onClick={(e) => {
-              if (e.metaKey || e.ctrlKey || e.shiftKey || !onOpenRun) return;
-              e.preventDefault();
-              onOpenRun(startedRun);
-            }}
-          >
-            Open the new run
-          </a>
+          <span className="rp-run-toast-msg">
+            Started a new run.{" "}
+            <a
+              href={"/runs/" + encodeURIComponent(startedRun)}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || !onOpenRun) return;
+                e.preventDefault();
+                onOpenRun(startedRun);
+              }}
+            >
+              Open the new run
+            </a>
+          </span>
           <button type="button" className="rp-btn" onClick={() => setStartedRun(null)} aria-label="Dismiss">
             Dismiss
           </button>

@@ -65,6 +65,7 @@ export function AttachInputsDialog({
   fields = [],
   where,
   onChangeWhere,
+  onConnect,
   uploadsRefused,
   uploadRoute,
   onClose,
@@ -74,8 +75,10 @@ export function AttachInputsDialog({
   // The workflow's parameters, when the run is asked about them in the same dialog.
   fields?: LaunchField[];
   // Where the run goes, with a way to change it, when this dialog is the run's one stop.
-  where?: string;
+  // null: no cluster is connected at all, and the dialog offers to connect one.
+  where?: string | null;
   onChangeWhere?: () => void;
+  onConnect?: () => void;
   uploadsRefused: boolean;
   // Whether this install has the route that lets a file weigh itself; without it
   // everything still rides the run request and the 512 KiB is still the ceiling.
@@ -165,6 +168,14 @@ export function AttachInputsDialog({
         ref={dialog.panel}
         tabIndex={-1}
       >
+        {where === null && onConnect && (
+          <p className="attach-where">
+            <span>No cluster connected yet</span>
+            <button type="button" className="primary" onClick={onConnect}>
+              Connect a cluster
+            </button>
+          </p>
+        )}
         {where && onChangeWhere && (
           <p className="attach-where">
             <span>
