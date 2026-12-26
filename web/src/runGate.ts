@@ -18,6 +18,8 @@ export type RunGateState = {
   // root (App.tsx), so an empty canvas can never mint an id and "save" is not a
   // thing the reader can go and do.
   canvasEmpty: boolean;
+  // The server says this caller may not run this workflow (a viewer). Absent means ask nothing of it.
+  viewOnly?: boolean;
 };
 
 // Returns the highest-priority reason Run/Test are disabled, or null when the
@@ -28,6 +30,7 @@ export type RunGateState = {
 // with no connector opens the just-in-time "connect your cluster" flow, which is
 // more useful than a dead button, so that case stays enabled.
 export function runDisabledReason(s: RunGateState): string | null {
+  if (s.viewOnly) return "View only. Ask an editor to run this workflow.";
   if (s.emailVerificationEnabled && s.emailVerified === false) {
     return "Verify your email to run";
   }

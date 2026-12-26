@@ -69,6 +69,8 @@ type teamView struct {
 	Name     string `json:"name"`
 	Role     string `json:"role"`
 	Personal bool   `json:"personal"`
+	// Can is what this role may do, off the same table the checkers read.
+	Can canView `json:"can"`
 	// The organisation the team is in, which the publish dialog offers to list to.
 	Organisation *orgTeamView `json:"organisation,omitempty"`
 }
@@ -127,7 +129,7 @@ func (s *Server) listTeams(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, err)
 			return
 		}
-		view := teamView{ID: t.ID, Name: t.Name, Role: m.Role.String(), Personal: t.Personal}
+		view := teamView{ID: t.ID, Name: t.Name, Role: m.Role.String(), Personal: t.Personal, Can: canFor(m.Role)}
 		if orgStore, ok := s.orgStore(); ok && t.OrganisationID != nil {
 			id := *t.OrganisationID
 			if _, seen := orgs[id]; !seen {
@@ -414,11 +416,23 @@ func (s *Server) updateMemberRole(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, errors.New("This is the team's last owner. Make someone else an owner first."))
 		return
 	}
+	// Read before the change, so the row says who moved from what to what.
+	from := ""
+	if before, err := ts.GetMembership(r.Context(), teamID, target); err == nil {
+		from = before.Role.String()
+	}
 	if err := ts.UpdateMemberRole(r.Context(), teamID, target, role); err != nil {
 		writeSentinelErr(w, err)
 		return
 	}
-	s.recordAudit(r, teamID, auditActionTeamMemberRole, store.AuditOutcomeSuccess, "user", target, map[string]string{"role": role.String()})
+	details := map[string]string{"role": role.String(), "to": role.String()}
+	if from != "" {
+		details["from"] = from
+	}
+	if email := s.actorEmail(r.Context(), target); email != "" {
+		details["email"] = email
+	}
+	s.recordAudit(r, teamID, auditActionTeamMemberRole, store.AuditOutcomeSuccess, "user", target, details)
 	w.WriteHeader(http.StatusOK)
 }
 

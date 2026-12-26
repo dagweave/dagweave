@@ -165,8 +165,9 @@ func TestAPITokenUsageReportsBudgetWithoutSpendingIt(t *testing.T) {
 	}
 
 	ev := f.auditFor(t, uid, auditActionAPITokenUsage)
-	if len(ev) != 2 {
-		t.Errorf("%s events = %d, want one per view", auditActionAPITokenUsage, len(ev))
+	// Two views inside the fold are one row, and it is a read, so "Changes only" hides it.
+	if len(ev) != 1 || !ev[0].Read {
+		t.Errorf("%s events = %+v, want one read row", auditActionAPITokenUsage, ev)
 	}
 }
 

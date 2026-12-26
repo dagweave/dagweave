@@ -288,9 +288,57 @@ test("a running run can be stopped and a finished one rerun", async ({ page }) =
   await expect(failed.getByRole("button", { name: "Stop run" })).toHaveCount(0);
   await failed.getByRole("button", { name: "Re-run" }).click();
   await page.getByRole("dialog", { name: "Re-run" }).getByRole("button", { name: "Re-run with the same inputs" }).click();
+  // The toast keeps its Dismiss button on the screen, beside a message that wraps.
+  const dismiss = page.locator(".rp-run-toast > button");
+  const box = (await dismiss.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(box.y + box.height).toBeLessThanOrEqual(844);
   await failed.getByRole("link", { name: "Open the new run" }).click();
   await expect(page).toHaveURL(/\/runs\/run-ok$/);
   expect(calls.map((c) => c.path)).toContain("/api/runs/run-bad/rerun");
+});
+
+test("the failed-runs count sits beside the Runs link and not over its label", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/runs");
+  const badge = page.getByRole("link", { name: /failed run/ });
+  await expect(badge).toBeVisible();
+  const b = (await badge.boundingBox())!;
+  const text = (await page.evaluate(() => {
+    const a = [...document.querySelectorAll('nav[aria-label="Main"] a')].find((x) => x.textContent?.trim() === "Runs");
+    const r = document.createRange();
+    r.selectNodeContents(a!);
+    const t = r.getBoundingClientRect();
+    return { x: t.x, y: t.y, width: t.width, height: t.height };
+  }));
+  const apart = b.x >= text.x + text.width - 1 || b.x + b.width <= text.x + 1 || b.y >= text.y + text.height - 1 || b.y + b.height <= text.y + 1;
+  expect(apart, JSON.stringify({ b, text })).toBe(true);
+  expect(b.x + b.width).toBeLessThanOrEqual(390);
+});
+
+test("the time around the steps is named by where it falls", async ({ page }) => {
+  await mockApi(page);
+  const start = Date.now() - 3600_000;
+  const at = (s: number) => new Date(start + s * 1000).toISOString();
+  await page.route("**/api/runs/run-ok", (route) =>
+    route.fulfill({
+      json: {
+        ...RUNS[2],
+        startedAt: at(0),
+        finishedAt: at(1000),
+        nodes: [
+          { id: "n-a", name: "extract", phase: "SUCCEEDED", startedAt: at(100), finishedAt: at(300) },
+          { id: "n-b", name: "load", phase: "SUCCEEDED", startedAt: at(500), finishedAt: at(800) },
+        ],
+      },
+    }),
+  );
+  await page.goto("/runs/run-ok?tab=overview");
+  const totals = page.locator(".rtl-run-legend");
+  await expect(totals).toContainText("before the first step");
+  await expect(totals).toContainText("between steps");
+  await expect(totals).toContainText("after the last step");
 });
 
 test("a workflow can be started from a phone, required parameters first", async ({ page }) => {
@@ -334,7 +382,7 @@ test("the editor on a phone is one line and a way to the runs", async ({ page })
   await mockApi(page);
   await page.goto("/");
   const notice = page.locator(".editor-narrow");
-  await expect(notice).toHaveText(/The editor needs a bigger screen\./);
+  await expect(notice).toContainText("Editing needs a bigger screen.");
   await expect(page.locator(".react-flow")).toHaveCount(0);
   expect(await sideways(page)).toBe("");
   await notice.getByRole("button", { name: "See your runs" }).click();
@@ -357,11 +405,12 @@ test("a saved workflow opened on a phone points at its own runs", async ({ page 
   });
   await page.goto("/");
   const notice = page.locator(".editor-narrow");
-  await expect(notice).toHaveText("The editor needs a bigger screen. See this workflow's runs");
+  await expect(notice).toContainText("Editing needs a bigger screen.");
+  await expect(notice.getByRole("listitem")).toHaveCount(1);
   await expect(page.locator(".react-flow")).toHaveCount(0);
   await shot(page, "editor-notice");
 
-  await notice.getByRole("button").click();
+  await notice.getByRole("button", { name: "See this workflow's runs" }).click();
   const runs = page.getByRole("dialog", { name: "Runs" });
   await expect(runs).toContainText("nightly-etl");
   await expect(runs.locator(".exec-row")).toHaveCount(2);

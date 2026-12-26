@@ -6,6 +6,7 @@ import { useDialog } from "./useDialog";
 import type { Grant, GrantRelation, Group, TeamMember } from "./types";
 import { unreadNotice } from "./unreadNotice";
 import { routePath } from "./route";
+import { useCan } from "./useCan";
 
 type Props = {
   // The object being shared. objType is one of the grantable resource types
@@ -23,7 +24,7 @@ function relationsFor(objType: Props["objType"]): GrantRelation[] {
     : ["viewer", "editor", "deleter"];
 }
 
-const RELATION_LABEL: Record<GrantRelation, string> = {
+export const RELATION_LABEL: Record<GrantRelation, string> = {
   viewer: "Can view",
   runner: "Can run",
   editor: "Can edit",
@@ -34,15 +35,21 @@ const RELATION_LABEL: Record<GrantRelation, string> = {
 function relationHint(r: GrantRelation, objType: Props["objType"]): string {
   switch (r) {
     case "viewer":
-      return "Can view: see it, but not change it.";
+      return objType === "connector"
+        ? "Can view: see this cluster and its health. Everyone on the team can already do this."
+        : "Can view: see it, but not change it.";
     case "runner":
       return "Can run: start runs, but not change it. Give Can view as well if they should see it.";
     case "editor":
       return objType === "workflow"
         ? "Can edit: change it. Includes Can view, Can run and Can delete."
-        : "Can edit: change it. Includes Can view and Can delete.";
+        : objType === "connector"
+          ? "Can edit: change this cluster and remove it. Includes Can view and Can delete."
+          : "Can edit: change it. Includes Can view and Can delete.";
     case "deleter":
-      return "Can delete: delete it, but not change it.";
+      return objType === "connector"
+        ? "Can delete: remove this cluster, but not change it."
+        : "Can delete: delete it, but not change it.";
   }
 }
 
@@ -61,6 +68,7 @@ const ROSTER_UNREAD = unreadNotice(
 // active team: its members, and its groups when any exist.
 export function ShareModal({ objType, id, name, onClose }: Props) {
   const dialog = useDialog(onClose);
+  const { can } = useCan();
   const [grants, setGrants] = useState<Grant[]>([]);
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
@@ -293,6 +301,17 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
           </button>
         </form>
         <p className="modal-hint">{relationHint(addRelation, objType)}</p>
+        {objType === "connector" && (
+          <p className="modal-hint" data-testid="share-dispatch-line">
+            Running workflows on a cluster is set under{" "}
+            {can.manage ? (
+              <a href={routePath({ page: "settings", pane: "scoping" })}>Dispatch scoping</a>
+            ) : (
+              "Dispatch scoping"
+            )}
+            , not here.
+          </p>
+        )}
       </div>
     </div>
   );

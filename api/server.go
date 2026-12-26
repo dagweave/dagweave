@@ -1249,6 +1249,7 @@ func (s *Server) listWorkflows(w http.ResponseWriter, r *http.Request) {
 		list = pageSummaries(list, atoiOr(q.Get("limit"), 0), atoiOr(q.Get("offset"), 0))
 	}
 	s.markGitLinked(s.ownerID(r), list)
+	s.markCan(r, list)
 	writeJSON(w, http.StatusOK, list)
 }
 

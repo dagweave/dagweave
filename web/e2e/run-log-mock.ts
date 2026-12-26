@@ -12,6 +12,7 @@ export function rangeBody(nodeId: string, text: string, p: LogRequest) {
   const total = lines.length;
   const levels = lines.map((l) => levelOf(l));
   const err = levels.indexOf("error");
+  const lastErr = levels.lastIndexOf("error");
   let limit = Math.min(p.limit ?? 500, 5000);
   let from = p.from ?? 1;
   if (p.tail) {
@@ -43,6 +44,7 @@ export function rangeBody(nodeId: string, text: string, p: LogRequest) {
     hits,
     hitsTotal: hits.length,
     firstError: err >= 0 ? { line: err + 1, summary: lines[err] } : undefined,
+    lastError: lastErr >= 0 ? { line: lastErr + 1, summary: lines[lastErr] } : undefined,
     slices,
   };
 }

@@ -51,7 +51,7 @@ export function TriggerNode({ id, data, selected }: NodeProps<RFNode>) {
   const d = data as WorkflowNodeData;
   const kind = d.triggerKind ?? "manual";
   const meta = triggerMeta(kind);
-  const { onAddStep } = useCanvasActions();
+  const { onAddStep, readOnly } = useCanvasActions();
 
   return (
     <div
@@ -69,7 +69,7 @@ export function TriggerNode({ id, data, selected }: NodeProps<RFNode>) {
         </div>
       </div>
 
-      <button
+      {!readOnly && <button
         className="wf-node-add"
         title="Add the next step"
         aria-label="Add step"
@@ -79,9 +79,10 @@ export function TriggerNode({ id, data, selected }: NodeProps<RFNode>) {
         }}
       >
         +
-      </button>
+      </button>}
 
       <Handle
+        isConnectable={!readOnly}
         type="source"
         position={Position.Bottom}
         id={handleId("out", CONTROL_HANDLE)}

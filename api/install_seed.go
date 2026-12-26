@@ -12,7 +12,7 @@ import (
 )
 
 // installTokenName is what the team token the chart generates is called in the app.
-const installTokenName = "helm install"
+const installTokenName = "chart install"
 
 // SeedInstallTeam sets up a self-hosted install's first team from the chart, so
 // automation can call the API without anyone opening a browser. teamID is the team

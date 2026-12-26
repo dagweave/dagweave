@@ -237,7 +237,7 @@ class InterpretingValidator<
 
   rawValidation<Result = OutputUnit>(schema: S, formData?: T) {
     try {
-      const { errors } = this.validatorFor(schema).validate(formData);
+      const { errors } = this.validatorFor(schema).validate(withoutBlankItems(formData));
       return { errors: errors as Result[] };
     } catch (err) {
       return { validationError: err as Error };
@@ -293,6 +293,23 @@ class InterpretingValidator<
       return false;
     }
   }
+}
+
+// A list row the person added and left empty reaches the validator as undefined (or an empty
+// string), which no item schema accepts, so "Args must be text." showed for a field that is
+// optional. A blank row is no value, so it is checked, and saved, as absent.
+export function withoutBlankItems<V>(value: V): V {
+  if (Array.isArray(value)) {
+    return value
+      .filter((item) => item !== undefined && item !== null && item !== "")
+      .map(withoutBlankItems) as V;
+  }
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, withoutBlankItems(v)]),
+    ) as V;
+  }
+  return value;
 }
 
 export const validator = new InterpretingValidator();

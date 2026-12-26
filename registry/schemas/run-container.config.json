@@ -19,6 +19,7 @@
     "args": {
       "type": "array",
       "title": "Args",
+      "description": "Optional. One argument per line.",
       "items": { "type": "string" }
     },
     "workingDir": {

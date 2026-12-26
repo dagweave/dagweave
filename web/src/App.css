@@ -3007,6 +3007,8 @@ a.tb-runs-badge {
   flex: 1;
 }
 .ws-item {
+  /* The list is a scrolling flex column: without this a long list squeezes each row below its content. */
+  flex: none;
   min-height: 56px;
   display: flex;
   align-items: center;
@@ -3248,6 +3250,12 @@ a.tb-runs-badge {
   font-size: var(--fs-lg);
   font-weight: 600;
   color: var(--text);
+}
+.view-only-note {
+  margin: 0;
+  padding: 6px 16px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
 }
 .ws-empty-hint {
   margin: 0;
@@ -6906,13 +6914,11 @@ button.audit-when {
 }
 
 .run-cancel-btn,
-.run-stop-btn,
-.run-terminate-btn {
+.run-stop-btn {
   color: var(--danger);
 }
 .run-cancel-btn:hover:not(:disabled),
-.run-stop-btn:hover:not(:disabled),
-.run-terminate-btn:hover:not(:disabled) {
+.run-stop-btn:hover:not(:disabled) {
   border-color: var(--danger);
 }
 
@@ -7700,6 +7706,13 @@ button.workspace-meta {
   max-width: 92vw;
 }
 
+.node-config-name {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin-bottom: var(--sp-3);
+  font-size: var(--fs-sm);
+}
 .node-config-form {
   max-height: 60vh;
   overflow-y: auto;
@@ -9741,6 +9754,55 @@ button.workspace-meta {
 .editor-narrow p {
   margin: 0;
 }
+.phone-wf {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+  overflow-y: auto;
+}
+.phone-wf-name {
+  margin: 0;
+  font-size: var(--fs-xl);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.phone-wf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+.phone-wf-actions button {
+  min-height: 44px;
+}
+.phone-wf-copied {
+  min-height: 1em;
+}
+.phone-wf-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.phone-wf-step {
+  display: grid;
+  gap: var(--sp-1);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+  overflow-wrap: anywhere;
+}
+.phone-wf-step-name {
+  color: var(--text);
+  font-weight: 600;
+}
+.phone-wf-step-type,
+.phone-wf-step-after {
+  font-size: var(--fs-sm);
+}
 
 .start-run {
   width: 420px;
@@ -10023,14 +10085,35 @@ button.workspace-meta {
   .run-log-content {
     max-height: 60vh;
   }
-  .run-artifact-table th:nth-child(2),
-  .run-artifact-table td:nth-child(2),
+  .run-artifact-table:not(.run-artifact-files) th:nth-child(2),
+  .run-artifact-table:not(.run-artifact-files) td:nth-child(2),
   .run-artifact-table th:nth-child(4),
   .run-artifact-table td:nth-child(4) {
     display: none;
   }
   .run-artifact-table td {
     overflow-wrap: anywhere;
+  }
+  /* Files stack as cards: the name, then where it is stored, then the buttons. */
+  .run-artifact-files thead {
+    display: none;
+  }
+  .run-artifact-files tr:not(.run-artifact-frame-row) {
+    display: block;
+    padding: var(--sp-3) 0;
+    border-bottom: 1px solid var(--border-subtle, var(--border));
+  }
+  .run-artifact-files tr:not(.run-artifact-frame-row) > td {
+    display: block;
+    border-bottom: none;
+    padding: var(--sp-1) 0;
+    text-align: left;
+  }
+  .run-artifact-files td.num {
+    display: none;
+  }
+  .run-artifact-files .run-artifact-actions {
+    white-space: normal;
   }
 
   .trigger-list li.data-head {
@@ -10049,6 +10132,41 @@ button.workspace-meta {
   .trigger-list li.data-row > div {
     flex: 1 1 100%;
   }
+
+  /* Tokens: the seven-column table is a card per token, each cell with its own label. */
+  .token-list li.data-head {
+    display: none;
+  }
+  .token-list li.data-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2) var(--sp-5);
+    padding: var(--sp-4) 0;
+  }
+  .token-list li.data-row > * {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .token-list li.data-row > [data-label]::before {
+    content: attr(data-label) " ";
+    color: var(--text-muted);
+  }
+  .token-list li.data-row > .row-name {
+    flex: 1 1 0;
+  }
+  .token-list li.data-row > [data-label="Scopes"] {
+    flex: 1 1 100%;
+  }
+  .token-list li.data-row > .row-acts {
+    flex: 1 1 100%;
+    display: flex;
+    gap: var(--sp-3);
+  }
+  .token-list li.data-row > .row-acts button {
+    flex: 1;
+    min-height: 44px;
+  }
+
 }
 
 /* The WorkflowTemplate viewer draws real canvas nodes without their edit controls, hovered or selected. */
@@ -10486,6 +10604,11 @@ button.workspace-meta {
 }
 .rp-skip:focus {
   top: var(--sp-3);
+}
+.run-retry-hint {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-5);
+  background: var(--surface);
 }
 .rp-head {
   display: flex;
@@ -11118,6 +11241,9 @@ button[aria-disabled="true"] {
 }
 /* On a phone the header's actions wrap under the title instead of running off the right edge. */
 @media (max-width: 640px) {
+  .run-retry-hint {
+    padding: var(--sp-2) var(--sp-4);
+  }
   .rp-head {
     flex-wrap: wrap;
     row-gap: var(--sp-3);
@@ -11175,7 +11301,14 @@ button[aria-disabled="true"] {
     left: 12px;
     right: 12px;
     transform: none;
-    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .rp-run-toast-msg {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .rp-run-toast > button {
+    flex: none;
   }
 }
 
@@ -11299,6 +11432,16 @@ button[aria-disabled="true"] {
   .settings-list a,
   .settings-list button {
     white-space: nowrap;
+  }
+  /* A fade on the edge that has more tabs past it. It masks the strip and takes no taps. */
+  .settings-list[data-more="left"] {
+    mask-image: linear-gradient(to right, transparent, #000 28px);
+  }
+  .settings-list[data-more="right"] {
+    mask-image: linear-gradient(to left, transparent, #000 28px);
+  }
+  .settings-list[data-more="both"] {
+    mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
   }
   .settings-group {
     flex: 0 0 auto;

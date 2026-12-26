@@ -12,6 +12,8 @@ type Props = {
   onSelect: (id: string | null) => void;
   // Absent when the run cannot retry a step; the button is then not drawn.
   onRetry?: (id: string) => void;
+  // The id of the element that says why retrying is closed to this caller.
+  retryLockedBy?: string;
 };
 
 const failedNode = isFailedNode;
@@ -19,7 +21,7 @@ const failedNode = isFailedNode;
 // The steps of a run as one list. The rows are one tab stop: Up, Down, Home and End move between
 // them, Enter opens one, and the one being read carries aria-current="step".
 // Each failed step also has a real "Retry from here" button after its row.
-export function StepList({ nodes, selectedId, onSelect, onRetry }: Props) {
+export function StepList({ nodes, selectedId, onSelect, onRetry, retryLockedBy }: Props) {
   const [order, setOrder] = useState<"run" | "failed">("run");
   const rows = useRef<(HTMLButtonElement | null)[]>([]);
   const [open, setOpen] = useState<string[]>([]);
@@ -116,7 +118,14 @@ export function StepList({ nodes, selectedId, onSelect, onRetry }: Props) {
                   </>,
                 )}
                 {onRetry && failedNode(n) && (
-                  <button className="rp-retry" onClick={() => onRetry(n.id)}>
+                  <button
+                    className="rp-retry"
+                    aria-disabled={retryLockedBy ? true : undefined}
+                    aria-describedby={retryLockedBy}
+                    onClick={() => {
+                      if (!retryLockedBy) onRetry(n.id);
+                    }}
+                  >
                     Retry from {label ?? name}
                   </button>
                 )}

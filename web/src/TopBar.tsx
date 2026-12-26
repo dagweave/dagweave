@@ -18,7 +18,8 @@ import { useNarrow } from "./useNarrow";
 import { routePath } from "./route";
 import { timeAgo } from "./timeAgo";
 import { useLastFailedRun } from "./useLastFailedRun";
-import { useNarrow } from "./useNarrow";
+import { useCan, VIEW_ONLY_NOTE } from "./useCan";
+import { ViewOnlyNote } from "./ViewOnlyNote";
 import type { ThemeMode } from "./useTheme";
 
 // The autosave indicator shown beside the workflow name.
@@ -33,6 +34,8 @@ type ActionKey = "git" | "run" | "deploy";
 type EditorBarProps = {
   name: string;
   onNameChange: (name: string) => void;
+  // Someone who may look but not change this workflow: no rename, no edit actions in the menu.
+  viewOnly?: boolean;
   // Autosave replaces the old Save button; this drives the "Saving… / Saved"
   // text beside the name.
   saveState: SaveState;
@@ -109,6 +112,7 @@ const ACTION_LABEL: Record<ActionKey, string> = {
 export function EditorBar({
   name,
   onNameChange,
+  viewOnly,
   saveState,
   onRetrySave,
   onCloseWorkflow,
@@ -284,6 +288,7 @@ export function EditorBar({
             : "";
 
   return (
+    <>
     <div className="editorbar" ref={barRef}>
       <span className="tb-name">
         <nav className="tb-crumbs" aria-label="Breadcrumb">
@@ -299,6 +304,7 @@ export function EditorBar({
             value={name}
             placeholder="Workflow name"
             aria-label="Workflow name"
+            readOnly={viewOnly}
             onChange={(e) => onNameChange(e.target.value)}
           />
         </nav>
@@ -362,16 +368,20 @@ export function EditorBar({
               History
             </button>
             {!hasSavedWorkflow && <p className="tb-dropdown-why">{UNSAVED_RUNS}</p>}
-            <button role="menuitem" onClick={() => run(onPublishTemplate)}>
-              Publish as WorkflowTemplate
-            </button>
+            {!viewOnly && (
+              <button role="menuitem" onClick={() => run(onPublishTemplate)}>
+                Publish as WorkflowTemplate
+              </button>
+            )}
             <div className="tb-dropdown-sep" />
             {isCron && deployedTo && (
               <>
                 <p className="tb-dropdown-why tb-deployed">Deployed to {deployedTo}</p>
-                <button role="menuitem" onClick={() => run(onRemoveSchedule)}>
-                  Remove schedule
-                </button>
+                {!viewOnly && (
+                  <button role="menuitem" onClick={() => run(onRemoveSchedule)}>
+                    Remove schedule
+                  </button>
+                )}
               </>
             )}
             {/* A schedule needs a cluster that is always on, so a CronWorkflow offers no laptop. */}
@@ -406,15 +416,17 @@ export function EditorBar({
                 )}
               </>
             )}
-            <button
-              role="menuitem"
-              onClick={() => !action.git.disabled && run(action.git.fire)}
-              aria-disabled={action.git.disabled || undefined}
-              className={action.git.disabled ? "is-disabled" : undefined}
-            >
-              Push to Git
-            </button>
-            {action.git.disabled && action.git.reason && (
+            {!viewOnly && (
+              <button
+                role="menuitem"
+                onClick={() => !action.git.disabled && run(action.git.fire)}
+                aria-disabled={action.git.disabled || undefined}
+                className={action.git.disabled ? "is-disabled" : undefined}
+              >
+                Push to Git
+              </button>
+            )}
+            {!viewOnly && action.git.disabled && action.git.reason && (
               <p className="tb-dropdown-why">{action.git.reason}</p>
             )}
           </div>
@@ -488,6 +500,8 @@ export function EditorBar({
         </>
       )}
     </div>
+    {viewOnly && <ViewOnlyNote viewOnly />}
+    </>
   );
 }
 
@@ -580,7 +594,7 @@ type TopBarProps = {
   // Opens the ranked cluster picker: first choice, second, third.
   onRankClusters: () => void;
   // The cluster runs go to first: its name, "Choose a cluster", or "Connect a cluster" when there is none.
-  runWhere: string;
+  runWhere: string | null;
   // The clusters the chip's popover switches between, and the one runs go to first.
   clusters: { id: string; name: string; status: ConnectorStatus }[];
   activeClusterId: string | null;
@@ -636,6 +650,7 @@ export function TopBar({
 }: TopBarProps) {
   const [open, setOpen] = useState<"new" | "cluster" | "account" | "team" | null>(null);
   const narrow = useNarrow();
+  const { can } = useCan();
   const teamState = teams?.state;
   const activeTeam = teamState?.status === "ready" ? teamState.teams.find((t) => t.id === teamState.activeTeamId) : undefined;
   const barRef = useRef<HTMLElement>(null);
@@ -664,8 +679,6 @@ export function TopBar({
     close();
     fn();
   };
-  // A blank workflow needs the editor, which is unavailable on a phone.
-  const narrow = useNarrow();
   const active = clusters.find((c) => c.id === activeClusterId);
   const health = active?.status ?? "none";
   const noCluster = clusters.length === 0;
@@ -745,7 +758,11 @@ export function TopBar({
           className="tb-new"
           aria-haspopup="menu"
           aria-expanded={open === "new"}
-          onClick={() => setOpen(open === "new" ? null : "new")}
+          aria-disabled={can.create ? undefined : true}
+          title={can.create ? undefined : VIEW_ONLY_NOTE}
+          onClick={() => {
+            if (can.create) setOpen(open === "new" ? null : "new");
+          }}
         >
           New workflow
           <CaretGlyph />
@@ -764,7 +781,7 @@ export function TopBar({
               WorkflowTemplates
             </button>
             <button role="menuitem" onClick={() => run(onLibraryClick)}>
-              Library
+              Start from an example
             </button>
           </div>
         )}
@@ -778,13 +795,13 @@ export function TopBar({
           type="button"
           className="tb-where"
           title="Where this runs"
-          aria-label={noCluster ? "Connect a cluster" : "Cluster " + runWhere + (active ? ", " + active.status : "")}
+          aria-label={noCluster ? "Connect a cluster" : "Cluster " + (runWhere ?? "Choose a cluster") + (active ? ", " + active.status : "")}
           aria-haspopup={noCluster ? undefined : "menu"}
           aria-expanded={noCluster ? undefined : open === "cluster"}
           onClick={() => (noCluster ? run(onConnectCluster) : setOpen(open === "cluster" ? null : "cluster"))}
         >
           <span className="tb-dot" data-health={health} aria-hidden="true" />
-          <span className="tb-where-name">{noCluster ? "Connect a cluster" : runWhere}</span>
+          <span className="tb-where-name">{noCluster ? "Connect a cluster" : (runWhere ?? "Choose a cluster")}</span>
         </button>
         {open === "cluster" && (
           <div className="tb-dropdown tb-dropdown-right" role="menu" onKeyDown={menuKeys}>

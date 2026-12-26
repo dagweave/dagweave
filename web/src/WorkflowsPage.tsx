@@ -11,6 +11,8 @@ import {
   type PromptRequest,
 } from "./ConfirmDialog";
 import { ShareModal } from "./ShareModal";
+import { useCan, VIEW_ONLY_NOTE } from "./useCan";
+import { ViewOnlyNote } from "./ViewOnlyNote";
 import type { WorkflowSummary } from "./types";
 import { unreadNotice } from "./unreadNotice";
 import { useNarrow } from "./useNarrow";
@@ -87,7 +89,7 @@ const EDIT_WORDS: Record<string, string> = {
   "workflow.upgrade": "Upgraded",
 };
 const isEdit = (e: AuditEvent) => EDIT_ACTIONS.has(e.action) && e.outcome === "success";
-const actorOf = (e: AuditEvent) => e.actorEmail || e.actorTokenName || "System";
+const actorOf = (e: AuditEvent) => e.actorEmail || (e.actorTokenName ? `API token "${e.actorTokenName}"` : "System");
 // Saves by one person this close together are one sitting, and the autosave writes every few seconds.
 const SITTING_MS = 10 * 60_000;
 
@@ -111,9 +113,15 @@ function sittings(events: AuditEvent[]): { id: string; at: string; who: string; 
 const fullTime = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
 
 // Who last edited each workflow, from the team's audit trail. "off" when the trail is not on or not readable here.
-function useEditors(workflows: WorkflowSummary[]): Map<string, string> | "off" | null {
+// The trail is the team managers' to read, so an editor or viewer is not sent to ask: "off" without a request.
+function useEditors(workflows: WorkflowSummary[], canRead: boolean | null): Map<string, string> | "off" | null {
   const [editors, setEditors] = useState<Map<string, string> | "off" | null>(null);
   useEffect(() => {
+    if (canRead === null) return;
+    if (!canRead) {
+      setEditors("off");
+      return;
+    }
     let live = true;
     api
       .getAudit({ objectType: "workflow", reads: "hide", limit: 500 })
@@ -127,7 +135,7 @@ function useEditors(workflows: WorkflowSummary[]): Map<string, string> | "off" |
     return () => {
       live = false;
     };
-  }, [workflows]);
+  }, [workflows, canRead]);
   return editors;
 }
 
@@ -341,7 +349,9 @@ export function WorkflowsPage({
   onExecutions,
   teams,
 }: Props) {
-  const editors = useEditors(workflows);
+  const { can, status: canStatus } = useCan();
+  // Unknown while the capability read is out; a failed read asks anyway, and the server decides.
+  const editors = useEditors(workflows, canStatus === "loading" ? null : canStatus === "failed" || can.manage);
   const sibling = useSiblingTeams(teams);
   // The editor is a notice on a phone, so the ways into it would end where nothing can be built.
   const narrow = useNarrow();
@@ -495,12 +505,18 @@ export function WorkflowsPage({
           <h1 id="ws-title">Workflows</h1>
           <div className="ws-head-actions">
             {!narrow && (
-              <button className="primary" onClick={newWorkflow}>
+              <button
+                className="primary"
+                onClick={can.create ? newWorkflow : undefined}
+                aria-disabled={can.create ? undefined : true}
+                title={can.create ? undefined : VIEW_ONLY_NOTE}
+              >
                 New workflow
               </button>
             )}
           </div>
         </header>
+        <ViewOnlyNote />
 
         <FailedLately onOpen={onFailedRuns} onRun={onRun} />
 
@@ -671,6 +687,9 @@ export function WorkflowsPage({
                     // Anchor the actions menu upward for the last rows so a long
                     // menu is not clipped by the scrolling list's bottom edge.
                     const menuUp = rows.length > 4 && i >= rows.length - 3;
+                    // A row's own grants can lift it above the team role, so the server's row answer wins.
+                    const canWrite = w.can?.write ?? can.write;
+                    const canDelete = w.can?.delete ?? can.delete;
                     return (
                     <li
                       key={w.id}
@@ -833,7 +852,7 @@ export function WorkflowsPage({
                                   >
                                     Open
                                   </button>
-                                  {w.git ? (
+                                  {!canWrite ? null : w.git ? (
                                     <button
                                       role="menuitem"
                                       title="Git owns this workflow's name. Change it on the canvas and push it."
@@ -855,6 +874,7 @@ export function WorkflowsPage({
                                       Rename
                                     </button>
                                   )}
+                                  {canWrite && (
                                   <button
                                     role="menuitem"
                                     onClick={() =>
@@ -863,6 +883,8 @@ export function WorkflowsPage({
                                   >
                                     Duplicate
                                   </button>
+                                  )}
+                                  {(canStatus !== "ready" || can.manage) && (
                                   <button
                                     role="menuitem"
                                     onClick={() => {
@@ -872,6 +894,8 @@ export function WorkflowsPage({
                                   >
                                     History
                                   </button>
+                                  )}
+                                  {canWrite && (
                                   <button
                                     role="menuitem"
                                     onClick={() => {
@@ -893,6 +917,8 @@ export function WorkflowsPage({
                                   >
                                     Move to folder
                                   </button>
+                                  )}
+                                  {canWrite && (
                                   <button
                                     role="menuitem"
                                     onClick={() => {
@@ -913,6 +939,7 @@ export function WorkflowsPage({
                                   >
                                     Add label
                                   </button>
+                                  )}
                                   <button
                                     role="menuitem"
                                     onClick={() => {
@@ -922,6 +949,7 @@ export function WorkflowsPage({
                                   >
                                     Runs
                                   </button>
+                                  {canWrite && (
                                   <button
                                     role="menuitem"
                                     onClick={() => {
@@ -931,7 +959,9 @@ export function WorkflowsPage({
                                   >
                                     Share
                                   </button>
-                                  <div className="ws-menu-sep" />
+                                  )}
+                                  {canDelete && <div className="ws-menu-sep" />}
+                                  {canDelete && (
                                   <button
                                     role="menuitem"
                                     className="danger"
@@ -947,6 +977,7 @@ export function WorkflowsPage({
                                   >
                                     Delete
                                   </button>
+                                  )}
                                 </div>
                               </>
                             )}

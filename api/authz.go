@@ -21,15 +21,19 @@ import (
 // Denial reasons surfaced by authorize(). They are only ever produced when the
 // corresponding seam is enabled; with both flags off, authorize returns nil and
 // neither can surface.
+// permissionDeniedText is the one sentence every refusal says, so an id nobody owns
+// reads like any other denial. The web says the same sentence for a bare 403.
+const permissionDeniedText = "You don't have permission to do that. Ask an admin of this team."
+
 var (
-	errAuthzDenied = errors.New("you don't have permission to do that")
+	errAuthzDenied = errors.New(permissionDeniedText)
 	// errImpersonationReadOnly is the denial while a superadmin impersonation session
 	// is active: the support tool is read-mostly, so every mutation is refused (403).
 	errImpersonationReadOnly = errors.New("you can't do this while impersonating someone")
 	// errUnverifiedObject is the refusal for an id nothing proved belongs to the
 	// caller. It reads like any other denial from outside; the log line below is
 	// where the real reason goes.
-	errUnverifiedObject = errors.New("you don't have permission to do that")
+	errUnverifiedObject = errors.New(permissionDeniedText)
 )
 
 // repoObjectType is the one type whose id the checker actually resolves:

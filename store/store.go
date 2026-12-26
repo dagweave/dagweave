@@ -74,6 +74,15 @@ type Summary struct {
 	Kind      string     `json:"kind,omitempty"`
 	// Git is where a linked workflow's file lives. Set by the API, not the store.
 	Git *SummaryGit `json:"git,omitempty"`
+	// Can is what the caller may do to this row. Set by the API, not the store.
+	Can *SummaryCan `json:"can,omitempty"`
+}
+
+// SummaryCan is the caller's access to one workflow row.
+type SummaryCan struct {
+	Write  bool `json:"write"`
+	Run    bool `json:"run"`
+	Delete bool `json:"delete"`
 }
 
 // SummaryGit is the part of a Git link a list row shows.

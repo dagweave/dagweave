@@ -8,6 +8,7 @@ export function StepExtras({
   nodeId,
   events,
   onRetry,
+  lockedBy,
 }: {
   runId: string;
   nodeId: string;
@@ -15,6 +16,8 @@ export function StepExtras({
   events: boolean;
   // Set when this step failed and the run can be retried.
   onRetry?: () => void;
+  // The id of the element that says why this caller may not retry. Set means the button stays but does nothing.
+  lockedBy?: string;
 }) {
   const [list, setList] = useState<PodEvent[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -55,7 +58,9 @@ export function StepExtras({
         <div>
           <button
             type="button"
-            onClick={onRetry}
+            onClick={lockedBy ? undefined : onRetry}
+            aria-disabled={lockedBy ? true : undefined}
+            aria-describedby={lockedBy}
             title="Run this step again. Argo also restarts any other failed step of the run."
           >
             Retry step

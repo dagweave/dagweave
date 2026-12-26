@@ -528,6 +528,16 @@ export function AuthScreen({
             {passwordError}
           </p>
         )}
+        {/* The same line for a known and an unknown email, so it says nothing about which this is. */}
+        {mode === "login" && method === "password" && signupOpen && !invite && (
+          <p className="auth-hint auth-signup-hint">
+            No account yet?{" "}
+            <button type="button" className="link-button" onClick={() => switchMode("signup")}>
+              Choose Sign up
+            </button>
+            .
+          </p>
+        )}
 
         {error && <p className="modal-error">{error}</p>}
         {ssoRequired && (

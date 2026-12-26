@@ -129,6 +129,7 @@ import { CanvasActionsContext } from "./canvasActions";
 import { canvasBackgroundProps } from "./canvasTheme";
 import { CanvasMiniMap } from "./CanvasMiniMap";
 import { useCanvasInsets } from "./useCanvasInsets";
+import { useCan } from "./useCan";
 import { NodeIcon } from "./nodeIcons";
 import { TRIGGER_TYPES, rankSteps } from "./triggerMeta";
 import { Inspector } from "./Inspector";
@@ -176,6 +177,7 @@ import { LibraryModal } from "./LibraryModal";
 import { WorkflowsPage } from "./WorkflowsPage";
 import { WorkspaceModal } from "./WorkspaceModal";
 import { NodeConfigDialog } from "./NodeConfigDialog";
+import { PhoneWorkflowView, phoneSteps } from "./PhoneWorkflowView";
 import { type Auth } from "./useAuth";
 import { useTeams } from "./TeamMenu";
 import { useTheme } from "./useTheme";
@@ -247,6 +249,15 @@ function baseOfWftName(name: string): string {
 // "prod (argo)", or "prod (argo) and staging (argo)", for the places a schedule is deployed.
 // A flash that names its workflow. A long name is cut in the text and whole in the title.
 const FLASH_NAME_MAX = 32;
+// The type's own label, as a card has always shown it; "Container 2", "Container 3" when a step
+// on the canvas already has it, so two steps never start out with one name.
+function uniqueStepName(label: string, taken: string[]): string {
+  if (!taken.includes(label)) return label;
+  let n = 2;
+  while (taken.includes(label + " " + n)) n++;
+  return label + " " + n;
+}
+
 function subjectFlash(verb: string, name: string | undefined): [string, boolean, string | undefined] {
   const n = (name ?? "").trim() || "workflow";
   const cut = n.length > FLASH_NAME_MAX ? `${n.slice(0, FLASH_NAME_MAX - 1)}…` : n;
@@ -2005,11 +2016,16 @@ export function FlowEditor({
     );
   }, [leaveWorkflow, navigate, name, root, clearCanvas]);
 
+  // A viewer sees the canvas and can select, read and copy; nothing on it edits or saves. Until the capability read answers nothing is gated.
+  const caps = useCan();
+  const readOnlyEditor = caps.ready && !(workflows.find((w) => w.id === workflowId)?.can?.write ?? caps.can.write);
+
   // Persist the working canvas to the workspace. Runs through the same gated
   // create/update path as the old Save button, so the verification gate still
   // applies. Serialised via savingRef so a create in flight can't
   // mint a duplicate; a change mid-save trips dirtyRef and re-runs on completion.
   const autosave = useCallback(async () => {
+    if (readOnlyEditor) return;
     if (savingRef.current) {
       dirtyRef.current = true;
       return;
@@ -2106,7 +2122,7 @@ export function FlowEditor({
         void autosave();
       }
     }
-  }, [name, params, settings, kind, cron, generateName, carried, flashStatus, noteServerCopy, adoptGitLink]);
+  }, [name, params, settings, kind, cron, generateName, carried, flashStatus, noteServerCopy, adoptGitLink, readOnlyEditor]);
 
   // Debounced autosave: ~1s after the canvas settles. A blank canvas isn't
   // persisted (no point minting an empty workflow), and a
@@ -2126,9 +2142,10 @@ export function FlowEditor({
     if (root.nodes.length === 0) return;
     // An unknown-workflow card means nothing on the canvas is the user's to save.
     if (workflowMissing) return;
+    if (readOnlyEditor) return;
     const handle = window.setTimeout(() => void autosave(), 1000);
     return () => window.clearTimeout(handle);
-  }, [root, name, params, settings, kind, cron, generateName, carried, autosave, workflowMissing]);
+  }, [root, name, params, settings, kind, cron, generateName, carried, autosave, workflowMissing, readOnlyEditor]);
 
   const onLoad = useCallback(
     async (id: string) => {
@@ -2152,7 +2169,7 @@ export function FlowEditor({
         setEdges(ed);
         setDrillStack([]);
         // A saved workflow is never "Untitled workflow": an empty stored name falls back to its id.
-        setName(ir.name?.trim() ? ir.name : `Workflow ${id.slice(0, 8)}`);
+        setName(ir.name?.trim() ? ir.name : ir.generateName?.replace(/-$/, "") || `Workflow ${id.slice(0, 8)}`);
         setParams(ir.params ?? []);
         setSettings(ir.settings ?? {});
         setKind(ir.kind ?? "WorkflowTemplate");
@@ -2270,7 +2287,8 @@ export function FlowEditor({
       setEdges(ed);
       setDrillStack([]);
       // Manifests that only set generateName decompile with an empty ir.name.
-      setName(ir.name || "Imported workflow");
+      const importedName = ir.name || ir.workflowId || "Imported workflow";
+      setName(importedName);
       resetHistory();
       setParams(ir.params ?? []);
       setSettings(ir.settings ?? {});
@@ -2282,7 +2300,7 @@ export function FlowEditor({
       setSelectedNodeId(null);
       // A fresh import is unsaved; let autosave persist it as a new workflow.
       setSaveState("idle");
-      flashStatus(...subjectFlash("Imported", ir.name || "Imported workflow"));
+      flashStatus(...subjectFlash("Imported", importedName));
     },
     [typesMap, catalogMap, setNodes, setEdges, flashStatus, resetHistory],
   );
@@ -2516,8 +2534,8 @@ export function FlowEditor({
   }, []);
 
   const onCreateConnector = useCallback(
-    async (connectorName: string) => {
-      const result = await api.createConnector(connectorName);
+    async (connectorName: string, replaces?: string) => {
+      const result = await api.createConnector(connectorName, replaces);
       await refreshConnectors();
       return result;
     },
@@ -2894,7 +2912,8 @@ export function FlowEditor({
     const first = clusterRanking?.[0];
     const online = clusters.find((c) => c.status === "online");
     const t = first ?? (online ? { connectorId: online.id, namespace: "argo" } : null);
-    if (!t) return "Choose a cluster";
+    // No cluster at all is a different state from none chosen: the dialogs offer to connect one.
+    if (!t) return clusters.length === 0 ? null : "Choose a cluster";
     const cluster = clusters.find((c) => c.id === t.connectorId)?.name ?? "your cluster";
     return t.namespace && t.namespace !== "argo" ? `${cluster} · ${t.namespace}` : cluster;
   }, [clusterRanking, clusters]);
@@ -3009,8 +3028,10 @@ export function FlowEditor({
 
   // --- Command palette (trigger / step picker) ---------------------------
   const openStepPicker = useCallback(
-    (nodeId: string) => setPicker({ mode: "step", afterNodeId: nodeId }),
-    [],
+    (nodeId: string) => {
+      if (!readOnlyEditor) setPicker({ mode: "step", afterNodeId: nodeId });
+    },
+    [readOnlyEditor],
   );
   const openWorkflowTemplate = useCallback((nodeId: string) => {
     const n = nodesRef.current.find((x) => x.id === nodeId);
@@ -3022,8 +3043,9 @@ export function FlowEditor({
       onAddStep: openStepPicker,
       onEnterSubflow: enterSubflow,
       onOpenWorkflowTemplate: openWorkflowTemplate,
+      readOnly: readOnlyEditor,
     }),
-    [openStepPicker, enterSubflow, openWorkflowTemplate],
+    [openStepPicker, enterSubflow, openWorkflowTemplate, readOnlyEditor],
   );
 
   // Where a WorkflowTemplate's body can come from: the catalog, the registry, or a
@@ -3186,7 +3208,9 @@ export function FlowEditor({
   // Why Run/Test are unavailable (or null when runnable). Drives both the
   // disabled state and the reason surfaced on the buttons, so a first-time user
   // is never left staring at a dead Run with no explanation.
+  const viewOnly = caps.ready && !(workflows.find((w) => w.id === workflowId)?.can?.run ?? caps.can.run);
   const runBlockedReason = runDisabledReason({
+    viewOnly,
     emailVerificationEnabled,
     emailVerified: auth.mode === "authed" ? auth.user?.emailVerified : true,
     workflowId,
@@ -3197,6 +3221,7 @@ export function FlowEditor({
   });
   // A machine's runs are unmetered, so no limit stops one; the rest still does.
   const machineRunBlockedReason = runDisabledReason({
+    viewOnly,
     emailVerificationEnabled,
     emailVerified: auth.mode === "authed" ? auth.user?.emailVerified : true,
     workflowId,
@@ -3228,7 +3253,7 @@ export function FlowEditor({
     pendingType !== undefined;
 
   // The overlays that sit over the canvas; while one is up the delete key isn't the canvas's.
-  undoKeysRef.current = view === "editor" && !otherOverlayOpen;
+  undoKeysRef.current = view === "editor" && !otherOverlayOpen && !readOnlyEditor;
 
   // --- Retrying the node-type load from the empty card ------------------------
   // The first load is the mount effect, which also hydrates the draft, so Retry is its own
@@ -3371,6 +3396,7 @@ export function FlowEditor({
       <EditorBar
         name={name}
         onNameChange={setName}
+        viewOnly={readOnlyEditor}
         saveState={saveState}
         onRetrySave={() => void autosave()}
         onCloseWorkflow={onCloseWorkflow}
@@ -3564,20 +3590,20 @@ export function FlowEditor({
           />
           </ErrorBoundary>
         ) : narrow ? (
-          <div className="editor-narrow">
-            <p>
-              The editor needs a bigger screen.{" "}
-              {workflowId ? (
-                <button className="link-button" onClick={() => setExecutionsFor({ id: workflowId, name })}>
-                  See this workflow&apos;s runs
-                </button>
-              ) : (
-                <button className="link-button" onClick={() => navigate({ page: "runs" })}>
-                  See your runs
-                </button>
-              )}
-            </p>
-          </div>
+          <PhoneWorkflowView
+            name={name}
+            steps={phoneSteps(root.nodes, root.edges, (id) => typesMap[id]?.label)}
+            hasWorkflow={!!workflowId}
+            canRun={runBlockedReason === null}
+            runHidden={
+              workflowMissing ||
+              (viewingRunId !== null && missingRun === viewingRunId) ||
+              !!workflows.find((w) => w.id === workflowId)?.readOnly
+            }
+            runBlockedReason={runBlockedReason}
+            onRun={() => void startCanvasRun()}
+            onRuns={() => (workflowId ? setExecutionsFor({ id: workflowId, name }) : navigate({ page: "runs" }))}
+          />
         ) : (
         <>
         <CanvasActionsContext.Provider value={canvasActions}>
@@ -3625,6 +3651,9 @@ export function FlowEditor({
               onConnect={onConnect}
               onConnectStart={onConnectStart}
               onConnectEnd={onConnectEnd}
+              nodesDraggable={!readOnlyEditor}
+              nodesConnectable={!readOnlyEditor}
+              edgesReconnectable={!readOnlyEditor}
               isValidConnection={isValidConnection}
               onNodeDoubleClick={(_, n) => {
                 // Double-clicking an editable subflow node drills into its inner
@@ -3649,7 +3678,7 @@ export function FlowEditor({
                 navigate({ page: "run", runId: canvasRun.runId, step });
               }}
               // React Flow listens on `document`, so a modal cannot shield the canvas.
-              deleteKeyCode={otherOverlayOpen ? null : CANVAS_DELETE_KEYS}
+              deleteKeyCode={otherOverlayOpen || readOnlyEditor ? null : CANVAS_DELETE_KEYS}
               onlyRenderVisibleElements={nodes.length > CULL_ABOVE_NODES}
               minZoom={0.1}
               // A user's own pan or zoom ends auto-fit; the Fit button gives it back. A fit the app
@@ -4026,6 +4055,14 @@ export function FlowEditor({
                 onRun={runTestSample}
                 target={testTarget}
                 onChangeTarget={() => setShowClusterRank(true)}
+                onConnect={
+                  clusters.length === 0
+                    ? () => {
+                        setShowTestPanel(false);
+                        openConnectIntent();
+                      }
+                    : undefined
+                }
                 onClose={() => setShowTestPanel(false)}
                 onOpenParameters={() => {
                   setShowTestPanel(false);
@@ -4071,6 +4108,7 @@ export function FlowEditor({
             cron={cron}
             onChangeTriggerKind={changeTriggerKind}
             onCronChange={setCron}
+            readOnly={readOnlyEditor}
             workflowId={workflowId}
             connectors={clusters}
             onOpenTriggers={() => navigate({ page: "triggers", workflow: workflowId || undefined })}
@@ -4078,6 +4116,7 @@ export function FlowEditor({
         ) : (
         <Inspector
           onMaximizedChange={setInspectorMaximized}
+          readOnly={readOnlyEditor}
           selectedNode={selectedStepNode}
           selectedType={selectedType}
           selectedSchema={selectedSchema}
@@ -4172,6 +4211,7 @@ export function FlowEditor({
           compiling={compiling}
           compileBusy={compileBusy}
           dark={theme === "dark"}
+          readOnly={readOnlyEditor}
           onApply={applyYaml}
           onDecompose={async () => {
             const ir = toIR(workflowId, name, root.nodes, root.edges, params, settings, kind, cron, generateName, carried);
@@ -4293,7 +4333,7 @@ export function FlowEditor({
         </ErrorBoundary>
       )}
 
-      {picker && (
+      {picker && !readOnlyEditor && (
         <ErrorBoundary
           fallback={
             <PanelFallback
@@ -4328,8 +4368,12 @@ export function FlowEditor({
         >
         <NodeConfigDialog
           type={pendingType}
+          defaultName={uniqueStepName(
+            pendingType.label,
+            nodes.map((n) => stepDisplayName(n.id, n.data, n.data.label)),
+          )}
           onCancel={() => setPendingDrop(null)}
-          onConfirm={(config) => {
+          onConfirm={(config, stepName) => {
             const item = pendingDrop.catalog;
             if (item) {
               createNode(
@@ -4337,7 +4381,7 @@ export function FlowEditor({
                 pendingDrop.position,
                 catalogRefConfig(item, config),
                 pendingDrop.afterNodeId,
-                { label: item.label, ports: { inputs: [], outputs: item.ports?.outputs ?? [] } },
+                { label: stepName, ports: { inputs: [], outputs: item.ports?.outputs ?? [] } },
               );
             } else {
               createNode(
@@ -4345,6 +4389,7 @@ export function FlowEditor({
                 pendingDrop.position,
                 config,
                 pendingDrop.afterNodeId,
+                { label: stepName, ports: pendingType.ports },
               );
             }
             setPendingDrop(null);
@@ -4689,6 +4734,11 @@ export function FlowEditor({
           fields={pendingTest ? undefined : runFields}
           where={pendingTest ? undefined : runWhere}
           onChangeWhere={() => setShowClusterRank(true)}
+          onConnect={() => {
+            setAttachingInputs(false);
+            setPendingTest(null);
+            openConnectIntent();
+          }}
           uploadsRefused={uploadsRefused}
           uploadRoute={runUploadRoute}
           onClose={() => {

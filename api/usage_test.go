@@ -162,7 +162,8 @@ func TestLogUsageIsFreeToAsk(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListAudit: %v", err)
 	}
-	if len(events) != 2 {
-		t.Errorf("%s events = %d, want one per view", auditActionUsageView, len(events))
+	// Two opens inside the fold are one row, and it is a read, so "Changes only" hides it.
+	if len(events) != 1 || !events[0].Read {
+		t.Errorf("%s events = %+v, want one read row", auditActionUsageView, events)
 	}
 }

@@ -26,6 +26,8 @@ export function CodeEditorImpl({ value, onChange, readOnly: asked, dark }: Props
   const view = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  // True while the value prop is being diffed in, so onChange reports typing and not that echo.
+  const syncing = useRef(false);
 
   // Build the editor once per readOnly/dark config (extensions differ).
   useEffect(() => {
@@ -40,7 +42,7 @@ export function CodeEditorImpl({ value, onChange, readOnly: asked, dark }: Props
         EditorView.lineWrapping,
         dagweaveTheme(!!dark),
         EditorView.updateListener.of((u) => {
-          if (u.docChanged) onChangeRef.current?.(u.state.doc.toString());
+          if (u.docChanged && !syncing.current) onChangeRef.current?.(u.state.doc.toString());
         }),
       ],
     });
@@ -61,9 +63,14 @@ export function CodeEditorImpl({ value, onChange, readOnly: asked, dark }: Props
     if (!v) return;
     const current = v.state.doc.toString();
     if (value !== current) {
-      v.dispatch({
-        changes: { from: 0, to: current.length, insert: value },
-      });
+      syncing.current = true;
+      try {
+        v.dispatch({
+          changes: { from: 0, to: current.length, insert: value },
+        });
+      } finally {
+        syncing.current = false;
+      }
     }
   }, [value]);
 

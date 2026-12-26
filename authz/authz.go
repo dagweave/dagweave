@@ -265,6 +265,11 @@ func isReadCapability(cap capability) bool {
 // and nobody else, so log reads ride it rather than growing a duplicate row that
 // would hold exactly the same two roles.
 //
+// connector:create is the second exception. Enrolling a cluster hands out a token
+// that reaches the team's cluster, and removing one is already admin-or-owner, so an
+// editor who could add a cluster could not take it away. It rides capDelete for
+// the same reason as the logs: one row, admin and owner.
+//
 // run:artifacts and run:logs are not verbs either. Unlike connector:logs they get
 // a capability each. Borrowing capRead would make them aliases of run:read that
 // nothing could separate; borrowing capDelete would take a run's logs away from
@@ -276,7 +281,7 @@ func actionCapability(a Action) capability {
 		return capMemberManage
 	case ActionBillingManage:
 		return capBillingManage
-	case ActionConnectorLogs:
+	case ActionConnectorLogs, ActionConnectorCreate:
 		return capDelete
 	case ActionRunArtifacts:
 		return capRunArtifacts

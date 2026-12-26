@@ -82,16 +82,16 @@ test("the Workflows tab opens the workflows page and marks it", async ({ page })
   await expect(page.locator(".editorbar")).toHaveCount(0);
 });
 
-test("the New workflow menu holds Blank workflow, Import, WorkflowTemplates and Library", async ({ page }) => {
+test("the New workflow menu holds Blank workflow, Import, WorkflowTemplates and Start from an example", async ({ page }) => {
   await openBlank(page);
   await page.getByRole("button", { name: "New workflow" }).click();
   const items = menu(page).getByRole("menuitem");
-  await expect(items).toHaveText(["Blank workflow", "Import", "WorkflowTemplates", "Library"]);
+  await expect(items).toHaveText(["Blank workflow", "Import", "WorkflowTemplates", "Start from an example"]);
   await menu(page).getByRole("menuitem", { name: "Import", exact: true }).click();
   await expect(page.locator(".modal.code")).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "New workflow" }).click();
-  await menu(page).getByRole("menuitem", { name: "Library", exact: true }).click();
+  await menu(page).getByRole("menuitem", { name: "Start from an example", exact: true }).click();
   await expect(page.locator(".modal-gallery")).toBeVisible();
 });
 

@@ -24,7 +24,8 @@ import type { Strip, StripState } from "./workflowHealth";
 import { LocalMachine, LocalTag } from "./localRun";
 import { HistoryGlyph } from "./TopBar";
 import { causeMessage } from "./causeMessage";
-import { fmtAt, phaseTitle, phaseWord, sourceWord } from "./runWords";
+import { actorWords, fmtAt, phaseTitle, phaseWord, sourceWord } from "./runWords";
+import { ViewOnlyNote } from "./ViewOnlyNote";
 import type {
   RunDayBucket,
   RunEvent,
@@ -366,6 +367,7 @@ function GlobalExecutions({
           )}
         </div>
       </div>
+      <ViewOnlyNote />
 
       <div className="exec-health">
         <div className="exec-health-head">
@@ -986,7 +988,7 @@ function GlobalRunRow({
   const queued = run.phase === "QUEUED" || run.phase === "PENDING";
   const waiting = (run.phase === "RUNNING" || run.phase === "PENDING") && !!run.awaitingStep;
   const running = run.phase === "RUNNING" && !waiting;
-  const canRetry = failed && !run.adopted && !run.archived;
+  const canRetry = failed && !run.adopted && !run.archived && run.canRun !== false;
   const source = run.archived ? "Archived" : run.local ? run.local.machine : sourceLabel(run);
   const took = elapsedSpan(run.startedAt, run.finishedAt) ?? "";
   return (
@@ -2155,7 +2157,7 @@ function sourceLabel(run: RunSummary): string {
   // Empty source means "before we recorded it" on a dispatched run and "not ours to know" on this one.
   if (run.adopted) return run.workflowId ? "Deployed schedule" : "Adopted";
   const src = run.source || "manual";
-  if (src === "manual" && run.actorEmail) return run.actorEmail;
+  if (src === "manual" && run.actorEmail) return actorWords(run.actorEmail);
   return sourceWord(src);
 }
 

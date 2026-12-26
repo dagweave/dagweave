@@ -438,6 +438,8 @@ export type WorkflowSummary = {
   updatedAt?: string;
   nodeCount?: number;
   kind?: string;
+  // What the caller may do to this one workflow, from the server (their role plus any grant on it).
+  can?: { write: boolean; run: boolean; delete: boolean };
 };
 
 // A curated blueprint workflow: native IR (loaded onto the canvas directly,
@@ -783,6 +785,8 @@ export type RunPhase = "QUEUED" | "PENDING" | "RUNNING" | "SUCCEEDED" | "FAILED"
 
 export type RunSummary = {
   id: string;
+  // Whether the caller may run this run's workflow again, from the server. Absent on an old one.
+  canRun?: boolean;
   workflowId: string;
   workflowName?: string;
   connectorId: string;
@@ -1225,12 +1229,16 @@ export type NodeLogRange = NodeLogResult & {
   hitsTotal?: number;
   badQuery?: boolean;
   firstError?: { line: number; summary: string };
+  // Only for a failed step: the last error line, where the failure is.
+  lastError?: { line: number; summary: string };
   // Equal slices of the whole log, each 1 for an error and 2 for a warning (bit set), for the minimap.
   slices?: number[];
 };
 
 export type RunDetail = {
   id: string;
+  // Whether the caller may run this run's workflow again, from the server. Absent on an old one.
+  canRun?: boolean;
   workflowId: string;
   // Absent once the workflow has been deleted.
   workflowName?: string;
@@ -1439,11 +1447,15 @@ export type TeamRole = "owner" | "admin" | "editor" | "viewer";
 
 // One team the caller belongs to (GET /api/teams). personal marks the caller's
 // implicit personal team, which can't be left or renamed.
+export type Can = { create: boolean; write: boolean; run: boolean; delete: boolean; manage: boolean };
+
 export type Team = {
   id: string;
   name: string;
   role: TeamRole;
   personal: boolean;
+  // What the role allows, from the server's own role table. Absent on an old server.
+  can?: Can;
   // The organisation the team is in, absent for none.
   organisation?: { id: string; name: string };
 };

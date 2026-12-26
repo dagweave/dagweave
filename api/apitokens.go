@@ -333,8 +333,7 @@ func (s *Server) listAPITokens(w http.ResponseWriter, r *http.Request) {
 		out = append(out, toAPITokenView(t))
 	}
 	// Reading the list is an action too; record the count, never the rows.
-	s.recordAudit(r, s.ownerID(r), auditActionAPITokenList, store.AuditOutcomeSuccess,
-		"api_token", "", map[string]int{"count": len(out)})
+	s.recordSessionRead(r, s.ownerID(r), auditActionAPITokenList, "api_token", map[string]int{"count": len(out)})
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -367,7 +366,7 @@ func (s *Server) apiTokenUsage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, errRateBudgetUnavailable)
 		return
 	}
-	s.recordAudit(r, owner, auditActionAPITokenUsage, store.AuditOutcomeSuccess, "api_token", "", nil)
+	s.recordSessionRead(r, owner, auditActionAPITokenUsage, "api_token", nil)
 	writeJSON(w, http.StatusOK, apiUsageView{
 		WindowSeconds: int(apiRateWindow / time.Second),
 		User:          toAPIRateView(user),
@@ -438,8 +437,7 @@ func (s *Server) apiTokenUsageHistory(w http.ResponseWriter, r *http.Request) {
 			Requests: b.Requests,
 		})
 	}
-	s.recordAudit(r, s.ownerID(r), auditActionAPITokenUsage, store.AuditOutcomeSuccess,
-		"api_token", "", map[string]int{"days": days, "buckets": len(out)})
+	s.recordSessionRead(r, s.ownerID(r), auditActionAPITokenUsage, "api_token", map[string]int{"days": days, "buckets": len(out)})
 	writeJSON(w, http.StatusOK, apiUsageHistoryView{
 		Since:         since.Format(time.RFC3339),
 		BucketSeconds: int(auth.APIUsageBucketWindow / time.Second),

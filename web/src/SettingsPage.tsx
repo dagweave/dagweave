@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AuthUser } from "./api";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { LeaveGuardContext } from "./settingsGuard";
 import { routePath } from "./route";
 import type { TeamSection } from "./TeamSettingsModal";
+import { useCan } from "./useCan";
 
 // One page with a list of panes on the left. Each pane is what a dialog used to be; the page owns
 // the list, who sees which entry, and the question before a pane that holds something is left.
@@ -14,13 +15,13 @@ type Entry = { id: string; label: string; count?: number };
 type Group = { title: string; entries: Entry[] };
 
 // What a pane needs from the signed-in user. Auth off has no user, so the account panes are not offered.
-const STATIC_PANES: { id: string; label: string; group: string; needs: "none" | "user" | "superadmin" | "instanceAdmin" }[] = [
+const STATIC_PANES: { id: string; label: string; group: string; needs: "none" | "user" | "superadmin" | "instanceAdmin" | "teamAdmin" }[] = [
   { id: "clusters", label: "Clusters", group: "Workspace", needs: "none" },
   { id: "clusters/live", label: "Live objects", group: "Workspace", needs: "none" },
   { id: "git", label: "Git", group: "Workspace", needs: "none" },
   { id: "security", label: "Security", group: "Account", needs: "user" },
   { id: "tokens", label: "API tokens", group: "Account", needs: "user" },
-  { id: "audit", label: "Audit log", group: "Account", needs: "user" },
+  { id: "audit", label: "Audit log", group: "Account", needs: "teamAdmin" },
   { id: "admin", label: "Admin stats", group: "Instance", needs: "superadmin" },
   { id: "setup", label: "Setup", group: "Instance", needs: "instanceAdmin" },
 ];
@@ -32,6 +33,7 @@ const NEEDS_WORDS = {
   user: "You need to be signed in for this. Sign in, or ask an admin to turn sign-in on.",
   superadmin: "You need to be an instance administrator for this. Ask an admin.",
   instanceAdmin: "You need to be an instance administrator for this. Ask an admin.",
+  teamAdmin: "Only owners and admins can read the audit log. Ask an admin of this team.",
 };
 
 // The team panes lead the list, in the order a team lead looks for them.
@@ -57,8 +59,12 @@ export function SettingsPage({
   const [guard, setGuard] = useState<string | null>(null);
   const [asking, setAsking] = useState<Confirmation | null>(null);
 
+  const caps = useCan();
+  // The audit log is the team managers'. Hidden until the capability read answers; a failed read shows it, and the server decides.
   const has = (needs: string) =>
-    needs === "none" || (needs === "user" && !!user) || (needs === "superadmin" && !!user?.isSuperadmin) || (needs === "instanceAdmin" && !!user?.isInstanceAdmin);
+    needs === "none" ||
+    (needs === "teamAdmin" && !!user && caps.status !== "loading" && (caps.status === "failed" || caps.can.manage)) ||
+    (needs === "user" && !!user) || (needs === "superadmin" && !!user?.isSuperadmin) || (needs === "instanceAdmin" && !!user?.isInstanceAdmin);
 
   const teamEntries = useMemo(() => {
     const rank = (id: string) => (TEAM_FIRST.includes(id) ? TEAM_FIRST.indexOf(id) : TEAM_FIRST.length);
@@ -74,7 +80,10 @@ export function SettingsPage({
   const visible = groups.flatMap((g) => g.entries);
 
   const staticPane = STATIC_PANES.find((p) => p.id === pane);
-  const denied = staticPane && !has(staticPane.needs) ? staticPane : null;
+  const waiting = staticPane?.needs === "teamAdmin" && !!user && caps.status === "loading";
+  const denied = staticPane && !waiting && !has(staticPane.needs) ? staticPane : null;
+  // The audit log's denied pane points at People, where an admin is found.
+  const landing = (denied?.needs === "teamAdmin" && visible.find((e) => e.id === "people")) || visible[0];
   // A team pane, or none: signed in, /settings opens on People; with no team to have people, on Clusters.
   // With auth off a team pane named in the URL still opens: it has nothing to show, but says so.
   const teamActive = (!!user || pane !== undefined) && !staticPane;
@@ -114,10 +123,33 @@ export function SettingsPage({
     [pane, guard, onPane],
   );
 
+  // On a phone the list is a strip that scrolls sideways: bring the open pane's tab into view,
+  // and mark which edge has more tabs past it so the CSS can fade that edge.
+  const stripRef = useRef<HTMLElement>(null);
+  // The tabs a pane list gains once the team loads move the open one, so they re-centre it too.
+  const tabs = groups.flatMap((g) => g.entries.map((e) => e.id)).join(",");
+  useEffect(() => {
+    const strip = stripRef.current;
+    if (!strip) return;
+    const mark = () => {
+      const left = strip.scrollLeft > 1;
+      const right = strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1;
+      strip.dataset.more = left && right ? "both" : left ? "left" : right ? "right" : "none";
+    };
+    strip.querySelector('[aria-current="page"]')?.scrollIntoView({ inline: "center", block: "nearest" });
+    mark();
+    strip.addEventListener("scroll", mark, { passive: true });
+    window.addEventListener("resize", mark);
+    return () => {
+      strip.removeEventListener("scroll", mark);
+      window.removeEventListener("resize", mark);
+    };
+  }, [active, tabs]);
+
   return (
     <LeaveGuardContext.Provider value={setGuard}>
       <div className="settings-page" id="main-content" tabIndex={-1}>
-        <nav className="settings-list" aria-label="Settings">
+        <nav className="settings-list" aria-label="Settings" ref={stripRef}>
           <h1 className="settings-title">Settings</h1>
           {groups.map((g) => (
             <div key={g.title} className="settings-group" role="group" aria-label={g.title}>
@@ -154,20 +186,25 @@ export function SettingsPage({
             <div className="settings-denied" role="status">
               <h2>{denied.label}</h2>
               <p>{NEEDS_WORDS[denied.needs as keyof typeof NEEDS_WORDS]}</p>
-              {visible.length > 0 && (
+              {landing && (
                 <a
-                  href={routePath({ page: "settings", pane: visible[0].id })}
+                  href={routePath({ page: "settings", pane: landing.id })}
                   onClick={(ev) => {
                     ev.preventDefault();
-                    onPane(visible[0].id);
+                    onPane(landing.id);
                   }}
                 >
-                  Go to {visible[0].label}
+                  Go to {landing.label}
                 </a>
               )}
             </div>
           )}
-          {!denied && !teamActive && renderPane(active)}
+          {waiting && (
+            <p className="settings-loading" role="status">
+              Loading…
+            </p>
+          )}
+          {!denied && !waiting && !teamActive && renderPane(active)}
         </main>
       </div>
       {asking && <ConfirmDialog confirmation={asking} onClose={() => setAsking(null)} />}
