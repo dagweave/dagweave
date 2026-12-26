@@ -78,9 +78,10 @@ test("a viewer gets a read-only canvas, inspector and YAML, and nothing is saved
   await expect(page.locator(".react-flow__node")).toHaveCount(count);
 
   // The step can still be selected and read, and its fields are disabled.
-  // The failed drag panned the view, so find the card again.
-  const now = (await first.boundingBox())!;
-  await page.mouse.click(now.x + now.width / 2, now.y + 6);
+  // The cards overlap and the failed drag panned the view, so select by keyboard and wait until the step is the selection.
+  await first.focus();
+  await page.keyboard.press("Enter");
+  await expect(first).toHaveClass(/\bselected\b/);
   const fields = page.locator(".insp-readonly");
   await expect(fields).toBeVisible();
   await expect(fields).toHaveAttribute("disabled", "");
