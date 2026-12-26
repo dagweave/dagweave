@@ -41,6 +41,14 @@ func accountsAndTeams(c *client, adminEmail, adminPassword string) error {
 			return fmt.Errorf("add %s to Demo: %w", a.Email, err)
 		}
 		log.Printf("added %s to Demo as %s", a.Email, a.Role)
+		// People seeded before an add set their landing team still sit on their own; this moves them, and is a no-op for the rest.
+		member := newClient(c.base, "")
+		if err := member.do("POST", "/api/auth/login", map[string]string{"email": a.Email, "password": a.Password}, nil); err != nil {
+			return fmt.Errorf("log in as %s: %w", a.Email, err)
+		}
+		if err := member.do("POST", "/api/teams/switch", map[string]string{"teamId": demo}, nil); err != nil {
+			return fmt.Errorf("land %s in Demo: %w", a.Email, err)
+		}
 	}
 	return nil
 }

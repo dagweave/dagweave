@@ -617,3 +617,59 @@ func TestNewTeamAlertsOnRunFailureByDefault(t *testing.T) {
 		t.Fatalf("a new team starts with run-failure alerts off: %+v", v)
 	}
 }
+
+// Adding somebody to a team puts them there at sign-in, once: a team they chose
+// since, or one they were already in, is left alone, and making a team does not move its owner.
+func TestAddMemberSetsTheDefaultTeamOnlyOnJoin(t *testing.T) {
+	s, as := teamServer()
+	ctx := context.Background()
+	owner := mkTeamUser(t, as, "owner@test")
+	dana := mkTeamUser(t, as, "dana@test")
+	chose := mkTeamUser(t, as, "chose@test")
+	acme := createTeamAs(t, s, owner, "Acme")
+	other := createTeamAs(t, s, owner, "Other")
+
+	defaultOf := func(u auth.User) string {
+		t.Helper()
+		got, err := as.UserByID(ctx, u.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.DefaultTeamID == nil {
+			return ""
+		}
+		return *got.DefaultTeamID
+	}
+	add := func(teamID string, target auth.User) {
+		t.Helper()
+		r := reqAsUser(http.MethodPost, `{"email":"`+target.Email+`","role":"editor"}`, owner)
+		r.SetPathValue("id", teamID)
+		w := httptest.NewRecorder()
+		s.addMember(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("addMember: %d %s", w.Code, w.Body)
+		}
+	}
+
+	if got := defaultOf(owner); got == acme || got == other {
+		t.Fatalf("creating a team moved its owner to it: %q", got)
+	}
+	add(acme, dana)
+	if got := defaultOf(dana); got != acme {
+		t.Fatalf("a direct add left the default at %q, want %q", got, acme)
+	}
+	// A second team does not take her from the first, and re-adding to the first does not either.
+	add(other, dana)
+	add(acme, dana)
+	if got := defaultOf(dana); got != acme {
+		t.Fatalf("default moved to %q", got)
+	}
+	// Somebody who had already chosen a team keeps it.
+	if err := as.SetDefaultTeam(ctx, chose.ID, other); err != nil {
+		t.Fatal(err)
+	}
+	add(acme, chose)
+	if got := defaultOf(chose); got != other {
+		t.Fatalf("an add overrode the chosen team: %q", got)
+	}
+}

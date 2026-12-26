@@ -263,3 +263,47 @@ func TestSyncMembershipLeavesATeamWithNothingMappedAlone(t *testing.T) {
 		t.Fatalf("frank joined by invite and the sync left him as %q", role)
 	}
 }
+
+// A person the directory puts in a team for the first time lands there at sign-in; a later role change does not move them again.
+func TestSyncMembershipDefaultsToTheTeamOnlyOnJoin(t *testing.T) {
+	ctx := context.Background()
+	f := newSyncFixture(t)
+	if err := f.st.CreateUser(ctx, User{ID: "alice", Email: "alice@acme.co.uk"}); err != nil {
+		t.Fatalf("user: %v", err)
+	}
+	if err := f.st.SetDefaultTeam(ctx, "alice", "alice"); err != nil {
+		t.Fatalf("default: %v", err)
+	}
+	dir := fakeDirectory{groups: map[string][]string{"alice@acme.co.uk": {"platform@acme.co.uk"}}}
+	sync := func() {
+		t.Helper()
+		if _, err := SyncMembership(ctx, f.st, dir, f.team, "alice", "acme.co.uk", "alice@acme.co.uk"); err != nil {
+			t.Fatalf("sync: %v", err)
+		}
+	}
+	defaultOf := func() string {
+		t.Helper()
+		u, err := f.st.UserByID(ctx, "alice")
+		if err != nil || u.DefaultTeamID == nil {
+			t.Fatalf("user: %v %v", u, err)
+		}
+		return *u.DefaultTeamID
+	}
+	sync()
+	if got := defaultOf(); got != f.team {
+		t.Fatalf("a new join left the default at %q, want %q", got, f.team)
+	}
+
+	// She switches back to her own team on purpose; a role change from the directory must not undo that.
+	if err := f.st.SetDefaultTeam(ctx, "alice", "alice"); err != nil {
+		t.Fatalf("default: %v", err)
+	}
+	dir.groups["alice@acme.co.uk"] = []string{"sales@acme.co.uk"}
+	sync()
+	if memberRole(t, f.st, f.team, "alice") != RoleAdmin {
+		t.Fatal("the role change did not apply")
+	}
+	if got := defaultOf(); got != "alice" {
+		t.Fatalf("a role change moved the default to %q", got)
+	}
+}

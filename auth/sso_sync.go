@@ -8,6 +8,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/dagweave/dagweave/authz"
@@ -40,6 +41,8 @@ type SyncStore interface {
 	AddMember(ctx context.Context, m TeamMember) error
 	UpdateMemberRole(ctx context.Context, teamID, userID string, role authz.Role) error
 	RemoveMember(ctx context.Context, teamID, userID string) error
+	UserByID(ctx context.Context, id string) (User, error)
+	SetDefaultTeam(ctx context.Context, userID, teamID string) error
 }
 
 // Both stores satisfy SyncStore. Nothing 404s without it, the sync just stops: a
@@ -49,6 +52,28 @@ var (
 	_ SyncStore = (*MemoryStore)(nil)
 	_ SyncStore = (*PostgresStore)(nil)
 )
+
+// DefaultToNewTeam makes a team the one a user lands in when they are added to it
+// and have not chosen another: their default is still unset or their own personal team.
+func DefaultToNewTeam(ctx context.Context, st interface {
+	SetDefaultTeam(ctx context.Context, userID, teamID string) error
+}, u User, teamID string) error {
+	if u.DefaultTeamID != nil && *u.DefaultTeamID != "" && *u.DefaultTeamID != u.ID {
+		return nil
+	}
+	return st.SetDefaultTeam(ctx, u.ID, teamID)
+}
+
+func defaultToNewTeamByID(ctx context.Context, st SyncStore, userID, teamID string) error {
+	u, err := st.UserByID(ctx, userID)
+	if errors.Is(err, ErrUserNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return DefaultToNewTeam(ctx, st, u, teamID)
+}
 
 // roleRank orders the coarse roles so the highest of two mapped groups wins.
 // RoleNone is a real input here: an unmapped group carries no role and ranks 0.
@@ -158,6 +183,9 @@ func SyncMembership(ctx context.Context, st SyncStore, dir GroupDirectory, teamI
 			var err error
 			if current == RoleNone {
 				err = st.AddMember(ctx, TeamMember{TeamID: teamID, UserID: userID, Role: out.Role, CreatedAt: time.Now()})
+				if err == nil {
+					err = defaultToNewTeamByID(ctx, st, userID, teamID)
+				}
 			} else {
 				// AddMember is ON CONFLICT DO NOTHING, so an existing member's role only moves through the update.
 				err = st.UpdateMemberRole(ctx, teamID, userID, out.Role)
