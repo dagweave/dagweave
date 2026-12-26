@@ -4659,6 +4659,7 @@ export function FlowEditor({
             onOpenRun={(id) => navigate({ page: "run", runId: id }, true)}
             onOpenClusters={openClusters}
             onOpenQueued={() => navigate({ page: "runs", phase: "queued" })}
+            onOpenTrigger={(trigger) => navigate({ page: "triggers", trigger })}
           />
           )}
         </ErrorBoundary>

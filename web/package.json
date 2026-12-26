@@ -15,7 +15,8 @@
     "e2e": "playwright test",
     "e2e-authed": "playwright test -c playwright.authed.config.ts",
     "e2e-verify": "playwright test -c playwright.verify.config.ts",
-    "e2e-closed": "playwright test -c playwright.closed.config.ts"
+    "e2e-closed": "playwright test -c playwright.closed.config.ts",
+    "e2e-usage": "playwright test -c playwright.usage.config.ts"
   },
   "dependencies": {
     "@cfworker/json-schema": "^4.1.1",
