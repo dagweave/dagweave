@@ -31,7 +31,7 @@ type Props = {
   // Opens the server setup steps on Sign-in.
   instanceAdmin: boolean;
   // Told which panes this team offers, so the Settings list can show them.
-  onSections?: (sections: TeamSection[]) => void;
+  onSections?: (sections: TeamSection[], teamsRead: boolean) => void;
   // Called after a successful team switch so the app can refresh its scoping.
   onSwitched: () => void;
   // The pane in the URL (/settings/<pane>). An unavailable or unknown pane falls back to people the same way a stale one does.
@@ -57,17 +57,19 @@ function roleName(r: TeamRole): string {
 export type TeamSection = { id: string; label: string; count?: number };
 
 // Which pane of the selected team the Settings list is pointing at.
-type Section =
-  | "team"
-  | "people"
-  | "groups"
-  | "signin"
-  | "notifications"
-  | "scoping"
-  | "namespaces"
-  | "identity"
-  | "organisation"
-  | "storage";
+export const TEAM_SECTIONS = [
+  "team",
+  "people",
+  "groups",
+  "signin",
+  "notifications",
+  "scoping",
+  "namespaces",
+  "identity",
+  "organisation",
+  "storage",
+] as const;
+type Section = (typeof TEAM_SECTIONS)[number];
 
 // Roster initials: "ada.lovelace@x.com" -> "AL", "root@x.com" -> "R".
 function monogram(email: string): string {
@@ -149,6 +151,8 @@ const IDENTITY_OFF =
 export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane }: Props) {
   const dialog = usePane();
   const [teams, setTeams] = useState<Team[]>([]);
+  // The team list has answered, or failed to.
+  const [teamsRead, setTeamsRead] = useState(false);
   const [activeTeamId, setActiveTeamId] = useState("");
   // Which team's members are shown. Defaults to the active team once loaded.
   const [selectedId, setSelectedId] = useState("");
@@ -292,6 +296,8 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
       setSelectedId((prev) => prev || res.activeTeamId || res.teams[0]?.id || "");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setTeamsRead(true);
     }
   }, []);
 
@@ -1170,9 +1176,9 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
   }, [shown]);
   const sectionsKey = JSON.stringify(navSections);
   useEffect(() => {
-    onSections?.(navSections);
+    onSections?.(navSections, teamsRead);
     // navSections is rebuilt each render; its contents are the key.
-  }, [sectionsKey]);
+  }, [sectionsKey, teamsRead]);
 
   return (
     <div className="settings-pane">
@@ -1704,11 +1710,21 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                                             className="team-danger"
                                             disabled={groupBusy}
                                             onClick={() =>
-                                              void runGroupAction(() =>
-                                                m.inviteId
-                                                  ? api.removeGroupInvite(selectedId, g.id, m.inviteId)
-                                                  : api.removeGroupMember(selectedId, g.id, m.userId),
-                                              )
+                                              setConfirming({
+                                                title: `Remove ${m.email}?`,
+                                                body: m.inviteId
+                                                  ? "They will not join this group when they accept the invite."
+                                                  : "They lose the access this group gives them right away.",
+                                                action: "Remove",
+                                                dismiss: "Keep",
+                                                focusDismiss: true,
+                                                run: () =>
+                                                  runGroupAction(() =>
+                                                    m.inviteId
+                                                      ? api.removeGroupInvite(selectedId, g.id, m.inviteId)
+                                                      : api.removeGroupMember(selectedId, g.id, m.userId),
+                                                  ),
+                                              })
                                             }
                                           >
                                             Remove

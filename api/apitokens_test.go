@@ -206,3 +206,12 @@ func (f *v1Fixture) usage(t *testing.T, session string) apiUsageView {
 	}
 	return v
 }
+
+// The web form asks for a name; the API does not, so scripts that mint without one keep working.
+func TestPersonalTokenMayBeUnnamed(t *testing.T) {
+	f := newV1Fixture(t)
+	_, sess := f.user(t, "owner@test")
+	if w := f.sessionPost("/api/tokens", sess, `{"name":"  ","scopes":["runs:read"]}`); w.Code != http.StatusCreated {
+		t.Fatalf("unnamed personal token = %d, want 201: %s", w.Code, w.Body.String())
+	}
+}

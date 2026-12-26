@@ -5,7 +5,7 @@ import type { AuthUser } from "./api";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { LeaveGuardContext } from "./settingsGuard";
 import { routePath } from "./route";
-import type { TeamSection } from "./TeamSettingsModal";
+import { TEAM_SECTIONS, type TeamSection } from "./TeamSettingsModal";
 import { useCan } from "./useCan";
 
 // One page with a list of panes on the left. Each pane is what a dialog used to be; the page owns
@@ -52,11 +52,16 @@ export function SettingsPage({
   onPane: (pane: string, replace?: boolean) => void;
   onBack: () => void;
   // The team panes are one component, which tells the page which of them this team offers.
-  renderTeam: (pane: string | undefined, onSections: (s: TeamSection[]) => void) => ReactNode;
+  renderTeam: (pane: string | undefined, onSections: (s: TeamSection[], teamsRead: boolean) => void) => ReactNode;
   // go moves to another pane, asking first when this one holds unsaved input.
   renderPane: (id: string, go: (id: string) => void) => ReactNode;
 }) {
   const [teamSections, setTeamSections] = useState<TeamSection[]>([]);
+  const [teamsRead, setTeamsRead] = useState(false);
+  const onSections = useCallback((s: TeamSection[], read: boolean) => {
+    setTeamSections(s);
+    setTeamsRead(read);
+  }, []);
   const [guard, setGuard] = useState<string | null>(null);
   const [asking, setAsking] = useState<Confirmation | null>(null);
 
@@ -81,16 +86,22 @@ export function SettingsPage({
   const visible = groups.flatMap((g) => g.entries);
 
   const staticPane = STATIC_PANES.find((p) => p.id === pane);
-  const waiting = staticPane?.needs === "teamAdmin" && !!user && caps.status === "loading";
+  // Neither a pane of this page nor any team pane, offered here or not.
+  const unknown = pane !== undefined && !staticPane && !(TEAM_SECTIONS as readonly string[]).includes(pane);
+  // The link out of the unknown page needs the team panes, so it waits for them.
+  const waiting =
+    (staticPane?.needs === "teamAdmin" && !!user && caps.status === "loading") || (unknown && !teamsRead);
   const denied = staticPane && !waiting && !has(staticPane.needs) ? staticPane : null;
   // The audit log's denied pane points at People, where an admin is found.
   const landing = (denied?.needs === "teamAdmin" && visible.find((e) => e.id === "people")) || visible[0];
   // A team pane, or none: signed in, /settings opens on People; with no team to have people, on Clusters.
   // With auth off a team pane named in the URL still opens: it has nothing to show, but says so.
-  const teamActive = (!!user || pane !== undefined) && !staticPane;
+  const teamActive = (!!user || pane !== undefined) && !staticPane && !unknown;
   const clustersLanding = !user && pane === undefined;
   const requested = pane ?? "people";
-  const active = staticPane
+  const active = unknown
+    ? pane
+    : staticPane
     ? staticPane.id
     : clustersLanding
       ? "clusters"
@@ -180,7 +191,7 @@ export function SettingsPage({
         <main className="settings-main">
           {(user || (pane !== undefined && !staticPane)) && (
             <div className="settings-team" hidden={!teamActive}>
-              {renderTeam(pane, setTeamSections)}
+              {renderTeam(pane, onSections)}
             </div>
           )}
           {denied && (
@@ -200,12 +211,29 @@ export function SettingsPage({
               )}
             </div>
           )}
+          {unknown && !waiting && (
+            <div className="settings-denied" role="status">
+              <h2>Page not found</h2>
+              <p>There is no settings page called {pane}.</p>
+              {visible[0] && (
+                <a
+                  href={routePath({ page: "settings", pane: visible[0].id })}
+                  onClick={(ev) => {
+                    ev.preventDefault();
+                    onPane(visible[0].id);
+                  }}
+                >
+                  Go to {visible[0].label}
+                </a>
+              )}
+            </div>
+          )}
           {waiting && (
             <p className="settings-loading" role="status">
               Loading…
             </p>
           )}
-          {!denied && !waiting && !teamActive && renderPane(active, go)}
+          {!denied && !waiting && !unknown && !teamActive && renderPane(active, go)}
         </main>
       </div>
       {asking && <ConfirmDialog confirmation={asking} onClose={() => setAsking(null)} />}
