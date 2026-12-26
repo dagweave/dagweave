@@ -532,6 +532,55 @@ func (s *Server) updateNotificationSettings(w http.ResponseWriter, r *http.Reque
 	w.WriteHeader(http.StatusOK)
 }
 
+// alertMuteView is whether the caller has muted the team's alert emails for themselves.
+// A pointer, so a PUT that leaves it out is refused and not read as unmuting.
+type alertMuteView struct {
+	Muted *bool `json:"muted"`
+}
+
+// getAlertMute returns the caller's own mute. Any member may read theirs.
+func (s *Server) getAlertMute(w http.ResponseWriter, r *http.Request) {
+	ts, _ := s.teamStore()
+	u, _ := userFromContext(r.Context())
+	mem, err := ts.GetMembership(r.Context(), r.PathValue("id"), u.ID)
+	if errors.Is(err, auth.ErrMemberNotFound) {
+		writeError(w, http.StatusNotFound, errors.New("team not found"))
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, alertMuteView{Muted: &mem.MuteAlerts})
+}
+
+// putAlertMute sets the caller's own mute. Any member may set theirs, and nobody else's.
+func (s *Server) putAlertMute(w http.ResponseWriter, r *http.Request) {
+	ts, _ := s.teamStore()
+	u, _ := userFromContext(r.Context())
+	teamID := r.PathValue("id")
+	var body alertMuteView
+	if err := json.NewDecoder(io.LimitReader(r.Body, maxBody)).Decode(&body); err != nil || body.Muted == nil {
+		writeError(w, http.StatusBadRequest, errors.New("invalid request body"))
+		return
+	}
+	_, err := ts.GetMembership(r.Context(), teamID, u.ID)
+	if err == nil {
+		err = ts.SetAlertMute(r.Context(), teamID, u.ID, *body.Muted)
+	}
+	if errors.Is(err, auth.ErrMemberNotFound) {
+		writeError(w, http.StatusNotFound, errors.New("team not found"))
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	s.recordAudit(r, teamID, auditActionTeamAlertMute, store.AuditOutcomeSuccess, "user", u.ID,
+		map[string]string{"muted": fmt.Sprint(*body.Muted)})
+	w.WriteHeader(http.StatusOK)
+}
+
 // switchTeam pins the caller's session to a team they belong to and remembers it for the next sign-in.
 func (s *Server) switchTeam(w http.ResponseWriter, r *http.Request) {
 	ts, _ := s.teamStore()

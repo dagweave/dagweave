@@ -49,6 +49,9 @@ type TeamStore interface {
 	ListMembers(ctx context.Context, teamID string) ([]TeamMember, error)
 	// UpdateMemberRole changes a member's role. ErrMemberNotFound if absent.
 	UpdateMemberRole(ctx context.Context, teamID, userID string, role authz.Role) error
+	// SetAlertMute sets whether one member is left out of the team's alert emails.
+	// ErrMemberNotFound if absent.
+	SetAlertMute(ctx context.Context, teamID, userID string, muted bool) error
 	// RemoveMember drops a membership. ErrMemberNotFound if absent.
 	RemoveMember(ctx context.Context, teamID, userID string) error
 	// ListTeamsForUser returns every team the user is a member of, newest first.
@@ -215,6 +218,19 @@ func (m *MemoryStore) UpdateMemberRole(_ context.Context, teamID, userID string,
 		return ErrMemberNotFound
 	}
 	mem.Role = role
+	m.members[k] = mem
+	return nil
+}
+
+func (m *MemoryStore) SetAlertMute(_ context.Context, teamID, userID string, muted bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	k := memberKey(teamID, userID)
+	mem, ok := m.members[k]
+	if !ok {
+		return ErrMemberNotFound
+	}
+	mem.MuteAlerts = muted
 	m.members[k] = mem
 	return nil
 }

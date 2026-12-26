@@ -10,6 +10,8 @@ import { RightSize } from "./RightSize";
 import { gitFileUrl, shortSha } from "./gitLink";
 import { fmtAt, phaseTitle, phaseWord, startedBy, type Viewer } from "./runWords";
 import { shortTriggerId, triggerSpec } from "./triggerWords";
+import { routePath } from "./route";
+import { useCan } from "./useCan";
 import { fmtDuration as fmtSpan, elapsedSpan, podLogNodes } from "./runOverlay";
 import { rowOffset, rowWindow } from "./rowWindow";
 import { RunTree } from "./RunTree";
@@ -66,6 +68,7 @@ type Props = {
   onOpenRun?: (runId: string) => void;
   onOpenClusters?: () => void;
   onOpenQueued?: () => void;
+  onOpenTrigger?: (triggerId: string) => void;
   // The run lookup answered 404: the caller shows a not-found card instead.
   onMissing?: () => void;
   // Which tab the URL names, and the call that puts a step or tab in the URL.
@@ -276,6 +279,7 @@ export function RunViewer({
   onOpenRun,
   onOpenClusters,
   onOpenQueued,
+  onOpenTrigger,
   tab,
   onRoute,
   me,
@@ -296,6 +300,7 @@ export function RunViewer({
   const [stopError, setStopError] = useState<string | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
   const [stopSent, setStopSent] = useState(false);
+  const { status: capabilities, can } = useCan();
   // What the other actions on a live or failed run last said, and whether this view suspended the run itself.
   const [actionError, setActionError] = useState<string | null>(null);
   const [suspended, setSuspended] = useState(false);
@@ -596,6 +601,29 @@ export function RunViewer({
   const runTrace = run?.runTraceUrl ? safeHref(run.runTraceUrl) : null;
   // Its advice is about a cluster's ArgoConnection, which a laptop does not have.
   const noTrace = run && !run.local ? traceNote(run) : null;
+  // A link opens the trigger's edit panel, webhook address and secret controls included, so
+  // it is for people who can edit triggers, and never shown before that is known.
+  const triggerRef = (id: string) => {
+    const short = (
+      <span className="run-mono" title={id}>
+        {shortTriggerId(id)}
+      </span>
+    );
+    if (!run?.trigger || capabilities === "loading" || !can.write) return short;
+    return (
+      <a
+        href={routePath({ page: "triggers", trigger: id })}
+        onClick={(e) => {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || !onOpenTrigger) return;
+          e.preventDefault();
+          onOpenTrigger(id);
+        }}
+      >
+        {short}
+      </a>
+    );
+  };
+
   const noArtifactLink = run ? artifactNote(run) : null;
 
   // Open the step it was asked for, else the root cause once it is known, then leave the rows to the user.
@@ -1144,9 +1172,7 @@ export function RunViewer({
                 {run.triggerId && run.trigger?.type === "cron" && (
                   <>
                     {" "}
-                    <span className="run-mono" title={run.triggerId}>
-                      {shortTriggerId(run.triggerId)}
-                    </span>
+                    {triggerRef(run.triggerId)}
                     {triggerSpec(run.trigger) && ` (${triggerSpec(run.trigger)})`}
                   </>
                 )}
@@ -1154,9 +1180,7 @@ export function RunViewer({
                   <>
                     {" "}
                     through {run.trigger ? `a ${run.trigger.type} trigger` : "trigger"}{" "}
-                    <span className="run-mono" title={run.triggerId}>
-                      {shortTriggerId(run.triggerId)}
-                    </span>
+                    {triggerRef(run.triggerId)}
                     {run.trigger && triggerSpec(run.trigger) && ` (${triggerSpec(run.trigger)})`}
                   </>
                 )}

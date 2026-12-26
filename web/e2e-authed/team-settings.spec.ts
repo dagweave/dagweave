@@ -32,18 +32,18 @@ function manageRail(page: Page) {
 }
 
 // The panes behind canManage had no test, and the rail is the
-// gate. Notifications is the plainest of them, so it is the one that says whether
+// gate. Sign-in is the plainest of them, so it is the one that says whether
 // the gate works at all: an owner is offered it and an editor is not.
 test("the panes an editor may not manage are not offered to one", async ({
   context,
   page,
 }) => {
-  const editor = freshEmail("notifpane");
-  const { teamId } = await asNewOwner(context, page, "Notifications are the owner's");
+  const editor = freshEmail("signinpane");
+  const { teamId } = await asNewOwner(context, page, "Sign-in is the owner's");
   // The owner sees it, which proves the rail is not empty.
   await openTeamPane(page, "People");
   await expect(
-    manageRail(page).filter({ hasText: "Notifications" }),
+    manageRail(page).filter({ hasText: "Sign-in" }),
     "an owner is not offered the pane they are meant to manage",
   ).toHaveCount(1);
   await page.keyboard.press("Escape");
@@ -58,10 +58,10 @@ test("the panes an editor may not manage are not offered to one", async ({
   await openHeaderItem(page, "Team settings");
   await expect(page.locator(".team-panel")).toBeVisible();
   // People and Groups are everybody's, so their presence is what tells a missing
-  // Notifications from a rail that never rendered.
+  // Sign-in from a rail that never rendered.
   await expect(manageRail(page).filter({ hasText: "People" })).toHaveCount(1);
   await expect(
-    manageRail(page).filter({ hasText: "Notifications" }),
+    manageRail(page).filter({ hasText: "Sign-in" }),
     "an editor is offered a pane they cannot act on",
   ).toHaveCount(0);
 });

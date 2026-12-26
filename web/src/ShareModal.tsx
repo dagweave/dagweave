@@ -86,6 +86,8 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
   const [busy, setBusy] = useState(false);
   // The grant whose Revoke was pressed, waiting on a second click.
   const [confirming, setConfirming] = useState<Grant | null>(null);
+  // The latest add, which the status line offers to undo.
+  const [added, setAdded] = useState<Grant | null>(null);
 
   const loadGrants = useCallback(async () => {
     setError(null);
@@ -172,10 +174,18 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
     setError(null);
     try {
       const [kind, subjectId] = addSubject.split(":");
-      await api.createGrant(objType, id, {
+      const grant: Grant = {
         ...(kind === "group" ? { groupId: subjectId } : { userId: subjectId }),
         relation: addRelation,
-      });
+      };
+      // Sharing what is already shared adds nothing, so Undo must not take the access they had. The list is
+      // read here because the one on screen may not have loaded, or may be out of date.
+      const before = await api.listGrants(objType, id).catch(() => null);
+      const already = before?.some(
+        (g) => g.userId === grant.userId && g.groupId === grant.groupId && g.relation === grant.relation,
+      );
+      await api.createGrant(objType, id, grant);
+      setAdded(already === false ? grant : null);
       setAddSubject("");
       await loadGrants();
     } catch (e) {
@@ -190,6 +200,9 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
     setError(null);
     try {
       await api.revokeGrant(objType, id, g);
+      setAdded((a) =>
+        a && a.userId === g.userId && a.groupId === g.groupId && a.relation === g.relation ? null : a,
+      );
       await loadGrants();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -300,6 +313,18 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
             {busy ? "Sharing…" : "Share"}
           </button>
         </form>
+        {/* Always mounted, so a screen reader hears the line arrive. */}
+        <div role="status">
+          {added && (
+            <p className="modal-success">
+              Shared with {labelFor(added)}
+              {added.groupId ? " (group)" : ""}: {RELATION_LABEL[added.relation]}.{" "}
+              <button type="button" onClick={() => void revoke(added)}>
+                Undo
+              </button>
+            </p>
+          )}
+        </div>
         <p className="modal-hint">{relationHint(addRelation, objType)}</p>
         {objType === "connector" && (
           <p className="modal-hint" data-testid="share-dispatch-line">

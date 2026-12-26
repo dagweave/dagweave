@@ -106,8 +106,8 @@ test("an invited editor's first session asks for nothing the server refuses", as
   // being offered Namespaces or Run identity has gained something they are not
   // meant to, a privilege leak no 4xx would report, because the server would answer
   // a request the screen should never have made.
-  // An owner is offered seven of these; an editor three: Organisation is on an editor's list too, and tells them it is not theirs to change.
-  expect(sections, "the panes an editor may open have changed").toEqual(["Team", "People", "Groups", "Organisation"]);
+  // An owner is offered seven of these; an editor four: Notifications holds their own mute, and Organisation is on an editor's list too, and tells them it is not theirs to change.
+  expect(sections, "the panes an editor may open have changed").toEqual(["Team", "People", "Notifications", "Groups", "Organisation"]);
   for (const sec of sections) {
     await page.locator(".settings-item", { hasText: sec }).first().click(CLICK);
     await page.waitForTimeout(800);

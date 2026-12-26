@@ -248,13 +248,14 @@ export function ApiTokensModal() {
               className="token-mint"
               onSubmit={(e) => {
                 e.preventDefault();
-                void mint();
+                if (name.trim()) void mint();
               }}
             >
               <div className="token-mint-row">
                 <input
                   type="text"
                   aria-label="Token name"
+                  aria-describedby="token-name-hint"
                   placeholder="What is this token for?"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
@@ -277,10 +278,14 @@ export function ApiTokensModal() {
                   className="primary"
                   type="submit"
                   disabled={busy || scopes.length === 0}
+                  aria-disabled={!name.trim() || undefined}
                 >
                   {busy ? "Creating…" : "Create token"}
                 </button>
               </div>
+              <p className="modal-hint" id="token-name-hint">
+                Name the token so you can tell it apart later.
+              </p>
               <ScopePicker scopes={scopes} onChange={setScopes} />
             </form>
 

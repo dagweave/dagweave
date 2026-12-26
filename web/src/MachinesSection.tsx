@@ -3,7 +3,7 @@
 // The machines half of Settings, Clusters. A machine is one person's Dagweave
 // Local: everyone sees their own, and a team owner or admin also sees everyone's
 // so they can revoke one. Each row links to that machine's runs.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { timeAgo } from "./timeAgo";
@@ -83,9 +83,14 @@ export function MachinesSection({
   const [data, setData] = useState<MachinesResponse | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // everyone says which list the action was on, so the error sits under that heading.
+  const [error, setError] = useState<{ text: string; everyone: boolean } | null>(null);
+  const errorRef = useRef<HTMLParagraphElement>(null);
   const [confirming, setConfirming] = useState<Confirmation | null>(null);
   const [reloads, setReloads] = useState(0);
+  useEffect(() => {
+    if (error) errorRef.current?.focus();
+  }, [error]);
 
   useEffect(() => {
     let alive = true;
@@ -104,14 +109,14 @@ export function MachinesSection({
     };
   }, [reloads]);
 
-  async function remove(id: string) {
+  async function remove(id: string, everyone: boolean) {
     setBusy(true);
     setError(null);
     try {
       await api.deleteMachine(id);
       setReloads((n) => n + 1);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError({ text: e instanceof Error ? e.message : String(e), everyone });
     } finally {
       setBusy(false);
     }
@@ -122,7 +127,7 @@ export function MachinesSection({
       title: `Remove ${m.name}?`,
       body: "It disconnects from Dagweave and its runs stop showing under Runs. Nothing on the machine is deleted, and you can reconnect it with dagweave login.",
       action: "Remove",
-      run: () => remove(m.id),
+      run: () => remove(m.id, false),
     });
   }
 
@@ -131,14 +136,21 @@ export function MachinesSection({
       title: `Revoke ${m.name}${m.ownerEmail ? ` for ${m.ownerEmail}` : ""}?`,
       body: "It disconnects from Dagweave straight away. Nothing on the machine is deleted, and its owner can reconnect it with dagweave login while they're in this team.",
       action: "Revoke",
-      run: () => remove(m.id),
+      run: () => remove(m.id, true),
     });
   }
+
+  const failure = (
+    <p className="modal-error" role="alert" tabIndex={-1} ref={errorRef}>
+      {error?.text}
+    </p>
+  );
 
   return (
     <>
       <section className="machines-section" data-testid="your-machines">
         <h3 className="connector-step">Your machines</h3>
+        {error && !error.everyone && failure}
         {failed ? (
           <p className="modal-error">Your machines couldn't be loaded. Reload to try again.</p>
         ) : data === null ? (
@@ -159,6 +171,7 @@ export function MachinesSection({
       {data?.everyone && (
         <section className="machines-section" data-testid="everyones-machines">
           <h3 className="connector-step">Everyone's machines</h3>
+          {error?.everyone && failure}
           <p className="modal-hint">
             Each person's own Dagweave Local. You can revoke one here, but the runs on it
             stay private to its owner.
@@ -170,8 +183,6 @@ export function MachinesSection({
           )}
         </section>
       )}
-
-      {error && <p className="modal-error">{error}</p>}
 
       {confirming && <ConfirmDialog confirmation={confirming} onClose={() => setConfirming(null)} />}
     </>

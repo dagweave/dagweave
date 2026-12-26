@@ -9,6 +9,8 @@ import {
 import type { GitRepo, GitStatus, WorkflowSummary } from "./types";
 
 type Props = {
+  // Opens the server setup steps, which only they are likely to act on.
+  instanceAdmin: boolean;
   onImportFrom: (repo: string) => void;
   onDisconnected: () => void;
 };
@@ -19,7 +21,7 @@ type Props = {
 // behind them. The middle one is where every team starts, and while a team is in it
 // none of the App's repositories are theirs and none of its deliveries fire their
 // triggers.
-export function GitIntegrationModal({ onImportFrom, onDisconnected }: Props) {
+export function GitIntegrationModal({ instanceAdmin, onImportFrom, onDisconnected }: Props) {
   const [status, setStatus] = useState<GitStatus | null>(null);
   const [repos, setRepos] = useState<GitRepo[]>([]);
   const [missing, setMissing] = useState<string | null>(null);
@@ -105,21 +107,24 @@ export function GitIntegrationModal({ onImportFrom, onDisconnected }: Props) {
             <p>
               <span className="status-badge status-pending">Not configured</span> This server has
               no Dagweave GitHub App, so Push to Git asks for a personal access token each time.
-              Setting the App up needs a GitHub App and access to the server's environment, so
-              whoever runs the server does it.
+              Ask whoever runs the server to set it up.
             </p>
-            <ol>
-              <li>Create a GitHub App on the account or organisation that owns your repositories.</li>
-              <li>
-                Set <code>GITHUB_APP_ID</code> and either <code>GITHUB_APP_PRIVATE_KEY</code> or{" "}
-                <code>GITHUB_APP_PRIVATE_KEY_PATH</code> on the server.
-              </li>
-              <li>
-                To let people connect their own accounts, also set <code>GITHUB_APP_CLIENT_ID</code>{" "}
-                and <code>GITHUB_APP_CLIENT_SECRET</code>.
-              </li>
-              <li>Restart the server, then reopen this page.</li>
-            </ol>
+            <details open={instanceAdmin}>
+              <summary>Server setup steps</summary>
+              <p>Setting the App up needs a GitHub App and access to the server&apos;s environment.</p>
+              <ol>
+                <li>Create a GitHub App on the account or organisation that owns your repositories.</li>
+                <li>
+                  Set <code>GITHUB_APP_ID</code> and either <code>GITHUB_APP_PRIVATE_KEY</code> or{" "}
+                  <code>GITHUB_APP_PRIVATE_KEY_PATH</code> on the server.
+                </li>
+                <li>
+                  To let people connect their own accounts, also set <code>GITHUB_APP_CLIENT_ID</code>{" "}
+                  and <code>GITHUB_APP_CLIENT_SECRET</code>.
+                </li>
+                <li>Restart the server, then reopen this page.</li>
+              </ol>
+            </details>
             <p>
               <a href="https://docs.dagweave.com/publishing-to-git/#choose-a-repository" target="_blank" rel="noreferrer">
                 Pushing with a token

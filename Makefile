@@ -20,7 +20,7 @@ endif
 endif
 
 .PHONY: help demo demo-down check check-shell check-go check-web all preflight test integration-test build tidy fmt fmt-check vet \
-	shellcheck flake-check editor-split web-build lint e2e e2e-authed e2e-verify e2e-closed e2e-api e2e-dev e2e-pdf \
+	shellcheck flake-check editor-split web-build lint e2e e2e-authed e2e-verify e2e-closed e2e-usage e2e-api e2e-dev e2e-pdf \
 	scale loadtest security security-go security-web smoke proto-drift recipe-drift straight-quotes \
 	space-before-comma prose-dash failopen failopen-baseline script-tests catalog-drift catalog-site catalog-pack sync-catalog catalog/bundle.json
 
@@ -177,7 +177,7 @@ lint: | web/node_modules
 CHROMIUM = $${CHROMIUM_BIN:-$$(nix build --no-link --print-out-paths nixpkgs\#chromium)/bin/chromium}
 FONTS = $${FONTCONFIG_FILE:-$$(../scripts/e2e-fonts.sh)}
 
-e2e: e2e-authed e2e-verify e2e-closed ## Playwright against a production build and the Go API.
+e2e: e2e-authed e2e-verify e2e-closed e2e-usage ## Playwright against a production build and the Go API.
 	./scripts/free-e2e-ports.sh
 	cd web && CHROMIUM_BIN="$(CHROMIUM)" FONTCONFIG_FILE="$(FONTS)" npm run e2e
 
@@ -195,6 +195,10 @@ e2e-verify: catalog/bundle.json
 e2e-closed: catalog/bundle.json
 	./scripts/free-e2e-ports.sh
 	cd web && CHROMIUM_BIN="$(CHROMIUM)" FONTCONFIG_FILE="$(FONTS)" npm run e2e-closed
+
+e2e-usage: catalog/bundle.json
+	./scripts/free-e2e-ports.sh
+	cd web && CHROMIUM_BIN="$(CHROMIUM)" FONTCONFIG_FILE="$(FONTS)" npm run e2e-usage
 
 # A static API binary, for a browser image that has no Go.
 e2e-api: catalog/bundle.json

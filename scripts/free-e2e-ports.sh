@@ -25,12 +25,14 @@ base="$(fnv "$PWD/web")"
 # seeds it: the same cwd with ":authed" after it. An orphan there wedges the next
 # run exactly as one on the first pair does.
 authed_base="$(fnv "$PWD/web:authed")"
+# And the usage pair, seeded in e2e-usage/usage.ts.
+usage_base="$(fnv "$PWD/web:usage")"
 
 # --check asks the question instead of answering it, for `make web-build`.
 if [ "${1:-}" = "--check" ]; then
 	# Fail open: a gate that cannot derive the pair must not block every build.
 	case "$base" in '' | *[!0-9]*) exit 0 ;; esac
-	for port in "$base" $((base + 1)) "$authed_base" $((authed_base + 1)); do
+	for port in "$base" $((base + 1)) "$authed_base" $((authed_base + 1)) "$usage_base" $((usage_base + 1)); do
 		ss -ltn 2>/dev/null | grep -q ":$port " || continue
 		cat >&2 <<-EOF
 			free-e2e-ports: :$port is this checkout's e2e pair and something is on it.
@@ -46,7 +48,7 @@ if [ "${1:-}" = "--check" ]; then
 	exit 0
 fi
 
-for port in "$base" $((base + 1)) "$authed_base" $((authed_base + 1)); do
+for port in "$base" $((base + 1)) "$authed_base" $((authed_base + 1)) "$usage_base" $((usage_base + 1)); do
 	pid="$(ss -ltnp 2>/dev/null | grep ":$port " | grep -oP 'pid=\K[0-9]+' | head -1)"
 	[ -n "$pid" ] || continue
 	echo "free-e2e-ports: killing $pid, still on :$port from an earlier run"
@@ -54,9 +56,9 @@ for port in "$base" $((base + 1)) "$authed_base" $((authed_base + 1)); do
 done
 
 for _ in $(seq 1 10); do
-	ss -ltn 2>/dev/null | grep -qE ":($base|$((base + 1))|$authed_base|$((authed_base + 1))) " || exit 0
+	ss -ltn 2>/dev/null | grep -qE ":($base|$((base + 1))|$authed_base|$((authed_base + 1))|$usage_base|$((usage_base + 1))) " || exit 0
 	sleep 0.5
 done
 
-echo "free-e2e-ports: one of :$base :$((base + 1)) :$authed_base :$((authed_base + 1)) is still held; look before rerunning" >&2
+echo "free-e2e-ports: one of :$base :$((base + 1)) :$authed_base :$((authed_base + 1)) :$usage_base :$((usage_base + 1)) is still held; look before rerunning" >&2
 exit 1

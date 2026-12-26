@@ -205,22 +205,29 @@ func (n *runNotifier) recipients(ctx context.Context, teamID string, settings au
 	return teamOwnerEmails(ctx, n.teams, n.users, teamID)
 }
 
-// teamOwnerEmails is every owner-role member's address. A team made with "Create a
-// team" has an id no user shares, so reading its id as a user found nobody. A team
-// with no owner rows at all falls back to that read, which is exact for a personal
-// team (teams.id == users.id).
+// teamOwnerEmails is the address of every owner-role member who has not muted the
+// team's alerts. A team made with "Create a team" has an id no user shares, so
+// reading its id as a user found nobody. A team with no owner rows at all falls back
+// to that read, which is exact for a personal team (teams.id == users.id). Rows that
+// could not be read are not that case: the owner in them may have muted.
 func teamOwnerEmails(ctx context.Context, teams auth.TeamStore, users notifierUserLookup, teamID string) []string {
 	out := []string{}
 	if users == nil {
 		return out
 	}
+	hasOwner := false
 	if teams != nil {
 		members, err := teams.ListMembers(ctx, teamID)
 		if err != nil {
 			log.Printf("[notify] listing owners of team %s: %v", teamID, err)
+			return out
 		}
 		for _, m := range members {
 			if m.Role != auth.RoleOwner {
+				continue
+			}
+			hasOwner = true
+			if m.MuteAlerts {
 				continue
 			}
 			if u, err := users.UserByID(ctx, m.UserID); err == nil && u.Email != "" {
@@ -228,7 +235,7 @@ func teamOwnerEmails(ctx context.Context, teams auth.TeamStore, users notifierUs
 			}
 		}
 	}
-	if len(out) == 0 {
+	if !hasOwner {
 		if u, err := users.UserByID(ctx, teamID); err == nil && u.Email != "" {
 			out = append(out, u.Email)
 		}

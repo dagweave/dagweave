@@ -1160,7 +1160,7 @@ var mcpToolset = []mcpTool{
 		pathArgs: []mcpPathArg{argTeamID},
 		args: []mcpArg{
 			{"notifyOnFailure", "boolean", "Alert when a run fails."},
-			{"notifyEmail", "string", "Send alerts here. Empty uses the owners' addresses."},
+			{"notifyEmail", "string", "Send alerts here. Empty uses the addresses of owners who have not muted alerts."},
 			{"slackWebhookUrl", "string", "A Slack incoming webhook. Empty turns Slack off."},
 			{"muteConnectorOffline", "boolean", "Don't alert when a connector goes offline."},
 			argIdempotency,

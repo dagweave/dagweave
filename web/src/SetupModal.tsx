@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   api,
   type SetupCheck,
@@ -84,6 +84,10 @@ const PRESETS = [
 function SignInTab() {
   const [state, setState] = useState<SetupState | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (error) errorRef.current?.focus();
+  }, [error]);
   const [busy, setBusy] = useState(false);
   const [issuer, setIssuer] = useState("");
   const [clientId, setClientId] = useState("");
@@ -166,6 +170,11 @@ function SignInTab() {
   const ready = state.tested && !state.enforced;
   return (
     <div className="setup-signin">
+      {error && (
+        <p className="modal-error" role="alert" tabIndex={-1} ref={errorRef}>
+          {error}
+        </p>
+      )}
       <p className="modal-hint">
         Sign people in through your own OpenID Connect provider: Okta, Entra ID, Keycloak, Dex. Nothing here needs a
         Helm upgrade or a restart.
@@ -372,7 +381,6 @@ function SignInTab() {
               : "Run a test sign-in first. A client that has not signed anyone in stays off."}
         </p>
       </section>
-      {error && <p className="modal-error">{error}</p>}
     </div>
   );
 }

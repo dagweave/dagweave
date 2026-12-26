@@ -1476,7 +1476,7 @@ export type OrganisationState = {
 };
 
 // A team's notification settings (GET/PUT /api/teams/{id}/notifications).
-// A blank notifyEmail sends to every owner of the team, which the GET lists as ownerEmails;
+// A blank notifyEmail sends to every owner who has not muted alerts, which the GET lists as ownerEmails;
 // slackWebhookUrl, when set, also posts every ticked alert to a Slack incoming webhook.
 // muteConnectorOffline is the mute and not the subscription: the connector-offline
 // alert is on unless someone turns it off, so false is the default.

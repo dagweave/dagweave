@@ -164,6 +164,7 @@ const (
 	auditActionTeamInvite         = "team.invite"
 	auditActionTeamInviteResend   = "team.invite.resend"
 	auditActionTeamNotifyUpdate   = "team.notify.update"
+	auditActionTeamAlertMute      = "team.notify.mute"
 
 	// auditActionAdminStatsView records a superadmin reading the cross-team stats
 	// dashboard. Every access is audited because the endpoint bypasses owner isolation.

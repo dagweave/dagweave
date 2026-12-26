@@ -14,6 +14,8 @@ export const SEEDED = "seeded-owner@dagweave.test";
 export const SEEDED_PASSWORD = "e2e-closed-password-1";
 // One per attempt: the first attempt leaves its superadmin signed up, so a retry needs an address nobody has used.
 export const SUPERADMINS = ["superadmin-0@dagweave.test", "superadmin-1@dagweave.test"];
+// settings-admin.spec.ts's own, so it does not take an address let-in.spec.ts signs up.
+export const PANE_SUPERADMINS = ["panes-admin-0@dagweave.test", "panes-admin-1@dagweave.test"];
 
 let seq = 0;
 export function freshEmail(who: string): string {
