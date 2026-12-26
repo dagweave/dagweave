@@ -1,4 +1,4 @@
-import { test, expect, type BrowserContext, type Page } from "@playwright/test";
+import { test, expect, type BrowserContext, type Page, type Route } from "@playwright/test";
 import { addMember, apiFetch, asNewOwner, call, freshEmail, signIn, signOut, signUp, switchTeam } from "./authed";
 
 // Adding, sharing and removing a cluster is the owners' and admins' (authz.ActionConnectorCreate
@@ -59,26 +59,25 @@ test("an editor sees no cluster controls and is told why; an admin sees them", a
   }
   await expect(pane.locator(".view-only-note")).toHaveCount(0);
   // Share and Logs only show on one that has.
-  await page.route("**/api/connectors", async (route) => {
+  const online = async (route: Route) => {
     if (route.request().method() !== "GET") return route.fallback();
     const res = await route.fetch();
     const list = (await res.json()) as Record<string, unknown>[];
     await route.fulfill({ response: res, json: list.map((c) => ({ ...c, status: "online", lastSeenAt: new Date().toISOString() })) });
-  });
+  };
+  await page.route("**/api/connectors", online);
   await page.reload();
   for (const name of ["Share", "Logs"]) {
     await expect(pane.getByRole("button", { name }).first(), name).toBeVisible();
   }
 
-  await page.unroute("**/api/connectors");
+  // Leave the page before the session changes and wait out any fetch the route has in flight: a polling page
+  // met 401 in the gap between sign-out and sign-in, and unrouting mid-fetch failed with "Route is already handled".
+  await page.goto("about:blank");
+  await page.unroute("**/api/connectors", online);
   await actAs(context, w.teamId, w.editor);
-  await page.route("**/api/connectors", async (route) => {
-    if (route.request().method() !== "GET") return route.fallback();
-    const res = await route.fetch();
-    const list = (await res.json()) as Record<string, unknown>[];
-    await route.fulfill({ response: res, json: list.map((c) => ({ ...c, status: "online", lastSeenAt: new Date().toISOString() })) });
-  });
   await openClusters(page);
+  // The cluster is still pending for the editor (it was not routed online), and a pending row offered New token before this was gated.
   await expect(pane.locator(".view-only-note[role=status]")).toBeVisible();
   for (const name of ["Add cluster", "Share", "Remove", "New token", "Logs"]) {
     await expect(pane.getByRole("button", { name }), name).toHaveCount(0);
@@ -109,6 +108,27 @@ test("a second cluster with the same name is refused by the server, and by the f
   page.on("request", (r) => r.method() === "POST" && r.url().endsWith("/api/connectors") && added.push(r.url()));
   await submit.click({ force: true });
   expect(added, "the form sent a name it knew was taken").toEqual([]);
+});
+
+test("New token on a cluster that has not connected sends replaces with the cluster id, and the same name without it is a duplicate", async ({ context, page }) => {
+  const w = await world(context, page);
+  await actAs(context, w.teamId, w.admin);
+  const made = await call<{ id: string }>(context.request, "post", "/api/connectors", { name: "prod" });
+
+  await openClusters(page);
+  const sent: Record<string, unknown>[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().endsWith("/api/connectors")) sent.push(r.postDataJSON());
+  });
+  const reply = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/connectors"));
+  await page.getByRole("region", { name: "Clusters" }).getByRole("button", { name: "New token" }).click();
+  expect((await reply).status(), "a new token under the cluster's own name was refused").toBe(200);
+  expect(sent).toHaveLength(1);
+  expect(sent[0].replaces, "the form did not say which cluster it replaces").toBe(made.id);
+
+  // The other way: the same name with no replaces is a duplicate, so the 200 above came from the replaces.
+  const dup = await apiFetch(context.request, "post", "/api/connectors", { name: "prod" });
+  expect(dup.status()).toBe(409);
 });
 
 for (const size of [

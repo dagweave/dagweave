@@ -194,6 +194,44 @@ test("on a viewer's run page Retry and Re-run are aria-disabled, say why, and se
   await page.locator(".rp-strip").screenshot({ path: info.outputPath("run-strip-390.png") });
 });
 
+// One sentence for every refusal: the server's and the web fallback for a refusal with no
+// text of its own are compared with each other, not with prose.
+test("a refused retry shows the server's refusal sentence, and the page's fallback is the same sentence", async ({ context, page }) => {
+  const w = await world(context, page);
+  const refusal = async (res: Awaited<ReturnType<typeof apiFetch>>) => ((await res.json()) as { error: string }).error;
+
+  await actAs(context, w, w.viewer);
+  // A run cannot be seeded here, so the server's sentence is taken from a real denial on a workflow
+  // (every refusal shares it) and handed back as the retry's 403 body.
+  const del = await apiFetch(context.request, "delete", `/api/workflows/${w.workflowId}`);
+  expect(del.status(), "a viewer's delete was not refused").toBe(403);
+  const sentence = await refusal(del);
+  expect(sentence).toBeTruthy();
+
+  await actAs(context, w, w.editor);
+  await page.route(`**/api/runs/${RUN_ID}`, (route) =>
+    route.fulfill({
+      json: failedRun({ canRun: true, nodes: [{ id: "n0", name: "build", phase: "FAILED", type: "Pod", message: "boom" }] }),
+    }),
+  );
+  let answer: { status: number; json: Record<string, unknown> } = { status: 403, json: { error: sentence } };
+  await page.route(`**/api/runs/${RUN_ID}/retry`, (route) => route.fulfill(answer));
+  await visit(page, `/runs/${RUN_ID}`);
+  await expect(page.locator(".rp .phase-badge")).toBeVisible({ timeout: 30_000 });
+  const retry = page.getByRole("button", { name: /Retry failed step/ }).first();
+  await retry.click();
+  await expect(page.locator(".modal-error").filter({ hasText: sentence }), "the server's refusal was not shown").toBeVisible();
+
+  // A 403 that carries no text falls back to the web's own sentence, which must be the same one.
+  // On a fresh load, so the sentence above is not still on screen.
+  answer = { status: 403, json: {} };
+  await page.reload();
+  await expect(page.locator(".rp .phase-badge")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".modal-error")).toHaveCount(0);
+  await retry.click();
+  await expect(page.locator(".modal-error").filter({ hasText: sentence }), "the page's fallback differs from the server's sentence").toBeVisible();
+});
+
 test("a viewer's New trigger is aria-disabled and opens nothing", async ({ context, page }) => {
   const w = await world(context, page);
   await actAs(context, w, w.viewer);

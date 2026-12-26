@@ -629,9 +629,11 @@ export function ConnectorsModal({
                       <p className="modal-hint">
                         {justCreated
                           ? "Run the command above. This row turns online by itself when the cluster connects."
-                          : "Run the helm command you copied when you added this cluster. Lost it? Make a new token, which replaces this one."}
+                          : admin
+                            ? "Run the helm command you copied when you added this cluster. Lost it? Make a new token, which replaces this one."
+                            : "Waiting for the helm command that was copied when this cluster was added. Lost it? Ask an admin of this team for a new token."}
                       </p>
-                      {!justCreated && (
+                      {admin && !justCreated && (
                         <button onClick={() => void newToken(c.id, c.name)} disabled={busy !== null}>
                           New token
                         </button>
