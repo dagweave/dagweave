@@ -47,7 +47,7 @@ test("From GitHub is always there, and offers to connect GitHub when nothing is 
   );
   await page.route("**/api/teams", (route) =>
     route.fulfill({
-      json: { teams: [{ id: "t1", name: "Mine", role: "owner", personal: true }], activeTeamId: "t1" },
+      json: { teams: [{ id: "t1", name: "Mine", role: "owner", personal: true, can: { create: true, write: true, run: true, delete: true, manage: true } }], activeTeamId: "t1" },
     }),
   );
   const modal = await openImport(page);

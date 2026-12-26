@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useCan } from "./useCan";
 import { api, GateError } from "./api";
 import { useDialog } from "./useDialog";
 import { GitConnectPrompt } from "./GitConnectPrompt";
@@ -165,7 +166,7 @@ function UnlinkedPublish({ workflowName, onClose, onPublish, onLink }: Props) {
   const [decompose, setDecompose] = useState(true);
   const [token, setToken] = useState("");
   const [status, setStatus] = useState<GitStatus | null>(null);
-  const [canManage, setCanManage] = useState(true);
+  const canManage = useCan().can.manage;
   const [tokenChosen, setTokenChosen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
@@ -181,13 +182,6 @@ function UnlinkedPublish({ workflowName, onClose, onPublish, onLink }: Props) {
       .gitStatus()
       .then((s) => live && setStatus(s))
       .catch(() => live && setStatus({ configured: false }));
-    api
-      .listTeams()
-      .then(({ teams, activeTeamId }) => {
-        const role = teams.find((t) => t.id === activeTeamId)?.role;
-        if (live) setCanManage(role === "owner" || role === "admin");
-      })
-      .catch(() => {});
     api
       .listGitRepos()
       .then(({ repos: list, unreachable }) => {

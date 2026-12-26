@@ -205,8 +205,13 @@ func TestGrantTargetIsResolvedNotJustAuthorized(t *testing.T) {
 	for objType, id := range mine {
 		w := httptest.NewRecorder()
 		s.listGrants(w, grantReq(http.MethodGet, "", "alice", "acme", objType, id, "", ""))
-		if w.Code != http.StatusOK {
-			t.Fatalf("alice listing grants on acme's own %s = %d %s; the refusal below would prove nothing", objType, w.Code, w.Body.String())
+		// A cluster is shared by whoever may remove it, which an editor may not.
+		want := http.StatusOK
+		if objType == "connector" {
+			want = http.StatusForbidden
+		}
+		if w.Code != want {
+			t.Fatalf("alice listing grants on acme's own %s = %d %s, want %d; the refusal below would prove nothing", objType, w.Code, w.Body.String(), want)
 		}
 	}
 

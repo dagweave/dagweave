@@ -120,6 +120,9 @@ func connectorStatus(c store.Connector, now time.Time) string {
 
 type connectorCreateRequest struct {
 	Name string `json:"name"`
+	// Replaces is the cluster this one stands in for (a new token under the same
+	// name). Its row is not a duplicate. It has to be a cluster of the caller's team.
+	Replaces string `json:"replaces,omitempty"`
 }
 
 func (s *Server) createConnector(w http.ResponseWriter, r *http.Request) {
@@ -135,6 +138,32 @@ func (s *Server) createConnector(w http.ResponseWriter, r *http.Request) {
 	req.Name = strings.TrimSpace(req.Name)
 	if req.Name == "" {
 		writeError(w, http.StatusBadRequest, errors.New("name is required"))
+		return
+	}
+	// A handler check and not a unique index: rows already written may repeat a name,
+	// and two admins racing is accepted. A person's own machines share hostnames, so
+	// only the team's clusters count.
+	existing, err := s.Connectors.ListConnectors(s.ownerID(r))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	replacesFound := req.Replaces == ""
+	for _, c := range existing {
+		if c.Kind == store.ConnectorKindLocal {
+			continue
+		}
+		if c.ID == req.Replaces {
+			replacesFound = true
+			continue
+		}
+		if strings.EqualFold(strings.TrimSpace(c.Name), req.Name) {
+			writeError(w, http.StatusConflict, errors.New("A cluster named "+req.Name+" already exists in this team."))
+			return
+		}
+	}
+	if !replacesFound {
+		writeError(w, http.StatusNotFound, errors.New("cluster not found"))
 		return
 	}
 	id, token, err := s.Connectors.CreateConnector(s.ownerID(r), req.Name)
@@ -191,6 +220,7 @@ func (s *Server) deleteConnector(w http.ResponseWriter, r *http.Request) {
 		writeAuthzErr(w, err)
 		return
 	}
+	name := c.Name
 	if err := s.Connectors.DeleteConnector(r.PathValue("id"), s.ownerID(r)); err != nil {
 		writeSentinelErr(w, err)
 		return
@@ -199,7 +229,7 @@ func (s *Server) deleteConnector(w http.ResponseWriter, r *http.Request) {
 	if s.Dispatcher != nil {
 		s.Dispatcher.Revoke(r.PathValue("id"))
 	}
-	s.recordAudit(r, s.ownerID(r), auditActionConnectorDelete, store.AuditOutcomeSuccess, "connector", r.PathValue("id"), nil)
+	s.recordAudit(r, s.ownerID(r), auditActionConnectorDelete, store.AuditOutcomeSuccess, "connector", r.PathValue("id"), map[string]string{"name": name})
 	w.WriteHeader(http.StatusNoContent)
 }
 

@@ -1292,10 +1292,10 @@ export const api = {
 
   // The reply's enrollmentToken + helmCommand are shown once, so the caller must
   // surface them immediately; they're never returned again.
-  createConnector(name: string): Promise<CreateConnectorResult> {
+  createConnector(name: string, replaces?: string): Promise<CreateConnectorResult> {
     return req<CreateConnectorResult>("/api/connectors", {
       method: "POST",
-      body: JSON.stringify({ name }),
+      body: JSON.stringify(replaces ? { name, replaces } : { name }),
     });
   },
 

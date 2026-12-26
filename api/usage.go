@@ -67,6 +67,6 @@ func (s *Server) logUsage(w http.ResponseWriter, r *http.Request) {
 	if !st.Since.IsZero() {
 		view.Since = st.Since.UTC().Format(time.RFC3339)
 	}
-	s.recordAudit(r, owner, auditActionUsageView, store.AuditOutcomeSuccess, "log_usage", "", nil)
+	s.recordSessionRead(r, owner, auditActionUsageView, "log_usage", nil)
 	writeJSON(w, http.StatusOK, view)
 }

@@ -351,8 +351,22 @@ func (s *Server) grantDispatchScope(w http.ResponseWriter, r *http.Request) {
 	}
 	// The row names the object the grant was written on, so a whole-connector grant does not read as one namespace.
 	s.recordAudit(r, owner, auditActionScopeGrant, store.AuditOutcomeSuccess, obj.Type, obj.ID,
-		grantAuditDetails(sub, authz.RelationDispatcher, ""))
+		s.scopeNames(r, grantAuditDetails(sub, authz.RelationDispatcher, ""), sub, sc))
 	writeJSON(w, http.StatusOK, dispatchScopeViewOf(sc))
+}
+
+// scopeNames adds the grantee, cluster and namespace by name, for the same reason grantNames does.
+func (s *Server) scopeNames(r *http.Request, d map[string]string, sub authz.Subject, sc store.DispatchScope) map[string]string {
+	s.grantNames(r, d, sub, "", "")
+	if s.Connectors != nil {
+		if c, err := s.Connectors.GetConnector(sc.ConnectorID, s.ownerID(r)); err == nil {
+			d["clusterName"] = c.Name
+		}
+	}
+	if sc.Namespace != "" {
+		d["namespace"] = sc.Namespace
+	}
+	return d
 }
 
 // revokeDispatchScope drops one grant on a scope: DELETE .../{scopeId}/grants/{userId}
@@ -378,7 +392,7 @@ func (s *Server) revokeDispatchScope(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordAudit(r, owner, auditActionScopeRevoke, store.AuditOutcomeSuccess, obj.Type, obj.ID,
-		grantAuditDetails(sub, authz.RelationDispatcher, ""))
+		s.scopeNames(r, grantAuditDetails(sub, authz.RelationDispatcher, ""), sub, sc))
 	w.WriteHeader(http.StatusNoContent)
 }
 

@@ -26,6 +26,12 @@ type Status = {
 
 // Answer the three endpoints the Git-integration modal reads. repos defaults to
 // a healthy empty list; pass a body or a status to say what GitHub did instead.
+// What GET /api/teams reports for a role (api canFor); the UI gates on this, not on the role name.
+function canFor(role: string) {
+  const level = ["viewer", "editor", "admin", "owner"].indexOf(role);
+  return { create: level >= 1, write: level >= 1, run: level >= 1, delete: level >= 2, manage: level >= 2 };
+}
+
 async function mockGit(
   page: Page,
   status: Status,
@@ -51,7 +57,7 @@ async function mockGit(
       ? route.fulfill({
           json: {
             activeTeamId: "acme",
-            teams: [{ id: "acme", name: "Acme", role, personal: false }],
+            teams: [{ id: "acme", name: "Acme", role, personal: false, can: canFor(role) }],
           },
         })
       : route.fallback(),

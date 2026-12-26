@@ -2,6 +2,7 @@
 
 import { useDialog } from "./useDialog";
 import { useEffect, useRef, useState } from "react";
+import { useCan } from "./useCan";
 import { api } from "./api";
 import type { BulkImportResponse } from "./api";
 import {
@@ -93,7 +94,8 @@ export function ImportModal({
   const [keepLinked, setKeepLinked] = useState(true);
   const [resultsLinked, setResultsLinked] = useState(false);
   const [gitStatus, setGitStatus] = useState<GitStatus | null>(null);
-  const [canManage, setCanManage] = useState(false);
+  const caps = useCan();
+  const canManage = caps.ready && caps.can.manage;
 
   // Discover the App-accessible repos on open. A failed lookup is treated as
   // "none" so the GitHub tab stays hidden (never a dead modal).
@@ -120,13 +122,6 @@ export function ImportModal({
       .gitStatus()
       .then((st) => live && setGitStatus(st))
       .catch(() => live && setGitStatus({ configured: false }));
-    api
-      .listTeams()
-      .then(({ teams, activeTeamId }) => {
-        const role = teams.find((t) => t.id === activeTeamId)?.role;
-        if (live) setCanManage(role === "owner" || role === "admin");
-      })
-      .catch(() => {});
     return () => {
       live = false;
     };

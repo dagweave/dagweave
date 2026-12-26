@@ -2203,7 +2203,9 @@ func newCommandID() (string, error) {
 // history render a run, including a failure's failing node, with no per-run
 // drill-in.
 type runSummary struct {
-	ID           string `json:"id"`
+	ID string `json:"id"`
+	// CanRun is whether the caller may run this run's workflow again.
+	CanRun       bool   `json:"canRun"`
 	WorkflowID   string `json:"workflowId"`
 	WorkflowName string `json:"workflowName,omitempty"`
 	ConnectorID  string `json:"connectorId"`
@@ -2350,6 +2352,7 @@ func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) {
 	}
 	s.fillLocal(r, runs, out)
 	s.fillActorEmails(r.Context(), out)
+	s.fillCanRun(r, runs, out)
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -2445,6 +2448,7 @@ func (s *Server) listWorkflowRuns(w http.ResponseWriter, r *http.Request) {
 	}
 	s.fillLocal(r, runs, out)
 	s.fillActorEmails(r.Context(), out)
+	s.fillCanRun(r, runs, out)
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -2697,7 +2701,9 @@ type runDetail struct {
 	ConnectorID  string `json:"connectorId"`
 	// ConnectorName is the cluster (or machine) the run went to, as the team named it.
 	ConnectorName string `json:"connectorName,omitempty"`
-	TriggerID     string `json:"triggerId,omitempty"`
+	// CanRun is whether the caller may run this workflow again.
+	CanRun    bool   `json:"canRun"`
+	TriggerID string `json:"triggerId,omitempty"`
 	// Trigger is the trigger that fired the run, absent when it has been deleted or
 	// the caller may not read triggers.
 	Trigger *triggerView `json:"trigger,omitempty"`
@@ -2901,6 +2907,7 @@ func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {
 			detail.Trigger = &v
 		}
 	}
+	detail.CanRun = s.newRunCan(r).workflow(run.WorkflowObject())
 	detail.Local = localView(r, run, machine)
 	detail.ControlsUnavailable = s.runControlsReason(run.ConnectorID)
 	if !run.Adopted {

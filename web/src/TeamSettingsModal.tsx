@@ -422,8 +422,7 @@ export function TeamSettingsModal({ onSections, onSwitched, pane }: Props) {
   }, [selectedId, loadMembers, loadGroups]);
 
   const selectedTeam = teams.find((t) => t.id === selectedId);
-  const canManage =
-    selectedTeam?.role === "owner" || selectedTeam?.role === "admin";
+  const canManage = selectedTeam?.can?.manage === true;
   // Dispatch scoping, Namespaces and Run identity read the active team: those
   // seams take no team id, so the server scopes them to the session's pin however
   // this rail is clicked. Offering and loading them on the same condition keeps the
@@ -1839,6 +1838,7 @@ export function TeamSettingsModal({ onSections, onSwitched, pane }: Props) {
                     <select
                       className="team-role-select"
                       aria-label="Who"
+                      aria-describedby="scope-who-hint"
                       value={scopeSubject}
                       onChange={(e) => setScopeSubject(e.target.value)}
                     >
@@ -1867,6 +1867,9 @@ export function TeamSettingsModal({ onSections, onSwitched, pane }: Props) {
                       {scopeBusy ? "Saving…" : "Allow"}
                     </button>
                   </form>
+                  <p className="modal-hint" id="scope-who-hint">
+                    To cover everyone with a role, put them in a group and pick the group. People you add to the group later are covered.
+                  </p>
 
                   <div className="team-scroll">
                     {scopes.length === 0 ? (

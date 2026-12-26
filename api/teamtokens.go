@@ -152,8 +152,7 @@ func (s *Server) listTeamTokens(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, teamTokenView{apiTokenView: toAPITokenView(t), CreatedByEmail: email})
 	}
-	s.recordAudit(r, owner, auditActionAPITokenList, store.AuditOutcomeSuccess,
-		"api_token", "", map[string]any{"count": len(out), "kind": auth.APITokenKindTeam})
+	s.recordSessionRead(r, owner, auditActionAPITokenList, "api_token", map[string]any{"count": len(out), "kind": auth.APITokenKindTeam})
 	writeJSON(w, http.StatusOK, out)
 }
 

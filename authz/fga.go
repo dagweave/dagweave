@@ -182,7 +182,7 @@ func fgaRelation(act Action) (objRel, teamRel string, teamScoped bool) {
 		return "", "can_manage_members", true
 	case ActionBillingManage:
 		return "", "can_manage_billing", true
-	case ActionConnectorLogs:
+	case ActionConnectorLogs, ActionConnectorCreate:
 		return "", "can_delete", true
 	case ActionRunArtifacts:
 		return RelationArtifactViewer, "can_read", false
