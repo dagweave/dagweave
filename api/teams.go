@@ -564,7 +564,10 @@ func (s *Server) putAlertMute(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, errors.New("invalid request body"))
 		return
 	}
-	err := ts.SetAlertMute(r.Context(), teamID, u.ID, *body.Muted)
+	_, err := ts.GetMembership(r.Context(), teamID, u.ID)
+	if err == nil {
+		err = ts.SetAlertMute(r.Context(), teamID, u.ID, *body.Muted)
+	}
 	if errors.Is(err, auth.ErrMemberNotFound) {
 		writeError(w, http.StatusNotFound, errors.New("team not found"))
 		return
