@@ -2527,8 +2527,8 @@ export function FlowEditor({
   }, []);
 
   const onCreateConnector = useCallback(
-    async (connectorName: string) => {
-      const result = await api.createConnector(connectorName);
+    async (connectorName: string, replaces?: string) => {
+      const result = await api.createConnector(connectorName, replaces);
       await refreshConnectors();
       return result;
     },

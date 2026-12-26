@@ -6,6 +6,8 @@ import { usePane } from "./useDialog";
 import { useLeaveGuard } from "./settingsGuard";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { ShareModal } from "./ShareModal";
+import { ApiError } from "./api";
+import { useCan } from "./useCan";
 import { copyText } from "./yamlActions";
 import { timeAgo } from "./timeAgo";
 import { unreadNotice } from "./unreadNotice";
@@ -24,7 +26,8 @@ type Props = {
   // missing answer and not a missing cluster. While it holds, this modal says so
   // and does not tell a team with a healthy fleet they have never enrolled one.
   unread?: boolean;
-  onCreate: (name: string) => Promise<CreateConnectorResult>;
+  // replaces is the cluster a new token stands in for, so its own name is not a duplicate.
+  onCreate: (name: string, replaces?: string) => Promise<CreateConnectorResult>;
   onDelete: (id: string) => Promise<void>;
   // The connector's own pod logs; rejects with the server's 403 for a non-admin.
   onLogs: (id: string) => Promise<ConnectorLogs>;
@@ -175,6 +178,9 @@ export function ConnectorsModal({
   connectedBack,
 }: Props) {
   const dialog = usePane();
+  // Adding, sharing and removing a cluster is admin work. Until the answer arrives nothing is hidden.
+  const { ready, can } = useCan();
+  const admin = can.delete;
   const backRef = useRef<HTMLButtonElement>(null);
   const hasBack = !!connectedBack;
   // The line appears by itself when the cluster answers, so focus follows it.
@@ -183,6 +189,9 @@ export function ConnectorsModal({
   }, [hasBack]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The server said this name is taken, which the form shows under the field.
+  const [taken, setTaken] = useState<{ name: string; text: string } | null>(null);
+  const errorRef = useRef<HTMLParagraphElement>(null);
   // Empty, this left the connect-to-run panel's only button disabled on arrival.
   const [name, setName] = useState(connectors.length === 0 ? "my-cluster" : "");
   // Fetched on demand and dropped on close; a privileged read should not linger.
@@ -201,15 +210,25 @@ export function ConnectorsModal({
   const [confirming, setConfirming] = useState<Confirmation | null>(null);
   // The list is the main view, so the add form waits for its button. With no clusters there is nothing else to do.
   const [adding, setAdding] = useState(false);
-  const showAdd = adding || connectors.length === 0;
+  const showAdd = admin && (adding || connectors.length === 0);
+  const key = (n: string) => n.trim().toLowerCase();
+  const dupText = (n: string) => "A cluster named " + n.trim() + " already exists in this team.";
+  // Machines are a person's own and share hostnames, so only the team's clusters count.
+  const clash = connectors.some((c) => c.kind !== "local" && key(c.name) === key(name));
+  const duplicate = name.trim() !== "" && (clash || taken?.name === key(name));
+  const duplicateText = taken?.name === key(name) && !clash ? taken.text : dupText(name);
+  // A failure lands where the person is looking: right under the section heading.
+  useEffect(() => {
+    if (error) errorRef.current?.focus();
+  }, [error]);
 
-  async function run(id: string, fn: () => Promise<void>) {
+  async function run(id: string, fn: () => Promise<void>, what: string) {
     setBusy(id);
     setError(null);
     try {
       await fn();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(what + " " + (e instanceof Error ? e.message : String(e)));
     } finally {
       setBusy(null);
     }
@@ -217,7 +236,7 @@ export function ConnectorsModal({
 
   async function addConnector() {
     const trimmed = name.trim();
-    if (!trimmed) return;
+    if (!trimmed || duplicate) return;
     setBusy("__new");
     setError(null);
     setCreated(null);
@@ -228,7 +247,9 @@ export function ConnectorsModal({
       setName("");
       setAdding(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const text = e instanceof Error ? e.message : String(e);
+      if (e instanceof ApiError && e.status === 409) setTaken({ name: key(trimmed), text });
+      else setError("Couldn't add the cluster. " + text);
     } finally {
       setBusy(null);
     }
@@ -267,11 +288,11 @@ export function ConnectorsModal({
   async function newToken(id: string, clusterName: string) {
     await run(id, async () => {
       // Create first: if it fails, the old cluster and its token are still there.
-      const made = await onCreate(clusterName);
+      const made = await onCreate(clusterName, id);
       setCreated(made);
       setCopiedOnce(false);
       await onDelete(id);
-    });
+    }, "Couldn't add the cluster.");
   }
 
   // The token is shown once, so leaving before it is copied would lose it for good.
@@ -314,12 +335,22 @@ export function ConnectorsModal({
 
         <div className="connector-section-head">
           <h3 className="connector-step">Team clusters</h3>
-          {!showAdd && (
+          {admin && !showAdd && (
             <button onClick={() => setAdding(true)} disabled={busy !== null}>
               Add cluster
             </button>
           )}
         </div>
+        {error && (
+          <p className="modal-error" role="alert" tabIndex={-1} ref={errorRef}>
+            {error}
+          </p>
+        )}
+        {ready && !admin && (
+          <p className="view-only-note" role="status">
+            Only owners and admins can add, share or remove clusters. Ask an admin of this team.
+          </p>
+        )}
         {unread ? (
           <p className="modal-error" data-testid="connector-unread">
             {UNREAD_NOTICE}
@@ -383,15 +414,20 @@ export function ConnectorsModal({
                   {copied ? "Copied" : "Copy command"}
                 </button>
               )}
-              <button onClick={() => void newToken(created.id, created.name)} disabled={busy !== null}>
-                New token
-              </button>
+              {admin && (
+                <button onClick={() => void newToken(created.id, created.name)} disabled={busy !== null}>
+                  New token
+                </button>
+              )}
               <button onClick={() => setCreated(null)}>Done</button>
             </div>
           </div>
         )}
 
-        {connectors.length === 0 && !unread && (
+        {connectors.length === 0 && !unread && !admin && (
+          <p className="modal-hint">No clusters yet. Ask an admin of this team to add one.</p>
+        )}
+        {connectors.length === 0 && !unread && admin && (
           <>
             <p className="modal-hint">
               No clusters yet. Name one below and Dagweave gives you a helm command
@@ -417,11 +453,19 @@ export function ConnectorsModal({
                 placeholder="e.g. prod-eu or staging"
                 onChange={(e) => setName(e.target.value)}
                 autoFocus={adding}
+                aria-invalid={duplicate || undefined}
+                aria-describedby={duplicate ? "cluster-name-taken" : undefined}
               />
             </label>
+            {duplicate && (
+              <p className="modal-error" id="cluster-name-taken">
+                {duplicateText}
+              </p>
+            )}
             <button
               className="primary"
               type="submit"
+              aria-disabled={duplicate || undefined}
               disabled={busy !== null || !name.trim()}
             >
               {busy === "__new" ? "Adding…" : "Add cluster"}
@@ -494,7 +538,7 @@ export function ConnectorsModal({
                       : "—"}
                   </span>
                   <div className="row-acts">
-                    {c.status !== "pending" && (
+                    {admin && c.status !== "pending" && (
                       <button
                         onClick={() => void toggleLogs(c.id)}
                         disabled={busy !== null}
@@ -503,7 +547,7 @@ export function ConnectorsModal({
                         {logsFor === c.id ? "Hide logs" : "Logs"}
                       </button>
                     )}
-                    {c.status !== "pending" && (
+                    {admin && c.status !== "pending" && (
                       <button
                         onClick={() => setSharing({ id: c.id, name: c.name })}
                         disabled={busy !== null}
@@ -511,20 +555,22 @@ export function ConnectorsModal({
                         Share
                       </button>
                     )}
-                    <button
-                      className="danger"
-                      onClick={() =>
-                        setConfirming({
-                          title: `Remove the cluster ${c.name} from Dagweave?`,
-                          body: "Runs and triggers that use it stop working. Dagweave stays installed in the cluster until you run helm uninstall there.",
-                          action: "Remove",
-                          run: () => run(c.id, () => onDelete(c.id)),
-                        })
-                      }
-                      disabled={busy !== null}
-                    >
-                      Remove
-                    </button>
+                    {admin && (
+                      <button
+                        className="danger"
+                        onClick={() =>
+                          setConfirming({
+                            title: `Remove the cluster ${c.name} from Dagweave?`,
+                            body: "Runs and triggers that use it stop working. Dagweave stays installed in the cluster until you run helm uninstall there.",
+                            action: "Remove",
+                            run: () => run(c.id, () => onDelete(c.id), `Couldn't remove ${c.name}.`),
+                          })
+                        }
+                        disabled={busy !== null}
+                      >
+                        Remove
+                      </button>
+                    )}
                   </div>
 
                   {(c.servedInstances?.length ?? 0) > 0 && (
@@ -643,8 +689,6 @@ export function ConnectorsModal({
             })}
           </ul>
         )}
-
-        {error && <p className="modal-error">{error}</p>}
 
         {!unread && (
           <DataSourcesSection connectors={connectors} openForm={addSource} />

@@ -4,6 +4,8 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { copyText } from "./yamlActions";
+import { useCan } from "./useCan";
+import { ViewOnlyNote } from "./ViewOnlyNote";
 import { SchedulePreview } from "./SchedulePreview";
 import {
   repoLoadFailedNotice,
@@ -103,6 +105,7 @@ export function TriggersPage({
   const [triggers, setTriggers] = useState<Trigger[]>([]);
   const [loaded, setLoaded] = useState(false);
   const filter = workflowFilter ?? ALL;
+  const { ready, can } = useCan();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Confirmation | null>(null);
@@ -554,11 +557,25 @@ export function TriggersPage({
                 </select>
               </label>
             )}
-            <button className="primary" data-opener="new" onClick={() => leaveCredential(openNew)}>
+            <button
+              className="primary"
+              data-opener="new"
+              aria-disabled={can.write ? undefined : true}
+              aria-describedby={can.write ? undefined : "trig-view-only"}
+              onClick={() => {
+                if (can.write) leaveCredential(openNew);
+              }}
+            >
               New trigger
             </button>
           </div>
         </header>
+        <ViewOnlyNote />
+        {ready && !can.write && (
+          <p className="view-only-note" id="trig-view-only">
+            View only. Ask an editor to add triggers.
+          </p>
+        )}
 
         {created && created.snsUrl && (
           <div className="connector-enroll">
@@ -713,19 +730,26 @@ curl -X POST "$url" \\
                           <div className="row-acts">
                             <button
                               className="primary"
-                              onClick={() => void fireNow(t.id)}
+                              onClick={() => {
+                                if (can.run) void fireNow(t.id);
+                              }}
+                              aria-disabled={can.run ? undefined : true}
+                              aria-describedby={can.run ? undefined : "trig-view-only"}
+                              title={can.run ? undefined : "View only. Ask an editor to fire triggers."}
                               disabled={busy !== null}
                             >
                               Run now
                             </button>
-                            <button
-                              data-opener={t.id}
-                              onClick={() => leaveCredential(() => openEdit(t))}
-                              disabled={busy !== null}
-                              aria-label={`Edit trigger ${shortTriggerId(t.id)}`}
-                            >
-                              Edit
-                            </button>
+                            {can.write && (
+                              <button
+                                data-opener={t.id}
+                                onClick={() => leaveCredential(() => openEdit(t))}
+                                disabled={busy !== null}
+                                aria-label={`Edit trigger ${shortTriggerId(t.id)}`}
+                              >
+                                Edit
+                              </button>
+                            )}
                           </div>
                       {policyRow && <div className="trigger-policy">{policyRow}</div>}
                       {t.lastError && (

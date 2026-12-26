@@ -19,6 +19,9 @@ import { StepList } from "./StepList";
 import { failedStepCount, stepTitle } from "./stepGroups";
 import { timeAgo } from "./timeAgo";
 import { StepExtras } from "./StepExtras";
+
+// Said once in the strip and pointed at by every control a viewer cannot use on this run.
+const VIEW_ONLY_RUN = "View only. Ask an editor to run this again.";
 import {
   buildTimeline,
   sortBars,
@@ -616,6 +619,9 @@ export function RunViewer({
   const id8 = (run?.id ?? runId).slice(0, 8);
   const live = !!run && !TERMINAL.includes(run.phase);
   const failedCount = failedStepCount(stepNodes);
+  // The server's say on whether this caller may run this run's workflow again. Unknown means ask nothing of it.
+  const viewOnly = run?.canRun === false;
+  const lockedBy = viewOnly ? "rp-strip-text" : undefined;
   const retryReason = !run
     ? ""
     : run.controlsUnavailable
@@ -700,6 +706,7 @@ export function RunViewer({
               : (failedNode ? stepTitle(podLogNodes(run?.nodes ?? []), failedNode) + " failed" : run.phase === "ERROR" ? "Run hit an error" : "Run failed") +
                 (causeMessage ? ": " + causeMessage : "") +
                 (retryReason ? " " + retryReason : "");
+  const shownStripText = viewOnly ? stripText + " " + VIEW_ONLY_RUN : stripText;
 
   useEffect(() => {
     if (!live) return;
@@ -832,10 +839,10 @@ export function RunViewer({
             {run && !run.adopted && (run.phase === "FAILED" || run.phase === "ERROR" || run.phase === "SUCCEEDED") && (
               <button
                 className={run.phase === "SUCCEEDED" ? "rp-off" : "rp-primary"}
-                aria-disabled={retryReason ? true : undefined}
-                aria-describedby={retryReason ? "rp-strip-text" : undefined}
+                aria-disabled={retryReason || viewOnly ? true : undefined}
+                aria-describedby={retryReason || viewOnly ? "rp-strip-text" : undefined}
                 onClick={() => {
-                  if (!retryReason) doAction("retry the run", () => api.retryRun(runId));
+                  if (!retryReason && !viewOnly) doAction("retry the run", () => api.retryRun(runId));
                 }}
                 title={
                   retryReason ||
@@ -851,7 +858,11 @@ export function RunViewer({
               <button
                 className={"run-rerun-btn" + (run.phase === "SUCCEEDED" || run.phase === "SUPERSEDED" ? " rp-primary" : "")}
                 ref={rerunButton}
-                onClick={() => setRerunOpen(true)}
+                onClick={() => {
+                  if (!viewOnly) setRerunOpen(true);
+                }}
+                aria-disabled={viewOnly ? true : undefined}
+                aria-describedby={lockedBy}
                 aria-haspopup="dialog"
                 aria-expanded={rerunOpen}
                 title="Start a new run from step one on the same cluster, with the same parameters or changed ones"
@@ -940,10 +951,17 @@ export function RunViewer({
         )}
         {error && run && <p className="modal-error">{error}</p>}
       <div className="rp-strip" data-phase={run?.phase} data-waiting={waiting ? "" : undefined}>
-        <span className="rp-strip-text" id="rp-strip-text">{stripText}</span>
+        <span className="rp-strip-text" id="rp-strip-text">{shownStripText}</span>
         {waiting && (
           <span className="rp-strip-actions">
-            <button className="rp-btn rp-primary" onClick={askApprove} disabled={approving} aria-label={approving ? undefined : approveWhat}>
+            <button
+              className="rp-btn rp-primary"
+              onClick={viewOnly ? undefined : askApprove}
+              aria-disabled={viewOnly ? true : undefined}
+              aria-describedby={lockedBy}
+              disabled={approving}
+              aria-label={approving ? undefined : approveWhat}
+            >
               {approving ? (
                 "Approving…"
               ) : approveCount > 1 ? (
@@ -954,7 +972,13 @@ export function RunViewer({
                 </>
               )}
             </button>
-            <button className="rp-btn" onClick={askReject} disabled={approving}>
+            <button
+              className="rp-btn"
+              onClick={viewOnly ? undefined : askReject}
+              aria-disabled={viewOnly ? true : undefined}
+              aria-describedby={lockedBy}
+              disabled={approving}
+            >
               Reject
             </button>
           </span>
@@ -1015,6 +1039,7 @@ export function RunViewer({
               nodes={stepNodes}
               selectedId={selectedStep}
               onSelect={pickStep}
+              retryLockedBy={lockedBy}
               onRetry={
                 !run.adopted && !run.archived && !run.controlsUnavailable && (run.phase === "FAILED" || run.phase === "ERROR")
                   ? (nodeId) => doAction("retry the step", () => api.retryRunNode(runId, nodeId))
@@ -1173,6 +1198,7 @@ export function RunViewer({
                 runStartedAt={run.startedAt}
                 runFinishedAt={TERMINAL.includes(run.phase) ? run.finishedAt : undefined}
                 events={!!run.podEvents}
+                retryLockedBy={lockedBy}
                 onRetryStep={
                   !run.adopted && !run.archived && !run.controlsUnavailable && (run.phase === "FAILED" || run.phase === "ERROR")
                     ? (nodeId) => doAction("retry the step", () => api.retryRunNode(runId, nodeId))
@@ -1454,6 +1480,7 @@ function RunSteps({
   runFinishedAt,
   events,
   onRetryStep,
+  retryLockedBy,
 }: {
   runId: string;
   nodes: RunNode[] | undefined;
@@ -1469,6 +1496,7 @@ function RunSteps({
   events: boolean;
   // Set when a failed step of this run can be retried on its own.
   onRetryStep?: (nodeId: string) => void;
+  retryLockedBy?: string;
 }) {
   const [now, setNow] = useState(() => Date.now());
   const [sort, setSort] = useState<BarSort>("run");
@@ -1669,6 +1697,7 @@ function RunSteps({
               onMeasure={noteHeight}
               local={local}
               events={events}
+              retryLockedBy={retryLockedBy}
               onRetry={
                 onRetryStep && (node.phase === "FAILED" || node.phase === "ERROR")
                   ? () => onRetryStep(node.id)
@@ -2284,6 +2313,7 @@ function RunStepRow({
   local,
   events,
   onRetry,
+  retryLockedBy,
 }: {
   runId: string;
   node: RunNode;
@@ -2296,6 +2326,7 @@ function RunStepRow({
   local?: RunLocal;
   events: boolean;
   onRetry?: () => void;
+  retryLockedBy?: string;
 }) {
   const row = useRef<HTMLLIElement>(null);
   const [result, setResult] = useState<NodeLogResult | null>(null);
@@ -2504,7 +2535,7 @@ function RunStepRow({
           </span>
         )}
         {open && <RightSize node={node} />}
-        {open && <StepExtras runId={runId} nodeId={node.id} events={events} onRetry={onRetry} />}
+        {open && <StepExtras runId={runId} nodeId={node.id} events={events} onRetry={onRetry} lockedBy={retryLockedBy} />}
         {open && local && <LocalRunLogs runId={runId} nodeId={node.id} local={local} />}
         {open && !local && (
           <div className="run-node-logs">

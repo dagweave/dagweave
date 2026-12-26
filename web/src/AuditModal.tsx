@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { api, type AuditQuery } from "./api";
 import { usePane } from "./useDialog";
 import { fmtAt } from "./runWords";
+import { auditSentence } from "./auditSentence";
 import type { AuditEvent } from "./types";
 
 type Props = {
@@ -215,7 +216,16 @@ export function AuditModal({ onOpenObject }: Props) {
           </p>
         )}
 
-        {error && <p className="modal-error">{error}</p>}
+        {error && (
+          <p className="modal-error" role="alert">
+            {error}{" "}
+            {events.length === 0 && (
+              <button type="button" className="link-button" onClick={() => void loadPage(filters)}>
+                Try again
+              </button>
+            )}
+          </p>
+        )}
 
         {events.length === 0 && !loading && !error ? (
           <p className="modal-hint">No audit events yet.</p>
@@ -276,18 +286,27 @@ function AuditRow({
   open: boolean;
   onToggle: () => void;
 }) {
+  const sentence = auditSentence(event);
   return (
     <li className={`audit-row${open ? " open" : ""}`} onClick={onToggle}>
-      <button type="button" className="audit-when" aria-expanded={open} aria-label={`Details of ${event.action} at ${fmtAt(event.occurredAt, true)}`}>
+      <button
+        type="button"
+        className="audit-when"
+        aria-expanded={open}
+        aria-label={sentence ? `${sentence}, ${fmtAt(event.occurredAt, true)}` : `Details of ${event.action} at ${fmtAt(event.occurredAt, true)}`}
+      >
         {fmtAt(event.occurredAt, true)}
       </button>
       <span className="audit-actor">
         <span>{actorLabel(event)}</span>
         <span className="audit-credential">{credentialLabel(event)}</span>
       </span>
-      <span className="audit-action">{event.action}</span>
+      <span className="audit-action">
+        {event.action}
+        {event.read && <span className="audit-read-mark"> (read)</span>}
+      </span>
       <span className="audit-object">
-        {event.objectType ? objectLabel(event) : "—"}
+        {sentence || (event.objectType ? objectLabel(event) : "—")}
       </span>
       <span className={`phase-tag phase-tag-${event.outcome.toUpperCase()}`}>
         {event.outcome}

@@ -163,20 +163,20 @@ func TestWholeConnectorGrantRefusesAnInstance(t *testing.T) {
 // therefore never be able to spell it.
 func TestConnectorShareCannotHandOutDispatch(t *testing.T) {
 	s, _, as, connID, _ := scopeServer(t)
-	session := scopeSession(t, s, as, "bob")
+	session := scopeSession(t, s, as, "alice")
 	post := func(relation string) *httptest.ResponseRecorder {
-		body := `{"userId":"alice","relation":"` + relation + `"}`
+		body := `{"userId":"bob","relation":"` + relation + `"}`
 		return throughTheMount(s, httptest.NewRequest(http.MethodPost,
 			"/api/connector/"+connID+"/grants", strings.NewReader(body)), session)
 	}
-	// The gate is real and an editor clears it, which is exactly why it is the wrong gate for dispatch.
+	// The gate is real and an admin clears it. An editor does not, since Can edit on a cluster includes delete.
 	if w := post("viewer"); w.Code != http.StatusOK {
-		t.Fatalf("an editor sharing a connector as viewer: status %d, want 200: %s", w.Code, w.Body.String())
+		t.Fatalf("an admin sharing a connector as viewer: status %d, want 200: %s", w.Code, w.Body.String())
 	}
 	if w := post(authz.RelationDispatcher); w.Code != http.StatusBadRequest {
-		t.Fatalf("an editor sharing a connector as dispatcher: status %d, want 400: %s", w.Code, w.Body.String())
+		t.Fatalf("an admin sharing a connector as dispatcher: status %d, want 400: %s", w.Code, w.Body.String())
 	}
-	held, err := s.Authz.Can(context.Background(), authz.Subject{UserID: "alice"}, authz.ActionNamespaceDispatch,
+	held, err := s.Authz.Can(context.Background(), authz.Subject{UserID: "bob"}, authz.ActionNamespaceDispatch,
 		authz.Object{Type: "connector", ID: connID})
 	if err != nil {
 		t.Fatalf("Can: %v", err)

@@ -195,6 +195,20 @@ func (s *Server) sessionLogRead(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// recordSessionRead records a signed-in browser's read of a page that is not a
+// change: once per person, owner and action inside browserReadFold, because a pane
+// that stays open re-reads on every visit. It is marked as a read, so "Changes
+// only" hides it.
+func (s *Server) recordSessionRead(r *http.Request, owner, action, objectType string, details any) {
+	actor := ""
+	if u, ok := userFromContext(r.Context()); ok {
+		actor = u.ID
+	}
+	if s.readFold.due(actor+"\x00"+owner+"\x00"+action, time.Now()) {
+		s.recordAuditRow(r, true, owner, action, store.AuditOutcomeSuccess, objectType, "", details)
+	}
+}
+
 // auditReadSweepInterval is how often read rows past retention are deleted.
 const auditReadSweepInterval = time.Hour
 

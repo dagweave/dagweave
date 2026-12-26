@@ -59,6 +59,25 @@ func (s *Server) auditSelfOwner(r *http.Request) string {
 	return u.ID
 }
 
+// requireAuditReader lets owners and admins read the trail: it holds every
+// member's email, address and token names. It asks the role table through
+// requireTeamManager and not authorize, so it holds with RBAC off too. An API
+// token is held to its owner's role as well as the audit scope.
+func (s *Server) requireAuditReader(w http.ResponseWriter, r *http.Request) bool {
+	ts, ok := s.teamStore()
+	// With teams off an account's scope is its own and it is the only member.
+	if !ok || !s.TeamsEnabled {
+		//failopen:allow requireAuditReader open=true 0326-the-error-that-became-an-answer.md -- no team seam or teams off means an account is the only member of its own scope, so there is no one to refuse
+		return true
+	}
+	if _, err := s.requireTeamManager(r, ts, s.ownerID(r)); err != nil {
+		writeAuthzErr(w, err)
+		//failopen:allow requireAuditReader open=false 0326-the-error-that-became-an-answer.md -- the refusal is already written, so false stops the handler
+		return false
+	}
+	return true
+}
+
 // auditOwners is the owner half of both trail reads. A personal team's id is its
 // account's id, so somebody else reading that team would otherwise be handed the
 // account's sign-ins along with the team's work.
@@ -75,6 +94,9 @@ func (s *Server) auditOwners(r *http.Request) store.AuditFilter {
 // pagination, bounded by ?limit=, and exported as CSV with ?format=csv (JSON
 // otherwise). The CSV is every matching row, not one page: ?limit= and ?before= do not apply. The route only mounts when auditing is on.
 func (s *Server) listAudit(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAuditReader(w, r) {
+		return
+	}
 
 	f := s.auditOwners(r)
 	f.Action = r.URL.Query().Get("action")
@@ -162,6 +184,9 @@ func (s *Server) listAudit(w http.ResponseWriter, r *http.Request) {
 // from a list of constants, so refusal actions (named after the authz capability
 // that was denied, and not declared anywhere) are filterable too.
 func (s *Server) listAuditActions(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAuditReader(w, r) {
+		return
+	}
 	actions, err := s.Audit.ListAuditActions(s.auditOwners(r))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)

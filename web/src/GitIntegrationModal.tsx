@@ -49,7 +49,7 @@ export function GitIntegrationModal({ onImportFrom, onDisconnected }: Props) {
         list ? unreachableAccountNotice(list.unreachable) : repoLoadFailedNotice,
       );
       const active = teams?.teams.find((t) => t.id === teams.activeTeamId);
-      setCanManage(active?.role === "owner" || active?.role === "admin");
+      setCanManage(active?.can?.manage === true);
       setIsOwner(active?.role === "owner");
     })();
     return () => {

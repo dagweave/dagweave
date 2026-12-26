@@ -78,6 +78,39 @@ func grantAuditDetails(sub authz.Subject, relation, reason string) map[string]st
 	return d
 }
 
+// grantNames adds what the ids stand for, written now so the row stays readable
+// after the workflow is deleted or the person removed. An id that no longer
+// resolves is left out and the row keeps the id.
+func (s *Server) grantNames(r *http.Request, d map[string]string, sub authz.Subject, objType, objID string) map[string]string {
+	if sub.IsGroup() {
+		if gs, ok := s.groupStore(); ok {
+			if g, err := gs.GetGroup(r.Context(), sub.GroupID); err == nil {
+				d["granteeGroupName"] = g.Name
+			}
+		}
+	} else if email := s.actorEmail(r.Context(), sub.UserID); email != "" {
+		d["granteeEmail"] = email
+	}
+	owner := s.ownerID(r)
+	name := ""
+	switch objType {
+	case "workflow":
+		name = s.workflowNames(owner)[objID]
+	case "template":
+		name = objID
+	case "connector":
+		if s.Connectors != nil {
+			if c, err := s.Connectors.GetConnector(objID, owner); err == nil {
+				name = c.Name
+			}
+		}
+	}
+	if name != "" {
+		d["objectName"] = name
+	}
+	return d
+}
+
 // grantTarget validates the {objType} and {id} path values and, on success,
 // authorizes the caller to write the object.
 // It returns the resolved authz.Object; on any failure it writes the response and
@@ -97,8 +130,14 @@ func (s *Server) grantTarget(w http.ResponseWriter, r *http.Request) (authz.Obje
 		writeError(w, http.StatusNotFound, err)
 		return authz.Object{}, false
 	}
-	// Sharing requires write on the object: 403 when the caller cannot edit it.
-	if err := s.authorize(r, authz.Action(objType+":write"), obj); err != nil {
+	// Sharing requires write on the object: 403 when the caller cannot edit it. A
+	// cluster is shared by whoever may remove it: Can edit on a cluster includes
+	// delete, so an editor sharing one would hand themselves the delete they lack.
+	verb := "write"
+	if objType == "connector" {
+		verb = "delete"
+	}
+	if err := s.authorize(r, authz.Action(objType+":"+verb), obj); err != nil {
 		writeAuthzErr(w, err)
 		return authz.Object{}, false
 	}
@@ -199,7 +238,7 @@ func (s *Server) createGrant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordAudit(r, s.ownerID(r), auditActionGrantCreate, store.AuditOutcomeSuccess, obj.Type, obj.ID,
-		grantAuditDetails(sub, body.Relation, ""))
+		s.grantNames(r, grantAuditDetails(sub, body.Relation, ""), sub, obj.Type, obj.ID))
 	writeJSON(w, http.StatusOK, grantViewOf(sub, body.Relation))
 }
 
@@ -231,7 +270,7 @@ func (s *Server) revoke(w http.ResponseWriter, r *http.Request, sub authz.Subjec
 		return
 	}
 	s.recordAudit(r, s.ownerID(r), auditActionGrantRevoke, store.AuditOutcomeSuccess, obj.Type, obj.ID,
-		grantAuditDetails(sub, relation, ""))
+		s.grantNames(r, grantAuditDetails(sub, relation, ""), sub, obj.Type, obj.ID))
 	w.WriteHeader(http.StatusNoContent)
 }
 
