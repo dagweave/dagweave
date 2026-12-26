@@ -3,8 +3,12 @@ import { test, expect, type Browser, type Locator, type Page } from "@playwright
 import { call, freshEmail, linkSince, mailMark, PANE_SUPERADMINS, SEEDED, SEEDED_PASSWORD } from "./closed";
 
 // Signup is closed, so the account comes in through the seeded owner's invite.
+// Sign-in calls are throttled per source IP, and this server trusts loopback's X-Forwarded-For.
+// A bucket of this file's own leaves loopback's burst to the specs that run after it.
+const OWN_BUCKET = { extraHTTPHeaders: { "x-forwarded-for": "10.28.0.1" } };
+
 async function invited(browser: Browser, email: string): Promise<Page> {
-  const owner = await browser.newContext();
+  const owner = await browser.newContext(OWN_BUCKET);
   await call(owner.request, "post", "/api/auth/login", { email: SEEDED, password: SEEDED_PASSWORD });
   const name = `Panes Co ${email}`;
   await call(owner.request, "post", "/api/teams", { name });
@@ -13,7 +17,7 @@ async function invited(browser: Browser, email: string): Promise<Page> {
   const invite = await call<{ link: string }>(owner.request, "post", `/api/teams/${teamId}/invites`, { email, role: "editor" });
   await owner.close();
 
-  const ctx = await browser.newContext();
+  const ctx = await browser.newContext(OWN_BUCKET);
   const page = await ctx.newPage();
   await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
   const mark = mailMark();
