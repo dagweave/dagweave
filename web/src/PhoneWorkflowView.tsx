@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { stepDisplayName } from "./graph";
 
 // What a phone gets in place of the editor: the workflow's steps in run order, and the three
 // things worth doing from a phone, which are running it, seeing its runs and handing the link to a laptop.
@@ -25,7 +26,8 @@ export function phoneSteps(
     before.set(e.target, [...(before.get(e.target) ?? []), e.source]);
   }
   const byId = new Map(nodes.map((n) => [n.id, n]));
-  const label = (id: string) => byId.get(id)!.data.name || byId.get(id)!.data.label;
+  // What the canvas card titles itself: the step's own name, else the id an import gave it, else the type label.
+  const label = (id: string) => stepDisplayName(id, byId.get(id)!.data, id);
   const placed: string[] = [];
   const done = new Set<string>();
   for (let progress = true; progress && placed.length < nodes.length; ) {
@@ -107,7 +109,7 @@ export function PhoneWorkflowView({
           {steps.map((s) => (
             <li key={s.id} className="phone-wf-step">
               <span className="phone-wf-step-name">{s.name}</span>
-              <span className="phone-wf-step-type">{s.type}</span>
+              {s.type !== s.name && <span className="phone-wf-step-type">{s.type}</span>}
               <span className="phone-wf-step-after">
                 {s.after.length === 0 ? "Starts first" : "After: " + s.after.join(", ")}
               </span>

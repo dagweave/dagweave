@@ -129,6 +129,7 @@ import { CanvasActionsContext } from "./canvasActions";
 import { canvasBackgroundProps } from "./canvasTheme";
 import { CanvasMiniMap } from "./CanvasMiniMap";
 import { useCanvasInsets } from "./useCanvasInsets";
+import { useCan } from "./useCan";
 import { NodeIcon } from "./nodeIcons";
 import { TRIGGER_TYPES, rankSteps } from "./triggerMeta";
 import { Inspector } from "./Inspector";
@@ -2162,7 +2163,7 @@ export function FlowEditor({
         setEdges(ed);
         setDrillStack([]);
         // A saved workflow is never "Untitled workflow": an empty stored name falls back to its id.
-        setName(ir.name?.trim() ? ir.name : `Workflow ${id.slice(0, 8)}`);
+        setName(ir.name?.trim() ? ir.name : ir.generateName?.replace(/-$/, "") || `Workflow ${id.slice(0, 8)}`);
         setParams(ir.params ?? []);
         setSettings(ir.settings ?? {});
         setKind(ir.kind ?? "WorkflowTemplate");
@@ -3198,7 +3199,10 @@ export function FlowEditor({
   // Why Run/Test are unavailable (or null when runnable). Drives both the
   // disabled state and the reason surfaced on the buttons, so a first-time user
   // is never left staring at a dead Run with no explanation.
+  const caps = useCan();
+  const viewOnly = caps.ready && !(workflows.find((w) => w.id === workflowId)?.can?.run ?? caps.can.run);
   const runBlockedReason = runDisabledReason({
+    viewOnly,
     emailVerificationEnabled,
     emailVerified: auth.mode === "authed" ? auth.user?.emailVerified : true,
     workflowId,
@@ -3209,6 +3213,7 @@ export function FlowEditor({
   });
   // A machine's runs are unmetered, so no limit stops one; the rest still does.
   const machineRunBlockedReason = runDisabledReason({
+    viewOnly,
     emailVerificationEnabled,
     emailVerified: auth.mode === "authed" ? auth.user?.emailVerified : true,
     workflowId,

@@ -18,6 +18,7 @@ import { useNarrow } from "./useNarrow";
 import { routePath } from "./route";
 import { timeAgo } from "./timeAgo";
 import { useLastFailedRun } from "./useLastFailedRun";
+import { useCan, VIEW_ONLY_NOTE } from "./useCan";
 import type { ThemeMode } from "./useTheme";
 
 // The autosave indicator shown beside the workflow name.
@@ -142,6 +143,7 @@ export function EditorBar({
 }: EditorBarProps) {
   // Only one dropdown is open at a time.
   const [open, setOpen] = useState<"act" | "cta" | null>(null);
+  const { can } = useCan();
   const barRef = useRef<HTMLDivElement>(null);
 
   const close = useCallback(() => setOpen(null), []);
@@ -361,14 +363,24 @@ export function EditorBar({
               History
             </button>
             {!hasSavedWorkflow && <p className="tb-dropdown-why">{UNSAVED_RUNS}</p>}
-            <button role="menuitem" onClick={() => run(onPublishTemplate)}>
+            <button
+              role="menuitem"
+              onClick={() => can.write && run(onPublishTemplate)}
+              aria-disabled={can.write ? undefined : true}
+              title={can.write ? undefined : VIEW_ONLY_NOTE}
+            >
               Publish as WorkflowTemplate
             </button>
             <div className="tb-dropdown-sep" />
             {isCron && deployedTo && (
               <>
                 <p className="tb-dropdown-why tb-deployed">Deployed to {deployedTo}</p>
-                <button role="menuitem" onClick={() => run(onRemoveSchedule)}>
+                <button
+                  role="menuitem"
+                  onClick={() => can.write && run(onRemoveSchedule)}
+                  aria-disabled={can.write ? undefined : true}
+                  title={can.write ? undefined : VIEW_ONLY_NOTE}
+                >
                   Remove schedule
                 </button>
               </>
@@ -407,9 +419,10 @@ export function EditorBar({
             )}
             <button
               role="menuitem"
-              onClick={() => !action.git.disabled && run(action.git.fire)}
-              aria-disabled={action.git.disabled || undefined}
-              className={action.git.disabled ? "is-disabled" : undefined}
+              onClick={() => !action.git.disabled && can.write && run(action.git.fire)}
+              aria-disabled={action.git.disabled || !can.write || undefined}
+              title={can.write ? undefined : VIEW_ONLY_NOTE}
+              className={action.git.disabled || !can.write ? "is-disabled" : undefined}
             >
               Push to Git
             </button>
@@ -635,6 +648,7 @@ export function TopBar({
 }: TopBarProps) {
   const [open, setOpen] = useState<"new" | "cluster" | "account" | "team" | null>(null);
   const narrow = useNarrow();
+  const { can } = useCan();
   const teamState = teams?.state;
   const activeTeam = teamState?.status === "ready" ? teamState.teams.find((t) => t.id === teamState.activeTeamId) : undefined;
   const barRef = useRef<HTMLElement>(null);
@@ -742,7 +756,11 @@ export function TopBar({
           className="tb-new"
           aria-haspopup="menu"
           aria-expanded={open === "new"}
-          onClick={() => setOpen(open === "new" ? null : "new")}
+          aria-disabled={can.create ? undefined : true}
+          title={can.create ? undefined : VIEW_ONLY_NOTE}
+          onClick={() => {
+            if (can.create) setOpen(open === "new" ? null : "new");
+          }}
         >
           New workflow
           <CaretGlyph />
