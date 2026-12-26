@@ -132,14 +132,23 @@ export function isGeneratedId(id: string): boolean {
   return GENERATED_ID.test(id);
 }
 
-// The task name beats the label, which for a subflow is the shared template name.
+// The one title a step has: the canvas card, the inspector's Name field and every list of steps use it.
+// The task name beats the label, which for a subflow is the shared template name. An imported step
+// carries its name as its id rather than data.name, and a raw or subflow node can carry its template's name.
 export function stepDisplayName(
   id: string | undefined,
-  data: { name?: string; label?: string } | undefined,
+  data: { name?: string; label?: string; typeId?: string; raw?: unknown; config?: unknown } | undefined,
   fallback: string,
 ): string {
   const stepName = id && !isGeneratedId(id) ? id : undefined;
-  return data?.name || stepName || data?.label || fallback;
+  const rawName = (data?.raw as { name?: unknown } | null | undefined)?.name;
+  const templateName =
+    data?.typeId === SUBFLOW_TYPE
+      ? subflowShellName(data.config)
+      : typeof rawName === "string"
+        ? rawName
+        : undefined;
+  return data?.name || stepName || templateName || data?.label || fallback;
 }
 
 // React Flow resolves handles by DOM id, so ids must be unique within a node.
@@ -1116,7 +1125,7 @@ export function availableOutputs(
     if (n.type === TRIGGER_NODE_TYPE) continue;
     const outputs = n.data.ports?.outputs ?? [];
     if (outputs.length === 0) continue;
-    const display = n.data.name?.trim() || n.data.label || n.data.typeId;
+    const display = stepDisplayName(n.id, { ...n.data, name: n.data.name?.trim() }, n.data.typeId);
     const step = taskNames.get(n.id) ?? n.id;
     for (const p of outputs) {
       out.push({

@@ -4370,7 +4370,7 @@ export function FlowEditor({
           type={pendingType}
           defaultName={uniqueStepName(
             pendingType.label,
-            nodes.map((n) => n.data.label),
+            nodes.map((n) => stepDisplayName(n.id, n.data, n.data.label)),
           )}
           onCancel={() => setPendingDrop(null)}
           onConfirm={(config, stepName) => {
