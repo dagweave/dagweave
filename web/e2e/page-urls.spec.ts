@@ -140,7 +140,7 @@ test("a run names its workflow, cluster, trigger and parameters, and opens the w
       : route.fallback(),
   );
   await page.goto(`/runs/${RUN_ID}?tab=overview`);
-  await expect(page.locator(".run-started-by")).toHaveText("Started by a schedule through a cron trigger trig-123 (0 3 * * *)");
+  await expect(page.locator(".run-started-by")).toHaveText("Started by schedule trig-123 (0 3 * * *)");
   await page.goto(`/runs/${RUN_ID}?tab=parameters`);
   const details = page.getByTestId("run-details");
   await expect(details).toContainText("nightly-etl");

@@ -24,7 +24,7 @@ import type { Strip, StripState } from "./workflowHealth";
 import { LocalMachine, LocalTag } from "./localRun";
 import { HistoryGlyph } from "./TopBar";
 import { causeMessage } from "./causeMessage";
-import { fmtAt, phaseTitle, phaseWord, sourceWord } from "./runWords";
+import { actorWords, fmtAt, phaseTitle, phaseWord, sourceWord } from "./runWords";
 import type {
   RunDayBucket,
   RunEvent,
@@ -2155,7 +2155,7 @@ function sourceLabel(run: RunSummary): string {
   // Empty source means "before we recorded it" on a dispatched run and "not ours to know" on this one.
   if (run.adopted) return run.workflowId ? "Deployed schedule" : "Adopted";
   const src = run.source || "manual";
-  if (src === "manual" && run.actorEmail) return run.actorEmail;
+  if (src === "manual" && run.actorEmail) return actorWords(run.actorEmail);
   return sourceWord(src);
 }
 

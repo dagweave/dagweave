@@ -63,15 +63,21 @@ const STARTED_BY: Record<string, string> = {
 // Who is looking: signed in as an address, or auth is off and everyone is the same person.
 export type Viewer = { status: "disabled" } | { status: "authed"; email: string };
 
+// An API token's actor is stored with this suffix (a name no person's address can end in); it reads as the token.
+const TOKEN_SUFFIX = " (team token)";
+export function actorWords(actor: string): string {
+  return actor.endsWith(TOKEN_SUFFIX) ? `API token "${actor.slice(0, -TOKEN_SUFFIX.length)}"` : actor;
+}
+
 export function startedBy(source: string | undefined, actorEmail: string | undefined, me: Viewer): string {
   const mine = !!actorEmail && me.status === "authed" && actorEmail.toLowerCase() === me.email.toLowerCase();
   if (source === "test") {
     if (!actorEmail) return "Test run";
-    return mine ? "Test run started by you" : `Test run started by ${actorEmail}`;
+    return mine ? "Test run started by you" : `Test run started by ${actorWords(actorEmail)}`;
   }
   if (!source || source === "manual") {
     if (mine) return "Started by you";
-    if (actorEmail) return `Started by ${actorEmail}`;
+    if (actorEmail) return `Started by ${actorWords(actorEmail)}`;
     return me.status === "authed" ? "Started manually" : "Started by you";
   }
   return STARTED_BY[source] ?? `Started by ${source}`;

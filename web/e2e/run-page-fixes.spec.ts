@@ -218,7 +218,7 @@ test("the status line follows the log: a cleared search, a minimap jump, errors 
   await mock(page, { phase: "FAILED" });
   await page.goto("/runs/" + RUN_ID + "?step=pod-2");
   const status = page.locator(".rp-status");
-  await expect(status).toContainText("first error");
+  await expect(status).toContainText("the last error");
 
   const search = page.getByRole("searchbox", { name: "Search the log" });
   await search.fill("zzz-not-there");

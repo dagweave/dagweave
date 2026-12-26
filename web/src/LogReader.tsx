@@ -314,18 +314,29 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
     return i === null ? null : lines[i].n;
   })();
 
+  // A failed step's failure is at its end; an early ERROR that the step went on from is noise.
+  const lastErrorLine = !failedHere ? null : single ? (result?.lastError?.line ?? null) : (() => {
+    for (let i = lines.length - 1; i >= 0; i--) if (lines[i].level === "error") return lines[i].n;
+    return null;
+  })();
+  const targetLine = lastErrorLine ?? firstErrorLine;
+  const openedAt = (n: number) =>
+    lastErrorLine !== null
+      ? "Opened at line " + n.toLocaleString() + " of " + total.toLocaleString() + ", the last error. Use Errors only to see earlier ones."
+      : "Opened at the first error: line " + n.toLocaleString() + " of " + total.toLocaleString() + ".";
+
   const openAtFirstError = useCallback(
     (announce = true) => {
-      if (firstErrorLine === null) {
+      if (targetLine === null) {
         scrollToEnd();
         if (announce) setStatus("No error line found, showing the end of the log.");
         return;
       }
-      jumpTo(firstErrorLine);
-      if (announce)
-        setStatus("Opened at the first error: line " + firstErrorLine.toLocaleString() + " of " + total.toLocaleString() + ".");
+      jumpTo(targetLine);
+      if (announce) setStatus(openedAt(targetLine));
     },
-    [firstErrorLine, total, scrollToEnd, jumpTo],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [targetLine, total, scrollToEnd, jumpTo, lastErrorLine],
   );
 
   // Where a log opens: the first error of the failed step, else the end. Once per step.
@@ -346,18 +357,19 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
       return;
     }
     if (failedHere) {
-      if (firstErrorLine === null) {
+      if (targetLine === null) {
         scrollToEnd();
         setStatus("No error line found, showing the last " + Math.min(FALLBACK_LINES, lines.length) + " lines.");
       } else {
-        scrollToLine(firstErrorLine);
-        setStatus("Opened at the first error: line " + firstErrorLine.toLocaleString() + " of " + total.toLocaleString() + ".");
+        if (lastErrorLine !== null) jumpTo(targetLine);
+        else scrollToLine(targetLine);
+        setStatus(openedAt(targetLine));
       }
     } else {
       scrollToEnd();
       setStatus("Opened at the end of the log, " + total.toLocaleString() + " lines.");
     }
-  }, [lines, key, failedHere, firstErrorLine, total, scrollToEnd, scrollToLine, single, first, lastLoaded, fetchRange, allContainers]);
+  }, [lines, key, failedHere, targetLine, lastErrorLine, jumpTo, total, scrollToEnd, scrollToLine, single, first, lastLoaded, fetchRange, allContainers]);
 
   // What the one status line says follows the log: a failed or waiting step, a finished run, a cleared search.
   useEffect(() => {
@@ -629,7 +641,6 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
           <button className="rp-btn" onClick={() => load(tail, allContainers)}>
             Retry
           </button>
-          <span className="rp-detail">Reason: {error}</span>
         </>
       );
     if (loading && !result && !merged) return <>Loading logs…</>;
