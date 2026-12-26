@@ -37,8 +37,8 @@ func TestConnectorLogsCapabilityIsNotRead(t *testing.T) {
 	if got := actionCapability(ActionConnectorLogs); got == capRead {
 		t.Fatal("connector:logs resolved to capRead, which every viewer holds")
 	}
-	if got, want := actionCapability(ActionConnectorLogs), capDelete; got != want {
-		t.Fatalf("connector:logs capability = %v, want the admin-and-owner row %v", got, want)
+	if got, want := actionCapability(ActionConnectorLogs), capClusterAdmin; got != want {
+		t.Fatalf("connector:logs capability = %v, want its own admin-and-owner row %v", got, want)
 	}
 }
 

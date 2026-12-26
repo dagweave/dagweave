@@ -181,16 +181,16 @@ func TestExplicitTupleGrantHonored(t *testing.T) {
 		t.Fatal("u2 could write before grant; want denied")
 	}
 
-	// Grant editor on the workflow -> write now allowed, delete still denied
-	// (editor lacks delete).
+	// Grant editor on the workflow -> write now allowed, and delete too:
+	// model.fga's deleter is "editor or ...", so Can edit includes Can delete.
 	if err := c.Grant(ctx, wf, RoleEditor.String(), sub); err != nil {
 		t.Fatalf("grant: %v", err)
 	}
 	if ok, _ := c.Can(ctx, sub, ActionWorkflowWrite, wf); !ok {
 		t.Fatal("u2 could not write after editor grant; want allowed")
 	}
-	if ok, _ := c.Can(ctx, sub, ActionWorkflowDelete, wf); ok {
-		t.Fatal("editor grant allowed delete; want denied")
+	if ok, _ := c.Can(ctx, sub, ActionWorkflowDelete, wf); !ok {
+		t.Fatal("editor grant refused delete; want allowed")
 	}
 
 	// Revoke -> denied again.

@@ -87,6 +87,7 @@ var roleCaps = map[Role]map[capability]bool{
 		capDelete:       true,
 		capMemberManage: true,
 		capApprove:      true,
+		capClusterAdmin: true,
 		capRunArtifacts: true,
 		capRunLogs:      true,
 	},
@@ -99,6 +100,7 @@ var roleCaps = map[Role]map[capability]bool{
 		capMemberManage:  true,
 		capBillingManage: true,
 		capApprove:       true,
+		capClusterAdmin:  true,
 		capRunArtifacts:  true,
 		capRunLogs:       true,
 	},
@@ -121,7 +123,7 @@ const (
 var tupleRelations = []string{RoleViewer.String(), RelationRunner, RelationDeleter, RelationDispatcher, RelationApprover, RelationArtifactViewer, RelationLogViewer, RoleEditor.String(), RoleAdmin.String(), RoleOwner.String()}
 
 // relationAllows is the one place both backends read which relation covers which capability.
-func relationAllows(relation string, cap capability) bool {
+func relationAllows(relation string, cap capability, objType string) bool {
 	switch relation {
 	// One verb each, which is what lets a group hold run-without-edit.
 	case RelationRunner:
@@ -145,7 +147,25 @@ func relationAllows(relation string, cap capability) bool {
 	if !ok {
 		return false
 	}
+	// An editor grant on one object is not the team editor role. model.fga defines
+	// deleter (and runner) on a type as "editor or ...", so Can edit carries them
+	// there, and only there. The team role table is untouched.
+	if role == RoleEditor && (cap == capDelete || cap == capRun) {
+		return editorGrantCarries[objType][cap]
+	}
 	return roleAllows(role, cap)
+}
+
+// editorGrantCarries is what an editor grant on one object of a type holds beyond
+// write, read off the "editor or" in that type's deleter and runner lines in
+// model.fga. A test holds it to the model.
+var editorGrantCarries = map[string]map[capability]bool{
+	"workflow":  {capDelete: true, capRun: true},
+	"trigger":   {capDelete: true, capRun: true},
+	"template":  {capDelete: true},
+	"connector": {capDelete: true},
+	"saspec":    {capDelete: true},
+	"source":    {capDelete: true},
 }
 
 // RoleAllows reports whether a coarse role holds an action, off the same table both
