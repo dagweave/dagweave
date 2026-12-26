@@ -81,7 +81,7 @@ function WorkflowNodeCard({ id, data, selected }: NodeProps<RFNode>) {
   const d = data as WorkflowNodeData;
   const { inputs, outputs } = d.ports;
   const { deleteElements } = useReactFlow();
-  const { onAddStep, onEnterSubflow, onOpenWorkflowTemplate, isWorkflowTemplateOpen } =
+  const { onAddStep, onEnterSubflow, onOpenWorkflowTemplate, isWorkflowTemplateOpen, readOnly } =
     useCanvasActions();
   const hasPorts = inputs.length > 0 || outputs.length > 0;
   const raw = d.raw !== undefined ? rawIdentity(d.raw) : null;
@@ -144,7 +144,7 @@ function WorkflowNodeCard({ id, data, selected }: NodeProps<RFNode>) {
       data-cat={cat}
       data-run-phase={runState?.phase}
     >
-      <button
+      {!readOnly && <button
         className="wf-node-delete"
         title="Delete step"
         onClick={(e) => {
@@ -153,12 +153,13 @@ function WorkflowNodeCard({ id, data, selected }: NodeProps<RFNode>) {
         }}
       >
         ×
-      </button>
+      </button>}
 
       {/* run-after control: an ordering tab on TOP (in) and BOTTOM (out). The
           compiler drops a workflow-template-ref card, so nothing can run after it. */}
       {!isWftRef && (
         <Handle
+          isConnectable={!readOnly}
           type="target"
           position={Position.Top}
           id={handleId("in", CONTROL_HANDLE)}
@@ -310,6 +311,7 @@ function WorkflowNodeCard({ id, data, selected }: NodeProps<RFNode>) {
                 className={`wf-port-row input ${p.type}`}
               >
                 <Handle
+                  isConnectable={!readOnly}
                   type="target"
                   position={Position.Left}
                   id={handleId("in", p.name)}
@@ -329,6 +331,7 @@ function WorkflowNodeCard({ id, data, selected }: NodeProps<RFNode>) {
               >
                 <span className="wf-port-label">{p.name}</span>
                 <Handle
+                  isConnectable={!readOnly}
                   type="source"
                   position={Position.Right}
                   id={handleId("out", p.name)}
@@ -343,7 +346,7 @@ function WorkflowNodeCard({ id, data, selected }: NodeProps<RFNode>) {
 
       {!isWftRef && (
         <>
-          <button
+          {!readOnly && <button
             className="wf-node-add"
             title="Add the next step"
             aria-label="Add step"
@@ -353,9 +356,10 @@ function WorkflowNodeCard({ id, data, selected }: NodeProps<RFNode>) {
             }}
           >
             +
-          </button>
+          </button>}
 
           <Handle
+            isConnectable={!readOnly}
             type="source"
             position={Position.Bottom}
             id={handleId("out", CONTROL_HANDLE)}

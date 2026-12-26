@@ -2016,11 +2016,16 @@ export function FlowEditor({
     );
   }, [leaveWorkflow, navigate, name, root, clearCanvas]);
 
+  // A viewer sees the canvas and can select, read and copy; nothing on it edits or saves. Until the capability read answers nothing is gated.
+  const caps = useCan();
+  const readOnlyEditor = caps.ready && !(workflows.find((w) => w.id === workflowId)?.can?.write ?? caps.can.write);
+
   // Persist the working canvas to the workspace. Runs through the same gated
   // create/update path as the old Save button, so the verification gate still
   // applies. Serialised via savingRef so a create in flight can't
   // mint a duplicate; a change mid-save trips dirtyRef and re-runs on completion.
   const autosave = useCallback(async () => {
+    if (readOnlyEditor) return;
     if (savingRef.current) {
       dirtyRef.current = true;
       return;
@@ -2117,7 +2122,7 @@ export function FlowEditor({
         void autosave();
       }
     }
-  }, [name, params, settings, kind, cron, generateName, carried, flashStatus, noteServerCopy, adoptGitLink]);
+  }, [name, params, settings, kind, cron, generateName, carried, flashStatus, noteServerCopy, adoptGitLink, readOnlyEditor]);
 
   // Debounced autosave: ~1s after the canvas settles. A blank canvas isn't
   // persisted (no point minting an empty workflow), and a
@@ -2137,9 +2142,10 @@ export function FlowEditor({
     if (root.nodes.length === 0) return;
     // An unknown-workflow card means nothing on the canvas is the user's to save.
     if (workflowMissing) return;
+    if (readOnlyEditor) return;
     const handle = window.setTimeout(() => void autosave(), 1000);
     return () => window.clearTimeout(handle);
-  }, [root, name, params, settings, kind, cron, generateName, carried, autosave, workflowMissing]);
+  }, [root, name, params, settings, kind, cron, generateName, carried, autosave, workflowMissing, readOnlyEditor]);
 
   const onLoad = useCallback(
     async (id: string) => {
@@ -3022,8 +3028,10 @@ export function FlowEditor({
 
   // --- Command palette (trigger / step picker) ---------------------------
   const openStepPicker = useCallback(
-    (nodeId: string) => setPicker({ mode: "step", afterNodeId: nodeId }),
-    [],
+    (nodeId: string) => {
+      if (!readOnlyEditor) setPicker({ mode: "step", afterNodeId: nodeId });
+    },
+    [readOnlyEditor],
   );
   const openWorkflowTemplate = useCallback((nodeId: string) => {
     const n = nodesRef.current.find((x) => x.id === nodeId);
@@ -3035,8 +3043,9 @@ export function FlowEditor({
       onAddStep: openStepPicker,
       onEnterSubflow: enterSubflow,
       onOpenWorkflowTemplate: openWorkflowTemplate,
+      readOnly: readOnlyEditor,
     }),
-    [openStepPicker, enterSubflow, openWorkflowTemplate],
+    [openStepPicker, enterSubflow, openWorkflowTemplate, readOnlyEditor],
   );
 
   // Where a WorkflowTemplate's body can come from: the catalog, the registry, or a
@@ -3199,7 +3208,6 @@ export function FlowEditor({
   // Why Run/Test are unavailable (or null when runnable). Drives both the
   // disabled state and the reason surfaced on the buttons, so a first-time user
   // is never left staring at a dead Run with no explanation.
-  const caps = useCan();
   const viewOnly = caps.ready && !(workflows.find((w) => w.id === workflowId)?.can?.run ?? caps.can.run);
   const runBlockedReason = runDisabledReason({
     viewOnly,
@@ -3245,7 +3253,7 @@ export function FlowEditor({
     pendingType !== undefined;
 
   // The overlays that sit over the canvas; while one is up the delete key isn't the canvas's.
-  undoKeysRef.current = view === "editor" && !otherOverlayOpen;
+  undoKeysRef.current = view === "editor" && !otherOverlayOpen && !readOnlyEditor;
 
   // --- Retrying the node-type load from the empty card ------------------------
   // The first load is the mount effect, which also hydrates the draft, so Retry is its own
@@ -3388,6 +3396,7 @@ export function FlowEditor({
       <EditorBar
         name={name}
         onNameChange={setName}
+        viewOnly={readOnlyEditor}
         saveState={saveState}
         onRetrySave={() => void autosave()}
         onCloseWorkflow={onCloseWorkflow}
@@ -3642,6 +3651,9 @@ export function FlowEditor({
               onConnect={onConnect}
               onConnectStart={onConnectStart}
               onConnectEnd={onConnectEnd}
+              nodesDraggable={!readOnlyEditor}
+              nodesConnectable={!readOnlyEditor}
+              edgesReconnectable={!readOnlyEditor}
               isValidConnection={isValidConnection}
               onNodeDoubleClick={(_, n) => {
                 // Double-clicking an editable subflow node drills into its inner
@@ -3666,7 +3678,7 @@ export function FlowEditor({
                 navigate({ page: "run", runId: canvasRun.runId, step });
               }}
               // React Flow listens on `document`, so a modal cannot shield the canvas.
-              deleteKeyCode={otherOverlayOpen ? null : CANVAS_DELETE_KEYS}
+              deleteKeyCode={otherOverlayOpen || readOnlyEditor ? null : CANVAS_DELETE_KEYS}
               onlyRenderVisibleElements={nodes.length > CULL_ABOVE_NODES}
               minZoom={0.1}
               // A user's own pan or zoom ends auto-fit; the Fit button gives it back. A fit the app
@@ -4096,6 +4108,7 @@ export function FlowEditor({
             cron={cron}
             onChangeTriggerKind={changeTriggerKind}
             onCronChange={setCron}
+            readOnly={readOnlyEditor}
             workflowId={workflowId}
             connectors={clusters}
             onOpenTriggers={() => navigate({ page: "triggers", workflow: workflowId || undefined })}
@@ -4103,6 +4116,7 @@ export function FlowEditor({
         ) : (
         <Inspector
           onMaximizedChange={setInspectorMaximized}
+          readOnly={readOnlyEditor}
           selectedNode={selectedStepNode}
           selectedType={selectedType}
           selectedSchema={selectedSchema}
@@ -4197,6 +4211,7 @@ export function FlowEditor({
           compiling={compiling}
           compileBusy={compileBusy}
           dark={theme === "dark"}
+          readOnly={readOnlyEditor}
           onApply={applyYaml}
           onDecompose={async () => {
             const ir = toIR(workflowId, name, root.nodes, root.edges, params, settings, kind, cron, generateName, carried);
@@ -4318,7 +4333,7 @@ export function FlowEditor({
         </ErrorBoundary>
       )}
 
-      {picker && (
+      {picker && !readOnlyEditor && (
         <ErrorBoundary
           fallback={
             <PanelFallback

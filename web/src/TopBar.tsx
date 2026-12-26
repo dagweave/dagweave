@@ -19,6 +19,7 @@ import { routePath } from "./route";
 import { timeAgo } from "./timeAgo";
 import { useLastFailedRun } from "./useLastFailedRun";
 import { useCan, VIEW_ONLY_NOTE } from "./useCan";
+import { ViewOnlyNote } from "./ViewOnlyNote";
 import type { ThemeMode } from "./useTheme";
 
 // The autosave indicator shown beside the workflow name.
@@ -33,6 +34,8 @@ type ActionKey = "git" | "run" | "deploy";
 type EditorBarProps = {
   name: string;
   onNameChange: (name: string) => void;
+  // Someone who may look but not change this workflow: no rename, no edit actions in the menu.
+  viewOnly?: boolean;
   // Autosave replaces the old Save button; this drives the "Saving… / Saved"
   // text beside the name.
   saveState: SaveState;
@@ -109,6 +112,7 @@ const ACTION_LABEL: Record<ActionKey, string> = {
 export function EditorBar({
   name,
   onNameChange,
+  viewOnly,
   saveState,
   onRetrySave,
   onCloseWorkflow,
@@ -143,7 +147,6 @@ export function EditorBar({
 }: EditorBarProps) {
   // Only one dropdown is open at a time.
   const [open, setOpen] = useState<"act" | "cta" | null>(null);
-  const { can } = useCan();
   const barRef = useRef<HTMLDivElement>(null);
 
   const close = useCallback(() => setOpen(null), []);
@@ -285,6 +288,7 @@ export function EditorBar({
             : "";
 
   return (
+    <>
     <div className="editorbar" ref={barRef}>
       <span className="tb-name">
         <nav className="tb-crumbs" aria-label="Breadcrumb">
@@ -300,6 +304,7 @@ export function EditorBar({
             value={name}
             placeholder="Workflow name"
             aria-label="Workflow name"
+            readOnly={viewOnly}
             onChange={(e) => onNameChange(e.target.value)}
           />
         </nav>
@@ -363,26 +368,20 @@ export function EditorBar({
               History
             </button>
             {!hasSavedWorkflow && <p className="tb-dropdown-why">{UNSAVED_RUNS}</p>}
-            <button
-              role="menuitem"
-              onClick={() => can.write && run(onPublishTemplate)}
-              aria-disabled={can.write ? undefined : true}
-              title={can.write ? undefined : VIEW_ONLY_NOTE}
-            >
-              Publish as WorkflowTemplate
-            </button>
+            {!viewOnly && (
+              <button role="menuitem" onClick={() => run(onPublishTemplate)}>
+                Publish as WorkflowTemplate
+              </button>
+            )}
             <div className="tb-dropdown-sep" />
             {isCron && deployedTo && (
               <>
                 <p className="tb-dropdown-why tb-deployed">Deployed to {deployedTo}</p>
-                <button
-                  role="menuitem"
-                  onClick={() => can.write && run(onRemoveSchedule)}
-                  aria-disabled={can.write ? undefined : true}
-                  title={can.write ? undefined : VIEW_ONLY_NOTE}
-                >
-                  Remove schedule
-                </button>
+                {!viewOnly && (
+                  <button role="menuitem" onClick={() => run(onRemoveSchedule)}>
+                    Remove schedule
+                  </button>
+                )}
               </>
             )}
             {/* A schedule needs a cluster that is always on, so a CronWorkflow offers no laptop. */}
@@ -417,16 +416,17 @@ export function EditorBar({
                 )}
               </>
             )}
-            <button
-              role="menuitem"
-              onClick={() => !action.git.disabled && can.write && run(action.git.fire)}
-              aria-disabled={action.git.disabled || !can.write || undefined}
-              title={can.write ? undefined : VIEW_ONLY_NOTE}
-              className={action.git.disabled || !can.write ? "is-disabled" : undefined}
-            >
-              Push to Git
-            </button>
-            {action.git.disabled && action.git.reason && (
+            {!viewOnly && (
+              <button
+                role="menuitem"
+                onClick={() => !action.git.disabled && run(action.git.fire)}
+                aria-disabled={action.git.disabled || undefined}
+                className={action.git.disabled ? "is-disabled" : undefined}
+              >
+                Push to Git
+              </button>
+            )}
+            {!viewOnly && action.git.disabled && action.git.reason && (
               <p className="tb-dropdown-why">{action.git.reason}</p>
             )}
           </div>
@@ -500,6 +500,8 @@ export function EditorBar({
         </>
       )}
     </div>
+    {viewOnly && <ViewOnlyNote viewOnly />}
+    </>
   );
 }
 
