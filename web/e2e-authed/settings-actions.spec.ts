@@ -72,6 +72,31 @@ test("sharing offers Undo for the latest add only, and keeps it when Undo fails"
   await expect(line).toBeEmpty();
   await expect(share.locator(".modal-error")).toHaveCount(0);
 
+  // Sharing what is already shared adds nothing, so there is no Undo that would take the access they had.
+  const shareAgain = async () => {
+    const again = page.waitForResponse((r) => r.url().endsWith("/grants") && r.request().method() === "POST");
+    await add("Can view");
+    expect((await again).status()).toBe(200);
+    await expect(who).toHaveValue("");
+    await expect(line).toBeEmpty();
+    await expect(rows).toHaveCount(1);
+  };
+  await shareAgain();
+  // Nor when the dialog's own list is out of date, as when somebody else shared it since it opened.
+  await page.route("**/grants", (r) => r.fulfill({ json: [] }), { times: 1 });
+  await share.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Actions for shared-flow" }).click();
+  await page.getByRole("menuitem", { name: /Share/ }).click();
+  await expect(share).toContainText("Not shared with anyone yet.");
+  await shareAgain();
+  // Nor when the list cannot be read, since it is then unknown whether the share is new.
+  await page.route(
+    "**/grants",
+    (r) => (r.request().method() === "GET" ? r.fulfill({ status: 500, body: "no list" }) : r.fallback()),
+    { times: 1 },
+  );
+  await shareAgain();
+
   // A group is named as one. Revoking another row leaves its line, and revoking its own takes it.
   await who.selectOption({ label: "ops (group)" });
   await as.selectOption({ label: "Can edit" });

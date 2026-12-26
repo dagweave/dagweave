@@ -73,8 +73,8 @@ test("an editor sees no cluster controls and is told why; an admin sees them", a
 
   // Leave the page before the session changes and wait out any fetch the route has in flight: a polling page
   // met 401 in the gap between sign-out and sign-in, and unrouting mid-fetch failed with "Route is already handled".
+  await page.unrouteAll({ behavior: "wait" });
   await page.goto("about:blank");
-  await page.unroute("**/api/connectors", online);
   await actAs(context, w.teamId, w.editor);
   await openClusters(page);
   // The cluster is still pending for the editor (it was not routed online), and a pending row offered New token before this was gated.

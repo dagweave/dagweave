@@ -178,8 +178,14 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
         ...(kind === "group" ? { groupId: subjectId } : { userId: subjectId }),
         relation: addRelation,
       };
+      // Sharing what is already shared adds nothing, so Undo must not take the access they had. The list is
+      // read here because the one on screen may not have loaded, or may be out of date.
+      const before = await api.listGrants(objType, id).catch(() => null);
+      const already = before?.some(
+        (g) => g.userId === grant.userId && g.groupId === grant.groupId && g.relation === grant.relation,
+      );
       await api.createGrant(objType, id, grant);
-      setAdded(grant);
+      if (already === false) setAdded(grant);
       setAddSubject("");
       await loadGrants();
     } catch (e) {
