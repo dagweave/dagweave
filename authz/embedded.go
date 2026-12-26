@@ -97,7 +97,7 @@ func (c *EmbeddedChecker) hasGrant(ctx context.Context, sub Subject, need capabi
 		return false, err
 	}
 	for _, relation := range tupleRelations {
-		if !relationAllows(relation, need) {
+		if !relationAllows(relation, need, obj.Type) {
 			continue
 		}
 		for _, s := range subjects {
@@ -149,7 +149,7 @@ func (c *EmbeddedChecker) ListObjects(ctx context.Context, sub Subject, act Acti
 		if seen[p.ObjectID] {
 			continue
 		}
-		if relationAllows(p.Relation, need) {
+		if relationAllows(p.Relation, need, objType) {
 			out = append(out, p.ObjectID)
 			seen[p.ObjectID] = true
 		}

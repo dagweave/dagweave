@@ -241,6 +241,9 @@ const (
 	capDispatch
 	// Whoever manages members holds this, matching the model's rollup from can_manage_members.
 	capApprove
+	// Cluster administration that a grant on one connector must not carry: reading its
+	// pod logs and enrolling a cluster. Admin and owner by role only.
+	capClusterAdmin
 	// A run's bytes rather than its row. Both read and neither writes, so
 	// isReadCapability counts them; roleCaps says who starts out holding them.
 	capRunArtifacts
@@ -261,14 +264,13 @@ func isReadCapability(cap capability) bool {
 // connector:logs is the exception that is not a verb. Reading a connector's own
 // pod logs shows target namespaces, Argo instance ids and raw cluster errors, so
 // it must not fall out of capRead, which every viewer holds and which every
-// connector list already passes. capDelete is the row that means admin or owner
-// and nobody else, so log reads ride it rather than growing a duplicate row that
-// would hold exactly the same two roles.
+// connector list already passes. capDelete cannot carry it: an editor grant on
+// one connector holds delete, and must not read logs.
 //
 // connector:create is the second exception. Enrolling a cluster hands out a token
 // that reaches the team's cluster, and removing one is already admin-or-owner, so an
-// editor who could add a cluster could not take it away. It rides capDelete for
-// the same reason as the logs: one row, admin and owner.
+// editor who could add a cluster could not take it away. It rides
+// capClusterAdmin with the logs, for the same reason: admin and owner, no grant.
 //
 // run:artifacts and run:logs are not verbs either. Unlike connector:logs they get
 // a capability each. Borrowing capRead would make them aliases of run:read that
@@ -282,7 +284,7 @@ func actionCapability(a Action) capability {
 	case ActionBillingManage:
 		return capBillingManage
 	case ActionConnectorLogs, ActionConnectorCreate:
-		return capDelete
+		return capClusterAdmin
 	case ActionRunArtifacts:
 		return capRunArtifacts
 	case ActionRunLogs:

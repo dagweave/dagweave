@@ -41,21 +41,22 @@ func TestFGAConnectorCreateChecksCanDeleteOnTheTeam(t *testing.T) {
 	}
 }
 
-// A per-connector Can edit grantee (an editor tuple on one connector) reaches the
-// delete verb on the embedded backend only if the tuple's role carries it. This pins
-// what the embedded backend does today so the FGA/embedded difference stays visible;
-// it is filed as an issue and not changed here.
+// A per-connector Can edit grantee (an editor tuple on one connector) can delete
+// that connector, as on FGA and as the share dialog says. The team editor role
+// still cannot: RoleAllows is unchanged.
 func TestPerConnectorEditorTupleOnEmbedded(t *testing.T) {
 	ctx := context.Background()
 	tuples := memTuples{}
 	c := newChecker(fakeMembers{"t1": {}}, fakeOwners{conn: "t1"}, tuples)
 	_ = tuples.Put(ctx, conn, RoleEditor.String(), Subject{UserID: "u1"})
-	wantDelete := RoleAllows(RoleEditor, ActionConnectorDelete)
+	if RoleAllows(RoleEditor, ActionConnectorDelete) {
+		t.Fatal("the team editor role holds connector:delete; only a per-connector grant may")
+	}
 	got, err := c.Can(ctx, Subject{UserID: "u1"}, ActionConnectorDelete, conn)
 	if err != nil {
 		t.Fatalf("Can: %v", err)
 	}
-	if got != wantDelete {
-		t.Fatalf("embedded editor tuple connector:delete = %v, want the role table's %v", got, wantDelete)
+	if !got {
+		t.Fatal("embedded editor tuple on a connector cannot delete it; model.fga lets Can edit delete")
 	}
 }

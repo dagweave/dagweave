@@ -61,7 +61,7 @@ func TestUserGrantUnchangedByGroups(t *testing.T) {
 			{ActionWorkflowRead, true},
 			{ActionWorkflowWrite, true},
 			{ActionWorkflowRun, true},
-			{ActionWorkflowDelete, false},
+			{ActionWorkflowDelete, true},
 		} {
 			got, err := c.Can(ctx, Subject{UserID: "carol"}, tc.act, wf)
 			if err != nil {
