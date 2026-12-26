@@ -10,6 +10,7 @@ import { mapRunNodes, type RunOverlay } from "./runOverlay";
 import { phaseTitle, phaseWord, startedBy, type Viewer } from "./runWords";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { causeMessage } from "./causeMessage";
+import { useCan, VIEW_ONLY_NOTE } from "./useCan";
 
 type Props = {
   runId: string;
@@ -237,6 +238,8 @@ export function CanvasRun({
       },
     });
 
+  const caps = useCan();
+  const viewOnly = caps.ready && !caps.can.run;
   const phase: RunPhase = run?.phase ?? "PENDING";
   const failed = phase === "FAILED" || phase === "ERROR";
   const elapsedSec = run?.startedAt
@@ -276,12 +279,23 @@ export function CanvasRun({
             </button>
           )}
           {queued && (
-            <button className="crr-detail danger" onClick={askCancel}>
+            <button
+              className="crr-detail danger"
+              onClick={viewOnly ? undefined : askCancel}
+              aria-disabled={viewOnly ? true : undefined}
+              title={viewOnly ? VIEW_ONLY_NOTE : undefined}
+            >
               Cancel run
             </button>
           )}
           {run && (phase === "PENDING" || phase === "RUNNING") && (
-            <button className="crr-detail danger" onClick={askStop} disabled={stopSent}>
+            <button
+              className="crr-detail danger"
+              onClick={viewOnly ? undefined : askStop}
+              disabled={stopSent}
+              aria-disabled={viewOnly ? true : undefined}
+              title={viewOnly ? VIEW_ONLY_NOTE : undefined}
+            >
               {stopSent ? "Stopping…" : "Stop run"}
             </button>
           )}

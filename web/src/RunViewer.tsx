@@ -813,9 +813,11 @@ export function RunViewer({
             {run && !run.adopted && (run.phase === "PENDING" || run.phase === "RUNNING") && (
               <>
                 <button
-                  onClick={() =>
-                    doAction("suspend the run", () => api.suspendRun(runId), () => setSuspended(true))
-                  }
+                  onClick={() => {
+                    if (!viewOnly) doAction("suspend the run", () => api.suspendRun(runId), () => setSuspended(true));
+                  }}
+                  aria-disabled={viewOnly ? true : undefined}
+                  aria-describedby={lockedBy}
                   // The server refuses a suspend once a stop or terminate is on the run, so the button goes with it.
                   disabled={suspended || stopSent}
                   title="Hold the run where it is. Steps already running finish; no new ones start."
@@ -825,9 +827,11 @@ export function RunViewer({
                 {/* Argo does not report a workflow-level suspend, so Resume appears for a suspend made here. A waiting Suspend step is approved from the strip. */}
                 {(suspended && !waiting) && (
                   <button
-                    onClick={() =>
-                      doAction("resume the run", () => api.resumeRun(runId), () => setSuspended(false))
-                    }
+                    onClick={() => {
+                      if (!viewOnly) doAction("resume the run", () => api.resumeRun(runId), () => setSuspended(false));
+                    }}
+                    aria-disabled={viewOnly ? true : undefined}
+                    aria-describedby={lockedBy}
                     disabled={!!run.controlsUnavailable}
                     title={run.controlsUnavailable ?? "Let the run go on past its suspend step."}
                   >
@@ -873,7 +877,9 @@ export function RunViewer({
             {run?.phase === "QUEUED" && (
               <button
                 className="run-cancel-btn danger rp-primary"
-                onClick={askCancel}
+                onClick={viewOnly ? undefined : askCancel}
+                aria-disabled={viewOnly ? true : undefined}
+                aria-describedby={lockedBy}
                 title="Remove this run from the queue. It hasn't reached a cluster yet."
               >
                 Cancel run
@@ -882,7 +888,9 @@ export function RunViewer({
             {run && !run.adopted && (run.phase === "PENDING" || run.phase === "RUNNING") && (
               <button
                 className="run-stop-btn danger rp-primary"
-                onClick={askStop}
+                onClick={viewOnly ? undefined : askStop}
+                aria-disabled={viewOnly ? true : undefined}
+                aria-describedby={lockedBy}
                 disabled={stopSent}
                 title="Ask the cluster to stop this run. Argo marks it Failed."
               >

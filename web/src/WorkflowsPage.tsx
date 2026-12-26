@@ -11,7 +11,7 @@ import {
   type PromptRequest,
 } from "./ConfirmDialog";
 import { ShareModal } from "./ShareModal";
-import { useCan } from "./useCan";
+import { useCan, VIEW_ONLY_NOTE } from "./useCan";
 import { ViewOnlyNote } from "./ViewOnlyNote";
 import type { WorkflowSummary } from "./types";
 import { unreadNotice } from "./unreadNotice";
@@ -505,7 +505,12 @@ export function WorkflowsPage({
           <h1 id="ws-title">Workflows</h1>
           <div className="ws-head-actions">
             {!narrow && (
-              <button className="primary" onClick={newWorkflow}>
+              <button
+                className="primary"
+                onClick={can.create ? newWorkflow : undefined}
+                aria-disabled={can.create ? undefined : true}
+                title={can.create ? undefined : VIEW_ONLY_NOTE}
+              >
                 New workflow
               </button>
             )}
