@@ -110,6 +110,12 @@ test("sharing offers Undo for the latest add only, and keeps it when Undo fails"
   await share.getByRole("button", { name: "Remove access" }).click();
   await expect(rows).toHaveCount(0);
   await expect(line).toBeEmpty();
+
+  // An earlier add's line does not outlast a later share that added nothing.
+  await add("Can view");
+  await expect(line).toContainText(`Shared with ${mate}: Can view.`);
+  await expect(rows).toHaveCount(1);
+  await shareAgain();
 });
 
 test("a personal token needs a name that is not only spaces", async ({ context, page }) => {

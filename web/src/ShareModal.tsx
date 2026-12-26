@@ -185,7 +185,7 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
         (g) => g.userId === grant.userId && g.groupId === grant.groupId && g.relation === grant.relation,
       );
       await api.createGrant(objType, id, grant);
-      if (already === false) setAdded(grant);
+      setAdded(already === false ? grant : null);
       setAddSubject("");
       await loadGrants();
     } catch (e) {
