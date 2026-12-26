@@ -18,7 +18,6 @@ import { useNarrow } from "./useNarrow";
 import { routePath } from "./route";
 import { timeAgo } from "./timeAgo";
 import { useLastFailedRun } from "./useLastFailedRun";
-import { useNarrow } from "./useNarrow";
 import type { ThemeMode } from "./useTheme";
 
 // The autosave indicator shown beside the workflow name.
@@ -664,8 +663,6 @@ export function TopBar({
     close();
     fn();
   };
-  // A blank workflow needs the editor, which is unavailable on a phone.
-  const narrow = useNarrow();
   const active = clusters.find((c) => c.id === activeClusterId);
   const health = active?.status ?? "none";
   const noCluster = clusters.length === 0;
