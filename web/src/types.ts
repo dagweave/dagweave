@@ -1225,6 +1225,8 @@ export type NodeLogRange = NodeLogResult & {
   hitsTotal?: number;
   badQuery?: boolean;
   firstError?: { line: number; summary: string };
+  // Only for a failed step: the last error line, where the failure is.
+  lastError?: { line: number; summary: string };
   // Equal slices of the whole log, each 1 for an error and 2 for a warning (bit set), for the minimap.
   slices?: number[];
 };

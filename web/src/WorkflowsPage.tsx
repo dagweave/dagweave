@@ -87,7 +87,7 @@ const EDIT_WORDS: Record<string, string> = {
   "workflow.upgrade": "Upgraded",
 };
 const isEdit = (e: AuditEvent) => EDIT_ACTIONS.has(e.action) && e.outcome === "success";
-const actorOf = (e: AuditEvent) => e.actorEmail || e.actorTokenName || "System";
+const actorOf = (e: AuditEvent) => e.actorEmail || (e.actorTokenName ? `API token "${e.actorTokenName}"` : "System");
 // Saves by one person this close together are one sitting, and the autosave writes every few seconds.
 const SITTING_MS = 10 * 60_000;
 

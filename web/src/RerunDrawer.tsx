@@ -7,12 +7,33 @@ import { api } from "./api";
 type Props = {
   runId: string;
   params: Record<string, string>;
+  // The workflow the run came from, for the description of each parameter.
+  workflowId?: string;
+  // The run being re-run failed.
+  sourceFailed?: boolean;
   // Called with the new run's id once it is dispatched; the drawer closes itself.
   onStarted: (newRunId: string) => void;
   onClose: () => void;
 };
 
-export function RerunDrawer({ runId, params, onStarted, onClose }: Props) {
+export function RerunDrawer({ runId, params, workflowId, sourceFailed, onStarted, onClose }: Props) {
+  const [described, setDescribed] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!workflowId) return;
+    let alive = true;
+    api
+      .getWorkflow(workflowId)
+      .then((ir) => {
+        if (!alive) return;
+        const m: Record<string, string> = {};
+        for (const p of ir.params ?? []) if (p.description) m[p.name] = p.description;
+        setDescribed(m);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [workflowId]);
   const names = Object.keys(params).sort();
   const [values, setValues] = useState<Record<string, string>>(params);
   const [busy, setBusy] = useState(false);
@@ -63,6 +84,11 @@ export function RerunDrawer({ runId, params, onStarted, onClose }: Props) {
           Close
         </button>
       </header>
+      {sourceFailed && (
+        <p className="modal-hint run-failed-note">
+          This run failed with these inputs. Running it again with the same inputs will probably fail the same way.
+        </p>
+      )}
       {names.length === 0 ? (
         <p>This run was started with no parameters.</p>
       ) : (
@@ -70,8 +96,14 @@ export function RerunDrawer({ runId, params, onStarted, onClose }: Props) {
           {names.map((n, i) => (
             <div key={n} className="rp-field">
               <label htmlFor={"rerun-" + n}>{n}</label>
+              {described[n] && (
+                <p className="rp-param-desc" id={"rerun-desc-" + n}>
+                  {described[n]}
+                </p>
+              )}
               <textarea
                 id={"rerun-" + n}
+                aria-describedby={described[n] ? "rerun-desc-" + n : undefined}
                 ref={i === 0 ? first : undefined}
                 rows={Math.min(8, Math.max(2, values[n].split("\n").length))}
                 value={values[n]}

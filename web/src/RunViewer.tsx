@@ -111,6 +111,8 @@ const STUCK_HINT_MS = 2 * 60 * 1000;
 // the release sweep's own cadence (api.NewRunQueue in cmd/server/main.go) so the
 // count of what is ahead moves as the runs ahead go out.
 const QUEUE_POLL_MS = 5000;
+// While a run is not finished and the page is in view, its detail is fetched this often even if the stream is silent.
+const RUN_REFETCH_MS = 15_000;
 
 // Quick while the logs are most likely on their way, then easing off so a step that never logs stops costing Loki queries.
 function retryDelay(retries: number): number {
@@ -156,6 +158,14 @@ function traceNote(run: RunDetail): string | null {
     return "Traces are not set up for this cluster. Ask whoever manages it to set them up.";
   }
   return null;
+}
+
+// The step an artifact came from. Argo keys a step's files as <workflow>/<pod>/<file>, so the pod
+// segment names the step; an artifact stored with no key names none.
+function artifactLabel(a: { name: string; key?: string }, nodes?: { id: string; name: string }[]): string {
+  const segments = (a.key ?? "").split("/");
+  const node = nodes?.find((n) => segments.includes(n.id) || segments.includes(n.name));
+  return node ? `${node.name} / ${a.name}` : a.name;
 }
 
 // artifactNote explains a run whose artifacts have no link on them. Three causes
@@ -383,29 +393,28 @@ export function RunViewer({
     }
   };
 
-  const askTerminate = () =>
-    setConfirming({
-      title: "Terminate this run?",
-      body: "The run ends at once and is marked Failed. Unlike Stop, exit handlers do not run. You can re-run it afterwards.",
-      action: "Terminate run",
-      dismiss: "Keep running",
-      run: () => doAction("terminate the run", () => api.terminateRun(runId), () => setStopSent(true)),
-    });
-
   const askStop = () =>
     setConfirming({
       title: "Stop this run?",
       body: "Steps in progress are stopped and the run is marked Failed. Exit handlers still run. You can re-run it afterwards.",
       action: "Stop run",
       dismiss: "Keep running",
-      run: async () => {
-        setStopError(null);
-        try {
-          await api.stopRun(runId);
-          setStopSent(true);
-        } catch (e) {
-          setStopError(e instanceof Error ? e.message : String(e));
-        }
+      option: {
+        label: "Skip exit handlers",
+        checkedBody: "The run ends at once and is marked Failed. Exit handlers do not run. You can re-run it afterwards.",
+        run: async (skipExitHandlers) => {
+          if (skipExitHandlers) {
+            await doAction("terminate the run", () => api.terminateRun(runId), () => setStopSent(true));
+            return;
+          }
+          setStopError(null);
+          try {
+            await api.stopRun(runId);
+            setStopSent(true);
+          } catch (e) {
+            setStopError(e instanceof Error ? e.message : String(e));
+          }
+        },
       },
     });
 
@@ -418,19 +427,27 @@ export function RunViewer({
     let alive = true;
     let es: EventSource | null = null;
     let timer: number | undefined;
+    let retryTimer: number | undefined;
+    let terminal = false;
 
-    const loadDetail = () =>
+    const loadDetail = (retry = false): Promise<void> =>
       api
         .getRun(runId)
         .then((r) => {
           if (!alive) return;
           setRun(r);
           setError(null);
+          if (TERMINAL.includes(r.phase)) {
+            terminal = true;
+            es?.close();
+          }
         })
         .catch((e: unknown) => {
           if (!alive) return;
           if (e instanceof ApiError && e.status === 404) return missingRef.current?.();
           setError(e instanceof Error ? e.message : String(e));
+          // The last fetch is the one that carries the final badge: try it once more.
+          if (retry) retryTimer = window.setTimeout(() => void loadDetail(), 2000);
         });
 
     // Poll fallback (the pre-SSE behaviour): full detail every ~2s until terminal.
@@ -443,7 +460,8 @@ export function RunViewer({
             if (!alive) return;
             setRun(r);
             setError(null);
-            if (!TERMINAL.includes(r.phase)) timer = window.setTimeout(tick, 2000);
+            if (TERMINAL.includes(r.phase)) terminal = true;
+            else timer = window.setTimeout(tick, 2000);
           })
           .catch((e: unknown) => {
             if (!alive) return;
@@ -495,8 +513,9 @@ export function RunViewer({
           : prev,
       );
       if (TERMINAL.includes(ev.phase)) {
+        terminal = true;
         es?.close();
-        void loadDetail(); // final detail so artifacts + final logs appear
+        void loadDetail(true); // final detail so artifacts + final logs appear
       }
     };
     es.addEventListener("run", onRun as EventListener);
@@ -506,11 +525,31 @@ export function RunViewer({
       startPoll();
     };
 
+    // A phone that sleeps can leave the stream open and silent, with no frame and no error.
+    // Ask again every 15 s while the page is in view, and on return to it or to the network.
+    const wake = () => {
+      if (!alive || terminal) return;
+      void loadDetail();
+      if (es && es.readyState !== EventSource.OPEN) startPoll();
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") wake();
+    };
+    const safety = window.setInterval(() => {
+      if (document.visibilityState === "visible" && !terminal) void loadDetail();
+    }, RUN_REFETCH_MS);
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", wake);
+
     return () => {
       alive = false;
       es?.removeEventListener("run", onRun as EventListener);
       es?.close();
       if (timer !== undefined) window.clearTimeout(timer);
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
+      window.clearInterval(safety);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", wake);
     };
   }, [runId, loadTick]);
 
@@ -788,14 +827,6 @@ export function RunViewer({
                     Resume run
                   </button>
                 )}
-                <button
-                  className="run-terminate-btn danger"
-                  onClick={askTerminate}
-                  disabled={stopSent}
-                  title="End the run at once, without its exit handlers."
-                >
-                  Terminate run
-                </button>
               </>
             )}
             {run && !run.adopted && (run.phase === "FAILED" || run.phase === "ERROR" || run.phase === "SUCCEEDED") && (
@@ -854,6 +885,8 @@ export function RunViewer({
         <RerunDrawer
           runId={runId}
           params={run.params ?? {}}
+          workflowId={run.workflowId}
+          sourceFailed={failed}
           onClose={closeRerun}
           onStarted={(id) => {
             setRerunOpen(false);
@@ -889,6 +922,11 @@ export function RunViewer({
           </button>
         </div>
       )}
+        {failed && onRerun && !run?.adopted && (
+          <p className="modal-hint run-retry-hint">
+            Retry failed steps runs only the failed steps again with the same inputs. Re-run starts a new run from step one.
+          </p>
+        )}
         {cancelError && <p className="modal-error">Couldn&apos;t cancel the run: {cancelError}</p>}
         {stopError && <p className="modal-error">Couldn&apos;t stop the run: {stopError}</p>}
         {actionError && <p className="modal-error">{actionError}</p>}
@@ -930,7 +968,7 @@ export function RunViewer({
                 document.querySelector(".rp-pane")?.scrollIntoView({ block: "nearest" });
               }}
             >
-              Jump to first error
+              {failedNodeId ? "Jump to the failure" : "Jump to first error"}
             </button>
             <a
               className="rp-btn"
@@ -1067,8 +1105,17 @@ export function RunViewer({
             {run.placement && <PlacementLine placement={run.placement} />}
             {!run.adopted && (
               <p className="modal-hint run-started-by">
-                {startedBy(run.source, run.actorEmail, me)}
-                {run.triggerId && (
+                {run.trigger?.type === "cron" ? "Started by schedule" : startedBy(run.source, run.actorEmail, me)}
+                {run.triggerId && run.trigger?.type === "cron" && (
+                  <>
+                    {" "}
+                    <span className="run-mono" title={run.triggerId}>
+                      {shortTriggerId(run.triggerId)}
+                    </span>
+                    {triggerSpec(run.trigger) && ` (${triggerSpec(run.trigger)})`}
+                  </>
+                )}
+                {run.triggerId && run.trigger?.type !== "cron" && (
                   <>
                     {" "}
                     through {run.trigger ? `a ${run.trigger.type} trigger` : "trigger"}{" "}
@@ -1144,6 +1191,10 @@ export function RunViewer({
             </div>}
             {activeTab === "outputs" && <div className="rp-panel run-detail">
             <RunOutputs outputs={run.outputs} />
+            {!(run.artifacts && run.artifacts.length > 0) &&
+              !(run.outputs?.parameters?.length || run.outputs?.nodes?.some((n) => n.parameters.length > 0)) && (
+                <p className="modal-hint run-no-outputs">This run produced no outputs.</p>
+              )}
 
             {run.artifacts && run.artifacts.length > 0 && (
               <>
@@ -1156,7 +1207,7 @@ export function RunViewer({
                 {noArtifactLink && (
                   <p className="modal-hint run-artifact-note">{noArtifactLink}</p>
                 )}
-                <table className="run-artifact-table">
+                <table className="run-artifact-table run-artifact-files">
                   <thead>
                     <tr>
                       <th>Name</th>
@@ -1178,17 +1229,17 @@ export function RunViewer({
                         <span className="connector-name">
                           {href ? (
                             <a href={href} target="_blank" rel="noreferrer">
-                              {a.name}
+                              {artifactLabel(a, run.nodes)}
                             </a>
                           ) : (
-                            <span className="workflow-name-text">{a.name}</span>
+                            <span className="workflow-name-text">{artifactLabel(a, run.nodes)}</span>
                           )}
                           {a.urlExpired && !fresh && (
                             <span className="connector-meta">link expired</span>
                           )}
                         </span>
                       </td>
-                      <td className="run-mono">{a.bucket && `${a.bucket}/${a.key}`}</td>
+                      <td className="run-mono">{a.bucket ? `${a.bucket}/${a.key}` : "Not stored"}</td>
                       {/* Nothing is drawn when the store said nothing, so an old connector shows no size and not 0 B. */}
                       <td className="num">{a.sizeBytes !== undefined && artifactSize(a.sizeBytes)}</td>
                       <td>{a.contentType}</td>
@@ -1308,9 +1359,9 @@ function podWaitParts(b: TimelineBar): { label: string; ms: number }[] {
 }
 
 const GAP_LABEL: Record<GapKind, string> = {
-  starting: "Starting",
+  starting: "Before the first step",
   between: "Between steps",
-  finishing: "Finishing",
+  finishing: "After the last step",
 };
 
 const GAP_TITLE: Record<GapKind, string> = {

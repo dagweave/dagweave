@@ -17,7 +17,10 @@ export type Confirmation = {
   // Focus the dismiss button on open, for an action nobody should hit by a stray Enter.
   focusDismiss?: boolean;
   reason?: string;
-  run: (reason: string) => Promise<void>;
+  // An opt-in checkbox. With it, the answer goes to option.run(checked) in place of run, and
+  // checkedBody replaces body while it is ticked.
+  option?: { label: string; checkedBody?: string; run: (checked: boolean) => Promise<void> };
+  run?: (reason: string) => Promise<void>;
 };
 
 export function ConfirmDialog({
@@ -29,6 +32,7 @@ export function ConfirmDialog({
 }) {
   const [reason, setReason] = useState("");
   const [running, setRunning] = useState(false);
+  const [checked, setChecked] = useState(false);
   const dialog = useDialog(onClose);
   const field = useRef<HTMLInputElement>(null);
   const dismissButton = useRef<HTMLButtonElement>(null);
@@ -42,7 +46,8 @@ export function ConfirmDialog({
 
   async function go() {
     setRunning(true);
-    await confirmation.run(reason);
+    if (confirmation.option) await confirmation.option.run(checked);
+    else await confirmation.run?.(reason);
     onClose();
   }
 
@@ -65,8 +70,14 @@ export function ConfirmDialog({
         tabIndex={-1}
       >
         <h3 className="confirm-title">{confirmation.title}</h3>
-        {confirmation.body && (
-          <p className="confirm-body">{confirmation.body}</p>
+        {(checked && confirmation.option?.checkedBody ? confirmation.option.checkedBody : confirmation.body) && (
+          <p className="confirm-body">{checked && confirmation.option?.checkedBody ? confirmation.option.checkedBody : confirmation.body}</p>
+        )}
+        {confirmation.option && (
+          <label className="confirm-option">
+            <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} disabled={running} />{" "}
+            {confirmation.option.label}
+          </label>
         )}
         {confirmation.reason && (
           <input

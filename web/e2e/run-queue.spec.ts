@@ -173,7 +173,7 @@ const SEEDED = () => {
 
 const TOO_OLD = "This connector is too old to retry or resume runs. Update the connector to turn them on.";
 
-test("a running run can be terminated, after saying it skips the exit handlers", async ({ page }) => {
+test("a running run is stopped with its exit handlers, or terminated when they are skipped", async ({ page }) => {
   await page.route("**/api/runs/run-going", (route) => route.fulfill({ json: RUNNING_RUN }));
   const terminated: string[] = [];
   await page.route("**/api/runs/run-going/terminate", (route) => {
@@ -184,13 +184,16 @@ test("a running run can be terminated, after saying it skips the exit handlers",
 
   await page.goto("/runs/run-going?tab=overview");
   const dialog = page.locator(".rp");
-  await dialog.getByRole("button", { name: "Terminate run" }).click();
-  const confirm = page.getByRole("alertdialog", { name: "Terminate this run?" });
-  await expect(confirm).toContainText("exit handlers do not run");
+  await expect(dialog.getByRole("button", { name: "Terminate run" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Stop run" }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Stop this run?" });
+  await confirm.getByLabel("Skip exit handlers").check();
+  await expect(confirm).toContainText("Exit handlers do not run");
   await confirm.getByRole("button", { name: "Keep running" }).click();
   expect(terminated).toEqual([]);
-  await dialog.getByRole("button", { name: "Terminate run" }).click();
-  await confirm.getByRole("button", { name: "Terminate run" }).click();
+  await dialog.getByRole("button", { name: "Stop run" }).click();
+  await confirm.getByLabel("Skip exit handlers").check();
+  await confirm.getByRole("button", { name: "Stop run" }).click();
   await expect.poll(() => terminated).toEqual(["POST"]);
 });
 

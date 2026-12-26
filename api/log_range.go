@@ -48,6 +48,9 @@ type LogRange struct {
 	// FirstError is the first line that is ERROR, FATAL, panic, Traceback or a non-zero exit.
 	// Nil when there is none: the reader then shows the last 50 lines.
 	FirstError *LogFirstError `json:"firstError,omitempty"`
+	// LastError is the last such line. The handler sets it only for a step that failed, where
+	// the failure is at the end and an early non-fatal ERROR is noise.
+	LastError *LogFirstError `json:"lastError,omitempty"`
 	// Slices is logRangeSlices (fewer for a short log) equal slices of the whole log, each a
 	// bit set of sliceError and sliceWarn, for the minimap.
 	Slices []int `json:"slices,omitempty"`
@@ -157,6 +160,9 @@ func rangeOfLog(lines []string, from, limit, tail int, openAtError bool, q strin
 		prev = lvl
 		if lvl == levelError && out.FirstError == nil {
 			out.FirstError = &LogFirstError{Line: i + 1, Summary: summaryOf(line)}
+		}
+		if lvl == levelError {
+			out.LastError = &LogFirstError{Line: i + 1, Summary: summaryOf(line)}
 		}
 		if nSlices > 0 && lvl != levelNone {
 			bit := sliceWarn
@@ -279,6 +285,9 @@ func (s *Server) getNodeLogRange(w http.ResponseWriter, r *http.Request) {
 		q, qs.Get("case") != "", qs.Get("regex") != "")
 	rng.LogResult = LogResult{Kind: LogResultContent, NodeID: nodeID, Content: rng.Content}
 	rng.Truncated = truncated
+	if !failedPhase(nodePhaseFor(run, nodeID)) {
+		rng.LastError = nil
+	}
 	writeJSON(w, http.StatusOK, rng)
 }
 

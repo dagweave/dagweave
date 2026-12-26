@@ -58,7 +58,7 @@ test("a failed run opens on the failed step with the first error in view and 3 l
     await expect(pane.locator('[data-n="' + n + '"]')).toBeInViewport();
   }
   await expect(page.locator(".rp-step[aria-current='step']")).toContainText("unit-tests");
-  await expect(page.locator(".rp-status")).toContainText("first error");
+  await expect(page.locator(".rp-status")).toContainText("the last error");
 });
 
 test("the steps are one tab stop and Arrow, Home and End move through them", async ({ page }) => {
@@ -190,7 +190,7 @@ test("a failed run offers Retry as the primary action and a running one offers S
   await mock(page, "FAILED");
   await page.goto("/runs/" + RUN_ID);
   await expect(page.getByRole("button", { name: /Retry failed steps/ })).not.toHaveAttribute("aria-disabled", "true");
-  await expect(page.getByRole("button", { name: "Jump to first error" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Jump to the failure" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Compare with last success" })).toBeVisible();
   await expect(page).toHaveTitle(/^ci-pipeline · Failed · run-page$/);
 });

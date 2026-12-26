@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"sort"
@@ -300,9 +301,16 @@ func (s *LokiLogSource) queryRange(ctx context.Context, orgID, query string, lim
 	return joinEntries(entries), err
 }
 
+// errLokiUnavailable is all a caller may show of a failed Loki read. Loki's own text
+// (its limits, its tenant, its query) goes to the server log.
+var errLokiUnavailable = errors.New("The log store did not answer.")
+
 // queryEntriesFit reads one page, halving the limit while the response would not fit
 // the cap, and returns the limit that fit so the caller can tell a full page.
 func (s *LokiLogSource) queryEntriesFit(ctx context.Context, orgID, query, direction string, limit int, start, end time.Time) ([]lokiEntry, int, error) {
+	// Loki refuses a limit above its max_entries_limit_per_query; the pagers
+	// already stop at fullLogPageMax, so a one-shot read must not ask for more.
+	limit = min(limit, fullLogPageMax)
 	for {
 		entries, err := s.queryEntries(ctx, orgID, query, direction, limit, start, end)
 		if errors.Is(err, errLokiPageTooLarge) && limit > 1 {
@@ -337,7 +345,11 @@ func (s *LokiLogSource) queryEntries(ctx context.Context, orgID, query, directio
 
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return nil, err
+		if ctx.Err() != nil {
+			return nil, err
+		}
+		log.Printf("loki query failed: %v", err)
+		return nil, errLokiUnavailable
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, lokiBodyCap))
@@ -345,7 +357,8 @@ func (s *LokiLogSource) queryEntries(ctx context.Context, orgID, query, directio
 		return nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("loki query failed: %s", strings.TrimSpace(string(body)))
+		log.Printf("loki query failed: %d %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		return nil, errLokiUnavailable
 	}
 	if len(body) >= lokiBodyCap {
 		return nil, errLokiPageTooLarge

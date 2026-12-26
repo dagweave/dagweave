@@ -59,7 +59,7 @@ test.describe("390px", () => {
     const text = page.locator("#rp-strip-text");
     await expect(text).toContainText(STEP);
     expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    for (const name of ["Jump to first error", "Compare with last success"]) {
+    for (const name of ["Jump to the failure", "Compare with last success"]) {
       const b = page.getByRole("button", { name }).or(page.getByRole("link", { name }));
       await expect(b.first()).toBeInViewport();
       expect((await b.first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -78,12 +78,12 @@ test.describe("390px", () => {
     expect(await row.evaluate((el) => getComputedStyle(el).flexWrap)).toBe("nowrap");
   });
 
-  test("Jump to first error brings the log pane into view", async ({ page }) => {
+  test("Jump to the failure brings the log pane into view", async ({ page }) => {
     await open(page);
     await page.locator(".rp").evaluate((el) => {
       el.scrollTop = 0;
     });
-    await page.getByRole("button", { name: "Jump to first error" }).click();
+    await page.getByRole("button", { name: "Jump to the failure" }).click();
     await expect(page.locator(".rp-pane")).toBeInViewport();
   });
 
