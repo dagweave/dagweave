@@ -133,9 +133,9 @@ func (p *PostgresStore) GetMembership(ctx context.Context, teamID, userID string
 	var m TeamMember
 	var role string
 	err := p.pool.QueryRow(ctx,
-		`SELECT team_id, user_id, role, created_at
+		`SELECT team_id, user_id, role, created_at, mute_alerts
 		 FROM team_members WHERE team_id = $1 AND user_id = $2`, teamID, userID).
-		Scan(&m.TeamID, &m.UserID, &role, &m.CreatedAt)
+		Scan(&m.TeamID, &m.UserID, &role, &m.CreatedAt, &m.MuteAlerts)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TeamMember{}, ErrMemberNotFound
 	}
@@ -152,7 +152,7 @@ func (p *PostgresStore) GetMembership(ctx context.Context, teamID, userID string
 
 func (p *PostgresStore) ListMembers(ctx context.Context, teamID string) ([]TeamMember, error) {
 	rows, err := p.pool.Query(ctx,
-		`SELECT team_id, user_id, role, created_at
+		`SELECT team_id, user_id, role, created_at, mute_alerts
 		 FROM team_members WHERE team_id = $1 ORDER BY created_at`, teamID)
 	if err != nil {
 		return nil, err
@@ -162,7 +162,7 @@ func (p *PostgresStore) ListMembers(ctx context.Context, teamID string) ([]TeamM
 	for rows.Next() {
 		var m TeamMember
 		var role string
-		if err := rows.Scan(&m.TeamID, &m.UserID, &role, &m.CreatedAt); err != nil {
+		if err := rows.Scan(&m.TeamID, &m.UserID, &role, &m.CreatedAt, &m.MuteAlerts); err != nil {
 			return nil, err
 		}
 		parsed, ok := authz.ParseRole(role)
@@ -178,6 +178,18 @@ func (p *PostgresStore) ListMembers(ctx context.Context, teamID string) ([]TeamM
 func (p *PostgresStore) UpdateMemberRole(ctx context.Context, teamID, userID string, role authz.Role) error {
 	ct, err := p.pool.Exec(ctx,
 		`UPDATE team_members SET role = $3 WHERE team_id = $1 AND user_id = $2`, teamID, userID, role.String())
+	if err != nil {
+		return err
+	}
+	if ct.RowsAffected() == 0 {
+		return ErrMemberNotFound
+	}
+	return nil
+}
+
+func (p *PostgresStore) SetAlertMute(ctx context.Context, teamID, userID string, muted bool) error {
+	ct, err := p.pool.Exec(ctx,
+		`UPDATE team_members SET mute_alerts = $3 WHERE team_id = $1 AND user_id = $2`, teamID, userID, muted)
 	if err != nil {
 		return err
 	}

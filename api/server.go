@@ -554,6 +554,9 @@ func (s *Server) browserMux() *http.ServeMux {
 		}
 		mux.HandleFunc("GET /api/teams/{id}/notifications", s.requireAuth(s.getNotificationSettings))
 		mux.HandleFunc("PUT /api/teams/{id}/notifications", s.requireAuth(s.requireNotImpersonating(s.updateNotificationSettings)))
+		// The caller's own mute, for every role: neither route takes a user id.
+		mux.HandleFunc("GET /api/teams/{id}/notifications/mute", s.requireAuth(s.getAlertMute))
+		mux.HandleFunc("PUT /api/teams/{id}/notifications/mute", s.requireAuth(s.requireNotImpersonating(s.putAlertMute)))
 		// Invites: invite a not-yet-member by email, list/revoke
 		// pending invites, and accept a link.
 		if _, ok := s.inviteStore(); ok {

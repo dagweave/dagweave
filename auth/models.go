@@ -192,6 +192,8 @@ type TeamMember struct {
 	UserID    string
 	Role      authz.Role
 	CreatedAt time.Time
+	// MuteAlerts leaves this member out of the team's alert emails.
+	MuteAlerts bool
 }
 
 // Where a group's membership comes from. Both kinds look identical downstream.

@@ -206,6 +206,12 @@ export function TeamSettingsModal({ onSections, onSwitched, pane }: Props) {
   const [notifSaved, setNotifSaved] = useState(false);
   // The four fields as last loaded or saved, to tell an unsaved edit from a pane that was only opened.
   const [notifBase, setNotifBase] = useState<string | null>(null);
+  // The caller's own mute, which every role has. Null until the selected team's has been read.
+  const [alertsMuted, setAlertsMuted] = useState<boolean | null>(null);
+  const [muteSaving, setMuteSaving] = useState(false);
+  // What a late answer checks, so one team's mute never lands on another's.
+  const selectedRef = useRef(selectedId);
+  selectedRef.current = selectedId;
 
   // Groups. Built here, with or without an identity provider behind them.
   const [groups, setGroups] = useState<Group[]>([]);
@@ -456,6 +462,20 @@ export function TeamSettingsModal({ onSections, onSwitched, pane }: Props) {
   }, [selectedId, canManage, loadInvites, loadNotifications]);
 
   useEffect(() => {
+    setAlertsMuted(null);
+    setNotifError(null);
+    if (!selectedId) return;
+    api
+      .getAlertMute(selectedId)
+      .then((r) => {
+        if (selectedRef.current === selectedId) setAlertsMuted(r.muted);
+      })
+      .catch((e) => {
+        if (selectedRef.current === selectedId) setNotifError(e instanceof Error ? e.message : String(e));
+      });
+  }, [selectedId]);
+
+  useEffect(() => {
     if (!canManageActive) return;
     void loadScoping(activeTeamId);
     void loadIdentity(activeTeamId);
@@ -464,6 +484,34 @@ export function TeamSettingsModal({ onSections, onSwitched, pane }: Props) {
       .then((cs) => setHasCluster(cs.some((c) => c.kind !== "local")))
       .catch(() => setHasCluster(null));
   }, [canManageActive, activeTeamId, loadScoping, loadIdentity]);
+
+  async function saveAlertMute(muted: boolean) {
+    if (muteSaving) return;
+    const teamId = selectedId;
+    const failed = (e: unknown) => setNotifError(e instanceof Error ? e.message : String(e));
+    setAlertsMuted(muted);
+    setMuteSaving(true);
+    setNotifError(null);
+    try {
+      await api.setAlertMute(teamId, muted);
+    } catch (e) {
+      if (selectedRef.current === teamId) {
+        setAlertsMuted(!muted);
+        failed(e);
+      }
+      return;
+    } finally {
+      setMuteSaving(false);
+    }
+    if (!canManage) return;
+    // Only the list of who is emailed: the form may hold edits that are not saved.
+    try {
+      const s = await api.getNotificationSettings(teamId);
+      if (selectedRef.current === teamId) setOwnerEmails(s.ownerEmails ?? []);
+    } catch (e) {
+      if (selectedRef.current === teamId) failed(e);
+    }
+  }
 
   async function saveNotifications() {
     if (!selectedId) return;
@@ -1062,7 +1110,8 @@ export function TeamSettingsModal({ onSections, onSwitched, pane }: Props) {
   // vanishes tells an owner looking for SSO nothing at all. The pane itself says
   // which of the two it is.
   if (canManage) navSections.push({ id: "signin", label: "Sign-in" });
-  if (canManage) navSections.push({ id: "notifications", label: "Notifications" });
+  // Everybody's, because the mute in it is the member's own.
+  if (selectedTeam) navSections.push({ id: "notifications", label: "Notifications" });
   // Listed whatever the seam answered: a section that vanishes cannot say why.
   // Selecting another team is the one case where it goes, since there is no answer
   // for that team to show. All three are about a cluster, so a team without one sees
@@ -2685,12 +2734,28 @@ export function TeamSettingsModal({ onSections, onSwitched, pane }: Props) {
                     <h4 className="team-pane-title">Notifications</h4>
                   </div>
                   <p className="modal-lead">
-                    Choose who hears about failed runs and offline clusters.
+                    {canManage
+                      ? "Choose who hears about failed runs and offline clusters."
+                      : "This team can send alerts about failed runs and offline clusters."}
                   </p>
 
                   {notifError && <p className="modal-error">{notifError}</p>}
 
-                  <form
+                  <label className="notif-toggle">
+                    <input
+                      type="checkbox"
+                      aria-describedby="alert-mute-hint"
+                      checked={alertsMuted === true}
+                      disabled={alertsMuted === null}
+                      onChange={(e) => void saveAlertMute(e.target.checked)}
+                    />
+                    Do not email me these alerts
+                  </label>
+                  <p className="modal-hint" id="alert-mute-hint">
+                    The rest of the team still gets them.
+                  </p>
+
+                  {canManage && <form
                     className="notif-form"
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -2741,7 +2806,9 @@ export function TeamSettingsModal({ onSections, onSwitched, pane }: Props) {
                         ? `Alert email goes to ${notifyEmail.trim()}.`
                         : ownerEmails.length
                           ? `Alert email goes to the team's owners: ${ownerEmails.join(", ")}.`
-                          : "No owner has an address to send to, so alerts go by Slack only."}
+                          : slackWebhookUrl.trim()
+                            ? "No owner gets alert email, so alerts go by Slack only."
+                            : "No owner gets alert email and there is no Slack webhook, so nobody gets these alerts."}
                     </p>
 
                     <label>
@@ -2793,7 +2860,7 @@ export function TeamSettingsModal({ onSections, onSwitched, pane }: Props) {
                         {notifSaving ? "Saving…" : notifSaved ? "Saved" : "Save"}
                       </button>
                     </div>
-                  </form>
+                  </form>}
                 </div>
               )}
             </main>

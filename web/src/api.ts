@@ -1878,6 +1878,18 @@ export const api = {
     });
   },
 
+  // Whether the signed-in member has muted this team's alert emails for themselves. Any role.
+  getAlertMute(teamId: string): Promise<{ muted: boolean }> {
+    return req<{ muted: boolean }>(`/api/teams/${encodeURIComponent(teamId)}/notifications/mute`);
+  },
+
+  setAlertMute(teamId: string, muted: boolean): Promise<void> {
+    return req<void>(`/api/teams/${encodeURIComponent(teamId)}/notifications/mute`, {
+      method: "PUT",
+      body: JSON.stringify({ muted }),
+    });
+  },
+
   // A team's SSO connection. Owner/admin only server-side; an unconfigured team answers an empty one.
   getTeamSSO(teamId: string): Promise<SSOConnection> {
     return req<SSOConnection>(`/api/teams/${encodeURIComponent(teamId)}/sso`);
