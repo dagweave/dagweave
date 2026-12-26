@@ -10,7 +10,7 @@ const MEMBERS = [
 async function openTeam(page: Page) {
   await page.route(
     (url) => url.pathname === "/api/teams",
-    (route) => route.fulfill({ json: { teams: [{ ...TEAM, role: "owner" }], activeTeamId: TEAM.id } }),
+    (route) => route.fulfill({ json: { teams: [{ ...TEAM, role: "owner", can: { create: true, write: true, run: true, delete: true, manage: true } }], activeTeamId: TEAM.id } }),
   );
   await page.route(
     (url) => url.pathname === "/api/teams/t1/members",
