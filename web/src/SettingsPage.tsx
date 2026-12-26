@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AuthUser } from "./api";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { LeaveGuardContext } from "./settingsGuard";
@@ -114,10 +114,33 @@ export function SettingsPage({
     [pane, guard, onPane],
   );
 
+  // On a phone the list is a strip that scrolls sideways: bring the open pane's tab into view,
+  // and mark which edge has more tabs past it so the CSS can fade that edge.
+  const stripRef = useRef<HTMLElement>(null);
+  // The tabs a pane list gains once the team loads move the open one, so they re-centre it too.
+  const tabs = groups.flatMap((g) => g.entries.map((e) => e.id)).join(",");
+  useEffect(() => {
+    const strip = stripRef.current;
+    if (!strip) return;
+    const mark = () => {
+      const left = strip.scrollLeft > 1;
+      const right = strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1;
+      strip.dataset.more = left && right ? "both" : left ? "left" : right ? "right" : "none";
+    };
+    strip.querySelector('[aria-current="page"]')?.scrollIntoView({ inline: "center", block: "nearest" });
+    mark();
+    strip.addEventListener("scroll", mark, { passive: true });
+    window.addEventListener("resize", mark);
+    return () => {
+      strip.removeEventListener("scroll", mark);
+      window.removeEventListener("resize", mark);
+    };
+  }, [active, tabs]);
+
   return (
     <LeaveGuardContext.Provider value={setGuard}>
       <div className="settings-page" id="main-content" tabIndex={-1}>
-        <nav className="settings-list" aria-label="Settings">
+        <nav className="settings-list" aria-label="Settings" ref={stripRef}>
           <h1 className="settings-title">Settings</h1>
           {groups.map((g) => (
             <div key={g.title} className="settings-group" role="group" aria-label={g.title}>

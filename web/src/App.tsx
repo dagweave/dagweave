@@ -176,6 +176,7 @@ import { LibraryModal } from "./LibraryModal";
 import { WorkflowsPage } from "./WorkflowsPage";
 import { WorkspaceModal } from "./WorkspaceModal";
 import { NodeConfigDialog } from "./NodeConfigDialog";
+import { PhoneWorkflowView, phoneSteps } from "./PhoneWorkflowView";
 import { type Auth } from "./useAuth";
 import { useTeams } from "./TeamMenu";
 import { useTheme } from "./useTheme";
@@ -247,6 +248,15 @@ function baseOfWftName(name: string): string {
 // "prod (argo)", or "prod (argo) and staging (argo)", for the places a schedule is deployed.
 // A flash that names its workflow. A long name is cut in the text and whole in the title.
 const FLASH_NAME_MAX = 32;
+// The type's own label, as a card has always shown it; "Container 2", "Container 3" when a step
+// on the canvas already has it, so two steps never start out with one name.
+function uniqueStepName(label: string, taken: string[]): string {
+  if (!taken.includes(label)) return label;
+  let n = 2;
+  while (taken.includes(label + " " + n)) n++;
+  return label + " " + n;
+}
+
 function subjectFlash(verb: string, name: string | undefined): [string, boolean, string | undefined] {
   const n = (name ?? "").trim() || "workflow";
   const cut = n.length > FLASH_NAME_MAX ? `${n.slice(0, FLASH_NAME_MAX - 1)}…` : n;
@@ -2270,7 +2280,8 @@ export function FlowEditor({
       setEdges(ed);
       setDrillStack([]);
       // Manifests that only set generateName decompile with an empty ir.name.
-      setName(ir.name || "Imported workflow");
+      const importedName = ir.name || ir.workflowId || "Imported workflow";
+      setName(importedName);
       resetHistory();
       setParams(ir.params ?? []);
       setSettings(ir.settings ?? {});
@@ -2282,7 +2293,7 @@ export function FlowEditor({
       setSelectedNodeId(null);
       // A fresh import is unsaved; let autosave persist it as a new workflow.
       setSaveState("idle");
-      flashStatus(...subjectFlash("Imported", ir.name || "Imported workflow"));
+      flashStatus(...subjectFlash("Imported", importedName));
     },
     [typesMap, catalogMap, setNodes, setEdges, flashStatus, resetHistory],
   );
@@ -2894,7 +2905,8 @@ export function FlowEditor({
     const first = clusterRanking?.[0];
     const online = clusters.find((c) => c.status === "online");
     const t = first ?? (online ? { connectorId: online.id, namespace: "argo" } : null);
-    if (!t) return "Choose a cluster";
+    // No cluster at all is a different state from none chosen: the dialogs offer to connect one.
+    if (!t) return clusters.length === 0 ? null : "Choose a cluster";
     const cluster = clusters.find((c) => c.id === t.connectorId)?.name ?? "your cluster";
     return t.namespace && t.namespace !== "argo" ? `${cluster} · ${t.namespace}` : cluster;
   }, [clusterRanking, clusters]);
@@ -3564,20 +3576,20 @@ export function FlowEditor({
           />
           </ErrorBoundary>
         ) : narrow ? (
-          <div className="editor-narrow">
-            <p>
-              The editor needs a bigger screen.{" "}
-              {workflowId ? (
-                <button className="link-button" onClick={() => setExecutionsFor({ id: workflowId, name })}>
-                  See this workflow&apos;s runs
-                </button>
-              ) : (
-                <button className="link-button" onClick={() => navigate({ page: "runs" })}>
-                  See your runs
-                </button>
-              )}
-            </p>
-          </div>
+          <PhoneWorkflowView
+            name={name}
+            steps={phoneSteps(root.nodes, root.edges, (id) => typesMap[id]?.label)}
+            hasWorkflow={!!workflowId}
+            canRun={runBlockedReason === null}
+            runHidden={
+              workflowMissing ||
+              (viewingRunId !== null && missingRun === viewingRunId) ||
+              !!workflows.find((w) => w.id === workflowId)?.readOnly
+            }
+            runBlockedReason={runBlockedReason}
+            onRun={() => void startCanvasRun()}
+            onRuns={() => (workflowId ? setExecutionsFor({ id: workflowId, name }) : navigate({ page: "runs" }))}
+          />
         ) : (
         <>
         <CanvasActionsContext.Provider value={canvasActions}>
@@ -4026,6 +4038,14 @@ export function FlowEditor({
                 onRun={runTestSample}
                 target={testTarget}
                 onChangeTarget={() => setShowClusterRank(true)}
+                onConnect={
+                  clusters.length === 0
+                    ? () => {
+                        setShowTestPanel(false);
+                        openConnectIntent();
+                      }
+                    : undefined
+                }
                 onClose={() => setShowTestPanel(false)}
                 onOpenParameters={() => {
                   setShowTestPanel(false);
@@ -4328,8 +4348,12 @@ export function FlowEditor({
         >
         <NodeConfigDialog
           type={pendingType}
+          defaultName={uniqueStepName(
+            pendingType.label,
+            nodes.map((n) => n.data.label),
+          )}
           onCancel={() => setPendingDrop(null)}
-          onConfirm={(config) => {
+          onConfirm={(config, stepName) => {
             const item = pendingDrop.catalog;
             if (item) {
               createNode(
@@ -4337,7 +4361,7 @@ export function FlowEditor({
                 pendingDrop.position,
                 catalogRefConfig(item, config),
                 pendingDrop.afterNodeId,
-                { label: item.label, ports: { inputs: [], outputs: item.ports?.outputs ?? [] } },
+                { label: stepName, ports: { inputs: [], outputs: item.ports?.outputs ?? [] } },
               );
             } else {
               createNode(
@@ -4345,6 +4369,7 @@ export function FlowEditor({
                 pendingDrop.position,
                 config,
                 pendingDrop.afterNodeId,
+                { label: stepName, ports: pendingType.ports },
               );
             }
             setPendingDrop(null);
@@ -4689,6 +4714,11 @@ export function FlowEditor({
           fields={pendingTest ? undefined : runFields}
           where={pendingTest ? undefined : runWhere}
           onChangeWhere={() => setShowClusterRank(true)}
+          onConnect={() => {
+            setAttachingInputs(false);
+            setPendingTest(null);
+            openConnectIntent();
+          }}
           uploadsRefused={uploadsRefused}
           uploadRoute={runUploadRoute}
           onClose={() => {

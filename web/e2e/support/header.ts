@@ -38,7 +38,7 @@ export async function openHeaderItem(page: Page, label: string, opts?: { timeout
     return;
   }
   const [button, item] = NEW_MENU.has(label)
-    ? ["New workflow", label === "New" ? "Blank workflow" : label]
+    ? ["New workflow", label === "New" ? "Blank workflow" : label === "Library" ? "Start from an example" : label]
     : ACTIONS_MENU.has(label)
       ? ["Workflow actions", label]
       : ["Account menu", label];
