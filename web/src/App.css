@@ -8402,7 +8402,8 @@ button.workspace-meta {
 /* The "+ add next step" affordance on trigger + step nodes. */
 .wf-node-add {
   position: absolute;
-  left: 50%;
+  /* Beside the bottom handle, not over it: the handle tab is 26px wide and a press on this button would start a node drag. */
+  left: calc(50% + 36px);
   bottom: -19px;
   transform: translateX(-50%);
   /* Fit-view frames a long run inside the overlays, about 0.83 at 1072 wide, where a 28px

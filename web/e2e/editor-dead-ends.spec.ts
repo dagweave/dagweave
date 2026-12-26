@@ -106,3 +106,237 @@ test("the validity banner names the step and takes you to it", async ({ page }) 
   await expect(panel.locator(".node-name-field input")).toHaveValue("deploy");
   await expect(page.locator(".react-flow__node.selected")).toContainText("deploy");
 });
+// Fan-in: a step with two upstream steps needs a second line into its top tab. The "+"
+// below a step once sat over that tab, so the press started a drag of the whole node.
+const FAN_IN = `apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: fan-
+spec:
+  entrypoint: main
+  templates:
+    - name: main
+      dag:
+        tasks:
+          - name: a
+            template: t
+          - name: b
+            template: t
+            depends: a
+          - name: c
+            template: t
+            depends: a
+    - name: t
+      container:
+        image: alpine:3.20
+`;
+
+async function openClean(page: Page) {
+  await page.addInitScript(() => {
+    localStorage.setItem("dagweave:onboarded:v1", "1");
+    localStorage.removeItem("dagweave:draft:v1");
+  });
+  await page.goto("/");
+  await expect(page.locator(".name-input")).toBeVisible();
+}
+
+async function importYaml(page: Page, yaml: string) {
+  await page.getByRole("button", { name: "New workflow" }).click();
+  await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Import", exact: true }).click();
+  const modal = page.locator(".modal.code");
+  await modal.locator(".import-input").fill(yaml);
+  await modal.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(modal).toHaveCount(0);
+}
+
+const stepCard = (page: Page, name: string) =>
+  page.locator(".wf-node").filter({ has: page.locator(".wf-node-name", { hasText: new RegExp("^" + name + "$") }) });
+
+test.describe("fan-in at 1366x768", () => {
+  test.use({ viewport: { width: 1366, height: 768 } });
+
+  test("the pointer reaches the bottom tab of a hovered step, not the plus button", async ({ page }) => {
+    await openClean(page);
+    await importYaml(page, FAN_IN);
+    const b = stepCard(page, "b");
+    await b.hover();
+    const box = (await b.locator(".handle.control-out").boundingBox())!;
+    const hit = await page.evaluate(
+      ([x, y]) => {
+        const el = document.elementFromPoint(x, y);
+        return { add: !!el?.closest(".wf-node-add"), handle: !!el?.closest(".handle.control-out") };
+      },
+      [box.x + box.width / 2, box.y + box.height / 2],
+    );
+    expect(hit).toEqual({ add: false, handle: true });
+  });
+
+  test("the plus button still opens the picker after it moved", async ({ page }) => {
+    await openClean(page);
+    await importYaml(page, FAN_IN);
+    const b = stepCard(page, "b");
+    await b.hover();
+    await b.locator(".wf-node-add").click();
+    await expect(page.locator(".node-picker")).toBeVisible();
+  });
+
+  test("dragging from a step's bottom tab to another step's top tab draws the line without moving the node", async ({ page }) => {
+    await openClean(page);
+    await importYaml(page, FAN_IN);
+    const b = stepCard(page, "b");
+    const c = stepCard(page, "c");
+    const before = (await b.boundingBox())!;
+    const edges = await page.locator(".react-flow__edge").count();
+    await b.hover();
+    const from = (await b.locator(".handle.control-out").boundingBox())!;
+    const to = (await c.locator(".handle.control-in").boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
+    await page.mouse.up();
+    await expect(page.locator(".react-flow__edge")).toHaveCount(edges + 1);
+    const after = (await b.boundingBox())!;
+    expect(after.x).toBeCloseTo(before.x, 0);
+    expect(after.y).toBeCloseTo(before.y, 0);
+  });
+
+  test("typing an unwired step into Run this step after offers Connect, which draws the line and keeps focus in the field", async ({ page }) => {
+    await openClean(page);
+    await importYaml(page, FAN_IN);
+    await stepCard(page, "c").click();
+    const field = page.getByRole("textbox", { name: "Run this step after" });
+    await field.fill("a && b");
+    const connect = page.getByRole("button", { name: "Connect b" });
+    await expect(connect).toBeVisible();
+    const edges = await page.locator(".react-flow__edge").count();
+    await connect.click();
+    await expect(page.locator(".react-flow__edge")).toHaveCount(edges + 1);
+    await expect(field).toBeFocused();
+    await expect(connect).toHaveCount(0);
+  });
+
+  test("Connect on a step that already runs after this one says so and draws nothing", async ({ page }) => {
+    await openClean(page);
+    await importYaml(page, FAN_IN);
+    // Wire b into c, then ask b to wait for c: c already runs after b.
+    await stepCard(page, "c").click();
+    await page.getByRole("textbox", { name: "Run this step after" }).fill("a && b");
+    await page.getByRole("button", { name: "Connect b" }).click();
+    await stepCard(page, "b").click();
+    const field = page.getByRole("textbox", { name: "Run this step after" });
+    await field.fill("a && c");
+    const edges = await page.locator(".react-flow__edge").count();
+    await page.getByRole("button", { name: "Connect c" }).click();
+    await expect(page.getByText("c already runs after this step")).toBeVisible();
+    await expect(page.locator(".react-flow__edge")).toHaveCount(edges);
+  });
+});
+
+// Leaving a saved workflow that is still called "Untitled workflow": the guard offers a name.
+// "Close" here is the breadcrumb, which goes to the list. The top-nav tab keeps the canvas.
+const UNTITLED = "Untitled workflow";
+
+async function savedUntitled(page: Page) {
+  await openClean(page);
+  await importYaml(page, FAN_IN);
+  const nameInput = page.locator(".name-input");
+  await nameInput.fill(UNTITLED);
+  await nameInput.blur();
+  await expect(page.locator(".tb-save")).toContainText("Saved");
+}
+
+const nameDialog = (page: Page) => page.getByRole("dialog", { name: "Name this workflow" });
+
+const untitledRows = (page: Page) => page.locator(".ws-item").filter({ hasText: UNTITLED }).count();
+
+test.describe("naming an untitled workflow on the way out", () => {
+  test.use({ viewport: { width: 1366, height: 768 } });
+
+  test("Close offers a name; Enter saves it and the list has that one row and no new untitled one", async ({ page }) => {
+    await savedUntitled(page);
+    await page.locator(".tb-crumb").click();
+    const dialog = nameDialog(page);
+    await expect(dialog).toBeVisible();
+    const input = dialog.getByLabel("Workflow name");
+    await expect(input).toBeFocused();
+    const wanted = "named-" + Date.now();
+    await input.fill(wanted);
+    await page.keyboard.press("Enter");
+    await expect(dialog).toHaveCount(0);
+    await expect(page).toHaveURL(/\/workflows$/);
+    await expect(page.locator(".ws-item").filter({ hasText: wanted })).toHaveCount(1);
+    const stillUntitled = await untitledRows(page);
+    await page.reload();
+    await expect(page.locator(".ws-item").filter({ hasText: wanted })).toHaveCount(1);
+    expect(await untitledRows(page)).toBe(stillUntitled);
+  });
+
+  test("Blank workflow offers the same name dialog, and a blank name cannot be saved", async ({ page }) => {
+    await savedUntitled(page);
+    await page.locator(".tb-new").click();
+    await page.locator(".tb-dropdown").getByRole("menuitem", { name: "Blank workflow", exact: true }).click();
+    const dialog = nameDialog(page);
+    await expect(dialog).toBeVisible();
+    const save = dialog.getByRole("button", { name: "Save name" });
+    await dialog.getByLabel("Workflow name").fill("   ");
+    await expect(save).toBeDisabled();
+    await dialog.getByLabel("Workflow name").fill("blank-" + Date.now());
+    await expect(save).toBeEnabled();
+    await save.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator(".canvas-empty")).toBeVisible();
+  });
+
+  test("Leave untitled goes on and keeps the untitled row", async ({ page }) => {
+    await savedUntitled(page);
+    await page.locator(".tb-crumb").click();
+    await nameDialog(page).getByRole("button", { name: "Leave untitled" }).click();
+    await expect(nameDialog(page)).toHaveCount(0);
+    await expect(page).toHaveURL(/\/workflows$/);
+    expect(await untitledRows(page)).toBeGreaterThan(0);
+  });
+
+  test("Escape cancels and stays on the canvas", async ({ page }) => {
+    await savedUntitled(page);
+    await page.locator(".tb-crumb").click();
+    await expect(nameDialog(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(nameDialog(page)).toHaveCount(0);
+    await expect(page.locator(".wf-node")).not.toHaveCount(0);
+  });
+
+  test("a refused rename keeps the dialog open with the reason, and Leave untitled still works", async ({ page }) => {
+    await savedUntitled(page);
+    await page.route(/\/api\/workflows\/[^/]+$/, (route) =>
+      route.request().method() === "PUT" ? route.fulfill({ status: 403, json: { error: "read only token" } }) : route.fallback(),
+    );
+    await page.locator(".tb-crumb").click();
+    const dialog = nameDialog(page);
+    await dialog.getByLabel("Workflow name").fill("nope");
+    await dialog.getByRole("button", { name: "Save name" }).click();
+    await expect(dialog.getByRole("alert")).toContainText("Couldn't rename.");
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Leave untitled" }).click();
+    await expect(page).toHaveURL(/\/workflows$/);
+  });
+
+  test("the Workflows tab shows no dialog and keeps the canvas", async ({ page }) => {
+    await savedUntitled(page);
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Workflows", exact: true }).click();
+    await expect(page).toHaveURL(/\/workflows$/);
+    await expect(nameDialog(page)).toHaveCount(0);
+    await page.goBack();
+    await expect(page.locator(".wf-node")).not.toHaveCount(0);
+  });
+
+  test("unsaved edits get the existing confirm, not the name dialog", async ({ page }) => {
+    await page.route("**/api/workflows", (route) =>
+      route.request().method() === "POST" ? route.fulfill({ status: 500, json: { error: "down" } }) : route.fallback(),
+    );
+    await openClean(page);
+    await importYaml(page, FAN_IN);
+    await page.locator(".tb-crumb").click();
+    await expect(page.getByRole("alertdialog", { name: "Close without saving?" })).toBeVisible();
+    await expect(nameDialog(page)).toHaveCount(0);
+  });
+});

@@ -16,6 +16,7 @@ import { Logo } from "./Logo";
 import { routePath } from "./route";
 import { timeAgo } from "./timeAgo";
 import { useLastFailedRun } from "./useLastFailedRun";
+import { useNarrow } from "./useNarrow";
 import type { ThemeMode } from "./useTheme";
 
 // The autosave indicator shown beside the workflow name.
@@ -655,6 +656,8 @@ export function TopBar({
     close();
     fn();
   };
+  // A blank workflow needs the editor, which is unavailable on a phone.
+  const narrow = useNarrow();
   const active = clusters.find((c) => c.id === activeClusterId);
   const health = active?.status ?? "none";
   const noCluster = clusters.length === 0;
@@ -741,9 +744,11 @@ export function TopBar({
         </button>
         {open === "new" && (
           <div className="tb-dropdown" role="menu" onKeyDown={menuKeys}>
-            <button role="menuitem" onClick={() => run(onNew)}>
-              Blank workflow
-            </button>
+            {!narrow && (
+              <button role="menuitem" onClick={() => run(onNew)}>
+                Blank workflow
+              </button>
+            )}
             <button role="menuitem" onClick={() => run(onImportClick)}>
               Import
             </button>

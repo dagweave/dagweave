@@ -489,9 +489,11 @@ export function WorkflowsPage({
         <header className="ws-head">
           <h1 id="ws-title">Workflows</h1>
           <div className="ws-head-actions">
-            <button className="primary" onClick={newWorkflow}>
-              New workflow
-            </button>
+            {!narrow && (
+              <button className="primary" onClick={newWorkflow}>
+                New workflow
+              </button>
+            )}
           </div>
         </header>
 

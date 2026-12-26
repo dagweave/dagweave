@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { stringify as stringifyYaml } from "yaml";
 import { api } from "./api";
 import { ExpressionEditor } from "./ExpressionEditor";
@@ -53,6 +53,7 @@ type Props = {
 export function ExpressionField(props: Props) {
   const { kind, value, onChange, scope, label, placeholder, dark, children, onRunAfter, multiline, check = true, inputId, inputClass } = props;
   const [open, setOpen] = useState(false);
+  const fieldRef = useRef<HTMLDivElement>(null);
   const [checked, setProblem] = useState<ExpressionProblem | null>(null);
   const problem = value.trim() ? checked : null;
   const [vocab, setVocab] = useState<ExpressionVocabulary | null>(null);
@@ -83,7 +84,7 @@ export function ExpressionField(props: Props) {
   };
 
   return (
-    <div className="expr-field">
+    <div className="expr-field" ref={fieldRef}>
       <div className="expr-field-row">
         {open ? (
           <ExpressionEditor
@@ -134,8 +135,14 @@ export function ExpressionField(props: Props) {
           {problem.after && onRunAfter && (
             <>
               {" "}
-              <button type="button" className="expr-run-after" onClick={() => onRunAfter(problem.after!)}>
-                Run after {problem.after}
+              <button type="button" className="expr-run-after" 
+                onClick={() => {
+                  onRunAfter(problem.after!);
+                  // The button unmounts once the line is drawn; keep a keyboard user in the field.
+                  fieldRef.current?.querySelector<HTMLElement>(".expr-field-row input, .expr-field-row textarea, .expr-field-row .cm-content")?.focus();
+                }}
+              >
+                {kind === "depends" ? "Connect" : "Run after"} {problem.after}
               </button>
             </>
           )}

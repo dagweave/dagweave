@@ -37,6 +37,7 @@ import {
   type Confirmation,
   type PromptRequest,
 } from "./ConfirmDialog";
+import { NameDialog } from "./NameDialog";
 import { AttachInputsDialog } from "./AttachInputsDialog";
 import { launchFields } from "./launchParams";
 import { ReferenceEdge } from "./ReferenceEdge";
@@ -517,6 +518,7 @@ export function FlowEditor({
   const [showStartRun, setShowStartRun] = useState(false);
   // The question the canvas is waiting on: clearing it, or naming a template.
   const [confirming, setConfirming] = useState<Confirmation | null>(null);
+  const [naming, setNaming] = useState<{ proceed: () => void } | null>(null);
   const [prompting, setPrompting] = useState<PromptRequest | null>(null);
   // A persistent, dismissible run-attempt error shown on the canvas: why the
   // workflow can't run (a compile or validation error, or a dispatch failure), so
@@ -1952,40 +1954,54 @@ export function FlowEditor({
     flashStatus(said, false, full);
   }, [setNodes, setEdges, flashStatus, noteServerCopy]);
 
+  // The one guard for leaving the canvas behind (New and the breadcrumb's Close).
+  // Unsaved changes get the confirm first, which also covers a git-linked canvas that
+  // never autosaves. A saved workflow still called "Untitled workflow" is offered a
+  // name. Anything else is recoverable from Workflows, so it goes straight through.
+  const leaveWorkflow = useCallback(
+    (proceed: () => void, unsavedConfirm: Omit<Confirmation, "run">) => {
+      const doc = JSON.stringify(
+        toIR(workflowIdRef.current, name, root.nodes, root.edges, params, settings, kind, cron, generateName, carried),
+      );
+      if (root.nodes.length > 0 && doc !== lastSavedRef.current) {
+        setConfirming({ ...unsavedConfirm, run: async () => proceed() });
+      } else if (root.nodes.length > 0 && workflowIdRef.current && !gitLinkedRef.current && name === "Untitled workflow") {
+        setNaming({ proceed });
+      } else {
+        proceed();
+      }
+    },
+    [name, root, params, settings, kind, cron, generateName, carried],
+  );
+
   const onNew = useCallback(() => {
-    if (nodesRef.current.length === 0) {
-      clearCanvas();
-      return;
-    }
-    setConfirming({
+    leaveWorkflow(clearCanvas, {
       title: "Start a new workflow?",
-      body: "This clears the canvas. You can reopen a saved workflow from Workflows, but an unsaved one is gone.",
+      body: "This clears the canvas and drops your unsaved changes.",
       action: "Start new",
-      run: async () => clearCanvas(),
     });
-  }, [clearCanvas]);
+  }, [leaveWorkflow, clearCanvas]);
+
+  // New from any page: the canvas is where the blank workflow shows, so go there first.
+  const startBlank = useCallback(() => {
+    navigate({ page: "editor" });
+    onNew();
+  }, [navigate, onNew]);
 
   // The breadcrumb's way out: back to Workflows with an empty canvas. Nothing is saved or created on the way out.
   const onCloseWorkflow = useCallback(() => {
-    const doc = JSON.stringify(
-      toIR(workflowIdRef.current, name, root.nodes, root.edges, params, settings, kind, cron, generateName, carried),
+    leaveWorkflow(
+      () => {
+        navigate({ page: "workflows" });
+        if (workflowIdRef.current || root.nodes.length > 0) clearCanvas(...closedFlash(name));
+      },
+      {
+        title: "Close without saving?",
+        body: "Your latest changes aren't saved yet. Closing drops them.",
+        action: "Close",
+      },
     );
-    const unsaved = root.nodes.length > 0 && doc !== lastSavedRef.current;
-    const leave = () => {
-      navigate({ page: "workflows" });
-      if (workflowIdRef.current || root.nodes.length > 0) clearCanvas(...closedFlash(name));
-    };
-    if (!unsaved) {
-      leave();
-      return;
-    }
-    setConfirming({
-      title: "Close without saving?",
-      body: "Your latest changes aren't saved yet. Closing drops them.",
-      action: "Close",
-      run: async () => leave(),
-    });
-  }, [navigate, name, root, params, settings, kind, cron, generateName, carried, clearCanvas]);
+  }, [leaveWorkflow, navigate, name, root, clearCanvas]);
 
   // Persist the working canvas to the workspace. Runs through the same gated
   // create/update path as the old Save button, so the verification gate still
@@ -2054,7 +2070,12 @@ export function FlowEditor({
       } else {
         await created();
       }
-      lastSavedRef.current = doc;
+      // A create hands the row its id after doc was drawn, so record the doc as it reads with that id: the leave guard compares against it.
+      const savedId = workflowIdRef.current;
+      lastSavedRef.current =
+        savedId === id
+          ? doc
+          : JSON.stringify(toIR(savedId, name, rootGraph.nodes, rootGraph.edges, params, settings, kind, cron, generateName, carried));
       setSaveState("saved");
       setStatus((s) => (s?.startsWith("Save failed") ? null : s));
       void api
@@ -3317,7 +3338,7 @@ export function FlowEditor({
               ? under.page
               : null
         }
-        onNew={onNew}
+        onNew={startBlank}
         onWorkflowsClick={() => navigate({ page: "workflows" })}
         onImportClick={() => setShowImport(true)}
         onTemplatesClick={() => setShowTemplates(true)}
@@ -3435,10 +3456,7 @@ export function FlowEditor({
               onFailedRuns={() => navigate({ page: "runs", phase: "failed", range: "24h" })}
               onRun={openRun}
               // Opening a workflow means the canvas, whichever page it was picked from.
-              onNew={() => {
-                navigate({ page: "editor" });
-                onNew();
-              }}
+              onNew={startBlank}
               onLoad={(id) => {
                 navigate({ page: "editor" });
                 return onLoad(id);
@@ -4212,8 +4230,7 @@ export function FlowEditor({
           onInstalled={refreshUserTemplates}
           onStartFromScratch={() => {
             setShowLibrary(false);
-            navigate({ page: "editor" });
-            onNew();
+            startBlank();
           }}
           onView={(name) => {
             setShowLibrary(false);
@@ -4703,6 +4720,16 @@ export function FlowEditor({
         >
           <PromptDialog request={prompting} onClose={() => setPrompting(null)} />
         </ErrorBoundary>
+      )}
+      {naming && (
+        <NameDialog
+          onSave={async (newName) => {
+            await onRenameWorkflow(workflowIdRef.current, newName);
+            naming.proceed();
+          }}
+          onLeave={naming.proceed}
+          onClose={() => setNaming(null)}
+        />
       )}
       {confirming && (
         // Same: a confirmation that cannot be read is a confirmation not given.

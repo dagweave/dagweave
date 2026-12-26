@@ -342,6 +342,16 @@ func TestALateStepIsNamedSoItCanRunFirst(t *testing.T) {
 	}
 }
 
+// A depends field names an unwired step that is on the canvas, so the editor can offer to connect it.
+func TestAnUnwiredDependsStepIsNamedSoItCanBeConnected(t *testing.T) {
+	if p := Check(Depends, "fetch && build-image && publish", scope); p == nil || p.After != "publish" {
+		t.Errorf("on the canvas: %+v, want After publish", p)
+	}
+	if p := Check(Depends, "fetch && build-image && nope", scope); p == nil || p.After != "" {
+		t.Errorf("not on the canvas: %+v, want no After", p)
+	}
+}
+
 // A step can't read its own inputs in when or withParam, so a wired port points at the output feeding it.
 func TestAWiredPortPointsAtItsSource(t *testing.T) {
 	wired := scope

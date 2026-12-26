@@ -215,13 +215,13 @@ export function useInspectorEnv(props: Props) {
     dark,
     loadPastRun,
     defaults: Object.fromEntries(params.map((p) => [`workflow.parameters.${p.name}`, p.value ?? ""])),
-    onRunAfter: selectedNode && onRunAfter ? (step: string) => onRunAfter(selectedNode.id, step) : undefined,
+    onRunAfter: selectedNode && onRunAfter && !readOnly ? (step: string) => onRunAfter(selectedNode.id, step) : undefined,
   };
   const configFormCtx = useMemo(
     () => ({ ...configCtx, expr: exprProps }),
     // exprProps is rebuilt each render, so key it on what it is made of.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [configCtx, exprScope, dark, loadPastRun, params, selectedNode?.id, onRunAfter],
+    [configCtx, exprScope, dark, loadPastRun, params, selectedNode?.id, onRunAfter, readOnly],
   );
   const loopType: LoopType = forEach
     ? "withParam"
