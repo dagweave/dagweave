@@ -248,12 +248,13 @@ function baseOfWftName(name: string): string {
 // "prod (argo)", or "prod (argo) and staging (argo)", for the places a schedule is deployed.
 // A flash that names its workflow. A long name is cut in the text and whole in the title.
 const FLASH_NAME_MAX = 32;
-// "container-1", then "container-2": the first name no step on the canvas has.
+// The type's own label, as a card has always shown it; "Container 2", "Container 3" when a step
+// on the canvas already has it, so two steps never start out with one name.
 function uniqueStepName(label: string, taken: string[]): string {
-  const base = label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "step";
-  let n = 1;
-  while (taken.includes(base + "-" + n)) n++;
-  return base + "-" + n;
+  if (!taken.includes(label)) return label;
+  let n = 2;
+  while (taken.includes(label + " " + n)) n++;
+  return label + " " + n;
 }
 
 function subjectFlash(verb: string, name: string | undefined): [string, boolean, string | undefined] {

@@ -63,7 +63,7 @@ function pickItem(page: Page, label: string) {
       await page.locator(".canvas-empty").getByRole("button", { name: "Add a step" }).click();
       await pickItem(page, "Container").click();
       const dialog = page.locator(".node-config");
-      await expect(dialog.getByLabel("Step name")).toHaveValue("container-1");
+      await expect(dialog.getByLabel("Step name")).toHaveValue("Container");
       await dialog.locator("#root_image").fill("alpine:3.20");
       await dialog.locator("#root_args__add").click();
       await expect(dialog).not.toContainText("must be text");
@@ -170,6 +170,13 @@ test.describe("on a phone", () => {
     for (const [i, extra] of [{}, { folder: "billing" }, { folder: "a-folder-with-a-rather-long-name-for-a-phone" }].entries()) {
       const res = await page.request.post("/api/workflows", {
         data: { name: `phone-row-${stamp}-${i}`, kind: "WorkflowTemplate", nodes: [], edges: [], ...extra },
+      });
+      expect(res.ok()).toBe(true);
+    }
+    // Enough other workflows that the list scrolls: rows must keep their height rather than shrink to fit.
+    for (let i = 0; i < 12; i++) {
+      const res = await page.request.post("/api/workflows", {
+        data: { name: `phone-fill-${stamp}-${i}`, kind: "WorkflowTemplate", nodes: [], edges: [] },
       });
       expect(res.ok()).toBe(true);
     }

@@ -3007,6 +3007,8 @@ a.tb-runs-badge {
   flex: 1;
 }
 .ws-item {
+  /* The list is a scrolling flex column: without this a long list squeezes each row below its content. */
+  flex: none;
   min-height: 56px;
   display: flex;
   align-items: center;
