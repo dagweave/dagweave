@@ -142,7 +142,7 @@ PKGS=(./api/ ./auth/ ./db/ ./store/ ./internal/pgtest/)
 # The two images this gate starts. api/fga_integration_test.go and internal/pgtest/pgtest.go
 # pin their own copies for a run with no script, and internal/renovatecfg checks all three agree.
 # renovate: datasource=docker depName=postgres
-POSTGRES_IMAGE=postgres:18
+POSTGRES_IMAGE=postgres:19
 # renovate: datasource=docker depName=openfga/openfga
 OPENFGA_IMAGE=openfga/openfga:v1.18.1
 IMAGES=("$POSTGRES_IMAGE" "$OPENFGA_IMAGE")
