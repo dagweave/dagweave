@@ -151,7 +151,7 @@ func waitReady(t *testing.T, dsn string) string {
 // scripts/integration-test.sh and compose.yaml.
 //
 // renovate: datasource=docker depName=postgres
-const postgresImage = "postgres:18"
+const postgresImage = "postgres:19"
 
 // startContainer runs an ephemeral Postgres and returns a DSN for it,
 // registering teardown with t.Cleanup.

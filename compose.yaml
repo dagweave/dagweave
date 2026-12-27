@@ -10,7 +10,7 @@ name: dagweave
 # exercises it.
 services:
   postgres:
-    image: postgres:18
+    image: postgres:19
     # Restart on failure. The api opens its pool at boot and calls log.Fatal if it
     # cannot, and postgres reports healthy once during first-time init and then bounces
     # the server. Without a restart policy the api can start, be refused, and stay down.
