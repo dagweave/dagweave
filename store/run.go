@@ -879,10 +879,10 @@ func phaseFilterMatches(r Run, filter string) bool {
 }
 
 // awaitingFromNodes names the Suspend steps a run is paused at: nodes of type Suspend
-// that are RUNNING, joined by ", ". A run that is not RUNNING or PENDING returns "",
-// so a terminal run with a stale RUNNING node never reads as waiting. The connector
-// does not send a suspend's duration, so a timed suspend (a sleep) reads the same as
-// an approval.
+// that are RUNNING and have no duration, joined by ", ". A run that is not RUNNING or
+// PENDING returns "", so a terminal run with a stale RUNNING node never reads as
+// waiting. A suspend with a duration only waits on its timer; a connector too old to
+// send one leaves it reading as an approval.
 func awaitingFromNodes(phase string, nodes json.RawMessage) string {
 	if len(nodes) == 0 || !(strings.EqualFold(phase, "RUNNING") || strings.EqualFold(phase, "PENDING")) {
 		return ""
@@ -892,13 +892,15 @@ func awaitingFromNodes(phase string, nodes json.RawMessage) string {
 		Name  string `json:"name"`
 		Phase string `json:"phase"`
 		Type  string `json:"type"`
+		// Not parsed: it can be a parameter, and any text means a timer.
+		SuspendDuration string `json:"suspendDuration"`
 	}
 	if json.Unmarshal(nodes, &ns) != nil {
 		return ""
 	}
 	var names []string
 	for _, n := range ns {
-		if n.Type == "Suspend" && strings.EqualFold(n.Phase, "RUNNING") {
+		if n.Type == "Suspend" && n.SuspendDuration == "" && strings.EqualFold(n.Phase, "RUNNING") {
 			names = append(names, nodeLabel(n.Name, n.ID))
 		}
 	}

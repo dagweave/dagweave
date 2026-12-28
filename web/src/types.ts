@@ -1006,6 +1006,8 @@ export type RunNode = {
   podScheduledAt?: string;
   // False for a node that ran no pod: a group, a retry parent, a suspend or a cached result.
   hasPod?: boolean;
+  // Set on a Suspend step that resumes by itself after this long. Absent on older connectors.
+  suspendDuration?: string;
   // Where the step's time went, from Argo's own spans. Absent unless the cluster
   // is exporting them to the connector's OTLP receiver, which is off by default.
   segments?: RunNodeSegments;

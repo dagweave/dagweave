@@ -16,6 +16,8 @@ func TestAwaitingFromNodes(t *testing.T) {
 		{"two waiting", "RUNNING", `[{"id":"b","name":"approve-eu","phase":"RUNNING","type":"Suspend"},{"id":"c","name":"approve-us","phase":"RUNNING","type":"Suspend"}]`, "approve-eu, approve-us"},
 		{"terminal run with a stale running node", "FAILED", `[{"id":"b","name":"approve-prod","phase":"RUNNING","type":"Suspend"}]`, ""},
 		{"nameless suspend reads as its id", "PENDING", `[{"id":"b","phase":"RUNNING","type":"Suspend"}]`, "b"},
+		{"timed suspend", "RUNNING", `[{"id":"b","name":"cool-off","phase":"RUNNING","type":"Suspend","suspendDuration":"30m"}]`, ""},
+		{"timed and untimed suspend", "RUNNING", `[{"id":"b","name":"cool-off","phase":"RUNNING","type":"Suspend","suspendDuration":"{{inputs.parameters.wait}}"},{"id":"c","name":"approve-prod","phase":"RUNNING","type":"Suspend"}]`, "approve-prod"},
 		{"no nodes", "RUNNING", ``, ""},
 	}
 	for _, c := range cases {

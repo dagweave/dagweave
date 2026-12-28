@@ -5,6 +5,9 @@ import (
 	"net/http"
 	"testing"
 
+	connectorv1 "github.com/dagweave/connector/gen/dagweave/connector/v1"
+	"google.golang.org/protobuf/proto"
+
 	"github.com/dagweave/dagweave/store"
 )
 
@@ -55,5 +58,48 @@ func TestRunDetailNamesWhatWaitsAndWhoApproved(t *testing.T) {
 	rows, _ := h.store.ListAudit(store.AuditFilter{OwnerID: run.OwnerID, ObjectID: id, Action: auditActionRunResume})
 	if len(rows) != 2 {
 		t.Fatalf("audit rows = %d, want both resumes kept", len(rows))
+	}
+}
+
+// A Suspend step with a duration only waits on a timer, so its run is not one to approve. A
+// connector that does not send the duration reads as before.
+func TestTimedSuspendIsNotAnApproval(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		duration *string
+		listed   int
+	}{
+		{"timed", proto.String("30m"), 0},
+		{"no field", nil, 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newQueueHarness(t, 5)
+			id := startRunning(t, h)
+			run, _ := h.store.GetRun(id, store.GlobalOwner)
+			u := statusUpdateToPatch(&connectorv1.StatusUpdate{
+				CommandId: run.CommandID,
+				Phase:     connectorv1.WorkflowPhase_WORKFLOW_PHASE_RUNNING,
+				Nodes: []*connectorv1.NodeStatus{{Id: "s1", Name: "cool-off", Phase: connectorv1.WorkflowPhase_WORKFLOW_PHASE_RUNNING,
+					NodeType: "Suspend", SuspendDuration: c.duration}},
+			})
+			u.OwnerID, u.ConnectorID = run.OwnerID, run.ConnectorID
+			if _, err := h.store.UpdateRunStatus(u); err != nil {
+				t.Fatal(err)
+			}
+			var d runDetail
+			getJSON(t, h.http.URL+"/api/runs/"+id, &d)
+			want := ""
+			if c.duration != nil {
+				want = *c.duration
+			}
+			if len(d.Nodes) != 1 || d.Nodes[0].SuspendDuration != want {
+				t.Fatalf("nodes = %+v, want one with duration %q", d.Nodes, want)
+			}
+			var list []runSummary
+			getJSON(t, h.http.URL+"/api/runs?phase=approval", &list)
+			if len(list) != c.listed {
+				t.Fatalf("phase=approval listed %d runs, want %d", len(list), c.listed)
+			}
+		})
 	}
 }

@@ -757,6 +757,7 @@ func statusUpdateToPatch(msg *connectorv1.StatusUpdate) store.RunStatusUpdate {
 			rn.Children = n.GetChildren()
 			rn.ParentID = n.GetParentId()
 			rn.Type = n.GetNodeType()
+			rn.SuspendDuration = n.GetSuspendDuration()
 			rn.TemplateName = n.GetTemplateName()
 			if ref := n.GetTemplateRef(); ref != nil {
 				rn.TemplateRef = &runNodeTemplateRef{Name: ref.GetName(), Template: ref.GetTemplate(), ClusterScope: ref.GetClusterScope()}

@@ -62,11 +62,13 @@ type runNode struct {
 	// The run's shape: what runs after this node, and the DAG or steps node it runs
 	// inside. Absent from a connector too old to send them, and then nothing is drawn
 	// as a graph.
-	Children     []string            `json:"children,omitempty"`
-	ParentID     string              `json:"parentId,omitempty"`
-	Type         string              `json:"type,omitempty"`
-	TemplateName string              `json:"templateName,omitempty"`
-	TemplateRef  *runNodeTemplateRef `json:"templateRef,omitempty"`
+	Children []string `json:"children,omitempty"`
+	ParentID string   `json:"parentId,omitempty"`
+	Type     string   `json:"type,omitempty"`
+	// Set on a Suspend step that resumes by itself: the duration as its template wrote it.
+	SuspendDuration string              `json:"suspendDuration,omitempty"`
+	TemplateName    string              `json:"templateName,omitempty"`
+	TemplateRef     *runNodeTemplateRef `json:"templateRef,omitempty"`
 	// What the template this step ran should ask for, from the peaks of recent
 	// runs. Set on the run detail and never stored.
 	Recommendation *runNodeRecommendation `json:"recommendation,omitempty"`
