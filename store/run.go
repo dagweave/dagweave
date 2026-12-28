@@ -45,9 +45,10 @@ type Run struct {
 	Resources        json.RawMessage
 	RootCauseNode    string
 	RootCauseMessage string
-	// AwaitingStep names the Suspend steps a live run is paused at, joined by ", ", and is
-	// empty otherwise. It is derived from Nodes whenever a report lands, so the run list
-	// can say which runs need an approval without decoding nodes JSON per row.
+	// AwaitingStep names the Suspend steps a live run waits at for an approval, joined by ", ",
+	// and is empty otherwise. A step with a duration is not one. It is derived from Nodes
+	// whenever a report lands, so the run list can say which runs need an approval without
+	// decoding nodes JSON per row.
 	AwaitingStep string
 
 	// Params carries the runtime parameters (name->value) this run was dispatched
@@ -690,7 +691,7 @@ type WorkflowHealth struct {
 	Errored    int    `json:"errored"`
 	// Running counts the runs still in flight, meaning any non-terminal phase.
 	Running int `json:"running"`
-	// NeedsApproval is the runs among Running that are paused at a Suspend step.
+	// NeedsApproval is the runs among Running that wait at a Suspend step for an approval.
 	NeedsApproval int `json:"needsApproval"`
 	// Queued is the runs waiting at dagweave, and it is not part of Total or of
 	// any figure above. The drill-down under the row lists them because they
@@ -859,8 +860,8 @@ func endsWithoutSaying(prevPhase, newPhase, patchMessage string) bool {
 // failure phases (FAILED and ERROR), so the Executions "Failed" tab surfaces an
 // errored run too, and "running" matches PENDING as well as RUNNING, the two the
 // Running count adds up; any other non-empty filter is an exact case-insensitive
-// phase match. "approval" matches a run that is paused at a Suspend step, which is
-// still RUNNING, so it is also in "running". An empty filter matches every run.
+// phase match. "approval" matches a run that waits at a Suspend step for an approval,
+// which is still RUNNING, so it is also in "running". An empty filter matches every run.
 func phaseFilterMatches(r Run, filter string) bool {
 	runPhase := r.Phase
 	if filter == "" {

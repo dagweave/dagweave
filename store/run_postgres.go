@@ -928,7 +928,7 @@ func (p *Postgres) patchRun(u RunStatusUpdate) (Run, error) {
 			r.RootCauseNode, r.RootCauseMessage = node, msg
 		}
 	}
-	// The steps the run is paused at follow from the merged nodes and phase, so they are set after the merge.
+	// The steps the run waits at for an approval follow from the merged nodes and phase, so they are set after the merge.
 	if awaiting := awaitingFromNodes(r.Phase, r.Nodes); awaiting != r.AwaitingStep {
 		if _, err := p.pool.Exec(context.Background(),
 			`UPDATE runs SET awaiting_step = $2 WHERE id = $1`, r.ID, awaiting); err != nil {

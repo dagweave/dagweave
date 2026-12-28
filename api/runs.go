@@ -2220,7 +2220,7 @@ type runSummary struct {
 	Message          string `json:"message"`
 	RootCauseNode    string `json:"rootCauseNode,omitempty"`
 	RootCauseMessage string `json:"rootCauseMessage,omitempty"`
-	// AwaitingStep names the Suspend steps a live run is paused at; empty when none is.
+	// AwaitingStep names the Suspend steps a live run waits at for an approval; empty when there are none.
 	AwaitingStep string     `json:"awaitingStep,omitempty"`
 	StartedAt    *time.Time `json:"startedAt"`
 	FinishedAt   *time.Time `json:"finishedAt"`
@@ -2660,7 +2660,7 @@ func atoiOr(s string, def int) int {
 	return n
 }
 
-// runApproval is one resume that let a run past the steps it was paused at.
+// runApproval is one resume that let a run past the steps that waited for an approval.
 type runApproval struct {
 	By    string    `json:"by"`
 	At    time.Time `json:"at"`
@@ -2717,7 +2717,7 @@ type runDetail struct {
 	Phase      string `json:"phase"`
 	Message    string `json:"message"`
 	Progress   string `json:"progress"`
-	// AwaitingStep names the Suspend steps the run is paused at, empty when none is.
+	// AwaitingStep names the Suspend steps the run waits at for an approval, empty when there are none.
 	AwaitingStep string `json:"awaitingStep,omitempty"`
 	// Approvals is who let the run past a step, from the audit trail, oldest first.
 	Approvals []runApproval `json:"approvals,omitempty"`
