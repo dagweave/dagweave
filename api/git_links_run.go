@@ -31,16 +31,21 @@ func linkedNamespaceRefusal(irJSON []byte, l store.GitLink, namespace string) er
 	if l.Kind == kindClusterWorkflowTemplate {
 		return nil
 	}
+	if ns := irNamespace(irJSON); ns != "" && ns != namespace {
+		return &badRequest{fmt.Errorf("The WorkflowTemplate %s is in the namespace %s in Git. Run it there.", l.Name, ns)}
+	}
+	return nil
+}
+
+// irNamespace is the namespace a workflow's own file names, "" when it names none.
+func irNamespace(irJSON []byte) string {
 	var v struct {
 		Settings struct {
 			Namespace string `json:"namespace"`
 		} `json:"settings"`
 	}
 	_ = json.Unmarshal(irJSON, &v)
-	if ns := v.Settings.Namespace; ns != "" && ns != namespace {
-		return &badRequest{fmt.Errorf("The WorkflowTemplate %s is in the namespace %s in Git. Run it there.", l.Name, ns)}
-	}
-	return nil
+	return v.Settings.Namespace
 }
 
 // runArtifactNames is every artifact the run itself supplied.

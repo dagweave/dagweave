@@ -114,7 +114,7 @@ func TestAMachineIsNeverRankedTriggeredScheduledOrCollectedFrom(t *testing.T) {
 		t.Errorf("a ranking with a laptop in it = %v, want errMachineNeedsAPerson", err)
 	}
 
-	opts, err := s.clusterOptions(store.GlobalOwner, "alice", wfID)
+	opts, err := s.clusterOptions(store.GlobalOwner, "alice", wfID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

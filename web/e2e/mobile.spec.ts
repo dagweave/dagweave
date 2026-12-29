@@ -378,6 +378,33 @@ test("a workflow can be started from a phone, required parameters first", async 
   expect(calls.find((c) => c.path === "/api/triggers/t1/fire")?.body).toEqual({ params: { region: "us-east-1", limit: "100" } });
 });
 
+test("a run started from a phone names the first namespace that can take it", async ({ page }) => {
+  const calls = await mockApi(page);
+  const order = ["team-a", "team-b"].map((namespace) => ({ connectorId: "c1", argoInstanceId: "default", namespace }));
+  await page.route("**/api/workflows/wf-export/clusters", (route) =>
+    route.fulfill({
+      json: {
+        clusters: order.map((t, i) => ({
+          ...t,
+          connectorName: "prod-east",
+          available: i === 1,
+          reason: i === 1 ? undefined : "missing-template",
+          rank: i + 1,
+        })),
+      },
+    }),
+  );
+  await page.goto("/runs");
+  await page.getByRole("button", { name: "Start a run" }).click();
+  const sheet = page.getByRole("dialog", { name: "Start a run" });
+  await sheet.getByRole("button", { name: /customer-export/ }).click();
+  await sheet.getByLabel("region").fill("eu-west-1");
+  await sheet.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(page).toHaveURL(/\/runs\/run-ok$/);
+  const sent = calls.find((c) => c.path === "/api/workflows/wf-export/run");
+  expect(sent?.body).toMatchObject({ namespace: "team-b", clusters: order });
+});
+
 test("the editor on a phone is one line and a way to the runs", async ({ page }) => {
   await mockApi(page);
   await page.goto("/");

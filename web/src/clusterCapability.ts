@@ -4,8 +4,8 @@ import type { Connector } from "./types";
 // the editor's warnings describe that one and name it and do not blend every
 // enrolled cluster into one verdict. It is the cluster the run lands on only when
 // the workflow has no ranking: dispatchCanvasRun sends a ranked workflow to
-// ranking[0] instead, and a named verdict here can end up describing a cluster
-// the run never touches.
+// the first namespace in it that can take the run, and a named verdict here can
+// end up describing a cluster the run never touches.
 export type ClusterReport = {
   connectorName: string;
   argoVersion: string;

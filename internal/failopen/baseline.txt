@@ -27,12 +27,12 @@ api/groups.go: readableTeam answers nil, auth.TeamMember{}, false on a missing s
 api/groups.go: readableTeam answers nil, auth.TeamMember{}, false on a store error from auth.TeamStore
 api/impersonate_passkey.go: impersonatePasskeyFinish answers 400 on a store error from auth.MFAStore
 api/mfa.go: confirmTOTP answers 400 on a store error from auth.MFAStore
-api/placement.go: clusterBlocked answers clusterGone on a missing seam from store.ConnectorStore
-api/placement.go: clusterBlocked answers clusterGone on a store error from store.ConnectorStore
-api/placement.go: clusterBlocked answers clusterNotPermitted on a store error from store.DispatchScopeStore
 api/placement.go: comparableWait answers 0, false on a store error from store.RunStore
 api/placement.go: placeRun answers s.preferQuieter(run, needs, placement, blocked, i) on a empty identifier from store.ConnectorStore
 api/placement.go: preferQuieter answers chosen(placement, blocked, waits, first) on a missing seam from store.RunStore
+api/placement.go: targetBlocked answers clusterGone on a missing seam from store.ConnectorStore
+api/placement.go: targetBlocked answers clusterGone on a store error from store.ConnectorStore
+api/placement.go: targetBlocked answers clusterNotPermitted on a store error from store.DispatchScopeStore
 api/runs.go: clusterName answers connectorID on a missing seam from store.ConnectorStore
 api/sa_specs.go: canApproveSASpec answers false on a missing seam from authz.Checker
 api/sa_specs.go: saApprovalAdmin answers "", false on a missing seam from auth.TeamStore

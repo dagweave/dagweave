@@ -94,6 +94,9 @@ type Server struct {
 	// releases it when one frees up. Nil dispatches every run the moment it is
 	// accepted, exactly as before the queue existed.
 	Queue *RunQueue
+	// templateListings is what placement last read of the WorkflowTemplates in each
+	// namespace. The zero value is ready to use.
+	templateListings templateListings
 	// RunFailures fires the out-of-band alert on a run's first failure. main sets
 	// it from the same notifier the connector service and the stuck-run reaper use,
 	// so a run that dies on its way out of the queue alerts like any other. Nil

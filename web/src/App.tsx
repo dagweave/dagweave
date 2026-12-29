@@ -101,6 +101,7 @@ import type {
   NodeAdvanced,
   NodeType,
   PublishRequest,
+  RunClusterOption,
   RunClusterTarget,
   ScheduleDeployment,
   RunInputArtifact,
@@ -144,7 +145,7 @@ import { GitChip } from "./GitChip";
 import { gitChipModel, shortSha } from "./gitLink";
 import { GitIntegrationModal } from "./GitIntegrationModal";
 import { ConnectorsModal } from "./ConnectorsModal";
-import { ClusterRankModal, ClusterRankSection } from "./ClusterRankModal";
+import { ClusterRankModal, ClusterRankSection, placeRun, rankedTargets } from "./ClusterRankModal";
 import { AuditModal } from "./AuditModal";
 import { AdminModal } from "./AdminModal";
 import { SetupModal } from "./SetupModal";
@@ -182,6 +183,10 @@ import { type Auth } from "./useAuth";
 import { useTeams } from "./TeamMenu";
 import { useTheme } from "./useTheme";
 import { restoreDeleted, useGraphHistory } from "./undoHistory";
+
+// A file in a cluster's store can't wait for another cluster, so nothing is uploaded.
+const noPlaceForFiles = (why: string) =>
+  `Nothing was uploaded: the files have to go to one cluster, and none of the clusters it may go to can take this run now. ${why}.`;
 
 const rfNodeTypes = { workflow: WorkflowNode, trigger: TriggerNode };
 const rfEdgeTypes = { [REFERENCE_EDGE_TYPE]: ReferenceEdge };
@@ -2662,22 +2667,20 @@ export function FlowEditor({
     [runsHealth],
   );
 
-  // The picker's order if it has one, else the ranking this team ran with last.
-  const runRanking = useCallback(async (): Promise<RunClusterTarget[] | null> => {
-    if (clusterRanking) return clusterRanking;
+  // What the server last said each workflow could run on, kept apart from the order so it never reorders it.
+  const [listings, setListings] = useState<Record<string, RunClusterOption[]>>({});
+  // Reads the listing afresh; the order is the picker's if it has one, else the ranking this team ran with last.
+  const readRanking = useCallback(async () => {
     const res = await api.listRunClusters(workflowId).catch(() => null);
-    if (!res) return null;
-    const ranked = res.clusters
-      .filter((c) => (c.rank ?? 0) > 0)
-      .sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0))
-      .map((c) => ({
-        connectorId: c.connectorId,
-        argoInstanceId: c.argoInstanceId,
-        namespace: c.namespace,
-      }));
-    if (ranked.length === 0) return null;
-    setClusterRanking(ranked);
-    return ranked;
+    const options = res?.clusters ?? [];
+    setListings((prev) => ({ ...prev, [workflowId]: options }));
+    const order = clusterRanking ?? rankedTargets(options);
+    setClusterRanking((prev) => prev ?? order);
+    const { first, nowhere } = placeRun(order, options);
+    // With nowhere to go the whole order still goes out, and the server holds the run.
+    const head = first ?? order?.[0];
+    const target = order && head ? { ...head, clusters: order } : null;
+    return { target, nowhere };
   }, [clusterRanking, workflowId]);
 
   // The artifact arguments this workflow declares; a run can attach a file to these and nothing else.
@@ -2768,21 +2771,15 @@ export function FlowEditor({
         setCanvasRun({ runId, source: "manual", machine: machines.find((m) => m.id === machineId)?.name });
         return;
       }
-      const ranking = await runRanking();
+      const { target: ranked, nowhere } = await readRanking();
       const online = clusters.filter((c) => c.status === "online");
-      if (!ranking && online.length === 0) {
+      if (!ranked && online.length === 0) {
         openConnectIntent();
         return;
       }
-      // A ranking names its own first choice; without one, the old single target.
-      const target: RunWorkflowRequest = ranking
-        ? {
-            connectorId: ranking[0].connectorId,
-            argoInstanceId: ranking[0].argoInstanceId,
-            namespace: ranking[0].namespace,
-            clusters: ranking,
-          }
-        : { connectorId: online[0].id, namespace: "argo" };
+      if (nowhere && storeFiles && Object.keys(storeFiles).length > 0) throw new Error(noPlaceForFiles(nowhere));
+      // With an order, the first of it that can take the run; without one, the old single target.
+      const target: RunWorkflowRequest = ranked ?? { connectorId: online[0].id, namespace: "argo" };
       const clusterName = clusters.find((c) => c.id === target.connectorId)?.name ?? "your cluster";
       if (!(await confirmClusterRun(clusterName))) return;
       if (inputArtifacts && Object.keys(inputArtifacts).length > 0) {
@@ -2796,8 +2793,23 @@ export function FlowEditor({
       overlayStore.publish(EMPTY_OVERLAY);
       setCanvasRun({ runId, source: "manual" });
     },
-    [clusters, confirmClusterRun, onRunWorkflow, runRanking, overlayStore, uploadRunFiles, machines],
+    [clusters, confirmClusterRun, onRunWorkflow, readRanking, overlayStore, uploadRunFiles, machines],
   );
+
+  // Set while Run or Deploy schedule is on its way: a first listing can take 20 seconds.
+  const [placing, setPlacing] = useState<"Starting…" | "Deploying…" | null>(null);
+  const placingRef = useRef(false);
+  const whilePlacing = useCallback(async (doing: "Starting…" | "Deploying…", send: () => Promise<void>) => {
+    if (placingRef.current) return;
+    placingRef.current = true;
+    setPlacing(doing);
+    try {
+      await send();
+    } finally {
+      placingRef.current = false;
+      setPlacing(null);
+    }
+  }, []);
 
   // The Run CTA. With an online connector it dispatches straight away and paints
   // the result live onto the canvas (no picker, no polling modal). With nothing
@@ -2824,7 +2836,7 @@ export function FlowEditor({
       return;
     }
     try {
-      await dispatchCanvasRun(undefined, undefined, machineId);
+      await whilePlacing("Starting…", () => dispatchCanvasRun(undefined, undefined, machineId));
     } catch (e) {
       // A dispatch-time rejection (e.g. an unwired required input the server
       // validates) is a run-blocker too: pin it and don't flash it away. This is a real
@@ -2832,7 +2844,7 @@ export function FlowEditor({
       setRunError(e instanceof Error ? e.message : String(e));
       setRunErrorFromValidity(false);
     }
-  }, [dispatchCanvasRun, runArtifactNames, runFields, validityError]);
+  }, [dispatchCanvasRun, runArtifactNames, runFields, validityError, whilePlacing]);
 
   // The run-error banner that shows a validity message must not outlive the fix.
   // runError is set imperatively on Run-click (or on the validity pill), so
@@ -2860,22 +2872,16 @@ export function FlowEditor({
       inputArtifacts?: Record<string, RunInputArtifact>,
       storeFiles?: Record<string, File>,
     ) => {
-      const ranking = await runRanking();
+      const { target: ranked, nowhere } = await readRanking();
       const online = clusters.filter((c) => c.status === "online");
-      if (!ranking && online.length === 0) {
+      if (!ranked && online.length === 0) {
         setShowTestPanel(false);
         openConnectIntent();
         return;
       }
+      if (nowhere && storeFiles && Object.keys(storeFiles).length > 0) throw new Error(noPlaceForFiles(nowhere));
       // The same target Run would use, so a test never lands somewhere a real run wouldn't.
-      const target: RunWorkflowRequest = ranking
-        ? {
-            connectorId: ranking[0].connectorId,
-            argoInstanceId: ranking[0].argoInstanceId,
-            namespace: ranking[0].namespace,
-            clusters: ranking,
-          }
-        : { connectorId: online[0].id, namespace: "argo" };
+      const target: RunWorkflowRequest = ranked ?? { connectorId: online[0].id, namespace: "argo" };
       if (inputArtifacts && Object.keys(inputArtifacts).length > 0) {
         target.inputArtifacts = inputArtifacts;
       }
@@ -2887,7 +2893,7 @@ export function FlowEditor({
       setCanvasRun({ runId, source: "test" });
       setShowTestPanel(false);
     },
-    [clusters, onRunWorkflow, overlayStore, runRanking, uploadRunFiles],
+    [clusters, onRunWorkflow, overlayStore, readRanking, uploadRunFiles],
   );
   // The params of a test run waiting on the files the workflow asks for.
   const [pendingTest, setPendingTest] = useState<Record<string, string> | null>(null);
@@ -2906,21 +2912,21 @@ export function FlowEditor({
     [runArtifactNames, dispatchTestRun],
   );
 
-  // Where Run, and so a test run, goes first: shown in the test panel before it fires.
-  // The cluster Run goes to first, for the top bar and the launch form.
-  const runWhere = useMemo(() => {
-    const first = clusterRanking?.[0];
+  // Where Run, and so a test run, goes first: for the top bar, the launch form and the test panel.
+  const runPlace = useMemo(() => {
+    const { first, nowhere } = placeRun(clusterRanking, listings[workflowId] ?? []);
+    if (nowhere) return null;
     const online = clusters.find((c) => c.status === "online");
-    const t = first ?? (online ? { connectorId: online.id, namespace: "argo" } : null);
+    return first ?? (online ? { connectorId: online.id, namespace: "argo" } : undefined);
+  }, [clusterRanking, listings, workflowId, clusters]);
+  const runWhere = useMemo(() => {
     // No cluster at all is a different state from none chosen: the dialogs offer to connect one.
-    if (!t) return clusters.length === 0 ? null : "Choose a cluster";
-    const cluster = clusters.find((c) => c.id === t.connectorId)?.name ?? "your cluster";
-    return t.namespace && t.namespace !== "argo" ? `${cluster} · ${t.namespace}` : cluster;
-  }, [clusterRanking, clusters]);
-  const activeClusterId = useMemo(
-    () => clusterRanking?.[0]?.connectorId ?? clusters.find((c) => c.status === "online")?.id ?? null,
-    [clusterRanking, clusters],
-  );
+    if (runPlace === undefined) return clusters.length === 0 ? null : "Choose a cluster";
+    if (runPlace === null) return "no cluster yet";
+    const cluster = clusters.find((c) => c.id === runPlace.connectorId)?.name ?? "your cluster";
+    return runPlace.namespace && runPlace.namespace !== "argo" ? `${cluster} · ${runPlace.namespace}` : cluster;
+  }, [runPlace, clusters]);
+  const activeClusterId = runPlace?.connectorId ?? null;
   // The header chip's switch: that cluster goes first, the rest of the ranking follows it.
   const pickCluster = useCallback(
     (id: string) => {
@@ -2938,21 +2944,21 @@ export function FlowEditor({
     [clusters, clusterRanking],
   );
   useEffect(() => {
-    if (workflowId) void runRanking();
-    // Only a different workflow needs its ranking fetched; runRanking changes with the ranking itself.
+    if (workflowId) void readRanking();
+    // Only a different workflow needs its listing fetched; readRanking changes with the ranking itself.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workflowId]);
   const testTarget = useMemo(() => {
-    const first = clusterRanking?.[0];
-    const online = clusters.find((c) => c.status === "online");
-    const t = first ?? (online ? { connectorId: online.id, namespace: "argo" } : null);
-    if (!t) return null;
-    const cluster = clusters.find((c) => c.id === t.connectorId)?.name ?? "your cluster";
-    return `${cluster} (namespace ${t.namespace || "argo"})`;
-  }, [clusterRanking, clusters]);
+    if (runPlace === undefined) return null;
+    if (runPlace === null) return "the first cluster that can take it";
+    const cluster = clusters.find((c) => c.id === runPlace.connectorId)?.name ?? "your cluster";
+    return `${cluster} (namespace ${runPlace.namespace || "argo"})`;
+  }, [runPlace, clusters]);
   useEffect(() => {
-    if (showTestPanel) void runRanking();
-  }, [showTestPanel, runRanking]);
+    if (showTestPanel) void readRanking();
+    // Once per opening: every read changes readRanking until an order is held.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showTestPanel]);
 
   // Where this CronWorkflow is deployed, so the CTA can say so and take it back.
   const [deployments, setDeployments] = useState<ScheduleDeployment[]>([]);
@@ -2973,29 +2979,40 @@ export function FlowEditor({
   // the Run CTA's connector selection: an online connector, else the just-in-time
   // connect flow. Unlike Run there is no live canvas overlay (a schedule is standing
   // and not a single run); a status flash confirms the deploy.
-  const startDeploySchedule = useCallback(async () => {
-    const ranking = await runRanking();
-    const online = clusters.filter((c) => c.status === "online");
-    if (!ranking && online.length === 0) {
-      openConnectIntent();
-      return;
-    }
-    const target = ranking
-      ? {
-          connectorId: ranking[0].connectorId,
-          argoInstanceId: ranking[0].argoInstanceId,
-          namespace: ranking[0].namespace,
+  const startDeploySchedule = useCallback(
+    () =>
+      whilePlacing("Deploying…", async () => {
+        setRunError(null);
+        setRunErrorFromValidity(false);
+        setRunErrorAsked(false);
+        const { target: ranked, nowhere } = await readRanking();
+        const online = clusters.filter((c) => c.status === "online");
+        if (!ranked && online.length === 0) {
+          openConnectIntent();
+          return;
         }
-      : { connectorId: online[0].id, namespace: "argo" };
-    try {
-      await api.deploySchedule(workflowId, target);
-      const cluster = clusters.find((c) => c.id === target.connectorId)?.name ?? "your cluster";
-      flashStatus(`Schedule deployed to ${cluster}, namespace ${target.namespace}.`);
-      refreshDeployments();
-    } catch (e) {
-      flashStatus(`Couldn't deploy the schedule: ${e instanceof Error ? e.message : String(e)}`);
-    }
-  }, [clusters, workflowId, flashStatus, runRanking, refreshDeployments]);
+        if (nowhere) {
+          setRunError(`Schedule not deployed. None of the clusters it may go to can take it. ${nowhere}.`);
+          return;
+        }
+        const target = ranked
+          ? {
+              connectorId: ranked.connectorId,
+              argoInstanceId: ranked.argoInstanceId,
+              namespace: ranked.namespace,
+            }
+          : { connectorId: online[0].id, namespace: "argo" };
+        try {
+          await api.deploySchedule(workflowId, target);
+          const cluster = clusters.find((c) => c.id === target.connectorId)?.name ?? "your cluster";
+          flashStatus(`Schedule deployed to ${cluster}, namespace ${target.namespace}.`);
+          refreshDeployments();
+        } catch (e) {
+          flashStatus(`Couldn't deploy the schedule: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }),
+    [clusters, workflowId, flashStatus, readRanking, refreshDeployments, whilePlacing],
+  );
 
   const removeSchedule = useCallback(() => {
     setConfirming({
@@ -3412,6 +3429,7 @@ export function FlowEditor({
         machineRunBlockedReason={machineRunBlockedReason}
         onTest={() => setShowTestPanel(true)}
         onDeploySchedule={() => void startDeploySchedule()}
+        placing={placing}
         deployedTo={deployments.length > 0 ? deploymentsLabel(deployments) : null}
         onRemoveSchedule={removeSchedule}
         isCron={kind === "CronWorkflow"}

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
+import { placeRun, rankedTargets } from "./ClusterRankModal";
 import { ErrorState } from "./ErrorState";
 import { useDialog } from "./useDialog";
 import { LaunchFieldList } from "./LaunchFieldList";
@@ -83,14 +84,11 @@ export function StartRun({ clusters, blockedReason, onStarted, onClose }: Props)
     }
   };
 
-  // The same target the editor's Run picks: the team's ranking if it has one, else the first cluster online.
+  // The same target the editor's Run picks: the first of the team's order that can take it, else the first cluster online.
   const target = async (id: string): Promise<RunWorkflowRequest | null> => {
-    const res = await api.listRunClusters(id).catch(() => null);
-    const ranked = (res?.clusters ?? [])
-      .filter((c) => (c.rank ?? 0) > 0)
-      .sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0))
-      .map((c) => ({ connectorId: c.connectorId, argoInstanceId: c.argoInstanceId, namespace: c.namespace }));
-    if (ranked.length > 0) return { ...ranked[0], clusters: ranked };
+    const options = (await api.listRunClusters(id).catch(() => null))?.clusters ?? [];
+    const order = rankedTargets(options);
+    if (order) return { ...(placeRun(order, options).first ?? order[0]), clusters: order };
     const online = clusters.find((c) => c.status === "online");
     return online ? { connectorId: online.id, namespace: "argo" } : null;
   };

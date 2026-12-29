@@ -2072,6 +2072,7 @@ const QUEUE_CLUSTER_REASON: Record<string, string> = {
   "argo-too-old": "an older Argo than this run's settings need",
   "no-cluster-templates": "namespace-scoped Argo, which cannot read a ClusterWorkflowTemplate",
   "no-dra": "no resource.k8s.io API, so the device this run claims cannot be allocated",
+  "missing-template": "a WorkflowTemplate this workflow needs isn't in this namespace",
 };
 
 // 1st, 2nd, 3rd, then regular. Nobody ranks twenty-one clusters.
