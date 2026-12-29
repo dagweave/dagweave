@@ -559,6 +559,28 @@ func TestTemplatePlacementPickerShowsReason(t *testing.T) {
 	}
 }
 
+// The order a new team opens on becomes the team's order with its first run, so it
+// can't leave out a namespace only because this workflow's template is not there.
+func TestTemplatePlacementFirstOrderKeepsNamespacesWithoutTemplate(t *testing.T) {
+	r := newTemplateRig(t, long, long, 5*time.Second)
+	lacks := r.connector(t, "lacks", map[string][]string{"argo": {}})
+	has := r.connector(t, "has", map[string][]string{"argo": {"restore"}})
+	down := r.connector(t, "down", map[string][]string{"argo": {"restore"}})
+	r.serveNamespaces(t, down, false)
+	r.workflow(t, "do-restore", needsRestore)
+
+	got := byConnector(t, r.placeHarness)
+	if o := got[lacks.id]; o.Available || o.Rank == 0 {
+		t.Errorf("lacks = %+v, want it unavailable and still in the order", o)
+	}
+	if o := got[has.id]; !o.Available || o.Rank == 0 {
+		t.Errorf("has = %+v, want it available and in the order", o)
+	}
+	if o := got[down.id]; o.Rank != 0 {
+		t.Errorf("down = %+v, want it left out of the order", o)
+	}
+}
+
 // A template a team-mate shares is one dagweave installs, and only the caller's own
 // teams say so.
 func TestTemplatePlacementPickerKnowsTheCallersTeams(t *testing.T) {

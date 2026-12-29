@@ -2778,7 +2778,7 @@ export function FlowEditor({
         return;
       }
       if (nowhere && storeFiles && Object.keys(storeFiles).length > 0) throw new Error(noPlaceForFiles(nowhere));
-      // A ranking names its own first choice; without one, the old single target.
+      // With an order, the first of it that can take the run; without one, the old single target.
       const target: RunWorkflowRequest = ranked ?? { connectorId: online[0].id, namespace: "argo" };
       const clusterName = clusters.find((c) => c.id === target.connectorId)?.name ?? "your cluster";
       if (!(await confirmClusterRun(clusterName))) return;

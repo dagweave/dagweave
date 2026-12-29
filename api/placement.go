@@ -601,7 +601,8 @@ func (s *Server) machineOptions(owner, actorID string) ([]runMachineOption, erro
 // shows them: the ranking they used last first, in that order, then everything
 // else. A team that has never ranked gets every available cluster ranked in
 // listing order, because opening on an empty list would ask them to rank three
-// clusters before they can press Run.
+// clusters before they can press Run. A namespace that lacks only this workflow's
+// template is ranked too: the first run saves this order for every workflow.
 //
 // teamIDs are the caller's, as on a run: without them a template a team-mate shares
 // would look like one dagweave does not hold.
@@ -662,7 +663,7 @@ func (s *Server) clusterOptions(owner, actorID, workflowID string, teamIDs []str
 	if len(rank) == 0 {
 		next := 0
 		for _, o := range opts {
-			if !o.Available {
+			if !o.Available && o.Reason != clusterNoTemplate {
 				continue
 			}
 			next++
