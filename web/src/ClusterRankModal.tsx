@@ -27,6 +27,7 @@ const UNAVAILABLE_REASON: Record<string, string> = {
     "Argo here only watches one namespace, so it can't use the ClusterWorkflowTemplate this workflow needs",
   "no-dra":
     "this cluster doesn't serve the resource.k8s.io API, so it can't give this workflow its device",
+  "missing-template": "a WorkflowTemplate this workflow needs isn't in this namespace",
 };
 
 function key(t: RunClusterTarget): string {
@@ -36,6 +37,33 @@ function key(t: RunClusterTarget): string {
 function label(o: RunClusterOption): string {
   const inst = o.argoInstanceId ? ` · ${o.argoInstanceId}` : "";
   return `${o.connectorName}${inst} · ${o.namespace}`;
+}
+
+// The ranking a listing carries, first choice first; null when it ranks nothing.
+export function rankedTargets(options: RunClusterOption[]): RunClusterTarget[] | null {
+  const ranked = options
+    .filter((c) => (c.rank ?? 0) > 0)
+    .sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0))
+    .map((c) => ({
+      connectorId: c.connectorId,
+      argoInstanceId: c.argoInstanceId,
+      namespace: c.namespace,
+    }));
+  return ranked.length > 0 ? ranked : null;
+}
+
+// Where a run goes first: the first entry of the order the listing does not rule out.
+// nowhere says why when there is none, over the whole listing for a team with no order.
+export function placeRun(order: RunClusterTarget[] | null, options: RunClusterOption[]) {
+  const listed = (t: RunClusterTarget) => options.find((o) => key(o) === key(t));
+  const first = order?.find((t) => listed(t)?.available !== false);
+  const none = order ? !first : options.length > 0 && options.every((o) => !o.available);
+  const nowhere = none
+    ? (order ? order.map(listed).filter((o): o is RunClusterOption => !!o) : options)
+        .map((o) => `${label(o)}: ${(o.reason && UNAVAILABLE_REASON[o.reason]) || "unavailable"}`)
+        .join("; ")
+    : null;
+  return { first, nowhere };
 }
 
 // why is the unavailable sentence, or "" for a reason this build cannot word.
@@ -130,16 +158,7 @@ function RankBody({
       .then((res) => {
         if (!alive) return;
         setOptions(res.clusters);
-        setRanking(
-          res.clusters
-            .filter((c) => (c.rank ?? 0) > 0)
-            .sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0))
-            .map((c) => ({
-              connectorId: c.connectorId,
-              argoInstanceId: c.argoInstanceId,
-              namespace: c.namespace,
-            })),
-        );
+        setRanking(rankedTargets(res.clusters) ?? []);
       })
       .catch((e) => {
         if (alive) setError(e instanceof Error ? e.message : String(e));

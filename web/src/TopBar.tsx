@@ -66,6 +66,8 @@ type EditorBarProps = {
   // Deploy the current CronWorkflow document to a cluster (only meaningful when
   // isCron); becomes the primary CTA in place of Run for a CronWorkflow canvas.
   onDeploySchedule: () => void;
+  // Run or Deploy schedule has been pressed and is still on its way.
+  placing: string | null;
   // Where this CronWorkflow is deployed, in words, or null when it isn't.
   deployedTo: string | null;
   onRemoveSchedule: () => void;
@@ -128,6 +130,7 @@ export function EditorBar({
   machineRunBlockedReason,
   onTest,
   onDeploySchedule,
+  placing,
   deployedTo,
   onRemoveSchedule,
   isCron,
@@ -473,11 +476,12 @@ export function EditorBar({
             (runInvalidReason && !action[primary].disabled ? " invalid" : "")
           }
           {...gateProps(() => run(action[primary].fire))}
+          aria-busy={placing ? true : undefined}
           // A blocked Run/Deploy says why in the popover. An invalid-but-enabled
           // Run explains itself on hover.
           title={action[primary].disabled ? undefined : (runInvalidReason ?? undefined)}
         >
-          {ACTION_LABEL[primary]}
+          {placing ?? ACTION_LABEL[primary]}
         </button>
       )}
 
