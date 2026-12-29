@@ -120,7 +120,8 @@ type runQueueWait struct {
 	// publishes no ordering for its own locks, which is why runNodeWait has
 	// nothing like it and must never grow one.
 	Position int `json:"position,omitempty"`
-	// Reason is queueWaitTeamCeiling or queueWaitNoCluster.
+	// Reason is queueWaitTeamCeiling or queueWaitNoCluster, and empty while
+	// dagweave is still reading whether a ranked namespace has the run's templates.
 	Reason string `json:"reason,omitempty"`
 	// Unlimited is a team-ceiling wait, which lasts until the queue's next pass.
 	Unlimited bool `json:"unlimited,omitempty"`
@@ -187,6 +188,11 @@ func (s *Server) queueWait(run store.Run) *runQueueWait {
 		w.Position = queuePosition(waiting, run)
 	}
 	if _, placement, ok := s.placeRun(run); !ok {
+		// One of them is still being read, so nobody knows yet that none can take it.
+		if len(placement.Skipped) < len(placement.Ranked) {
+			w.Reason = ""
+			return w
+		}
 		w.Reason, w.Clusters = queueWaitNoCluster, s.skippedClusters(run.OwnerID, placement.Skipped)
 		return w
 	}
@@ -604,6 +610,7 @@ func (s *Server) dispatchRunFrom(origin runOrigin, owner, workflowID, connectorI
 
 	// Where the ranking is actually honoured on the path that does not queue.
 	if len(ranked) > 0 {
+		s.awaitTemplates(run, s.needsOf(run), ranked, true)
 		target, placement, ok := s.placeRun(run)
 		if !ok {
 			return runID, s.waitForRankedCluster(run)

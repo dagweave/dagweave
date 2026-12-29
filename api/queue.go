@@ -112,6 +112,10 @@ func (q *RunQueue) now() time.Time {
 // cancelled since the sweep read it, returns ErrNotFound here and is not
 // dispatched.
 //
+// Placement never waits for a cluster to answer. A run whose namespaces are still
+// being read for a template stays queued, so a silent cluster holds up only the
+// runs that ranked it.
+//
 // A run goes out only as the workflow was when it was queued: dispatchToCluster is
 // handed the fingerprint taken then and refuses a run whose workflow has changed
 // since, or that has none (queue_pin.go).

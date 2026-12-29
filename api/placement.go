@@ -45,7 +45,14 @@ const (
 	clusterArgoTooOld    = "argo-too-old"         // older Argo than the run's own fields need
 	clusterNoClusterWFTs = "no-cluster-templates" // namespaced Argo, and the run names a cluster-wide template
 	clusterNoDRA         = "no-dra"               // the cluster says it serves no resource.k8s.io, and the run claims a device
+	clusterNoTemplate    = "missing-template"     // the namespace lacks a WorkflowTemplate the run needs and dagweave won't install
 )
+
+// clusterTemplatesUnread is not a reason and never leaves this process: the
+// namespace is still being listed for the run's templates and nothing is known of
+// it yet. The queue keeps the run where it is, and the picker shows the cluster as
+// available.
+const clusterTemplatesUnread = "templates-unread"
 
 // clusterBusier is the one skip that is not a refusal, and it is spelt apart from
 // the tokens above so nothing confuses the two. This cluster could have taken the
@@ -65,14 +72,22 @@ const clusterBusier = "busier"
 var errNoRankedCluster = errors.New("none of the clusters you ranked can take this run right now")
 
 // clusterBlocked reports why a target cannot take this run, or "" when it can. It
-// is the single place that decision is made, and the place an eligibility check
-// over Argo versions, secrets and templates would go.
+// is the single place that decision is made.
 //
-// Everything it reads comes off the run and the connector registry, so it gives
-// the same answer for a run held for an hour as for one submitted a second ago.
-// It has to: a queued run has no session, no Workflow object and no
-// connector command to consult.
+// It never waits for a cluster. targetBlocked reads the run and the stores, and
+// templatesBlocked reads the last listing of the namespace, starting a new one in
+// the background when that is old. A caller that may wait calls awaitTemplates
+// first. The answer can also be clusterTemplatesUnread.
 func (s *Server) clusterBlocked(run store.Run, needs runNeeds, t store.RunTarget) string {
+	if reason := s.targetBlocked(run, needs, t); reason != "" {
+		return reason
+	}
+	return s.templatesBlocked(needs, t)
+}
+
+// targetBlocked is every check that asks the cluster nothing, so it gives the same
+// answer for a run held for an hour as for one submitted a second ago.
+func (s *Server) targetBlocked(run store.Run, needs runNeeds, t store.RunTarget) string {
 	if s.Connectors == nil {
 		return clusterGone
 	}
@@ -94,7 +109,10 @@ func (s *Server) clusterBlocked(run store.Run, needs runNeeds, t store.RunTarget
 		return clusterNotPermitted
 	}
 	si, _ := servedInstance(c, t)
-	return needsBlocked(needs, si)
+	if reason := needsBlocked(needs, si); reason != "" {
+		return reason
+	}
+	return s.namespaceBlocked(run.OwnerID, needs, t)
 }
 
 // runNeeds is what a run asks of whatever cluster takes it. It is read once per
@@ -117,6 +135,12 @@ type runNeeds struct {
 	// does not, the claim is stripped or left unsatisfiable and the pod runs with
 	// no device, which nothing in the run reports.
 	dra bool
+	// templates are the WorkflowTemplates that must already be in the namespace,
+	// because dagweave will not install them.
+	templates []string
+	// gitNamespace is where Git puts the WorkflowTemplate this workflow is, "" when
+	// it is none or Git names no namespace.
+	gitNamespace string
 }
 
 // needsOf reads a run's demands off the workflow behind it, through the same
@@ -131,7 +155,9 @@ func (s *Server) needsOf(run store.Run) runNeeds {
 	if err != nil {
 		return runNeeds{}
 	}
-	return irNeeds(irJSON)
+	needs := irNeeds(irJSON)
+	needs.templates, needs.gitNamespace = s.templateNeeds(run, irJSON)
+	return needs
 }
 
 // irNeeds walks a stored IR for the things a cluster can be asked for. The
@@ -185,7 +211,8 @@ func irNeeds(irJSON []byte) runNeeds {
 // any of them would take every cluster behind an older connector off the picker
 // for the sake of a guess. What that costs is worth saying plainly: dagweave
 // cannot see a secret or an artifact store from here at all, so "" means "nothing
-// we can check rules this out" and never "this will work".
+// we can check rules this out" and never "this will work". The templates a
+// namespace holds take a listing to see, so templatesBlocked asks about those.
 func needsBlocked(needs runNeeds, si store.ServedInstance) string {
 	if needs.argo41 && argoBelow41(si) {
 		return clusterArgoTooOld
@@ -332,6 +359,8 @@ const podWaitMargin = 60 * time.Second
 
 // placeRun returns the cluster that takes the run and the record of what it passed
 // over on the way. ok is false when nothing ranked can take it, and that run waits.
+// It is also false while a cluster ranked above every eligible one is still being
+// read for the run's templates, and that cluster is then absent from Skipped.
 //
 // Eligibility is settled per cluster before load is read at all, so the quickest
 // cluster on the list still loses to being able to run the workflow. Among the
@@ -354,14 +383,21 @@ func (s *Server) placeRun(run store.Run) (store.RunTarget, store.RunPlacement, b
 	needs := s.needsOf(run)
 
 	blocked := map[int]string{}
+	unread := false
 	for i, t := range placement.Ranked {
 		reason := s.clusterBlocked(run, needs, t)
-		if reason == "" {
+		if reason == "" && !unread {
 			return s.preferQuieter(run, needs, placement, blocked, i)
+		}
+		if reason == clusterTemplatesUnread {
+			unread, reason = true, ""
 		}
 		blocked[i] = reason
 	}
 	for i, t := range placement.Ranked {
+		if blocked[i] == "" {
+			continue
+		}
 		placement.Skipped = append(placement.Skipped, store.RunPlacementSkip{RunTarget: t, Reason: blocked[i]})
 	}
 	return store.RunTarget{}, placement, false
@@ -382,7 +418,11 @@ func (s *Server) preferQuieter(run store.Run, needs runNeeds, placement store.Ru
 	waits := map[int]time.Duration{}
 	for i := first; i < len(placement.Ranked); i++ {
 		if i > first {
-			if reason := s.clusterBlocked(run, needs, placement.Ranked[i]); reason != "" {
+			reason := s.clusterBlocked(run, needs, placement.Ranked[i])
+			if reason == clusterTemplatesUnread {
+				return chosen(placement, blocked, waits, first)
+			}
+			if reason != "" {
 				blocked[i] = reason
 				continue
 			}
@@ -562,14 +602,27 @@ func (s *Server) machineOptions(owner, actorID string) ([]runMachineOption, erro
 // else. A team that has never ranked gets every available cluster ranked in
 // listing order, because opening on an empty list would ask them to rank three
 // clusters before they can press Run.
-func (s *Server) clusterOptions(owner, actorID, workflowID string) ([]runClusterOption, error) {
+//
+// teamIDs are the caller's, as on a run: without them a template a team-mate shares
+// would look like one dagweave does not hold.
+func (s *Server) clusterOptions(owner, actorID, workflowID string, teamIDs []string) ([]runClusterOption, error) {
 	conns, err := s.Connectors.ListConnectors(owner)
 	if err != nil {
 		return nil, err
 	}
-	// Owner, actor and workflow are all clusterBlocked reads, so this asks what a dispatch of this workflow would.
-	probe := store.Run{OwnerID: owner, ActorID: actorID, WorkflowID: workflowID}
+	// These are all clusterBlocked reads, so this asks what a dispatch of this workflow would.
+	probe := store.Run{OwnerID: owner, ActorID: actorID, WorkflowID: workflowID, TeamIDs: teamIDs}
 	needs := s.needsOf(probe)
+	targets := []store.RunTarget{}
+	for _, c := range conns {
+		if isMachine(c) {
+			continue
+		}
+		for _, si := range c.ServedInstances {
+			targets = append(targets, store.RunTarget{ConnectorID: c.ID, ArgoInstanceID: si.ArgoInstanceID, Namespace: si.Namespace})
+		}
+	}
+	s.awaitTemplates(probe, needs, targets, false)
 
 	opts := []runClusterOption{}
 	for _, c := range conns {
@@ -580,6 +633,10 @@ func (s *Server) clusterOptions(owner, actorID, workflowID string) ([]runCluster
 		for _, si := range c.ServedInstances {
 			t := store.RunTarget{ConnectorID: c.ID, ArgoInstanceID: si.ArgoInstanceID, Namespace: si.Namespace}
 			reason := s.clusterBlocked(probe, needs, t)
+			// Nobody has said the template is missing, so nothing rules it out.
+			if reason == clusterTemplatesUnread {
+				reason = ""
+			}
 			opt := runClusterOption{
 				ConnectorID:    c.ID,
 				ConnectorName:  c.Name,
@@ -633,8 +690,8 @@ func (o runClusterOption) target() store.RunTarget {
 
 // listRunClusters is GET /api/workflows/{id}/clusters: what the run picker shows.
 // It is workflow-scoped and gated on the same workflow:run permission as starting
-// the run, because it answers "where could I run this", and the eligibility check
-// that reads the workflow's secrets and templates lands here.
+// the run, because it answers "where could I run this". It may wait up to
+// templateListingWait for the clusters to say which templates they have.
 func (s *Server) listRunClusters(w http.ResponseWriter, r *http.Request) {
 	workflowID := r.PathValue("id")
 	// needsOf below swallows this read, so without it the picker answers a question about somebody else's workflow with the caller's own clusters.
@@ -647,7 +704,12 @@ func (s *Server) listRunClusters(w http.ResponseWriter, r *http.Request) {
 		writeAuthzErr(w, err)
 		return
 	}
-	opts, err := s.clusterOptions(s.ownerID(r), s.actorID(r), workflowID)
+	teamIDs, err := s.callerTeamIDs(r)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	opts, err := s.clusterOptions(s.ownerID(r), s.actorID(r), workflowID, teamIDs)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
