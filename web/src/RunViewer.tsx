@@ -18,7 +18,7 @@ import { RunTree } from "./RunTree";
 import { LogReader } from "./LogReader";
 import { RerunDrawer } from "./RerunDrawer";
 import { StepList } from "./StepList";
-import { failedStepCount, stepTitle } from "./stepGroups";
+import { awaitsApproval, failedStepCount, stepTitle } from "./stepGroups";
 import { timeAgo } from "./timeAgo";
 import { StepExtras } from "./StepExtras";
 
@@ -670,10 +670,10 @@ export function RunViewer({
   const activeTab = RUN_TABS.some((t) => t.id === tab) ? (tab as string) : "logs";
   const tabHref = (id: string) =>
     "/runs/" + encodeURIComponent(runId) + (id === "logs" ? "" : "?tab=" + id) + (id === "logs" && selectedStep ? "?step=" + encodeURIComponent(selectedStep) : "");
-  // A Suspend step holds the run for an approval. The server names it; the nodes say how many.
+  // A Suspend step with no duration holds the run for an approval. The server names it; the nodes say how many.
   const waiting = !!run?.awaitingStep && (run.phase === "RUNNING" || run.phase === "PENDING");
   const awaitingSteps = waiting
-    ? (run?.nodes ?? []).filter((n) => n.type === "Suspend" && n.phase === "RUNNING").map((n) => n.name || n.id)
+    ? (run?.nodes ?? []).filter(awaitsApproval).map((n) => n.name || n.id)
     : [];
   const approveName = waiting ? run!.awaitingStep! : "";
   const approveCount = Math.max(awaitingSteps.length, 1);
@@ -1111,7 +1111,7 @@ export function RunViewer({
                 <p className="rp-empty">There is no log yet because no step has started.</p>
               ) : selectedNode?.type === "Suspend" ? (
                 <div className="rp-empty">
-                  <p>This step has no log. It pauses the run until someone approves it.</p>
+                  <p>This step has no log. It pauses the run {selectedNode.suspendDuration ? "for a set time" : "until someone approves it"}.</p>
                   {selectedNode.message && <p>Message from the workflow: {selectedNode.message}</p>}
                 </div>
               ) : run.local && selectedNode ? (
@@ -2494,7 +2494,7 @@ function RunStepRow({
         {/* Shape says the phase, colour sharpens it, and the word still reads aloud. */}
         <span className={`phase-mark phase-mark-${node.phase}`}>
           <span aria-hidden="true">{PHASE_MARK[node.phase]}</span>
-          <span className="sr-only">{node.type === "Suspend" && node.phase === "RUNNING" ? "Waiting for approval" : phaseWord(node.phase)}</span>
+          <span className="sr-only">{awaitsApproval(node) ? "Waiting for approval" : phaseWord(node.phase)}</span>
         </span>
         <span className="rtl-name">{name}</span>
         <span className="rtl-track">

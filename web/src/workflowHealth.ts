@@ -134,7 +134,7 @@ export function trendCell(h: WorkflowHealth): Trend {
   return { verdict: "flat", text: "steady", title };
 }
 
-// Runs paused at a Suspend step, which the server counts apart from running.
+// Runs waiting at a Suspend step for an approval, which the server counts apart from running.
 export function approvalCount(h: Pick<WorkflowHealth, "needsApproval">): number {
   return h.needsApproval ?? 0;
 }

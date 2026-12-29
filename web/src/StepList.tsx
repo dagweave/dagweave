@@ -3,7 +3,7 @@ import type { KeyboardEvent, ReactNode } from "react";
 import type { RunNode } from "./types";
 import { elapsedSpan } from "./runOverlay";
 import { phaseWord } from "./runWords";
-import { groupSteps, isFailedNode, stepTitle, type StepEntry } from "./stepGroups";
+import { awaitsApproval, groupSteps, isFailedNode, stepTitle, type StepEntry } from "./stepGroups";
 
 type Props = {
   nodes: RunNode[];
@@ -113,7 +113,7 @@ export function StepList({ nodes, selectedId, onSelect, onRetry, retryLockedBy }
                   <>
                     <span className={"rp-dot phase-" + n.phase} aria-hidden="true" />
                     <span className="rp-step-name">{label ?? name}</span>
-                    <span className="rp-step-phase">{n.type === "Suspend" && n.phase === "RUNNING" ? "Waiting for approval" : phaseWord(n.phase)}</span>
+                    <span className="rp-step-phase">{awaitsApproval(n) ? "Waiting for approval" : phaseWord(n.phase)}</span>
                     {took && <span className="rp-step-took">{took}</span>}
                   </>,
                 )}

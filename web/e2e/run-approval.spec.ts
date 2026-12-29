@@ -275,3 +275,48 @@ test.describe("the run page", () => {
     expect(box.x + box.width).toBeLessThanOrEqual(390);
   });
 });
+
+test.describe("a timed pause", () => {
+  // Serves the run with "cool-off", a running Suspend step with a duration, in place of the
+  // approval step, or beside it.
+  async function timed(page: Page, withApproval: boolean) {
+    await mock(page, { approvals: withApproval ? 1 : 0 });
+    await page.route("**/api/runs/" + RUN_ID, (route) => {
+      const body = runBody({ approved: false } as Mock);
+      const pause = { id: "pod-4", name: "cool-off", type: "Suspend", phase: "RUNNING", suspendDuration: "30m" };
+      if (withApproval) body.nodes.push(pause);
+      else {
+        body.awaitingStep = "";
+        body.nodes[1] = pause;
+      }
+      return route.fulfill({ json: body });
+    });
+    await page.goto("/runs/" + RUN_ID);
+  }
+  const step = (page: Page, name: string) => page.locator(".rp-step", { hasText: name });
+  const timelineRow = (page: Page, name: string) => page.locator(".rtl-row", { hasText: name });
+
+  test("a timed pause alone has no Approve button and no approval wording", async ({ page }) => {
+    await timed(page, false);
+    await expect(step(page, "cool-off")).toContainText("Running");
+    await expect(page.locator(".phase-badge")).toHaveText("Running");
+    await expect(page.getByRole("button", { name: /^Approve/ })).toHaveCount(0);
+    await expect(page.getByText("Waiting for approval")).toHaveCount(0);
+    await step(page, "cool-off").click();
+    await expect(page.getByText("This step has no log. It pauses the run for a set time.")).toBeVisible();
+    await page.getByRole("link", { name: "Overview" }).click();
+    await expect(timelineRow(page, "cool-off")).toContainText("Running");
+    await expect(page.getByText("Waiting for approval")).toHaveCount(0);
+  });
+
+  test("beside a real approval, a timed pause is neither named nor counted", async ({ page }) => {
+    await timed(page, true);
+    await expect(page.getByRole("button", { name: "Approve approve-prod" })).toBeVisible();
+    await expect(page.locator("#rp-strip-text")).not.toContainText("cool-off");
+    await expect(step(page, "approve-prod")).toContainText("Waiting for approval");
+    await expect(step(page, "cool-off")).not.toContainText("Waiting for approval");
+    await page.getByRole("link", { name: "Overview" }).click();
+    await expect(timelineRow(page, "approve-prod")).toContainText("Waiting for approval");
+    await expect(timelineRow(page, "cool-off")).not.toContainText("Waiting for approval");
+  });
+});

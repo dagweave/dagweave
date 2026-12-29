@@ -72,3 +72,8 @@ export function groupSteps(nodes: RunNode[]): StepEntry[] {
   }
   return out;
 }
+
+// A running Suspend step waits for a person unless it has a duration, when it only waits on a timer.
+export function awaitsApproval(n: RunNode): boolean {
+  return n.type === "Suspend" && n.phase === "RUNNING" && !n.suspendDuration;
+}
