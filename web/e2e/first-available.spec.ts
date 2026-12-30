@@ -346,6 +346,10 @@ test("first available: picking a cluster outside the order offers every namespac
   await pickProdAndRun(page, await openTwoClusters(page, [B]));
 });
 
+test("first available: picking a cluster whose ranked namespaces can't take the run adds one that can", async ({ page }) => {
+  await pickProdAndRun(page, await openTwoClusters(page, [A1, B]));
+});
+
 test("first available: picking a cluster with many namespaces keeps the order within ten", async ({ page }) => {
   const more = Array.from({ length: 9 }, (_, i) => ({ ...A2, namespace: `team-${i}` }));
   const sent = await openTwoClusters(page, [B], [A1, A2, ...more, B]);
@@ -360,6 +364,7 @@ test("first available: picking a cluster with many namespaces keeps the order wi
 test("first available: a cluster picked over a full order goes first, in a namespace that can take the run", async ({ page }) => {
   const full = Array.from({ length: 10 }, (_, i) => ({ ...B, namespace: `ns-${i}` }));
   const sent = await openTwoClusters(page, full, [A1, A2, ...full]);
+  await expect(where(page)).toHaveText("dr-cluster · ns-0");
   await chip(page).click();
   await page.getByRole("menuitemradio", { name: "prod-cluster" }).click();
   await page.locator(".tb-cta-main").click();

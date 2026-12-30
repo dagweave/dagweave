@@ -2933,6 +2933,7 @@ export function FlowEditor({
       const c = clusters.find((x) => x.id === id);
       if (!c) return;
       const rest = clusterRanking ?? [];
+      const options = listings[workflowId] ?? [];
       let own = rest.filter((t) => t.connectorId === id);
       if (own.length === 0) {
         const served = c.servedInstances?.length ? c.servedInstances : [undefined];
@@ -2945,8 +2946,14 @@ export function FlowEditor({
         // and one that can take the run is always among those that fit.
         const room = Math.max(1, 10 - rest.length);
         own = all.slice(0, room);
-        const { first } = placeRun(all, listings[workflowId] ?? []);
+        const { first } = placeRun(all, options);
         if (first && !own.includes(first)) own[room - 1] = first;
+      } else if (!placeRun(own, options).first) {
+        // None of its ranked namespaces can take the run, so one that can goes in after them.
+        const can = options.find((o) => o.connectorId === id && o.available);
+        if (can) {
+          own = [...own.slice(0, 9), { connectorId: id, argoInstanceId: can.argoInstanceId, namespace: can.namespace }];
+        }
       }
       setClusterRanking([...own, ...rest.filter((t) => t.connectorId !== id)].slice(0, 10));
     },
