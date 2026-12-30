@@ -8,6 +8,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -159,7 +160,7 @@ func (s *Server) pollDeviceLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Somebody removed between approving and this poll has no team to put a machine in.
-	if err := s.machineMember(r, d.TeamID, d.UserID); err != nil {
+	if err := s.machineMember(r.Context(), d.TeamID, d.UserID); err != nil {
 		if errors.Is(err, errMachineNotMember) || errors.Is(err, errMachineRole) {
 			writeDeviceError(w, "access_denied", err.Error())
 			return
@@ -280,7 +281,7 @@ func (s *Server) approveDeviceLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, errMachineNeedsSSO)
 		return
 	}
-	if err := s.machineMember(r, team, u.ID); err != nil {
+	if err := s.machineMember(r.Context(), team, u.ID); err != nil {
 		status := http.StatusInternalServerError
 		if errors.Is(err, errMachineNotMember) || errors.Is(err, errMachineRole) {
 			status = http.StatusForbidden
@@ -362,14 +363,15 @@ func (s *Server) sessionProvider(r *http.Request) (string, error) {
 	return sess.SignInProvider, nil
 }
 
-// machineMember asks whether userID can put a machine in teamID: a member whose
-// role may run workflows, since a machine reports runs into the team as them.
-func (s *Server) machineMember(r *http.Request, teamID, userID string) error {
+// machineMember asks whether userID can have a machine in teamID: a member whose
+// role may run workflows, since a machine reports runs into the team as them. It
+// is asked when a machine is connected and again each time a connected one calls.
+func (s *Server) machineMember(ctx context.Context, teamID, userID string) error {
 	ts, ok := s.teamStore()
 	if !s.TeamsEnabled || !ok {
 		return nil
 	}
-	mem, err := ts.GetMembership(r.Context(), teamID, userID)
+	mem, err := ts.GetMembership(ctx, teamID, userID)
 	if errors.Is(err, auth.ErrMemberNotFound) {
 		return errMachineNotMember
 	}
@@ -404,6 +406,44 @@ func (s *Server) revokeMachines(r *http.Request, teamID, userID string) error {
 // revokeFor is revokeMachines on behalf of r, in the shape a group sync calls.
 func (s *Server) revokeFor(r *http.Request) func(teamID, userID string) error {
 	return func(teamID, userID string) error { return s.revokeMachines(r, teamID, userID) }
+}
+
+// setMemberRole changes userID's role in teamID. When the new role can't run
+// workflows it also ends the streams their machines hold there, and keeps the machines.
+// The list comes before the change, so a failure there can be tried again. The
+// streams end after it, so a machine that reconnects meets the new role.
+func (s *Server) setMemberRole(ctx context.Context, st interface {
+	UpdateMemberRole(ctx context.Context, teamID, userID string, role authz.Role) error
+}, teamID, userID string, role authz.Role) error {
+	var machines []string
+	if s.Connectors != nil && s.Dispatcher != nil && !authz.RoleAllows(role, authz.ActionWorkflowRun) {
+		cs, err := s.Connectors.ListConnectors(teamID)
+		if err != nil {
+			return err
+		}
+		for _, c := range cs {
+			if c.Kind == store.ConnectorKindLocal && c.OwnerUserID == userID {
+				machines = append(machines, c.ID)
+			}
+		}
+	}
+	if err := st.UpdateMemberRole(ctx, teamID, userID, role); err != nil {
+		return err
+	}
+	for _, id := range machines {
+		s.Dispatcher.Revoke(id)
+	}
+	return nil
+}
+
+// roleSyncStore is the store a group sync writes to, with its role changes made by setMemberRole.
+type roleSyncStore struct {
+	auth.SyncStore
+	s *Server
+}
+
+func (r roleSyncStore) UpdateMemberRole(ctx context.Context, teamID, userID string, role authz.Role) error {
+	return r.s.setMemberRole(ctx, r.SyncStore, teamID, userID, role)
 }
 
 // tellDeviceNoAccount lets a waiting CLI know the person who tried to approve it has no account.

@@ -421,7 +421,7 @@ func (s *Server) updateMemberRole(w http.ResponseWriter, r *http.Request) {
 	if before, err := ts.GetMembership(r.Context(), teamID, target); err == nil {
 		from = before.Role.String()
 	}
-	if err := ts.UpdateMemberRole(r.Context(), teamID, target, role); err != nil {
+	if err := s.setMemberRole(r.Context(), ts, teamID, target, role); err != nil {
 		writeSentinelErr(w, err)
 		return
 	}
