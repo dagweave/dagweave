@@ -367,6 +367,8 @@ func (s *Server) oauthCallback(provider string) http.HandlerFunc {
 		if orgConn != nil && orgConn.Enforced {
 			s.syncGitHubOrgTeams(r, u, *orgConn, groups)
 		}
+		// After the syncs, which may be what makes them a member.
+		s.recordSSOLogin(r.Context(), provider, u, hd, orgConn)
 		s.auditEvent(r, u.ID, u.ID, u.Email, auditActionOAuth(provider), store.AuditOutcomeSuccess, "", "", nil)
 		// A social login issues a session directly and does not step up to TOTP,
 		// even for somebody who has one enrolled: the provider ran its own second

@@ -100,6 +100,10 @@ type ConnectorService struct {
 	TrustedProxies []*net.IPNet
 	// keepaliveEvery is how long a Commands stream that asked for keepalives may sit idle; zero is commandKeepaliveEvery.
 	keepaliveEvery time.Duration
+	// localGate is bearerInterceptor's, run again while a stream stays open; nil lets everyone in.
+	localGate func(context.Context, store.Connector) error
+	// localGateEvery is how often an open stream is checked again; zero is localGateInterval.
+	localGateEvery time.Duration
 	// Health counts what each connector does from the server's side. Never nil from NewConnectorService.
 	Health *ConnectorHealth
 }
@@ -107,6 +111,38 @@ type ConnectorService struct {
 // commandKeepaliveEvery sits well inside the 50s HTTP idle timeout the load
 // balancer in front of this service had, which ended every idle Commands stream.
 const commandKeepaliveEvery = 25 * time.Second
+
+// localGateInterval is how long an open stream may run past the point its machine would be refused a new call.
+const localGateInterval = time.Minute
+
+// localGateTimeout keeps a read that hangs from stalling the stream it is checking.
+const localGateTimeout = 5 * time.Second
+
+func (s *ConnectorService) gateEvery() time.Duration {
+	if s.localGateEvery > 0 {
+		return s.localGateEvery
+	}
+	return localGateInterval
+}
+
+// stillAllowed runs the gate again for a stream that is already open. A read
+// that fails lets the stream carry on, as it lets a call in.
+func (s *ConnectorService) stillAllowed(ctx context.Context, id string) error {
+	if s.localGate == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, localGateTimeout)
+	defer cancel()
+	c, err := s.connectors.GetConnectorByID(id)
+	if err != nil {
+		log.Printf("local connect: reading machine %s: %v", id, err)
+		return nil
+	}
+	if err := s.localGate(ctx, c); err != nil {
+		return connect.NewError(connect.CodePermissionDenied, err)
+	}
+	return nil
+}
 
 // clientAddr is Server.sourceIP for a ConnectRPC call. Without it an enrolment
 // behind Caddy audits the proxy and shares one throttle bucket with every cluster.
@@ -306,11 +342,23 @@ func (s *ConnectorService) commandStream(ctx context.Context, req *connect.Reque
 	if req.Msg.GetWantsKeepalive() {
 		idle = tick.C
 	}
+	// Runs whether or not the stream asked for keepalives.
+	gate := time.NewTicker(s.gateEvery())
+	defer gate.Stop()
+	gateDue := false // the interceptor has just checked this machine
 
 	for {
 		// Drain first so commands buffered before this stream connected are
 		// delivered ahead of blocking on the wakeup signal.
 		cmds := s.dispatcher.drain(id)
+		// Only with work to send or on the gate's tick: the dispatcher's sweep wakes every stream several times a second.
+		if len(cmds) > 0 || gateDue {
+			if err := s.stillAllowed(ctx, id); err != nil {
+				s.dispatcher.Release(cmds)
+				return err
+			}
+			gateDue = false
+		}
 		// A new batch means the last one was receipted or lapsed, so it is not ours.
 		if len(cmds) > 0 {
 			awaiting = awaiting[:0]
@@ -335,6 +383,8 @@ func (s *ConnectorService) commandStream(ctx context.Context, req *connect.Reque
 		case <-sub.done: // a newer stream for this connector superseded us
 			return nil
 		case <-sub.notify: // work may be available; loop back and drain
+		case <-gate.C: // loop back to check the machine again
+			gateDue = true
 		case <-idle:
 			if err := stream.Send(&connectorv1.Command{Payload: &connectorv1.Command_Keepalive{Keepalive: &connectorv1.Keepalive{}}}); err != nil {
 				return err
@@ -362,7 +412,15 @@ func (s *ConnectorService) ReportStatus(ctx context.Context, stream *connect.Cli
 	}
 
 	var accepted uint32
+	// The interceptor has just checked this machine.
+	checked := time.Now()
 	for stream.Receive() {
+		if time.Since(checked) >= s.gateEvery() {
+			if err := s.stillAllowed(ctx, id); err != nil {
+				return nil, err
+			}
+			checked = time.Now()
+		}
 		msg := stream.Msg()
 		// Keeps an idle stream alive and nothing else. Not counted, since the connector does not count it as sent.
 		if msg.GetKeepalive() != nil {
@@ -950,6 +1008,7 @@ func (s *Server) outerMux(cs *ConnectorService) *http.ServeMux {
 	bearer := newBearerInterceptor(cs.connectors)
 	if s.Connectors != nil {
 		bearer.localGate = s.localConnectGrace
+		cs.localGate = s.localConnectGrace
 	}
 	connectorPath, connectorHandler := connectorv1connect.NewConnectorServiceHandler(cs,
 		connect.WithInterceptors(bearer),

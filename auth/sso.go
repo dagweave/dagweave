@@ -21,6 +21,14 @@ var ErrSSODomainTaken = errors.New("another team already signs in from that doma
 // ErrSSONotVerified refuses enforcement before a round trip has proved the domain.
 var ErrSSONotVerified = errors.New("Verify your domain before you require Google sign-in.")
 
+// ErrSSOSignInLimit refuses a sign-in limit outside 0 to 30 days.
+var ErrSSOSignInLimit = errors.New("Choose a limit from 0 to 30 days.")
+
+// DefaultSSOSignInLimitDays is the limit a new connection starts with, matching the column's default.
+const DefaultSSOSignInLimitDays = 7
+
+const maxSSOSignInLimitDays = 30
+
 // SSOConnection is one team's Google connection. Enforced means password and GitHub logins are refused for its members.
 type SSOConnection struct {
 	TeamID   string
@@ -33,6 +41,8 @@ type SSOConnection struct {
 	CreatedAt    time.Time
 	// TestGroups is the group claim the last verification sign-in carried, so the setup pane can show what a mapping has to match. OIDC only.
 	TestGroups []string
+	// SignInLimitDays is how long a member's machines go on without them signing in this way; 0 means never refused.
+	SignInLimitDays int
 }
 
 // SSOStore persists team connections.
@@ -46,7 +56,12 @@ type SSOStore interface {
 	// VerifySSOConnection stamps VerifiedAt after a round trip returned a matching domain, and keeps the groups that sign-in carried.
 	VerifySSOConnection(ctx context.Context, teamID string, at time.Time, groups ...string) error
 	// SetSSOEnforced turns enforcement on or off, refusing with ErrSSONotVerified while VerifiedAt is nil.
+	// Going from off to on restarts every member's sign-in clock.
 	SetSSOEnforced(ctx context.Context, teamID string, on bool) error
+	// RecordSSOSignIn stamps one membership's sign-in clock, or returns ErrMemberNotFound.
+	RecordSSOSignIn(ctx context.Context, teamID, userID string, at time.Time) error
+	// SetSSOSignInLimit stores the limit in days, refusing with ErrSSOSignInLimit outside 0 to 30.
+	SetSSOSignInLimit(ctx context.Context, teamID string, days int) error
 	// DeleteSSOConnection removes it, which is the superadmin's way back in after a team locks itself out.
 	DeleteSSOConnection(ctx context.Context, teamID string) error
 }
@@ -93,6 +108,11 @@ func (m *MemoryStore) SaveSSOConnection(_ context.Context, c SSOConnection) erro
 			return ErrSSODomainTaken
 		}
 	}
+	// The limit is the team's choice and not part of the proof, so only SetSSOSignInLimit changes it.
+	c.SignInLimitDays = DefaultSSOSignInLimitDays
+	if existing, ok := m.ssoConns[c.TeamID]; ok {
+		c.SignInLimitDays = existing.SignInLimitDays
+	}
 	// The same domain through the same provider keeps its proof; anything else starts again unverified and unenforced.
 	if existing, ok := m.ssoConns[c.TeamID]; ok && existing.HDDomain == domain && existing.Provider == c.Provider {
 		c.VerifiedAt = existing.VerifiedAt
@@ -135,7 +155,45 @@ func (m *MemoryStore) SetSSOEnforced(_ context.Context, teamID string, on bool) 
 	if on && c.VerifiedAt == nil {
 		return ErrSSONotVerified
 	}
+	// Only off to on: a retried call must not give anybody more time.
+	if on && !c.Enforced {
+		now := time.Now()
+		for k, mem := range m.members {
+			if mem.TeamID == teamID {
+				mem.SSOSignedInAt = now
+				m.members[k] = mem
+			}
+		}
+	}
 	c.Enforced = on
+	m.ssoConns[teamID] = c
+	return nil
+}
+
+func (m *MemoryStore) RecordSSOSignIn(_ context.Context, teamID, userID string, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	k := memberKey(teamID, userID)
+	mem, ok := m.members[k]
+	if !ok {
+		return ErrMemberNotFound
+	}
+	mem.SSOSignedInAt = at
+	m.members[k] = mem
+	return nil
+}
+
+func (m *MemoryStore) SetSSOSignInLimit(_ context.Context, teamID string, days int) error {
+	if days < 0 || days > maxSSOSignInLimitDays {
+		return ErrSSOSignInLimit
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c, ok := m.ssoConns[teamID]
+	if !ok {
+		return ErrSSONotConfigured
+	}
+	c.SignInLimitDays = days
 	m.ssoConns[teamID] = c
 	return nil
 }

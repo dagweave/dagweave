@@ -297,6 +297,7 @@ func (s *Server) v1TeamRoutes() []v1Route {
 				routes = append(routes,
 					v1Route{http.MethodPut, "/api/v1/teams/{id}/sso", scopeTeamWrite, strictBody[v1SSORequest](s.putSSOConnection), false, false},
 					v1Route{http.MethodPut, "/api/v1/teams/{id}/sso/enforced", scopeTeamWrite, strictBody[v1EnforcedRequest](s.putSSOEnforced), false, false},
+					v1Route{http.MethodPut, "/api/v1/teams/{id}/sso/machine-sign-in", scopeTeamWrite, strictBody[v1MachineSignInRequest](s.putSSOMachineSignIn), false, false},
 					v1Route{http.MethodDelete, "/api/v1/teams/{id}/sso", scopeTeamWrite, strictBody[struct{}](s.deleteSSOConnection), false, false},
 				)
 			}

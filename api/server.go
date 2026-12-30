@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/dagweave/dagweave/auth"
 	"github.com/dagweave/dagweave/authz"
@@ -266,6 +267,9 @@ type Server struct {
 
 	// readFold keeps an open log view from writing a read row on every poll.
 	readFold readFold
+
+	// now is the clock for the single sign-on limit on machines; injectable for tests, nil means time.Now.
+	now func() time.Time
 
 	// Audit is the append-only audit trail. Nil unless audit
 	// logging is configured, and every recordAudit call site is guarded on
@@ -541,6 +545,7 @@ func (s *Server) browserMux() *http.ServeMux {
 			mux.HandleFunc("GET /api/teams/{id}/sso", s.requireAuth(s.getSSOConnection))
 			mux.HandleFunc("PUT /api/teams/{id}/sso", s.requireAuth(s.requireNotImpersonating(s.putSSOConnection)))
 			mux.HandleFunc("PUT /api/teams/{id}/sso/enforced", s.requireAuth(s.requireNotImpersonating(s.putSSOEnforced)))
+			mux.HandleFunc("PUT /api/teams/{id}/sso/machine-sign-in", s.requireAuth(s.requireNotImpersonating(s.putSSOMachineSignIn)))
 			mux.HandleFunc("DELETE /api/teams/{id}/sso", s.requireAuth(s.requireNotImpersonating(s.deleteSSOConnection)))
 			mux.HandleFunc("GET /api/teams/{id}/sso/verify", s.requireAuth(s.requireNotImpersonating(s.startSSOVerify)))
 			mux.HandleFunc("GET /api/auth/sso/verify/callback", s.requireAuth(s.requireNotImpersonating(s.finishSSOVerify)))

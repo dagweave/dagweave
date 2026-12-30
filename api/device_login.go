@@ -160,7 +160,7 @@ func (s *Server) pollDeviceLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Somebody removed between approving and this poll has no team to put a machine in.
-	if err := s.machineMember(r.Context(), d.TeamID, d.UserID); err != nil {
+	if _, err := s.machineMember(r.Context(), d.TeamID, d.UserID); err != nil {
 		if errors.Is(err, errMachineNotMember) || errors.Is(err, errMachineRole) {
 			writeDeviceError(w, "access_denied", err.Error())
 			return
@@ -281,7 +281,7 @@ func (s *Server) approveDeviceLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, errMachineNeedsSSO)
 		return
 	}
-	if err := s.machineMember(r.Context(), team, u.ID); err != nil {
+	if _, err := s.machineMember(r.Context(), team, u.ID); err != nil {
 		status := http.StatusInternalServerError
 		if errors.Is(err, errMachineNotMember) || errors.Is(err, errMachineRole) {
 			status = http.StatusForbidden
@@ -366,22 +366,22 @@ func (s *Server) sessionProvider(r *http.Request) (string, error) {
 // machineMember asks whether userID can have a machine in teamID: a member whose
 // role may run workflows, since a machine reports runs into the team as them. It
 // is asked when a machine is connected and again each time a connected one calls.
-func (s *Server) machineMember(ctx context.Context, teamID, userID string) error {
+func (s *Server) machineMember(ctx context.Context, teamID, userID string) (auth.TeamMember, error) {
 	ts, ok := s.teamStore()
 	if !s.TeamsEnabled || !ok {
-		return nil
+		return auth.TeamMember{}, nil
 	}
 	mem, err := ts.GetMembership(ctx, teamID, userID)
 	if errors.Is(err, auth.ErrMemberNotFound) {
-		return errMachineNotMember
+		return mem, errMachineNotMember
 	}
 	if err != nil {
-		return err
+		return mem, err
 	}
 	if !authz.RoleAllows(mem.Role, authz.ActionWorkflowRun) {
-		return errMachineRole
+		return mem, errMachineRole
 	}
-	return nil
+	return mem, nil
 }
 
 // revokeMachines removes every machine userID connected to teamID, and ends any stream one of them holds.

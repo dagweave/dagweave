@@ -28,6 +28,9 @@ var errSSOSubjectOIDC = errors.New("An OpenID Connect connection takes its group
 // errSSOSubjectDomain refuses an address Google would refuse to impersonate on every call.
 var errSSOSubjectDomain = errors.New("The admin email has to be on your Workspace domain.")
 
+// errSSOMachineDays refuses anything but a whole number of days in range, a missing one included.
+var errSSOMachineDays = errors.New("Choose a limit from 1 to 30 days, or 0 for never.")
+
 // ssoStore narrows Auth.Store to the SSO seam, absent on a deployment without one.
 func (s *Server) ssoStore() (auth.SSOStore, bool) {
 	if s.Auth == nil {
@@ -44,6 +47,8 @@ type ssoConnectionView struct {
 	AdminSubject string `json:"adminSubject"`
 	Verified     bool   `json:"verified"`
 	Enforced     bool   `json:"enforced"`
+	// MachineSignInDays is how long a member's machines stay connected without a sign-in; 0 is never refused.
+	MachineSignInDays int `json:"machineSignInDays"`
 	// TestGroups is what the last verification sign-in put in the group claim, for the mapping step.
 	TestGroups []string `json:"testGroups"`
 	// Providers is what this server can run, so the pane offers only those.
@@ -105,7 +110,7 @@ func (s *Server) getSSOConnection(w http.ResponseWriter, r *http.Request) {
 	}
 	c, err := st.SSOConnectionByTeam(r.Context(), teamID)
 	if errors.Is(err, auth.ErrSSONotConfigured) {
-		writeJSON(w, http.StatusOK, ssoConnectionView{TestGroups: []string{}, Providers: s.ssoProviders()})
+		writeJSON(w, http.StatusOK, ssoConnectionView{TestGroups: []string{}, Providers: s.ssoProviders(), MachineSignInDays: auth.DefaultSSOSignInLimitDays})
 		return
 	}
 	if err != nil {
@@ -124,6 +129,8 @@ func (s *Server) getSSOConnection(w http.ResponseWriter, r *http.Request) {
 		AdminSubject: c.AdminSubject,
 		Verified:     c.VerifiedAt != nil,
 		Enforced:     c.Enforced,
+
+		MachineSignInDays: c.SignInLimitDays,
 	})
 }
 
@@ -247,6 +254,50 @@ func (s *Server) putSSOEnforced(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusServiceUnavailable, errSSOSignOutFailed)
 			return
 		}
+	}
+	s.getSSOConnection(w, r)
+}
+
+// putSSOMachineSignIn sets how long members' machines stay connected without a
+// sign-in. It does not need enforcement, so the limit can be set first.
+func (s *Server) putSSOMachineSignIn(w http.ResponseWriter, r *http.Request) {
+	ts, _ := s.teamStore()
+	st, ok := s.ssoStore()
+	if !ok {
+		writeError(w, http.StatusNotFound, auth.ErrSSONotConfigured)
+		return
+	}
+	teamID := r.PathValue("id")
+	if _, err := s.requireTeamManager(r, ts, teamID); err != nil {
+		writeAuthzErr(w, err)
+		return
+	}
+	// A pointer, because a missing or null days must not read as 0, which is never.
+	var body struct {
+		Days *int `json:"days"`
+	}
+	err := json.NewDecoder(io.LimitReader(r.Body, maxBody)).Decode(&body)
+	if err != nil || body.Days == nil {
+		writeError(w, http.StatusBadRequest, errSSOMachineDays)
+		return
+	}
+	conn, err := st.SSOConnectionByTeam(r.Context(), teamID)
+	if err != nil {
+		writeSentinelErr(w, err)
+		return
+	}
+	err = st.SetSSOSignInLimit(r.Context(), teamID, *body.Days)
+	if errors.Is(err, auth.ErrSSOSignInLimit) {
+		writeError(w, http.StatusBadRequest, errSSOMachineDays)
+		return
+	}
+	if err != nil {
+		writeSentinelErr(w, err)
+		return
+	}
+	if *body.Days != conn.SignInLimitDays {
+		s.recordAudit(r, teamID, auditActionSSOMachineLimit, store.AuditOutcomeSuccess, "team", teamID,
+			map[string]int{"old": conn.SignInLimitDays, "new": *body.Days})
 	}
 	s.getSSOConnection(w, r)
 }
@@ -379,6 +430,49 @@ func inSSODomain(email string, c auth.SSOConnection) bool {
 	return at >= 0 && c.HDDomain != "" && auth.NormalizeDomain(email[at+1:]) == c.HDDomain
 }
 
+// recordSSOSignIn restarts a member's single sign-on clock. A failed write is
+// logged and the sign-in goes ahead.
+func (s *Server) recordSSOSignIn(ctx context.Context, teamID, userID string) {
+	st, ok := s.ssoStore()
+	if !ok {
+		return
+	}
+	// Somebody in the domain who is not on the team has no clock to restart.
+	if err := st.RecordSSOSignIn(ctx, teamID, userID, s.clock()); err != nil && !errors.Is(err, auth.ErrMemberNotFound) {
+		log.Printf("sso: recording the sign-in of %s in %s: %v", userID, teamID, err)
+	}
+}
+
+// recordSSOLogin records a sign-in against the team whose verified connection
+// it went through. hd is Google's hosted domain: Workspace accounts count.
+func (s *Server) recordSSOLogin(ctx context.Context, provider string, u auth.User, hd string, orgConn *auth.SSOConnection) {
+	// An organisation sign-in names its connection; a GitHub sign-in without one went through none.
+	if orgConn != nil {
+		s.recordSSOSignIn(ctx, orgConn.TeamID, u.ID)
+		return
+	}
+	st, ok := s.ssoStore()
+	at := strings.LastIndex(u.Email, "@")
+	if !ok || at < 0 || provider == auth.ProviderGitHub {
+		return
+	}
+	conn, err := st.SSOConnectionByDomain(ctx, u.Email[at+1:])
+	if errors.Is(err, auth.ErrSSONotConfigured) {
+		return
+	}
+	if err != nil {
+		log.Printf("sso: recording the sign-in of %s: reading the connection: %v", u.ID, err)
+		return
+	}
+	if conn.VerifiedAt == nil || conn.Provider != provider {
+		return
+	}
+	if provider == auth.ProviderGoogle && (hd == "" || auth.NormalizeDomain(hd) != conn.HDDomain) {
+		return
+	}
+	s.recordSSOSignIn(ctx, conn.TeamID, u.ID)
+}
+
 // discoverResponse tells the login screen which second step to draw for an address.
 type discoverResponse struct {
 	Method   string `json:"method"`
@@ -485,6 +579,9 @@ func (s *Server) syncSSOGroups(r *http.Request, teamID string) {
 		if err != nil {
 			log.Printf("sso: oidc group recheck for %s in %s: %v", u.ID, teamID, err)
 			dir = nil
+		} else {
+			// The provider still vouches for them, whatever the membership sync below makes of it.
+			s.recordSSOSignIn(r.Context(), teamID, u.ID)
 		}
 	}
 	if dir != nil {

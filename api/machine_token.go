@@ -3,7 +3,8 @@
 // dagweave start can read a workflow and start a run on the team's clusters
 // without a second sign-in. The assertion is the credential, checked exactly as
 // the connector wire checks it (signature, audience, expiry, single use, and the
-// owner still on the team with a role that can run workflows). What comes back is
+// owner still on the team with a role that can run workflows and within its
+// single sign-on limit). What comes back is
 // the owner's own personal token with three scopes, so every later call goes
 // through the same /api/v1 gates a token from Settings does and nothing here
 // decides what the owner may do.
@@ -50,13 +51,15 @@ func (s *Server) exchangeMachineToken(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, errNotAMachine)
 		return
 	}
-	// The owner may have left the team or changed role since this machine signed in.
-	if err := s.localOwner(r.Context(), c); err != nil {
-		status := http.StatusInternalServerError
-		if errors.Is(err, errLocalOwnerLeft) || errors.Is(err, errLocalOwnerRole) {
-			status = http.StatusForbidden
-		}
-		writeError(w, status, err)
+	// The owner may have left the team, changed role or gone past its sign-in limit, since this machine signed in.
+	refusal, err := s.machineRefusal(r.Context(), c)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	if refusal != nil {
+		//failopen:allow exchangeMachineToken open=403 0326-the-error-that-became-an-answer.md -- the refusal is the rule's answer, and a failed read has already answered 500
+		writeError(w, http.StatusForbidden, refusal)
 		return
 	}
 

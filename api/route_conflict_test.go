@@ -46,6 +46,7 @@ var routeGateWaivers = map[string]string{
 	"Auth.oidcLive":           "the sign-in provider an instance admin saved in the app, swapped in at runtime; the setup routes mount on InstanceOIDC either way",
 	"Auth.oidcLiveErr":        "why the saved provider is not live, read by the setup check only; nil means it loaded or was never enforced",
 	"Server.APIUsage":         "the token routes mount either way; nil counts nothing and the history route reads an empty ledger",
+	"Server.now":              "test clock for the single sign-on limit on machines; nil means time.Now, and no route depends on it",
 }
 
 // productionConfigServer is a Server with every seam that gates a route surface

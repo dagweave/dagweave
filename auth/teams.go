@@ -182,6 +182,7 @@ func (m *MemoryStore) AddMember(_ context.Context, mem TeamMember) error {
 	if _, ok := m.members[k]; ok {
 		return nil // first role wins, matching ON CONFLICT DO NOTHING
 	}
+	mem.SSOSignedInAt = time.Now() // as the column's default does
 	m.members[k] = mem
 	return nil
 }
@@ -299,7 +300,7 @@ func (m *MemoryStore) BackfillPersonalTeams(_ context.Context) (int, error) {
 		id := u.ID
 		now := time.Now()
 		m.teams[id] = Team{ID: id, Name: PersonalTeamName(u.Email), Personal: true, CreatedAt: now}
-		m.members[memberKey(id, id)] = TeamMember{TeamID: id, UserID: id, Role: RoleOwner, CreatedAt: now}
+		m.members[memberKey(id, id)] = TeamMember{TeamID: id, UserID: id, Role: RoleOwner, CreatedAt: now, SSOSignedInAt: now}
 		u.DefaultTeamID = &id
 		m.users[id] = u
 		created++
