@@ -545,6 +545,7 @@ func (s *Server) browserMux() *http.ServeMux {
 			mux.HandleFunc("GET /api/teams/{id}/sso", s.requireAuth(s.getSSOConnection))
 			mux.HandleFunc("PUT /api/teams/{id}/sso", s.requireAuth(s.requireNotImpersonating(s.putSSOConnection)))
 			mux.HandleFunc("PUT /api/teams/{id}/sso/enforced", s.requireAuth(s.requireNotImpersonating(s.putSSOEnforced)))
+			mux.HandleFunc("PUT /api/teams/{id}/sso/machine-sign-in", s.requireAuth(s.requireNotImpersonating(s.putSSOMachineSignIn)))
 			mux.HandleFunc("DELETE /api/teams/{id}/sso", s.requireAuth(s.requireNotImpersonating(s.deleteSSOConnection)))
 			mux.HandleFunc("GET /api/teams/{id}/sso/verify", s.requireAuth(s.requireNotImpersonating(s.startSSOVerify)))
 			mux.HandleFunc("GET /api/auth/sso/verify/callback", s.requireAuth(s.requireNotImpersonating(s.finishSSOVerify)))

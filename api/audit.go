@@ -26,6 +26,7 @@ const (
 	auditActionSetupOIDCTest    = "admin.setup.oidc.test"
 	auditActionSetupOIDCEnforce = "admin.setup.oidc.enforce"
 	auditActionSSORemove        = "team.sso.remove"
+	auditActionSSOMachineLimit  = "team.sso.machine_limit"
 	auditActionResetRequest     = "auth.password_reset.request"
 	auditActionResetComplete    = "auth.password_reset.complete"
 	auditActionPasswordChange   = "auth.password.change"

@@ -1491,6 +1491,8 @@ export type SSOConnection = {
   adminSubject: string;
   verified: boolean;
   enforced: boolean;
+  // Days a member's machines stay connected without them signing in; 0 is never refused.
+  machineSignInDays: number;
   // What the last test sign-in put in the groups claim. OIDC only.
   testGroups?: string[];
   // The providers this server has a client for.

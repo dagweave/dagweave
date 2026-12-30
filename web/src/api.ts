@@ -1921,6 +1921,14 @@ export const api = {
     });
   },
 
+  // 1 to 30 days, or 0 for never.
+  setTeamSSOMachineSignIn(teamId: string, days: number): Promise<SSOConnection> {
+    return req<SSOConnection>(`/api/teams/${encodeURIComponent(teamId)}/sso/machine-sign-in`, {
+      method: "PUT",
+      body: JSON.stringify({ days }),
+    });
+  },
+
   // Add a member by email. A non-2xx (404 unknown email, 403 not owner/admin,
   // 429 member cap, 400 bad role) throws Error(serverMessage) to surface inline.
   addMember(teamId: string, email: string, role: TeamRole): Promise<TeamMember> {

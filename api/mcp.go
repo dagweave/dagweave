@@ -1269,7 +1269,7 @@ var mcpToolset = []mcpTool{
 	},
 	{
 		name:     "dagweave_get_sso",
-		desc:     "Read a team's SSO setup: the provider, the domain, whether it's proved, whether sign-in through it is enforced, and the groups the last test sign-in carried.",
+		desc:     "Read a team's SSO setup: the provider, the domain, whether it's proved, whether sign-in through it is enforced, how many days members' machines stay connected without a sign-in (0 is never refused), and the groups the last test sign-in carried.",
 		route:    "/api/v1/teams/{id}/sso",
 		pathArgs: []mcpPathArg{argTeamID},
 	},
@@ -1296,6 +1296,15 @@ var mcpToolset = []mcpTool{
 		pathArgs: []mcpPathArg{argTeamID},
 		args:     []mcpArg{{"enforced", "boolean", "true to make members sign in through SSO."}, argIdempotency},
 		required: []string{"enforced", mcpIdempotencyArg},
+	},
+	{
+		name:     "dagweave_set_sso_machine_sign_in",
+		desc:     "Set how long members' machines stay connected without their person signing in through SSO. It applies while SSO is enforced, and not to owners.",
+		method:   http.MethodPut,
+		route:    "/api/v1/teams/{id}/sso/machine-sign-in",
+		pathArgs: []mcpPathArg{argTeamID},
+		args:     []mcpArg{{"days", "integer", "1 to 30 days, or 0 for never."}, argIdempotency},
+		required: []string{"days", mcpIdempotencyArg},
 	},
 	{
 		name:     "dagweave_delete_sso",

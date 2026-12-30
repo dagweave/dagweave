@@ -107,6 +107,8 @@ Only addresses you have invited can sign in, the same as with passwords. An upgr
 
 When a team requires Google sign-in, people with an address on its domain can sign in only with a Google account in the team's Workspace domain. A personal Google account registered with a company address is refused.
 
+A team that requires Google Workspace sign-in also [refuses machines without a recent sign-in](#machines-without-a-recent-sign-in).
+
 ## Connecting GitHub
 
 Linking a workflow to a repository, importing from one, publishing to one and running on a push all go through a GitHub App you register yourself. Create it under your organisation's Settings, Developer settings, GitHub Apps, with:
@@ -156,6 +158,16 @@ The server reads the issuer's discovery document when it starts and will not sta
 
 A team owner then opens Team settings, Sign-in, picks the provider, proves the domain with a test sign-in and maps groups to roles. The test sign-in shows the groups the provider sent. Someone in a mapped group gets an account at their first sign-in, even though signup is closed, but only once the team requires that sign-in in the last step. Until then the provider adds nobody. Groups are read again at each sign-in, and every fifteen minutes between sign-ins when the provider grants a refresh token. Okta, Dex and Entra grant one for the offline_access scope, so add it to scopes. Without one, someone removed from a group keeps their role until they next sign in.
 
+### Machines without a recent sign-in
+
+When a team requires single sign-on, a member's connected machines stop being accepted once that person has gone longer than the team's limit without signing in through it, so the machines of someone disabled in your directory are cut off even if that person never comes back. This applies whichever way the team signs in: OpenID Connect, SAML, Google Workspace or a GitHub organisation. It binds the members that requirement binds: those on the team's email domain, or those placed in the team by its GitHub organisation. It does not apply to owners, cluster connectors or teams that don't require single sign-on.
+
+The limit is 7 days by default. A team owner or admin can set it from 1 to 30 days, or to never, in Team settings, Sign-in, under the last step. With never, the machines of people disabled in your directory stay connected.
+
+A sign-in through the team's provider restarts a person's clock. So does an OpenID Connect token refresh, which needs `offline_access` in the scopes and the person using the web app. With Google, the sign-in has to be with a Workspace account, and reading someone's groups does not count. Existing members' clocks start when the server is upgraded to a version with this rule, and every member's clock restarts when a team turns the requirement on.
+
+Nothing is deleted, but an unattended machine stops when its person hasn't signed in within the limit, including one whose connection is already open. They sign in and then start the machine again.
+
 ## Single sign-on with SAML
 
 For an identity provider that speaks SAML 2.0 (Entra ID, Okta, ADFS, Keycloak), make a key pair for Dagweave and put it in a TLS Secret:
@@ -174,7 +186,7 @@ server:
 
 Then add Dagweave to the identity provider by importing `<appUrl>/api/auth/saml/metadata`. It names the entity ID, the ACS at `<appUrl>/api/auth/saml/acs` and the signing certificate. Send the address in an `email` attribute and the groups in a `groups` attribute, or set `emailAttribute` and `groupsAttribute` to the names your provider uses. A transient NameID is refused, so use a persistent or unspecified one.
 
-The server reads the identity provider's metadata when it starts and will not start if it cannot. It does not read it again, so when the identity provider changes its signing certificate, restart the server with `kubectl rollout restart deploy/<release>-dagweave-server`. Team setup is the same four steps as OpenID Connect. Groups are read at each sign-in only, so someone removed from a group keeps their role until they next sign in.
+The server reads the identity provider's metadata when it starts and will not start if it cannot. It does not read it again, so when the identity provider changes its signing certificate, restart the server with `kubectl rollout restart deploy/<release>-dagweave-server`. Team setup is the same four steps as OpenID Connect. Groups are read at each sign-in only, so someone removed from a group keeps their role until they next sign in. A team that requires SAML sign-in also [refuses machines without a recent sign-in](#machines-without-a-recent-sign-in).
 
 ## Install
 

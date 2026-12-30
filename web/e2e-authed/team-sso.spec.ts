@@ -1,5 +1,16 @@
 import { test, expect, type Page } from "@playwright/test";
-import { apiFetch, asNewOwner, call, openTeamPane } from "./authed";
+import {
+  addMember,
+  apiFetch,
+  asNewOwner,
+  call,
+  freshEmail,
+  openTeamPane,
+  signIn,
+  signOut,
+  signUp,
+  switchTeam,
+} from "./authed";
 
 // The Sign-in pane is the only thing that can turn Google SSO on, and two fields
 // on it are the feature. Without an admin subject nothing reads the Admin SDK at
@@ -13,6 +24,7 @@ type Connection = {
   adminSubject: string;
   verified: boolean;
   enforced: boolean;
+  machineSignInDays: number;
 };
 
 // idpGroupId and ssoRole are omitempty, so a manual group carries neither.
@@ -164,4 +176,40 @@ test("Google sign-in can be removed, and a mapping deleted", async ({ context, p
   const other = await asNewOwner(context, page, "Claims it next");
   const claimed = await apiFetch(context.request, "put", `/api/teams/${other.teamId}/sso`, { domain });
   expect(claimed.status(), await claimed.text()).toBe(200);
+});
+
+test("an admin changes how long machines stay connected without a sign-in", async ({ context, page }) => {
+  const admin = freshEmail("sso-admin");
+  await signUp(context.request, admin);
+  await signOut(context.request);
+  const { teamId, email: owner } = await asNewOwner(context, page, "Limits its machines");
+  await addMember(context.request, teamId, admin, "admin");
+  const saved = await apiFetch(context.request, "put", `/api/teams/${teamId}/sso`, { domain: freshDomain() });
+  expect(saved.status(), await saved.text()).toBe(200);
+  await signOut(context.request);
+  await signIn(context.request, admin);
+  await switchTeam(context.request, teamId);
+  expect(admin).not.toBe(owner);
+
+  const stored = async () =>
+    (await call<Connection>(context.request, "get", `/api/teams/${teamId}/sso`)).machineSignInDays;
+  await page.goto("/");
+  const pane = await openSignIn(page);
+  const limit = pane.getByLabel("Disconnect machines after");
+  const warning = pane.getByText("Machines of people disabled in your directory will stay connected.");
+  await expect(limit).toHaveValue("7");
+
+  await limit.selectOption("14");
+  await expect.poll(stored).toBe(14);
+  await expect(warning).toHaveCount(0);
+
+  await limit.selectOption({ label: "Never" });
+  await expect(warning).toBeVisible();
+  await expect.poll(stored).toBe(0);
+
+  // With the connection gone there is nothing to set, and the next one starts at the default.
+  await pane.getByRole("button", { name: "Remove Google sign-in" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+  await expect(limit).toBeDisabled();
+  await expect(limit).toHaveValue("7");
 });

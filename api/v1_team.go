@@ -49,6 +49,10 @@ type v1EnforcedRequest struct {
 	Enforced bool `json:"enforced"`
 }
 
+type v1MachineSignInRequest struct {
+	Days *int `json:"days"`
+}
+
 type v1GrantRequest struct {
 	UserID   string `json:"userId"`
 	GroupID  string `json:"groupId"`

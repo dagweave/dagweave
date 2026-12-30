@@ -584,7 +584,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
       run: async () => {
         try {
           await api.removeTeamSSO(teamId);
-          setSso({ domain: "", adminSubject: "", verified: false, enforced: false, providers: sso.providers });
+          setSso({ domain: "", adminSubject: "", verified: false, enforced: false, machineSignInDays: 7, providers: sso.providers });
           setSsoDomain("");
           setSsoSubject("");
           setSsoError(null);
@@ -2735,6 +2735,41 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                         />
                         Require {ssoName} sign-in for this team
                       </label>
+                      <div className="notif-form">
+                        <label>
+                          Disconnect machines after
+                          <select
+                            className="team-role-select"
+                            value={sso?.machineSignInDays ?? 7}
+                            disabled={!sso?.domain}
+                            onChange={(e) => {
+                              const days = Number(e.target.value);
+                              void (async () => {
+                                try {
+                                  setSso(await api.setTeamSSOMachineSignIn(selectedTeam.id, days));
+                                  setSsoError(null);
+                                } catch (err) {
+                                  setSsoError(err instanceof Error ? err.message : String(err));
+                                }
+                              })();
+                            }}
+                          >
+                            {Array.from({ length: 30 }, (_, i) => (
+                              <option key={i + 1} value={i + 1}>
+                                {i === 0 ? "1 day" : `${i + 1} days`}
+                              </option>
+                            ))}
+                            <option value={0}>Never</option>
+                          </select>
+                        </label>
+                      </div>
+                      <p className="sso-step-note">
+                        While sign-in is required, a member&apos;s machines stop connecting once they haven&apos;t signed in through
+                        the provider for that long. Owners are not affected.
+                      </p>
+                      {sso?.machineSignInDays === 0 && (
+                        <p className="sso-step-warn">Machines of people disabled in your directory will stay connected.</p>
+                      )}
                       <p className="sso-step-warn">
                         Passwords and GitHub stop working for anyone on the team with an @{sso?.domain} address.
                         Everyone else signs in as before.
