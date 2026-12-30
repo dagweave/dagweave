@@ -68,18 +68,29 @@ func (g *googleProvider) VerifyAuthCodeURL(state string) string {
 	return g.verify.AuthCodeURL(state)
 }
 
+// googleSignIner is a Google provider that also reports the Workspace domain on the sign-in itself.
+type googleSignIner interface {
+	signIn(ctx context.Context, code string) (sub, email, hd string, err error)
+}
+
 // Identity returns Google's stable subject id, and the address only when Google
 // reports it verified. An unverified address comes back empty, and the linker
 // refuses to create or link on that.
 func (g *googleProvider) Identity(ctx context.Context, code string) (string, string, error) {
+	sub, email, _, err := g.signIn(ctx, code)
+	return sub, email, err
+}
+
+// signIn is Identity plus the Workspace domain, empty for a personal account.
+func (g *googleProvider) signIn(ctx context.Context, code string) (string, string, string, error) {
 	info, err := g.userInfo(ctx, g.cfg, code)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	if !info.EmailVerified {
-		return info.Sub, "", nil
+		return info.Sub, "", info.HostedDomain, nil
 	}
-	return info.Sub, info.Email, nil
+	return info.Sub, info.Email, info.HostedDomain, nil
 }
 
 func (g *googleProvider) userInfo(ctx context.Context, cfg *oauth2.Config, code string) (googleUserInfo, error) {

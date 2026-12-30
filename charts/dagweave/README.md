@@ -105,6 +105,8 @@ server:
 
 Only addresses you have invited can sign in, the same as with passwords. An upgrade with `--reuse-values` from an earlier chart does not pick up new defaults, so set `server.google.secretName` and `server.google.key` as well.
 
+When a team requires Google sign-in, people with an address on its domain can sign in only with a Google account in the team's Workspace domain. A personal Google account registered with a company address is refused.
+
 ## Connecting GitHub
 
 Linking a workflow to a repository, importing from one, publishing to one and running on a push all go through a GitHub App you register yourself. Create it under your organisation's Settings, Developer settings, GitHub Apps, with:

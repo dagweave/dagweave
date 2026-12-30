@@ -10,6 +10,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -250,6 +251,8 @@ func (s *Server) oauthCallback(provider string) http.HandlerFunc {
 			http.SetCookie(w, s.oauthOrgCookieFor(""))
 		}
 		var providerUserID, email string
+		// The Workspace domain Google reports on this sign-in, empty for a personal account.
+		var hd string
 		// Only an OpenID Connect or SAML provider carries groups on the sign-in itself, and so does a GitHub org's teams.
 		var groups []string
 		var refreshToken string
@@ -274,6 +277,8 @@ func (s *Server) oauthCallback(provider string) http.HandlerFunc {
 			var c oidcClaims
 			c, err = cp.loginClaims(r.Context(), code)
 			providerUserID, email, groups, refreshToken = c.Sub, c.Email, c.Groups, c.RefreshToken
+		} else if g, ok := p.(googleSignIner); ok {
+			providerUserID, email, hd, err = g.signIn(r.Context(), code)
 		} else {
 			providerUserID, email, err = p.Identity(r.Context(), code)
 		}
@@ -347,6 +352,13 @@ func (s *Server) oauthCallback(provider string) http.HandlerFunc {
 			s.auditEvent(r, u.ID, u.ID, u.Email, auditActionOAuth(provider),
 				store.AuditOutcomeFailure, "", "", map[string]string{"reason": "sso_enforced"})
 			writeSignInError(w, r, http.StatusForbidden, s.ssoEnforcedError(conn))
+			return
+		}
+		// An address on the domain is not enough: a personal Google account can be registered with one.
+		if on && conn.Provider == auth.ProviderGoogle && auth.NormalizeDomain(hd) != conn.HDDomain {
+			s.auditEvent(r, u.ID, u.ID, u.Email, auditActionOAuth(provider),
+				store.AuditOutcomeFailure, "", "", map[string]string{"reason": "wrong_workspace_domain"})
+			writeSignInError(w, r, http.StatusForbidden, fmt.Errorf("Your team signs in with Google Workspace accounts on %s. Sign in with your company Google Workspace account instead.", conn.HDDomain))
 			return
 		}
 		if carriesGroups(provider) {
