@@ -2,14 +2,18 @@ package api
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"sync"
 	"testing"
 
 	"github.com/dagweave/dagweave/auth"
 	"github.com/dagweave/dagweave/authz"
 	"github.com/dagweave/dagweave/store"
+	"github.com/openfga/go-sdk/client"
 )
 
 // checkerFor builds an EmbeddedChecker whose owning team (= user id, teams off)
@@ -205,5 +209,91 @@ func TestFGAClientCarriesItsAPIToken(t *testing.T) {
 func TestFGAClientWithoutATokenSendsNone(t *testing.T) {
 	if got := fgaBootstrapAuth(t, ""); got != "" {
 		t.Fatalf("with no OPENFGA_API_TOKEN the bootstrap call carried Authorization %q, want none", got)
+	}
+}
+
+// fgaReader is the real sdkClient pointed at a stub OpenFGA.
+func fgaReader(t *testing.T, h http.HandlerFunc) sdkClient {
+	t.Helper()
+	stub := httptest.NewServer(h)
+	t.Cleanup(stub.Close)
+	fga, err := client.NewSdkClient(&client.ClientConfiguration{ApiUrl: stub.URL, StoreId: "01ARZ3NDEKTSV4RRFFQ69G5FAV"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sdkClient{c: fga}
+}
+
+// writeFGAPage answers a read with grants user:u<from> to user:u<to-1>.
+func writeFGAPage(w http.ResponseWriter, from, to int, token string) {
+	tuples := []map[string]any{}
+	for i := from; i < to; i++ {
+		tuples = append(tuples, map[string]any{
+			"key":       map[string]string{"user": fmt.Sprintf("user:u%d", i), "relation": "viewer", "object": "workflow:w1"},
+			"timestamp": "2026-01-01T00:00:00Z",
+		})
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"tuples": tuples, "continuation_token": token})
+}
+
+// TestFGAReadFollowsEveryPage: OpenFGA answers a read 50 tuples at a time, and a
+// grant past the first page must still be listed, or nobody can revoke it.
+func TestFGAReadFollowsEveryPage(t *testing.T) {
+	const total, page = 120, 50
+	c := fgaReader(t, func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			TupleKey struct {
+				Object string `json:"object"`
+			} `json:"tuple_key"`
+			ContinuationToken string `json:"continuation_token"`
+		}
+		err := json.NewDecoder(r.Body).Decode(&body)
+		if err != nil || r.Method != http.MethodPost || r.URL.Path != "/stores/01ARZ3NDEKTSV4RRFFQ69G5FAV/read" || body.TupleKey.Object != "workflow:w1" {
+			t.Errorf("unexpected read: %s %s object=%q err=%v", r.Method, r.URL.Path, body.TupleKey.Object, err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		from, _ := strconv.Atoi(body.ContinuationToken)
+		to, next := from+page, strconv.Itoa(from+page)
+		if to >= total {
+			to, next = total, ""
+		}
+		writeFGAPage(w, from, to, next)
+	})
+
+	got, err := c.Read(context.Background(), "workflow:w1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]int{}
+	for _, g := range got {
+		seen[g.UserID]++
+	}
+	if len(got) != total || len(seen) != total {
+		t.Fatalf("read %d grants for %d users, want %d of each", len(got), len(seen), total)
+	}
+}
+
+// TestFGAReadFailsWhenALaterPageFails: a partial list would read as the whole
+// one, so any failed page fails the read.
+func TestFGAReadFailsWhenALaterPageFails(t *testing.T) {
+	var mu sync.Mutex
+	calls := 0
+	c := fgaReader(t, func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if calls++; calls == 1 {
+			writeFGAPage(w, 0, 50, "next")
+			return
+		}
+		// A 400, as the SDK retries a 5xx or 429.
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"code":"validation_error","message":"stub"}`))
+	})
+
+	got, err := c.Read(context.Background(), "workflow:w1")
+	if err == nil || got != nil {
+		t.Fatalf("Read = %d grants, err %v; want none and an error", len(got), err)
 	}
 }
