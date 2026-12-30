@@ -2932,16 +2932,32 @@ export function FlowEditor({
     (id: string) => {
       const c = clusters.find((x) => x.id === id);
       if (!c) return;
-      const served = c.servedInstances?.[0];
       const rest = clusterRanking ?? [];
-      const own = rest.find((t) => t.connectorId === id) ?? {
-        connectorId: id,
-        argoInstanceId: served?.argoInstanceId,
-        namespace: served?.namespace || "argo",
-      };
-      setClusterRanking([own, ...rest.filter((t) => t !== own)]);
+      const options = listings[workflowId] ?? [];
+      let own = rest.filter((t) => t.connectorId === id);
+      if (own.length === 0) {
+        const served = c.servedInstances?.length ? c.servedInstances : [undefined];
+        const all = served.map((s) => ({
+          connectorId: id,
+          argoInstanceId: s?.argoInstanceId,
+          namespace: s?.namespace || "argo",
+        }));
+        // The server ranks ten at most. The saved order gives up a place only when it is full,
+        // and one that can take the run is always among those that fit.
+        const room = Math.max(1, 10 - rest.length);
+        own = all.slice(0, room);
+        const { first } = placeRun(all, options);
+        if (first && !own.includes(first)) own[room - 1] = first;
+      } else if (!placeRun(own, options).first) {
+        // None of its ranked namespaces can take the run, so one that can goes in after them.
+        const can = options.find((o) => o.connectorId === id && o.available);
+        if (can) {
+          own = [...own.slice(0, 9), { connectorId: id, argoInstanceId: can.argoInstanceId, namespace: can.namespace }];
+        }
+      }
+      setClusterRanking([...own, ...rest.filter((t) => t.connectorId !== id)].slice(0, 10));
     },
-    [clusters, clusterRanking],
+    [clusters, clusterRanking, listings, workflowId],
   );
   useEffect(() => {
     if (workflowId) void readRanking();

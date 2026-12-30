@@ -286,6 +286,102 @@ test("first available: the cluster chip marks the cluster the run goes to", asyn
   await expect(page.getByRole("menuitemradio", { name: "prod-cluster" })).toHaveAttribute("aria-checked", "false");
 });
 
+// Two clusters: A serves team-a, which can't take the run, and team-b, which can. B serves argo.
+const A1 = { connectorId: "conn-a", argoInstanceId: "default", namespace: "team-a" };
+const A2 = { connectorId: "conn-a", argoInstanceId: "default", namespace: "team-b" };
+const B = { connectorId: "conn-b", argoInstanceId: "default", namespace: "argo" };
+
+async function openTwoClusters(page: Page, ranked: (typeof B)[], served = [A1, A2, B]) {
+  const names: Record<string, string> = { "conn-a": "prod-cluster", "conn-b": "dr-cluster" };
+  await page.route("**/api/connectors", (route) =>
+    route.fulfill({
+      json: Object.entries(names).map(([id, name]) => ({
+        id,
+        name,
+        status: "online",
+        servedInstances: served
+          .filter((t) => t.connectorId === id)
+          .map((t) => ({ argoInstanceId: t.argoInstanceId, namespace: t.namespace, healthy: true })),
+      })),
+    }),
+  );
+  await page.route("**/api/workflows/*/clusters", (route) =>
+    route.fulfill({
+      json: {
+        clusters: [...new Set([A1, B, A2, ...ranked])].map((t) => ({
+          ...t,
+          connectorName: names[t.connectorId],
+          available: t !== A1,
+          reason: t === A1 ? "missing-template" : undefined,
+          rank: ranked.indexOf(t) + 1,
+        })),
+      },
+    }),
+  );
+  const sent = await mockRun(page);
+  await openBlank(page);
+  await addTrigger(page, "Manually");
+  await addContainer(page);
+  await save(page);
+  return sent;
+}
+
+async function pickProdAndRun(page: Page, sent: Body[]) {
+  await expect(where(page)).toHaveText("dr-cluster");
+  await chip(page).click();
+  await page.getByRole("menuitemradio", { name: "prod-cluster" }).click();
+  await expect(where(page)).toHaveText("prod-cluster · team-b");
+  await page.locator(".tb-cta-main").click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0].connectorId).toBe("conn-a");
+  expect(sent[0].namespace).toBe("team-b");
+  expect(sent[0].clusters).toEqual([A1, A2, B]);
+}
+
+test("first available: picking a cluster keeps the run on it when its first namespace is unavailable", async ({ page }) => {
+  await pickProdAndRun(page, await openTwoClusters(page, [A1, B, A2]));
+});
+
+test("first available: picking a cluster outside the order offers every namespace it serves", async ({ page }) => {
+  await pickProdAndRun(page, await openTwoClusters(page, [B]));
+});
+
+test("first available: picking a cluster whose ranked namespaces can't take the run adds one that can", async ({ page }) => {
+  await pickProdAndRun(page, await openTwoClusters(page, [A1, B]));
+});
+
+test("first available: picking a cluster with many namespaces keeps the order within ten", async ({ page }) => {
+  const more = Array.from({ length: 9 }, (_, i) => ({ ...A2, namespace: `team-${i}` }));
+  const sent = await openTwoClusters(page, [B], [A1, A2, ...more, B]);
+  await expect(where(page)).toHaveText("dr-cluster");
+  await chip(page).click();
+  await page.getByRole("menuitemradio", { name: "prod-cluster" }).click();
+  await page.locator(".tb-cta-main").click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0].clusters).toEqual([A1, A2, ...more.slice(0, 7), B]);
+});
+
+test("first available: a cluster picked over a full order goes first, in a namespace that can take the run", async ({ page }) => {
+  const full = Array.from({ length: 10 }, (_, i) => ({ ...B, namespace: `ns-${i}` }));
+  const sent = await openTwoClusters(page, full, [A1, A2, ...full]);
+  await expect(where(page)).toHaveText("dr-cluster · ns-0");
+  await chip(page).click();
+  await page.getByRole("menuitemradio", { name: "prod-cluster" }).click();
+  await page.locator(".tb-cta-main").click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0].clusters).toEqual([A2, ...full.slice(0, 9)]);
+});
+
+test("first available: picking a cluster that lists no namespace puts in argo", async ({ page }) => {
+  const sent = await openTwoClusters(page, [B], [B]);
+  await expect(where(page)).toHaveText("dr-cluster");
+  await chip(page).click();
+  await page.getByRole("menuitemradio", { name: "prod-cluster" }).click();
+  await page.locator(".tb-cta-main").click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0].clusters).toEqual([{ connectorId: "conn-a", namespace: "argo" }, B]);
+});
+
 async function openCron(page: Page, state: { available: boolean[] }) {
   await mockCluster(page, state);
   const posts: Body[] = [];
