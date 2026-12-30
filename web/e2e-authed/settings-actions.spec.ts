@@ -54,6 +54,7 @@ test("sharing offers Undo for the latest add only, and keeps it when Undo fails"
   await add("Can edit");
   await expect(line).toContainText(": Can edit.");
   await expect(line).not.toContainText(": Can view.");
+  await expect(who).toBeFocused();
   await expect(line.getByRole("button", { name: "Undo" })).toHaveCount(1);
   await expect(rows).toHaveCount(2);
 

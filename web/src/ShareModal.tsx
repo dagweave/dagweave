@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api";
 import { useDialog } from "./useDialog";
 import type { Grant, GrantRelation, Group, TeamMember } from "./types";
@@ -88,6 +88,8 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
   const [confirming, setConfirming] = useState<Grant | null>(null);
   // The latest add, which the status line offers to undo.
   const [added, setAdded] = useState<Grant | null>(null);
+  const subjectSelect = useRef<HTMLSelectElement>(null);
+  const shareButton = useRef<HTMLButtonElement>(null);
 
   const loadGrants = useCallback(async () => {
     setError(null);
@@ -187,6 +189,11 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
       await api.createGrant(objType, id, grant);
       setAdded(already === false ? grant : null);
       setAddSubject("");
+      // The Share button is disabled from here, which drops the keyboard's focus to the page behind.
+      // Focus the person has moved elsewhere stays put.
+      if (document.activeElement === document.body || document.activeElement === shareButton.current) {
+        subjectSelect.current?.focus();
+      }
       await loadGrants();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -278,6 +285,7 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
           }}
         >
           <select
+            ref={subjectSelect}
             className="team-role-select"
             value={addSubject}
             onChange={(e) => setAddSubject(e.target.value)}
@@ -306,6 +314,7 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
             ))}
           </select>
           <button
+            ref={shareButton}
             className="primary"
             type="submit"
             disabled={busy || !addSubject}
