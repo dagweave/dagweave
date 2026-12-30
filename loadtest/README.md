@@ -27,6 +27,7 @@ credentials:
 
 ```bash
 # terminal 1: start the API (auth off by default)
+make sync-catalog   # once per clone: the build embeds catalog/bundle.json
 go run ./cmd/server
 
 # terminal 2:

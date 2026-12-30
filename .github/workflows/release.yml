@@ -73,3 +73,19 @@ jobs:
         run: |
           echo "$TOKEN" | helm registry login ghcr.io --username "$ACTOR" --password-stdin
           scripts/release-chart.sh release "$TAG" "oci://ghcr.io/$OWNER/oss"
+
+  github-release:
+    if: ${{ !github.event.repository.private }}
+    needs: chart
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # A page that already exists is left alone, so a rerun passes and a hand-written page is kept.
+      - name: Create the GitHub Release page
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --generate-notes
