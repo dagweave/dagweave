@@ -24,7 +24,7 @@ not committed yet, which is the middle of the copy-back above,
 `PROTO_DRIFT_ALLOW_DIRTY=1 make proto-drift` diffs against the working tree instead.
 
 `make check` and the workflows in `.github/workflows` do not run it. The connector's
-CI has a checkout of both repos, so the gate lives there: its `build.yml` runs
+CI has a checkout of both repos, so the gate lives there: its `check.yml` runs
 `make proto-drift` against a clone of this repo. Setting
 `PROTO_DRIFT_GATED_BY_CONNECTOR_CI=1` makes the target print where the gate is
 instead of diffing.
