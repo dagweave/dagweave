@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/dagweave/dagweave/store"
@@ -198,6 +199,15 @@ func (s *Server) listAuditActions(w http.ResponseWriter, r *http.Request) {
 // auditExportPage is one read of the export's walk down the trail; the store caps a page at 500.
 var auditExportPage = 500
 
+// csvText makes an exported cell open as plain text in a spreadsheet, by putting an
+// apostrophe in front of one that starts with a character it would read otherwise.
+func csvText(s string) string {
+	if s != "" && strings.IndexByte("=+-@\t\r\n", s[0]) >= 0 {
+		return "'" + s
+	}
+	return s
+}
+
 // writeAuditCSV streams every row f matches, a page at a time. Details gets its own
 // column as raw JSON, so the export is not poorer than the API. A read that fails
 // before the first row returns the error; one that fails later aborts the response,
@@ -223,8 +233,8 @@ func (s *Server) writeAuditCSV(w http.ResponseWriter, f store.AuditFilter) error
 			fresh++
 			_ = cw.Write([]string{
 				e.OccurredAt.UTC().Format(time.RFC3339),
-				e.ActorEmail, e.ActorCredential, e.ActorTokenID, e.ActorTokenName,
-				e.ActorIP, e.Action, e.ObjectType, e.ObjectID, e.Outcome, string(e.Details),
+				csvText(e.ActorEmail), csvText(e.ActorCredential), csvText(e.ActorTokenID), csvText(e.ActorTokenName),
+				csvText(e.ActorIP), csvText(e.Action), csvText(e.ObjectType), csvText(e.ObjectID), csvText(e.Outcome), csvText(string(e.Details)),
 				strconv.FormatBool(e.Read),
 			})
 		}

@@ -186,3 +186,82 @@ func TestListAuditObjectFilter(t *testing.T) {
 		t.Fatalf("every workflow: %d rows, want 3", len(got))
 	}
 }
+
+// exportRows returns u1's CSV export keyed by the object_id cell, header left out.
+func exportRows(t *testing.T, s *Server) map[string][]string {
+	t.Helper()
+	w := httptest.NewRecorder()
+	s.listAudit(w, auditGet("/api/audit?format=csv", auth.User{ID: "u1"}))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d, body %s", w.Code, w.Body)
+	}
+	rows, err := csv.NewReader(w.Body).ReadAll()
+	if err != nil {
+		t.Fatalf("parse csv: %v", err)
+	}
+	byID := map[string][]string{}
+	for _, row := range rows[1:] {
+		byID[row[8]] = row
+	}
+	return byID
+}
+
+func TestListAuditCSVPlainTextCells(t *testing.T) {
+	s, _, aud := auditAuthServer()
+	starts := []string{"=", "+", "-", "@", "\t", "\r", "\n"}
+	for i, c := range starts {
+		seedAudit(t, aud, store.AuditEvent{OwnerID: "u1", ObjectID: "t" + strconv.Itoa(i), ActorTokenName: c + "name"})
+	}
+	seedAudit(t, aud,
+		store.AuditEvent{OwnerID: "u1", ObjectID: "email", ActorEmail: "+user@test"},
+		store.AuditEvent{OwnerID: "u1", ObjectID: "=id", ActorEmail: "=email", ActorCredential: "=credential",
+			ActorTokenID: "=token", ActorTokenName: "=name", ActorIP: "=ip", Action: "=action",
+			ObjectType: "=type", Outcome: "=outcome", Details: []byte("-1")},
+	)
+
+	rows := exportRows(t, s)
+	for i, c := range starts {
+		id := "t" + strconv.Itoa(i)
+		if row := rows[id]; row == nil || row[4] != "'"+c+"name" {
+			t.Errorf("row %s = %q, want token name %q", id, row, "'"+c+"name")
+		}
+	}
+	if row := rows["email"]; row == nil || row[1] != "'+user@test" {
+		t.Errorf("email row = %q, want actor email %q", row, "'+user@test")
+	}
+	want := []string{"'=email", "'=credential", "'=token", "'=name", "'=ip", "'=action", "'=type", "'=id", "'=outcome", "'-1"}
+	if row := rows["'=id"]; row == nil || !slices.Equal(row[1:11], want) {
+		t.Errorf("text cells = %q, want %q", row, want)
+	}
+}
+
+func TestListAuditCSVOrdinaryCellsUnchanged(t *testing.T) {
+	s, _, aud := auditAuthServer()
+	names := []string{"deploy bot", "", "a=b", "a+b", "ci-runner", "user@test", "a\tb", "a\rb", "a\nb", " =name", "'name", "émile"}
+	for i, n := range names {
+		seedAudit(t, aud, store.AuditEvent{OwnerID: "u1", ObjectID: "n" + strconv.Itoa(i), ActorTokenName: n})
+	}
+
+	rows := exportRows(t, s)
+	for i, n := range names {
+		id := "n" + strconv.Itoa(i)
+		if row := rows[id]; row == nil || row[4] != n {
+			t.Errorf("row %s = %q, want token name %q", id, row, n)
+		}
+	}
+}
+
+func TestListAuditJSONKeepsNameAsTyped(t *testing.T) {
+	s, _, aud := auditAuthServer()
+	seedAudit(t, aud, store.AuditEvent{OwnerID: "u1", ActorTokenName: "=name"})
+
+	w := httptest.NewRecorder()
+	s.listAudit(w, auditGet("/api/audit", auth.User{ID: "u1"}))
+	var views []auditEventView
+	if err := json.Unmarshal(w.Body.Bytes(), &views); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(views) != 1 || views[0].ActorTokenName != "=name" {
+		t.Fatalf("events = %+v, want the token name as typed", views)
+	}
+}
