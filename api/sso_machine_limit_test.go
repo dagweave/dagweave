@@ -300,7 +300,7 @@ func TestMachineSignInLimitEndsOpenStream(t *testing.T) {
 	f.enqueue(t, "after")
 	f.wantUnsent(t, got, "after")
 
-	// With the ticker far off, the check ahead of the drain holds back a command queued just after the limit passes.
+	// With the ticker far off, the check ahead of each send holds back a command queued just after the limit passes.
 	f = newLimitFixture(t, auth.ProviderOIDC, "test")
 	f.svc.localGateEvery = time.Hour
 	got, ended = f.openStream(t)
@@ -336,6 +336,43 @@ func TestMachineSignInLimitEndsOpenStream(t *testing.T) {
 	_, err := rs.CloseAndReceive()
 	if connect.CodeOf(err) != connect.CodePermissionDenied || !strings.Contains(err.Error(), errLocalSignInTooOld.Error()) {
 		t.Fatalf("report: %v, want permission_denied for an old sign-in", err)
+	}
+}
+
+// countingClaims counts how often a stream looks for work.
+type countingClaims struct {
+	store.CommandStore
+	claims atomic.Int32
+}
+
+func (c *countingClaims) ClaimCommands(ids []string, holder string, leaseFor time.Duration) ([]store.PendingCommand, error) {
+	c.claims.Add(1)
+	return c.CommandStore.ClaimCommands(ids, holder, leaseFor)
+}
+
+// The dispatcher's sweep wakes every stream several times a second. A wake that
+// finds no work must not read the machine, its owner and the connection again.
+func TestMachineSignInLimitIdleWakesReadNothing(t *testing.T) {
+	f := newLimitFixture(t, auth.ProviderOIDC, "test")
+	f.svc.localGateEvery = time.Hour
+	var checks atomic.Int32
+	gate := f.svc.localGate
+	f.svc.localGate = func(ctx context.Context, c store.Connector) error {
+		checks.Add(1)
+		return gate(ctx, c)
+	}
+	claims := &countingClaims{CommandStore: f.ms}
+	f.d.Store = claims
+	got, _ := f.openStream(t)
+	go f.d.Run(t.Context())
+	waitFor(t, "the sweep to wake the stream", func() bool { return claims.claims.Load() >= 10 })
+	if n := checks.Load(); n != 0 {
+		t.Fatalf("%d checks over %d idle wakes, want none", n, claims.claims.Load())
+	}
+	f.enqueue(t, "work")
+	nextCommand(t, got, "a command within the limit")
+	if checks.Load() == 0 {
+		t.Fatal("a command was sent without a check")
 	}
 }
 

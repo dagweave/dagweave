@@ -345,15 +345,20 @@ func (s *ConnectorService) commandStream(ctx context.Context, req *connect.Reque
 	// Runs whether or not the stream asked for keepalives.
 	gate := time.NewTicker(s.gateEvery())
 	defer gate.Stop()
+	gateDue := false // the interceptor has just checked this machine
 
 	for {
-		// Ahead of the drain, so nothing is claimed or sent once the machine is refused.
-		if err := s.stillAllowed(ctx, id); err != nil {
-			return err
-		}
 		// Drain first so commands buffered before this stream connected are
 		// delivered ahead of blocking on the wakeup signal.
 		cmds := s.dispatcher.drain(id)
+		// Only with work to send or on the gate's tick: the dispatcher's sweep wakes every stream several times a second.
+		if len(cmds) > 0 || gateDue {
+			if err := s.stillAllowed(ctx, id); err != nil {
+				s.dispatcher.Release(cmds)
+				return err
+			}
+			gateDue = false
+		}
 		// A new batch means the last one was receipted or lapsed, so it is not ours.
 		if len(cmds) > 0 {
 			awaiting = awaiting[:0]
@@ -379,6 +384,7 @@ func (s *ConnectorService) commandStream(ctx context.Context, req *connect.Reque
 			return nil
 		case <-sub.notify: // work may be available; loop back and drain
 		case <-gate.C: // loop back to check the machine again
+			gateDue = true
 		case <-idle:
 			if err := stream.Send(&connectorv1.Command{Payload: &connectorv1.Command_Keepalive{Keepalive: &connectorv1.Keepalive{}}}); err != nil {
 				return err

@@ -53,7 +53,7 @@ func contextWithConnectorID(ctx context.Context, id string) context.Context {
 type bearerInterceptor struct {
 	connectors store.ConnectorStore
 	now        func() time.Time // injectable for tests; nil means time.Now
-	// localGate turns away a machine whose owner has left the team or has a role that can't run workflows; nil lets everyone in.
+	// localGate turns away a machine whose owner has left the team, has a role that can't run workflows or has gone past its single sign-on limit; nil lets everyone in.
 	localGate func(context.Context, store.Connector) error
 }
 
