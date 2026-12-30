@@ -135,6 +135,24 @@ test("dialog focus: Import", async ({ page }) => {
   await expectTrapped(page, ".import-modal");
 });
 
+test("dialog focus: Tab reaches import results that have no buttons", async ({ page }) => {
+  await page.route("**/api/import/bulk", (route) =>
+    route.fulfill({
+      json: { imported: 0, results: Array.from({ length: 30 }, (_, i) => ({ name: `bad-${i}`, status: "failed", error: "not a workflow" })) },
+    }),
+  );
+  await open(page);
+  await openHeaderItem(page, "Import");
+  const modal = page.locator(".import-modal");
+  await modal.getByRole("button", { name: "Save many as workflows" }).click();
+  await modal.locator(".import-input").fill("kind: Nope");
+  await modal.getByRole("button", { name: "Import all" }).click();
+  await expect(modal.locator(".import-results-head")).toContainText("Imported 0 of 30");
+  await modal.locator(".import-input").focus();
+  await page.keyboard.press("Tab");
+  await expect(modal.locator(".import-results")).toBeFocused();
+});
+
 test("dialog focus: Subflow", async ({ page }) => {
   await open(page);
   // The bundled "recursive for loop" example has a raw steps node that opens as a canvas.
@@ -152,7 +170,7 @@ test("dialog focus: Subflow", async ({ page }) => {
 
 test("dialog focus: WorkflowTemplates", async ({ page }) => {
   await open(page);
-  const loaded = page.waitForResponse((r) => r.url().includes("/api/"));
+  const loaded = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/templates");
   await openHeaderItem(page, "WorkflowTemplates");
   await loaded;
   await expectTrapped(page, ".modal.workspace");
@@ -225,6 +243,10 @@ test("dialog focus: Changes from Git", async ({ page }) => {
   await (await openGitPopover(page)).getByRole("button", { name: "See changes" }).click();
   await expect(page.locator(".git-changes")).toContainText("are in Git at");
   await expectTrapped(page, ".git-changes");
+  // The diff scrolls, so Tab has to reach it.
+  await page.locator(".git-changes").getByRole("button", { name: "Close" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(page.locator(".git-changes").getByRole("region", { name: "Changes from Git" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.locator(".git-changes")).toHaveCount(0);
   await expect(page.getByTestId("git-link-chip")).toBeFocused();

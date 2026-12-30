@@ -599,7 +599,7 @@ export function ImportModal({
         )}
 
         {results && (
-          <div className="import-results">
+          <div className="import-results" role="region" aria-label="Import results" tabIndex={0}>
             <p className="import-results-head">
               {resultsLinked ? "Linked" : "Imported"} {results.imported} of {results.results.length}
             </p>

@@ -469,6 +469,10 @@ test("a Git-linked WorkflowTemplate shows what a push would change, or that it m
   await expect(diff.locator(".wft-diff-del")).toContainText("golang:1.22");
   await expect(diff.locator(".wft-diff-add")).toHaveCount(1);
   await expect(diff.locator(".wft-diff-add")).toContainText("golang:1.23");
+  // The diff scrolls, so Tab has to reach it.
+  await viewer(page).getByRole("button", { name: "Close", exact: true }).focus();
+  await page.keyboard.press("Tab");
+  await expect(diff).toBeFocused();
   await shot(page, "wft-git-diff");
 
   // Git holds exactly what Dagweave would write.

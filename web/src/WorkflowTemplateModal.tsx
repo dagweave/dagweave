@@ -310,7 +310,7 @@ function GitChanges({ file, yaml }: { file: GitFile; yaml: string }) {
     return <p className="wft-git-match">Matches Git at {shortSha(file.sha)}.</p>;
   }
   return (
-    <div className="wft-diff" role="region" aria-label="Changes from Git">
+    <div className="wft-diff" role="region" aria-label="Changes from Git" tabIndex={0}>
       <p className="wft-diff-key">
         Lines marked - are in Git at {shortSha(file.sha)}. Lines marked + are what Dagweave would write instead.
       </p>
