@@ -3,7 +3,8 @@
 // dagweave start can read a workflow and start a run on the team's clusters
 // without a second sign-in. The assertion is the credential, checked exactly as
 // the connector wire checks it (signature, audience, expiry, single use, and the
-// owner still on the team with a role that can run workflows). What comes back is
+// owner still on the team with a role that can run workflows and within its
+// single sign-on limit). What comes back is
 // the owner's own personal token with three scopes, so every later call goes
 // through the same /api/v1 gates a token from Settings does and nothing here
 // decides what the owner may do.

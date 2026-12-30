@@ -491,7 +491,9 @@ func TestMachineSignInRenews(t *testing.T) {
 		signIn := func() {
 			f.callback(t, context.Background(), auth.ProviderGitHub, &http.Cookie{Name: f.s.oauthOrgCookieName(), Value: "acme"})
 		}
-		// The organisation's teams are what bind bob, so the first sign-in puts him in one.
+		// The organisation's teams are what bind bob, so until a sign-in puts him in one an old record is no matter.
+		f.age(t, f.bob.ID, 8*oneDay)
+		f.channel(t, f.bobs, true)
 		signIn()
 		refusedThen(t, f, signIn)
 	})
