@@ -1897,7 +1897,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                         <input
                           value={scopeNamespace}
                           aria-label="Namespace"
-                          placeholder="Namespace (blank for the whole cluster)"
+                          placeholder="Blank = whole cluster"
                           onChange={(e) => setScopeNamespace(e.target.value)}
                         />
                       </>
