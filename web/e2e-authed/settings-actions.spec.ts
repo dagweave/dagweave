@@ -54,6 +54,7 @@ test("sharing offers Undo for the latest add only, and keeps it when Undo fails"
   await add("Can edit");
   await expect(line).toContainText(": Can edit.");
   await expect(line).not.toContainText(": Can view.");
+  await expect(who).toBeFocused();
   await expect(line.getByRole("button", { name: "Undo" })).toHaveCount(1);
   await expect(rows).toHaveCount(2);
 
@@ -116,6 +117,19 @@ test("sharing offers Undo for the latest add only, and keeps it when Undo fails"
   await expect(line).toContainText(`Shared with ${mate}: Can view.`);
   await expect(rows).toHaveCount(1);
   await shareAgain();
+
+  // An answer that beats the next frame leaves the focus on the disabled Share button.
+  await page.evaluate(() => {
+    const real = window.fetch;
+    window.fetch = (input, init) =>
+      String(input).endsWith("/grants")
+        ? // A real Response reads its body in a later task, which lets a frame in.
+          Promise.resolve({ ok: true, status: 200, json: async () => ({}), text: async () => "[]" } as Response)
+        : real(input, init);
+  });
+  await add("Can view");
+  await expect(who).toHaveValue("");
+  await expect(who).toBeFocused();
 });
 
 test("a personal token needs a name that is not only spaces", async ({ context, page }) => {
