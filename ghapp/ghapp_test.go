@@ -443,14 +443,16 @@ func TestAccessibleRepos(t *testing.T) {
 // connection, so nothing there notices either way; this stand-in is HTTP/1.1,
 // which is what GITHUB_API_URL can be pointed at and what the arithmetic is about.
 //
-// Two loads, and the second must not dial. The premise is the first one really
-// opening a connection per account, since a load that opened two has nothing for
-// a pool to keep.
+// A later load must not dial. The premise is the first one really opening a
+// connection per account, since a load that opened two has nothing for a pool to
+// keep.
 func TestTheFanoutKeepsItsConnectionsForTheNextLoad(t *testing.T) {
 	const accounts = RepoFanoutConcurrency
 	key := newTestKey(t)
 	var mu sync.Mutex
 	opened := 0
+	arrived := 0
+	together := make(chan struct{})
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /app/installations", func(w http.ResponseWriter, _ *http.Request) {
 		installationPage(w, 1, accounts)
@@ -459,8 +461,20 @@ func TestTheFanoutKeepsItsConnectionsForTheNextLoad(t *testing.T) {
 		_, _ = w.Write([]byte(`{"token":"ghs_installtoken","expires_at":"2099-01-01T00:00:00Z"}`))
 	})
 	mux.HandleFunc("GET /installation/repositories", func(w http.ResponseWriter, _ *http.Request) {
-		// Held open so the accounts overlap; without it they take turns on one connection.
-		time.Sleep(40 * time.Millisecond)
+		// Held until every account of this load is here, so each one holds its own connection.
+		mu.Lock()
+		all := together
+		if arrived++; arrived == accounts {
+			arrived = 0
+			together = make(chan struct{})
+			close(all)
+		}
+		mu.Unlock()
+		select {
+		case <-all:
+		case <-time.After(10 * time.Second):
+			t.Errorf("fewer than %d accounts were being read at once", accounts)
+		}
 		_, _ = w.Write([]byte(`{"total_count":1,"repositories":[{"name":"tools","owner":{"login":"acme"}}]}`))
 	})
 	ts := httptest.NewUnstartedServer(mux)
@@ -489,14 +503,23 @@ func TestTheFanoutKeepsItsConnectionsForTheNextLoad(t *testing.T) {
 			"that did not open them cannot show them being kept", first, accounts)
 	}
 
-	if _, _, err := c.AccessibleRepos(context.Background()); err != nil {
-		t.Fatal(err)
+	// Repeated because net/http can drop a healthy connection on a busy machine
+	// (maxWriteWaitBeforeConnReuse) or accept a spare dial late. A pool that is
+	// too small dials in every load, so one load that does not is proof enough.
+	const laterLoads = 5
+	var again int
+	for range laterLoads {
+		before := dialled()
+		if _, _, err := c.AccessibleRepos(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if again = dialled() - before; again == 0 {
+			return
+		}
 	}
-	if second := dialled(); second != first {
-		t.Errorf("the second load dialled %d more connections on top of the first load's %d, want none: "+
-			"the pool holds two per host by default and a fan-out this wide throws the rest away, so "+
-			"every load after the first pays to open them again", second-first, first)
-	}
+	t.Errorf("each of %d later loads dialled new connections, the last one %d, want a load that dials none: "+
+		"the pool holds two per host by default and a fan-out this wide throws the rest away, so "+
+		"every load after the first pays to open them again", laterLoads, again)
 }
 
 // TestRepoInstallationToken covers both branches Publish-via-app depends on:
