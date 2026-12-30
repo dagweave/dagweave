@@ -427,6 +427,12 @@ func (s *Server) discoverLoginMethod(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, discoverResponse{Method: "sso", Provider: c.Provider})
 }
 
+// auditSyncRemoval records that a group sync removed userID from teamID. The row has no actor: they did not remove themselves.
+func (s *Server) auditSyncRemoval(r *http.Request, teamID, userID string) {
+	s.auditEvent(r, teamID, "", "", auditActionTeamMemberRemove, store.AuditOutcomeSuccess, "user", userID,
+		map[string]string{"source": "group_sync"})
+}
+
 // ssoGroupRecheck bounds how long a removal takes to bite. It mirrors sessionTouchInterval, which throttles last_seen_at the same way.
 const ssoGroupRecheck = 15 * time.Minute
 
@@ -482,8 +488,12 @@ func (s *Server) syncSSOGroups(r *http.Request, teamID string) {
 		}
 	}
 	if dir != nil {
-		if _, err := auth.SyncMembership(r.Context(), roleSyncStore{sync, s}, dir, teamID, u.ID, subject, u.Email, s.revokeFor(r)); err != nil {
+		res, err := auth.SyncMembership(r.Context(), roleSyncStore{sync, s}, dir, teamID, u.ID, subject, u.Email, s.revokeFor(r))
+		if err != nil {
 			log.Printf("sso: group sync for %s in %s: %v", u.ID, teamID, err)
+		}
+		if res.Removed {
+			s.auditSyncRemoval(r, teamID, u.ID)
 		}
 	}
 	// The stamp goes down even on a failure, so a directory that is down is retried on a cadence and not on every request.
