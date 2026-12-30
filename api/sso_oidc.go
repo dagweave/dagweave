@@ -140,7 +140,7 @@ func (s *Server) syncOIDCGroups(r *http.Request, u auth.User, groups []string) {
 	if !ok || !isSync {
 		return
 	}
-	if _, err := auth.SyncMembership(ctx, sync, claimGroups(groups), conn.TeamID, u.ID, conn.HDDomain, u.Email, s.revokeFor(r)); err != nil {
+	if _, err := auth.SyncMembership(ctx, roleSyncStore{sync, s}, claimGroups(groups), conn.TeamID, u.ID, conn.HDDomain, u.Email, s.revokeFor(r)); err != nil {
 		log.Printf("sso: oidc group sync for %s in %s: %v", u.ID, conn.TeamID, err)
 	}
 }

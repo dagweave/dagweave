@@ -3,9 +3,10 @@
 // dagweave start can read a workflow and start a run on the team's clusters
 // without a second sign-in. The assertion is the credential, checked exactly as
 // the connector wire checks it (signature, audience, expiry, single use, and the
-// owner still on the team). What comes back is the owner's own personal token
-// with three scopes, so every later call goes through the same /api/v1 gates a
-// token from Settings does and nothing here decides what the owner may do.
+// owner still on the team with a role that can run workflows). What comes back is
+// the owner's own personal token with three scopes, so every later call goes
+// through the same /api/v1 gates a token from Settings does and nothing here
+// decides what the owner may do.
 package api
 
 import (
@@ -49,15 +50,14 @@ func (s *Server) exchangeMachineToken(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, errNotAMachine)
 		return
 	}
-	// The owner may have left the team since this machine signed in.
-	if ts, ok := s.teamStore(); s.TeamsEnabled && ok {
-		if _, err := ts.GetMembership(r.Context(), c.OwnerID, c.OwnerUserID); errors.Is(err, auth.ErrMemberNotFound) {
-			writeError(w, http.StatusForbidden, errLocalOwnerLeft)
-			return
-		} else if err != nil {
-			writeError(w, http.StatusInternalServerError, err)
-			return
+	// The owner may have left the team or changed role since this machine signed in.
+	if err := s.localOwner(r.Context(), c); err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, errLocalOwnerLeft) || errors.Is(err, errLocalOwnerRole) {
+			status = http.StatusForbidden
 		}
+		writeError(w, status, err)
+		return
 	}
 
 	plaintext, hash, err := auth.NewAPIToken()

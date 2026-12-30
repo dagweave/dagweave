@@ -53,7 +53,7 @@ type LokiIngest struct {
 	connectors store.ConnectorStore
 	client     *http.Client
 	now        func() time.Time // injectable for tests; nil means time.Now
-	// localGate turns away a machine whose owner has left the team; nil lets everyone in.
+	// localGate turns away a machine whose owner has left the team or has a role that can't run workflows; nil lets everyone in.
 	localGate func(context.Context, store.Connector) error
 }
 

@@ -126,7 +126,7 @@ func (s *Server) syncGitHubOrgTeams(r *http.Request, u auth.User, c auth.SSOConn
 	if !ok {
 		return
 	}
-	if _, err := auth.SyncMembership(ctx, sync, claimGroups(teams), c.TeamID, u.ID, c.HDDomain, u.Email, s.revokeFor(r)); err != nil {
+	if _, err := auth.SyncMembership(ctx, roleSyncStore{sync, s}, claimGroups(teams), c.TeamID, u.ID, c.HDDomain, u.Email, s.revokeFor(r)); err != nil {
 		log.Printf("sso: github team sync for %s in %s: %v", u.ID, c.TeamID, err)
 	}
 }
