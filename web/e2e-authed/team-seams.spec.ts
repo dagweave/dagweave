@@ -59,3 +59,29 @@ test("an editor is refused by the server, not merely by the screen", async ({
     "an editor changed where this team's runs may be dispatched",
   ).toBe(403);
 });
+
+test("the namespace hint fits its box", async ({ context, page }, testInfo) => {
+  await asNewOwner(context, page, "Reads the hint");
+  const pane = await openTeamPane(page, "Dispatch scoping");
+  // The stand-in cluster reports no served namespaces, so this is the text box.
+  const box = pane.getByLabel("Namespace", { exact: true });
+  await expect(box).toHaveAttribute("placeholder", /blank.*whole cluster/i);
+
+  for (const width of [390, 1366]) {
+    await page.setViewportSize({ width, height: 900 });
+    await box.scrollIntoViewIfNeeded();
+    // scrollWidth does not count placeholder text, so measure the text itself.
+    const { text, room } = await box.evaluate((el: HTMLInputElement) => {
+      const style = getComputedStyle(el);
+      const ctx = document.createElement("canvas").getContext("2d")!;
+      ctx.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      ctx.letterSpacing = style.letterSpacing;
+      return {
+        text: ctx.measureText(el.placeholder).width,
+        room: el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+      };
+    });
+    await pane.screenshot({ path: testInfo.outputPath(`namespace-hint-${width}.png`) });
+    expect(text, `the hint is cut off at ${width}px`).toBeLessThanOrEqual(room);
+  }
+});
