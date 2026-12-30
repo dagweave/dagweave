@@ -358,24 +358,31 @@ func (s sdkClient) Delete(ctx context.Context, user, relation, object string) er
 
 // Read returns the persisted tuples on object as authz.Grantees, stripping the
 // "user:" subject prefix. Only user-subject tuples (the fine-grained shares Grant
-// writes) are returned; any other subject shape is skipped defensively.
+// writes) are returned; any other subject shape is skipped defensively. It reads
+// every page, and a failed page fails the whole read.
 func (s sdkClient) Read(ctx context.Context, object string) ([]authz.Grantee, error) {
 	obj := object
-	resp, err := s.c.Read(ctx).Body(client.ClientReadRequest{Object: &obj}).Execute()
-	if err != nil {
-		return nil, err
-	}
 	out := []authz.Grantee{}
-	for _, t := range resp.GetTuples() {
-		key := t.GetKey()
-		g, ok := granteeFromFGASubject(key.GetUser())
-		if !ok {
-			continue
+	token := ""
+	for {
+		resp, err := s.c.Read(ctx).Body(client.ClientReadRequest{Object: &obj}).
+			Options(client.ClientReadOptions{ContinuationToken: &token}).Execute()
+		if err != nil {
+			return nil, err
 		}
-		g.Relation = key.GetRelation()
-		out = append(out, g)
+		for _, t := range resp.GetTuples() {
+			key := t.GetKey()
+			g, ok := granteeFromFGASubject(key.GetUser())
+			if !ok {
+				continue
+			}
+			g.Relation = key.GetRelation()
+			out = append(out, g)
+		}
+		if token = resp.GetContinuationToken(); token == "" {
+			return out, nil
+		}
 	}
-	return out, nil
 }
 
 // granteeFromFGASubject parses an OpenFGA subject string back into a Grantee, skipping any shape Grant never writes.
