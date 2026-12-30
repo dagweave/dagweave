@@ -357,7 +357,7 @@ export function ImportModal({
 
   return (
     <div className="modal-backdrop" {...dialog.backdrop}>
-      <div className="modal code import-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="modal code import-modal" ref={dialog.panel} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
         <div className="code-header">
           <h2>Import Argo YAML</h2>
           <div className="code-actions">
@@ -599,7 +599,7 @@ export function ImportModal({
         )}
 
         {results && (
-          <div className="import-results">
+          <div className="import-results" role="region" aria-label="Import results" tabIndex={0}>
             <p className="import-results-head">
               {resultsLinked ? "Linked" : "Imported"} {results.imported} of {results.results.length}
             </p>

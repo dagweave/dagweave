@@ -311,7 +311,14 @@ export function GitChip({ link, model, edited, pushed, pushError, onPush, onPull
         </div>
       )}
       {/* The popover's own stacking would trap this fixed backdrop, so it renders on the body. */}
-      {showChanges && createPortal(<ChangesModal load={loadChanges} onClose={() => setShowChanges(false)} />, document.body)}
+      {showChanges && createPortal(<ChangesModal
+        load={loadChanges}
+        onClose={() => {
+          setShowChanges(false);
+          // Focus entering the dialog closed the popover, so the button that opened it is gone.
+          chipRef.current?.focus();
+        }}
+      />, document.body)}
     </span>
   );
 }
@@ -338,7 +345,7 @@ function ChangesModal({
   }, []);
   return (
     <div className="modal-backdrop" {...dialog.backdrop}>
-      <div className="modal code git-changes" onClick={(e) => e.stopPropagation()}>
+      <div className="modal code git-changes" ref={dialog.panel} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
         <div className="code-header">
           <h2>Changes from Git</h2>
           <div className="code-actions">

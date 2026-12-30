@@ -7,7 +7,7 @@ import { lineDiff } from "./lineDiff";
 export function YamlDiff({ before, after, legend }: { before: string; after: string; legend: string }) {
   const rows = useMemo(() => lineDiff(before, after), [before, after]);
   return (
-    <div className="wft-diff" role="region" aria-label="Changes from Git">
+    <div className="wft-diff" role="region" aria-label="Changes from Git" tabIndex={0}>
       <p className="wft-diff-key">{legend}</p>
       {rows.map((r, i) =>
         "skipped" in r ? (

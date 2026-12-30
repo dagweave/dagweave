@@ -105,7 +105,8 @@ test("Connect gives no copyable command for a loopback address, and a way to run
   // A lost token is replaced: the old cluster goes and a new one with a new token takes its name.
   await panel.getByRole("button", { name: "New token" }).click();
   await expect(panel.getByTestId("connect-local")).toContainText("tok-2");
-  expect(deletes).toBe(1);
+  // The old cluster goes only after the new token is on screen.
+  await expect.poll(() => deletes).toBe(1);
   expect(creates).toBe(2);
 });
 

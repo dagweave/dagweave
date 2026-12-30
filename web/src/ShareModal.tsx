@@ -131,7 +131,7 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
   if (gone) {
     return (
       <div className="modal-backdrop" {...dialog.backdrop}>
-        <div className="modal code" onClick={(e) => e.stopPropagation()}>
+        <div className="modal code" ref={dialog.panel} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
           <div className="code-header">
             <h2>Share · {name}</h2>
             <div className="code-actions">
@@ -149,7 +149,7 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
   if (unavailable) {
     return (
       <div className="modal-backdrop" {...dialog.backdrop}>
-        <div className="modal code" onClick={(e) => e.stopPropagation()}>
+        <div className="modal code" ref={dialog.panel} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
           <div className="code-header">
             <h2>Share · {name}</h2>
             <div className="code-actions">
@@ -170,6 +170,15 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
       ? groups.find((x) => x.id === g.groupId)?.name ?? g.groupId
       : members.find((m) => m.userId === g.userId)?.email ?? g.userId ?? "";
 
+  // Submitting disabled the Share button, which drops the keyboard's focus to the page behind. After a
+  // fast answer the focus can still be on the button.
+  // Focus the person has moved elsewhere stays put.
+  function restoreFocus() {
+    if (document.activeElement === document.body || document.activeElement === shareButton.current) {
+      subjectSelect.current?.focus();
+    }
+  }
+
   async function addGrant() {
     if (!addSubject) return;
     setBusy(true);
@@ -189,15 +198,11 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
       await api.createGrant(objType, id, grant);
       setAdded(already === false ? grant : null);
       setAddSubject("");
-      // Submitting disabled the Share button, which drops the keyboard's focus to the page behind. After a
-      // fast answer the focus can still be on the button.
-      // Focus the person has moved elsewhere stays put.
-      if (document.activeElement === document.body || document.activeElement === shareButton.current) {
-        subjectSelect.current?.focus();
-      }
+      restoreFocus();
       await loadGrants();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+      restoreFocus();
     } finally {
       setBusy(false);
     }
@@ -219,7 +224,7 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
 
   return (
     <div className="modal-backdrop" {...dialog.backdrop}>
-      <div className="modal code" onClick={(e) => e.stopPropagation()}>
+      <div className="modal code" ref={dialog.panel} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
         <div className="code-header">
           <h2>Share · {name}</h2>
           <div className="code-actions">
