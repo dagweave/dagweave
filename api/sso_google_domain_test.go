@@ -70,9 +70,8 @@ func TestRequiredGoogleRefusesOtherWorkspaces(t *testing.T) {
 			if w.Code != http.StatusForbidden || sessionCookieFrom(w) != nil {
 				t.Fatalf("status %d, session %v, body %s", w.Code, sessionCookieFrom(w), w.Body)
 			}
-			if !strings.Contains(w.Body.String(), "Google Workspace account on acme.co.uk") &&
-				!strings.Contains(w.Body.String(), "Google Workspace accounts on acme.co.uk") {
-				t.Fatalf("the refusal does not name the domain: %s", w.Body)
+			if !strings.Contains(w.Body.String(), "Google Workspace accounts on acme.co.uk. Sign in with your company Google Workspace account") {
+				t.Fatalf("the refusal does not name the domain and the account to use: %s", w.Body)
 			}
 			// A sign-in is audited under the person signing in.
 			events, err := ms.ListAudit(store.AuditFilter{OwnerID: owner})
