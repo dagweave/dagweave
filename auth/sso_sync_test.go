@@ -136,7 +136,7 @@ func TestSyncMembershipRemovesSomebodyTheDirectoryDropped(t *testing.T) {
 	if err := f.st.AddGroupMember(ctx, GroupMember{GroupID: f.manual, UserID: "carol"}); err != nil {
 		t.Fatalf("manual group: %v", err)
 	}
-	if _, err := SyncMembership(ctx, f.st, inGroup, f.team, "carol", "acme.co.uk", "carol@acme.co.uk"); err != nil {
+	if _, err := SyncMembership(ctx, f.st, inGroup, f.team, "carol", "acme.co.uk", "carol@acme.co.uk", noRevoke); err != nil {
 		t.Fatalf("second sync: %v", err)
 	}
 	if ids, _ := f.st.GroupIDsForUser(ctx, f.team, "carol"); !slices.Contains(ids, f.manual) {
