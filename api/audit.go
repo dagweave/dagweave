@@ -240,7 +240,8 @@ func (s *Server) writeAudit(r *http.Request, read bool, owner, actorID, actorEma
 // an assistant from the same person clicking: both resolve to the token owner's
 // email. A resolved user with no token came through the app, and a row with
 // neither was raised by no credential at all, which is a cluster enrolling, a
-// cron tick, or a login that matched nobody. It is decided here at write time and
+// cron tick, a login that matched nobody, or a group sync revoking the machines
+// of somebody it removed. It is decided here at write time and
 // never at read time, so the rows written before this stay silent instead of
 // being read as browser clicks.
 func auditCredential(r *http.Request, actorID string) (credential, tokenID, tokenName string) {

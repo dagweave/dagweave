@@ -42,7 +42,7 @@ func refusalRow(t *testing.T, aud store.AuditStore, wantOwner string) store.Audi
 	return store.AuditEvent{}
 }
 
-// assertRefusalNamesWhoItWasAbout is the rule. It is not "an audit row always names somebody": a cluster enrolling, a cron tick or a login that matched no account legitimately names nobody. A refusal decided at the authorize choke point is about a caller the request had already identified, so the row has to name them and say whose trail it belongs in.
+// assertRefusalNamesWhoItWasAbout is the rule. It is not "an audit row always names somebody": a cluster enrolling, a cron tick, a login that matched no account or a group sync revoking a removed member's machines legitimately names nobody. A refusal decided at the authorize choke point is about a caller the request had already identified, so the row has to name them and say whose trail it belongs in.
 //
 // The marker is the raw capability the refusal carries in its details, written by auditRefusal and nothing else on this path. It is read off the row, not matched against action names, because a refusal's verb is derived from the capability (see auditActionForRefusal) and no list of constants could contain it.
 func assertRefusalNamesWhoItWasAbout(t *testing.T, where string, e store.AuditEvent) {

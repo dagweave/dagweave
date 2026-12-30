@@ -1429,7 +1429,7 @@ export type AuditEvent = {
   actorEmail?: string;
   actorIp?: string;
   // "session" or "token". Absent on an older row, and on one no credential raised
-  // (a cluster, a cron tick, a failed login), so the viewer says nothing and does
+  // (a cluster, a cron tick, a failed login, a group sync), so the viewer says nothing and does
   // not guess which.
   actorCredential?: string;
   actorTokenId?: string;
