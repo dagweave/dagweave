@@ -873,8 +873,8 @@ curl -X POST "$url" \\
                   />
                   {instances.length > 0 && (
                     <datalist id="trigger-argo-instances">
-                      {instances.map((i) => (
-                        <option key={i.argoInstanceId} value={i.argoInstanceId} />
+                      {[...new Set(instances.map((i) => i.argoInstanceId))].map((id) => (
+                        <option key={id} value={id} />
                       ))}
                     </datalist>
                   )}

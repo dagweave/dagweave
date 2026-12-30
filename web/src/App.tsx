@@ -2932,14 +2932,18 @@ export function FlowEditor({
     (id: string) => {
       const c = clusters.find((x) => x.id === id);
       if (!c) return;
-      const served = c.servedInstances?.[0];
       const rest = clusterRanking ?? [];
-      const own = rest.find((t) => t.connectorId === id) ?? {
-        connectorId: id,
-        argoInstanceId: served?.argoInstanceId,
-        namespace: served?.namespace || "argo",
-      };
-      setClusterRanking([own, ...rest.filter((t) => t !== own)]);
+      let own = rest.filter((t) => t.connectorId === id);
+      if (own.length === 0) {
+        const served = c.servedInstances?.length ? c.servedInstances : [undefined];
+        // The server ranks ten at most; the saved order keeps its places.
+        own = served.slice(0, Math.max(1, 10 - rest.length)).map((s) => ({
+          connectorId: id,
+          argoInstanceId: s?.argoInstanceId,
+          namespace: s?.namespace || "argo",
+        }));
+      }
+      setClusterRanking([...own, ...rest.filter((t) => t.connectorId !== id)].slice(0, 10));
     },
     [clusters, clusterRanking],
   );

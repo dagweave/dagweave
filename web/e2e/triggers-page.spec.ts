@@ -366,3 +366,28 @@ test("with the secret copied, nothing asks on the way out", async ({ page }) => 
   await expect(page).toHaveURL(/\/runs/);
   await expect(asked(page)).toHaveCount(0);
 });
+
+test("an Argo instance serving two namespaces is suggested once", async ({ page }) => {
+  await mock(page);
+  await page.route("**/api/connectors", (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: "conn-a",
+          name: "prod-cluster",
+          status: "online",
+          servedInstances: ["team-a", "team-b"].map((namespace) => ({
+            argoInstanceId: "shared",
+            namespace,
+            healthy: true,
+          })),
+        },
+      ],
+    }),
+  );
+  await page.goto("/triggers");
+  await page.locator(".ws-head").getByRole("button", { name: "New trigger" }).click();
+  await panel(page).getByLabel("Cluster").selectOption("conn-a");
+  await expect(page.locator("#trigger-argo-instances option")).toHaveCount(1);
+  await expect(page.locator("#trigger-argo-instances option")).toHaveAttribute("value", "shared");
+});
