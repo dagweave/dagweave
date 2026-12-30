@@ -37,6 +37,11 @@ func TestEditorCanTurnOffATriggerTheyCannotDispatchTo(t *testing.T) {
 		return resp.StatusCode
 	}
 
+	for _, rotate := range []string{"rotateSecret", "rotateSigningKey"} {
+		if code := send(http.MethodPut, `{"namespace":"prod","cronSpec":"0 3 * * *","enabled":false,"`+rotate+`":true}`); code != http.StatusForbidden {
+			t.Fatalf("turning it off with %s: %d, want 403", rotate, code)
+		}
+	}
 	if code := send(http.MethodPut, `{"namespace":"prod","cronSpec":"0 3 * * *","enabled":false}`); code != http.StatusOK {
 		t.Fatalf("turning it off: %d, want 200", code)
 	}

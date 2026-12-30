@@ -78,6 +78,25 @@ func TestTheTrailNamesWhatItPointsAt(t *testing.T) {
 	}
 }
 
+// A name is what somebody typed, so an exported one must not open as a formula.
+func TestTheExportedNameIsNotAFormula(t *testing.T) {
+	st := store.NewMemory()
+	id, _ := st.Create([]byte(`{"name":"=1+1"}`), "=1+1", "", "u1")
+	s := &Server{Store: st, Audit: st, Runs: st}
+	s.recordAudit(reqAs(http.MethodPost, "", "u1"), "u1", "x.y", store.AuditOutcomeSuccess, "workflow", id, nil)
+	r := reqAs(http.MethodGet, "", "u1")
+	r.URL.RawQuery = "format=csv"
+	w := httptest.NewRecorder()
+	s.listAudit(w, r)
+	rows, err := csv.NewReader(w.Body).ReadAll()
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("csv = %v (%v)", rows, err)
+	}
+	if got := rows[1][len(rows[1])-1]; got != "'=1+1" {
+		t.Fatalf("object_name = %q, want '=1+1", got)
+	}
+}
+
 // A revoked token is gone from every list, so the row has to keep its name.
 func TestARevokedTokenKeepsItsNameInTheTrail(t *testing.T) {
 	f := newV1Fixture(t)

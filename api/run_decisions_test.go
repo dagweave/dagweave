@@ -252,3 +252,46 @@ func TestLateDecisionWords(t *testing.T) {
 		}
 	}
 }
+
+// A cluster that never acknowledged may never have had the answer, so a run still waiting
+// there can be answered again. The first answer is kept until then.
+func TestAnUnconfirmedDecisionCanBeAnsweredAgain(t *testing.T) {
+	old := applyAckTimeout
+	applyAckTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { applyAckTimeout = old })
+	for _, first := range []string{"resume", "terminate"} {
+		for _, second := range []string{"resume", "terminate"} {
+			t.Run(first+" then "+second, func(t *testing.T) {
+				h := newQueueHarness(t, 5)
+				id := startRunning(t, h)
+				run, _ := h.store.GetRun(id, store.GlobalOwner)
+				if _, err := h.store.UpdateRunStatus(store.RunStatusUpdate{OwnerID: run.OwnerID, ConnectorID: run.ConnectorID,
+					CommandID: run.CommandID, Phase: "RUNNING",
+					Nodes: json.RawMessage(`[{"id":"s1","name":"approve-prod","phase":"RUNNING","type":"Suspend"}]`)}); err != nil {
+					t.Fatal(err)
+				}
+				post := func(route string, want int) {
+					t.Helper()
+					postStatus(t, h.http.URL+"/api/runs/"+id+"/"+route, []byte(`{"steps":"approve-prod"}`), want)
+				}
+				// Connected, and nothing answers it.
+				sub := h.dispatcher.Subscribe(h.connID)
+				h.dispatcher.MarkControlsRuns(h.connID, sub, true)
+				post(first, http.StatusGatewayTimeout)
+				h.dispatcher.Unsubscribe(h.connID, sub)
+				run, _ = h.store.GetRun(id, store.GlobalOwner)
+				if ds := run.DecisionList(); len(ds) != 1 || !ds[0].Unconfirmed || run.Waiting() != "approve-prod" || len(approvalsOf(run)) != map[string]int{"resume": 1}[first] {
+					t.Fatalf("after the 504: decisions %+v, waiting %q", ds, run.Waiting())
+				}
+				h.dispatcher.drain(h.connID)
+				answerControls(t, h, true)
+				post(second, http.StatusNoContent)
+				post("resume", http.StatusConflict)
+				run, _ = h.store.GetRun(id, store.GlobalOwner)
+				if got, want := len(approvalsOf(run)), map[string]int{"resume": 1}[second]; got != want {
+					t.Fatalf("approvals = %d, want %d: %+v", got, want, run.DecisionList())
+				}
+			})
+		}
+	}
+}

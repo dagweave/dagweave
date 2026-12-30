@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"sort"
 	"strconv"
+	"slices"
 	"strings"
 	"time"
 
@@ -2696,8 +2697,13 @@ func atoiOr(s string, def int) int {
 // approvalsOf is the decisions that let the run past a step.
 func approvalsOf(run store.Run) []store.RunDecision {
 	var out []store.RunDecision
-	for _, d := range run.DecisionList() {
-		if d.Kind == store.RunApproved {
+	ds := run.DecisionList()
+	for i, d := range ds {
+		// An unacknowledged approval that was answered again is not what let the run past.
+		again := d.Unconfirmed && slices.ContainsFunc(ds[i+1:], func(l store.RunDecision) bool {
+			return l.Steps == d.Steps && slices.Equal(l.Nodes, d.Nodes)
+		})
+		if d.Kind == store.RunApproved && !again {
 			out = append(out, d)
 		}
 	}

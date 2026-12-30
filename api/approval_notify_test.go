@@ -84,6 +84,18 @@ func TestAWaitingRunAlertsOncePerStep(t *testing.T) {
 	if mail.count() != 1 || atomic.LoadInt32(slackHits) != 1 {
 		t.Fatalf("on: email=%d slack=%d, want 1 and 1", mail.count(), atomic.LoadInt32(slackHits))
 	}
+	rejected := run
+	rejected.Decisions = json.RawMessage(`[{"kind":"rejected","at":"2099-01-01T00:00:00Z","steps":"approve-prod"}]`)
+	settings.NotifyOnFailure = true
+	if err := as.SetNotificationSettings(ctx, store.GlobalOwner, settings); err != nil {
+		t.Fatalf("SetNotificationSettings: %v", err)
+	}
+	n.NotifyRunAwaiting(ctx, rejected)
+	rejected.Phase = "FAILED"
+	n.NotifyRunFailed(ctx, rejected)
+	if mail.count() != 1 || atomic.LoadInt32(slackHits) != 1 {
+		t.Fatalf("rejected: email=%d slack=%d, want still 1 and 1", mail.count(), atomic.LoadInt32(slackHits))
+	}
 	said := mail.calls[0].subject + mail.calls[0].body
 	for _, want := range []string{"release-with-approval", "approve-prod", "https://app.test/runs/" + run.ID} {
 		if !strings.Contains(said, want) {

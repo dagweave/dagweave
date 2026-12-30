@@ -57,6 +57,16 @@ func TestPostgresClaimRunDecision(t *testing.T) {
 	if a, r := count("approval"), count("rejected"); a != 0 || r != 1 {
 		t.Fatalf("after the rejection %d wait and %d are rejected, want 0 and 1", a, r)
 	}
+	// Never acknowledged and still waiting: it waits for an answer again, until confirmed otherwise.
+	if err := p.UnconfirmRunDecision(gate, owner, d); err != nil {
+		t.Fatal(err)
+	}
+	if a, r := count("approval"), count("rejected"); a != 1 || r != 0 {
+		t.Fatalf("unconfirmed: %d wait and %d are rejected, want 1 and 0", a, r)
+	}
+	if d, err = p.ClaimRunDecision(gate, owner, reject); err != nil {
+		t.Fatalf("claim after unconfirmed: %v", err)
+	}
 	if h, err := p.WorkflowsHealth(owner, time.Now().Add(-time.Hour), time.Now()); err != nil || len(h) != 1 || h[0].NeedsApproval != 0 {
 		t.Fatalf("health = %+v (%v), want none waiting", h, err)
 	}

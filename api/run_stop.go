@@ -111,6 +111,8 @@ func (s *Server) controlRun(w http.ResponseWriter, r *http.Request, c runControl
 	// A gateway timeout may still have landed, so only an outright failure takes the decision back.
 	if err != nil && status != http.StatusGatewayTimeout {
 		s.dropRunDecision(r, run, claim)
+	} else if status == http.StatusGatewayTimeout {
+		s.unconfirmRunDecision(r, run, claim)
 	}
 	// An ack that never came may still have landed, so it counts as asked.
 	if c.marksStopping && (err == nil || status == http.StatusGatewayTimeout) {
@@ -159,7 +161,7 @@ func lateDecision(run store.Run, steps string, approve bool, me string) error {
 		}
 		return fmt.Errorf("This run is no longer waiting at %s.", steps)
 	}
-	if last != nil && run.Covers(*last) {
+	if last != nil && !last.Unconfirmed && run.Covers(*last) {
 		return alreadyDecided(*last, me)
 	}
 	return nil
@@ -236,6 +238,17 @@ func (s *Server) dropRunDecision(r *http.Request, run store.Run, d store.RunDeci
 	}
 	if err := ds.DropRunDecision(run.ID, s.ownerID(r), d); err != nil {
 		log.Printf("run %s: take back that it was %s: %v", run.ID, d.Kind, err)
+	}
+}
+
+// unconfirmRunDecision keeps a decision the cluster never acknowledged, without letting it block another.
+func (s *Server) unconfirmRunDecision(r *http.Request, run store.Run, d store.RunDecision) {
+	ds, ok := s.Runs.(store.RunDecisionStore)
+	if !ok || d.Steps == "" {
+		return
+	}
+	if err := ds.UnconfirmRunDecision(run.ID, s.ownerID(r), d); err != nil {
+		log.Printf("run %s: mark that it was %s unconfirmed: %v", run.ID, d.Kind, err)
 	}
 }
 

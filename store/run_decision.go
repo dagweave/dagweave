@@ -27,6 +27,9 @@ type RunDecision struct {
 	Steps string    `json:"steps"`
 	// Nodes are the ids of the suspend nodes decided, so a step of the same name that waits again is told apart.
 	Nodes []string `json:"nodes,omitempty"`
+	// Unconfirmed is a decision the cluster never acknowledged: it may not have arrived,
+	// so it does not stand against another answer while the run still waits at those steps.
+	Unconfirmed bool `json:"unconfirmed,omitempty"`
 }
 
 // Covers reports whether d was made on the steps r waits at now, and not on an earlier
@@ -84,6 +87,9 @@ func (r Run) Rejection() *RunDecision {
 		return nil
 	}
 	d := &ds[len(ds)-1]
+	if d.Unconfirmed && r.Covers(*d) {
+		return nil
+	}
 	for _, s := range awaitingSteps(r.Phase, r.Nodes) {
 		if d.At.Before(s.startedAt) {
 			return nil
@@ -102,6 +108,18 @@ type RunDecisionStore interface {
 	ClaimRunDecision(id, ownerID string, decide func(Run) (RunDecision, error)) (RunDecision, error)
 	// DropRunDecision takes back a claimed decision whose command was never taken.
 	DropRunDecision(id, ownerID string, d RunDecision) error
+	// UnconfirmRunDecision marks a claimed decision whose command was never acknowledged.
+	UnconfirmRunDecision(id, ownerID string, d RunDecision) error
+}
+
+func unconfirmed(ds []RunDecision, d RunDecision) []RunDecision {
+	for i := len(ds) - 1; i >= 0; i-- {
+		if ds[i].Kind == d.Kind && ds[i].At.Equal(d.At) {
+			ds[i].Unconfirmed = true
+			break
+		}
+	}
+	return ds
 }
 
 func without(ds []RunDecision, d RunDecision) []RunDecision {
@@ -150,13 +168,21 @@ func (m *Memory) ClaimRunDecision(id, ownerID string, decide func(Run) (RunDecis
 }
 
 func (m *Memory) DropRunDecision(id, ownerID string, d RunDecision) error {
+	return m.changeDecisions(id, ownerID, func(ds []RunDecision) []RunDecision { return without(ds, d) })
+}
+
+func (m *Memory) UnconfirmRunDecision(id, ownerID string, d RunDecision) error {
+	return m.changeDecisions(id, ownerID, func(ds []RunDecision) []RunDecision { return unconfirmed(ds, d) })
+}
+
+func (m *Memory) changeDecisions(id, ownerID string, change func([]RunDecision) []RunDecision) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r, ok := m.runs[id]
 	if !ok || r.OwnerID != ownerID {
 		return ErrNotFound
 	}
-	b, err := json.Marshal(without(r.DecisionList(), d))
+	b, err := json.Marshal(change(r.DecisionList()))
 	if err != nil {
 		return err
 	}
@@ -171,7 +197,9 @@ const sqlNotRejected = `(coalesce(decisions->-1->>'kind', '') <> 'rejected'
 	OR (upper(phase) IN ('PENDING', 'RUNNING') AND EXISTS (
 		SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(nodes) = 'array' THEN nodes ELSE '[]'::jsonb END) n
 		 WHERE n->>'type' = 'Suspend' AND upper(n->>'phase') = 'RUNNING' AND coalesce(n->>'suspendDuration', '') = ''
-		   AND (n->>'startedAt')::timestamptz > (decisions->-1->>'at')::timestamptz)))`
+		   AND (n->>'startedAt')::timestamptz > (decisions->-1->>'at')::timestamptz))
+	OR (upper(phase) IN ('PENDING', 'RUNNING') AND coalesce(decisions->-1->>'unconfirmed', '') = 'true'
+		AND awaiting_step = decisions->-1->>'steps'))`
 
 // lockedDecisions runs change on the run's row, held against every other decision. A nil list changes nothing.
 func (p *Postgres) lockedDecisions(id, ownerID string, change func(Run) ([]RunDecision, error)) error {
@@ -219,6 +247,12 @@ func (p *Postgres) ClaimRunDecision(id, ownerID string, decide func(Run) (RunDec
 func (p *Postgres) DropRunDecision(id, ownerID string, d RunDecision) error {
 	return p.lockedDecisions(id, ownerID, func(r Run) ([]RunDecision, error) {
 		return append([]RunDecision{}, without(r.DecisionList(), d)...), nil
+	})
+}
+
+func (p *Postgres) UnconfirmRunDecision(id, ownerID string, d RunDecision) error {
+	return p.lockedDecisions(id, ownerID, func(r Run) ([]RunDecision, error) {
+		return unconfirmed(r.DecisionList(), d), nil
 	})
 }
 

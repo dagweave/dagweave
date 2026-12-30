@@ -71,7 +71,9 @@ func (s *Server) commandRun(w http.ResponseWriter, r *http.Request, audit, failV
 		}
 	}
 	if status, err := s.sendRunCommand(run, failVerb, noAck, phaseOK, build); err != nil {
-		if status != http.StatusGatewayTimeout {
+		if status == http.StatusGatewayTimeout {
+			s.unconfirmRunDecision(r, run, claim)
+		} else {
 			s.dropRunDecision(r, run, claim)
 		}
 		if status == 0 {

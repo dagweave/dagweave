@@ -58,7 +58,7 @@ test("an editor's Delete in the workflow menu is disabled with a reason, and His
   await expect(page.getByRole("menuitem", { name: "Delete" })).not.toHaveAttribute("aria-disabled", "true");
 });
 
-test("an editor's own edit reads as you to an owner", async ({ context, page }) => {
+test("an owner's own workflow reads as edited by you", async ({ context, page }) => {
   const w = await world(context, page);
   await page.goto("/workflows");
   await expect(page.locator(".ws-item-by").first()).toHaveText(/Edited by you/);
@@ -94,8 +94,9 @@ test("a runner is offered no History and is told they can run", async ({ context
   await actAs(context, w, w.viewer);
   await page.goto(`/workflows/${w.workflowId}`);
   await expect(page.locator(".view-only-note")).toContainText("can run");
-  await page.locator(".topbar").getByRole("button", { name: /More|menu/i }).first().click();
-  await expect(page.getByRole("menuitem", { name: /History/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Workflow actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Runs for this workflow" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "History" })).toHaveCount(0);
 });
 
 test("sharing does not offer the caller themself", async ({ context, page }) => {

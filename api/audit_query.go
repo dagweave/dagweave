@@ -251,7 +251,7 @@ func (s *Server) writeAuditCSV(w http.ResponseWriter, r *http.Request, f store.A
 				e.OccurredAt.UTC().Format(time.RFC3339),
 				csvText(e.ActorEmail), csvText(e.ActorCredential), csvText(e.ActorTokenID), csvText(e.ActorTokenName),
 				csvText(e.ActorIP), csvText(e.Action), csvText(e.ObjectType), csvText(e.ObjectID), csvText(e.Outcome), csvText(string(e.Details)),
-				strconv.FormatBool(e.Read), names[i].name,
+				strconv.FormatBool(e.Read), csvText(names[i].name),
 			})
 		}
 		if len(events) < f.Limit {

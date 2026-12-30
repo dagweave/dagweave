@@ -283,7 +283,7 @@ export function EditorBar({
   };
   // Run is the app's core verb, so it is the one visible primary action. A CronWorkflow
   // canvas has no one-shot run: its verb is Deploy schedule, which becomes primary while
-  // Run once moves into the actions menu. With no connector enrolled either button opens
+  // Run, one run now, sits beside it. With no connector enrolled either button opens
   // the "connect your cluster" just-in-time nudge.
   const primary: ActionKey = isCron ? "deploy" : "run";
 

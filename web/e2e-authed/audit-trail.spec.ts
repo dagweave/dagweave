@@ -262,9 +262,9 @@ test("the trail filters by workflow or object, from the address", async ({ page,
   await field.fill("night");
   await expect(page).toHaveURL(/\/settings\/audit\?object=night$/);
   await expect(rows).toContainText("nightly");
-  const download = page.waitForEvent("download");
+  const sent = page.waitForRequest((r) => r.url().includes("format=csv"));
   await page.getByRole("button", { name: /Export/ }).click();
-  expect((await download).url()).toBeTruthy();
+  expect(new URL((await sent).url()).searchParams.get("object")).toBe("night");
 
   await field.fill("");
   await expect(rows).toHaveCount(2);
