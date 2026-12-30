@@ -64,3 +64,28 @@ test("a run can be linked to, and a deleted trigger shows no id", async ({ page,
   await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("/runs/" + ID);
 });
+
+test("a rejected run offers no jump to a failure", async ({ page }) => {
+  await mock(page, rejected);
+  await page.goto("/runs/" + ID);
+  await expect(page.locator(".rp-strip-text")).toContainText("Rejected by");
+  await expect(page.getByRole("button", { name: /Jump to|Compare with last success/ })).toHaveCount(0);
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("a workflow's run list shows a rejected run without a failure", async ({ page }) => {
+    await mock(page, rejected);
+    await page.route(/\/api\/workflows\/wf1\/runs(\?.*)?$/, (route) => route.fulfill({ json: [rejected] }));
+    await page.addInitScript(() => {
+      localStorage.setItem("dagweave:onboarded:v1", "1");
+      localStorage.setItem("dagweave:draft:v1", JSON.stringify({ workflowId: "wf1", name: "release", params: [], nodes: [{ id: "n1", typeId: "run-container", config: { image: "alpine:3.20" } }], edges: [] }));
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "See this workflow's runs" }).click();
+    const row = page.locator(".exec-row").first();
+    await expect(row).toHaveClass(/exec-row-SUPERSEDED/);
+    await expect(row).not.toContainText("strategy 'Terminate'");
+  });
+});

@@ -236,3 +236,25 @@ test.describe("steps and their logs", () => {
     await expect(page.getByText(/doesn't send step logs/)).toHaveCount(0);
   });
 });
+
+test.describe("a jump on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("is not repeated by the next step opened", async ({ page }) => {
+    await open(page);
+    const pane = page.locator(".rp-pane");
+    const top = async () => (await pane.boundingBox())!.y;
+    const before = await top();
+    await page.getByRole("button", { name: "Jump to the failure" }).click();
+    await expect.poll(top).toBeLessThan(before - 50);
+    await page.locator(".rp").evaluate((el) => {
+      for (let e: Element | null = el; e; e = e.parentElement) e.scrollTop = 0;
+      el.querySelectorAll("*").forEach((e) => (e.scrollTop = 0));
+    });
+    const back = await top();
+    await page.locator(".rp-step", { hasText: "package" }).dispatchEvent("click");
+    await expect(page.locator(".rp-line").first()).toBeVisible();
+    await page.waitForTimeout(1000);
+    expect(Math.abs((await top()) - back)).toBeLessThan(50);
+  });
+});

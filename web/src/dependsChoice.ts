@@ -25,17 +25,24 @@ export function dependsChoice(text: string): DependsChoice {
   return "custom";
 }
 
-export function rewireDepends(nodes: RFNode[], edges: RFEdge[]): RFNode[] {
-  if (!nodes.some((n) => n.data.depends)) return nodes;
+// A condition is rewritten only when the names wired into its step change, so one being typed is left alone.
+// lastWired holds those names per step from the last pass, under scope so another canvas starts afresh.
+export function rewireDepends(nodes: RFNode[], edges: RFEdge[], lastWired: Map<string, string>, scope: string): RFNode[] {
   const names = stepTaskNames(nodes);
   let changed = false;
   const next = nodes.map((n) => {
-    const choice = n.data.depends ? dependsChoice(n.data.depends) : "custom";
-    if (choice === "custom" || choice === "success") return n;
-    const wired = new Set(
+    const sources = new Set(
       edges.filter((e) => e.target === n.id).map((e) => nodes.find((s) => s.id === e.source && s.type !== TRIGGER_NODE_TYPE)),
     );
-    const depends = dependsFor(choice, [...wired].flatMap((s) => (s ? [names.get(s.id) ?? s.id] : []))) || undefined;
+    const wired = [...sources].flatMap((s) => (s ? [names.get(s.id) ?? s.id] : [])).sort();
+    const key = `${scope}:${n.id}`;
+    const last = lastWired.get(key);
+    lastWired.set(key, wired.join());
+    // With no line left the text stays, so the choice is rewritten for the next line drawn.
+    if (last === undefined || last === wired.join() || wired.length === 0) return n;
+    const choice = n.data.depends ? dependsChoice(n.data.depends) : "custom";
+    if (choice === "custom" || choice === "success") return n;
+    const depends = dependsFor(choice, wired);
     if (depends === n.data.depends) return n;
     changed = true;
     return { ...n, data: { ...n.data, depends } };

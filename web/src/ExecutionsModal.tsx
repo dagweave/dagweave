@@ -2155,7 +2155,7 @@ function RunRow({
   return (
     <li>
       <button
-        className={`workflow-name exec-row exec-row-${run.phase}${global ? " exec-row-global" : ""}`}
+        className={`workflow-name exec-row exec-row-${run.rejection ? "SUPERSEDED" : run.phase}${global ? " exec-row-global" : ""}`}
         onClick={onOpen}
       >
         <span className={`phase-tag phase-tag-${run.rejection ? "SUPERSEDED" : run.phase}`} title={run.rejection ? undefined : phaseTitle(run.phase)}>
@@ -2185,7 +2185,7 @@ function RunRow({
         <span className="exec-dur">
           {elapsedSpan(run.startedAt, run.finishedAt) ?? ""}
         </span>
-        {failed && (run.rootCauseNode || run.rootCauseMessage) && (
+        {failed && !run.rejection && (run.rootCauseNode || run.rootCauseMessage) && (
           <span className="exec-cause">
             {run.rootCauseNode && <strong>{run.rootCauseNode}: </strong>}
             {causeMessage(run.rootCauseNode, run.rootCauseMessage)}

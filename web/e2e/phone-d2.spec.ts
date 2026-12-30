@@ -206,3 +206,31 @@ test.describe("on a phone", () => {
     expect(await sideways(page)).toBeLessThanOrEqual(0);
   });
 });
+
+test.describe("a refused run on a phone", () => {
+  test.use({ viewport: PHONE });
+
+  test("says nothing about the next workflow opened", async ({ page }) => {
+    const make = async (name: string) =>
+      (
+        (await (
+          await page.request.post("/api/workflows", {
+            data: { name, nodes: [{ id: "n1", typeId: "run-container", config: {} }], edges: [] },
+          })
+        ).json()) as { id: string }
+      ).id;
+    const first = await make("refused-one");
+    const second = await make("refused-two");
+    await boot(page);
+    await page.goto(`/workflows/${first}`);
+    const view = page.locator(".phone-wf");
+    await view.getByRole("button", { name: "Run", exact: true }).click();
+    await expect(view.getByRole("alert")).toBeVisible();
+    await page.evaluate((to) => {
+      window.history.pushState(null, "", to);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    }, `/workflows/${second}`);
+    await expect(view.getByRole("heading", { name: "refused-two" })).toBeVisible();
+    await expect(view.getByRole("alert")).toHaveCount(0);
+  });
+});

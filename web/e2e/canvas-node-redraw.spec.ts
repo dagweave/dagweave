@@ -83,7 +83,7 @@ async function twoStepWorkflow(page: Page): Promise<string[]> {
 // poll fails the running step. The stream ends non-terminal so EventSource
 // sees EOF, CanvasRun takes over with its poll, and the two reports land seconds
 // apart, which one fulfilled SSE body cannot do.
-async function startRun(page: Page, a: string, b: string) {
+async function startRun(page: Page, a: string, b: string, end: object = {}) {
   const runId = "run-redraw";
   const startedAt = new Date(Date.now() - 30_000).toISOString();
   const midRun = {
@@ -119,7 +119,7 @@ async function startRun(page: Page, a: string, b: string) {
   );
   let polls = 0;
   await page.route(`**/api/runs/${runId}`, (route) =>
-    route.fulfill({ json: polls++ === 0 ? midRun : failed }),
+    route.fulfill({ json: polls++ === 0 ? midRun : { ...failed, ...end } }),
   );
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(page.locator(".canvas-run-rail")).toBeVisible();
@@ -347,4 +347,12 @@ test("a queued run on the canvas says where it is in line and can be cancelled",
   await expect.poll(() => cancelled).toBe(true);
   await expect(rail).toHaveCount(0);
   await expect(page.locator(".status")).toContainText("Run cancelled before it reached a cluster.");
+});
+
+test("a run rejected on the canvas is not shown as a failed step", async ({ page }) => {
+  const [a, b] = await twoStepWorkflow(page);
+  await startRun(page, a, b, { rejection: { kind: "rejected", by: "priya@example.com", at: new Date().toISOString(), steps: b } });
+  const rail = page.locator(".canvas-run-rail");
+  await expect(rail).toHaveAttribute("data-phase", "SUPERSEDED", { timeout: 10_000 });
+  await expect(rail).not.toContainText("OOMKilled");
 });

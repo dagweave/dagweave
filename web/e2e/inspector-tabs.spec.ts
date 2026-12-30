@@ -134,9 +134,22 @@ test("a step's wait is a plain choice that follows the lines drawn into it", asy
   await expect(page.locator(".wf-node")).toHaveCount(2);
   await expect.poll(depends).toBe(done("fetch"));
 
+  // With the last line gone the choice stays for the next one drawn.
+  await page.locator(".wf-node").filter({ hasText: "fetch" }).click();
+  await page.keyboard.press("Backspace");
+  await expect(page.locator(".wf-node")).toHaveCount(1);
+  await page.waitForTimeout(1500);
+  expect(await depends()).toBe(done("fetch"));
+  await page.keyboard.press("Control+z");
+  await expect(page.locator(".wf-node")).toHaveCount(2);
+
   await page.locator(".wf-node").filter({ hasText: "report" }).click();
   await choice.selectOption({ label: "Something else (write an expression)" });
   const box = page.getByRole("textbox", { name: "Run this step after" });
+  // Half an expression that reads as one of the choices is not rewritten under the cursor.
+  await box.fill("");
+  await box.pressSequentially("fetch.Failed || fetch.Errored");
+  await expect(box).toHaveValue("fetch.Failed || fetch.Errored");
   await box.fill("fetch.Succeeded");
   await expect.poll(depends).toBe("fetch.Succeeded");
   await page.reload();

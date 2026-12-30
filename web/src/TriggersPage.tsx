@@ -691,7 +691,7 @@ curl -X POST "$url" \\
 
         <div className={`trig-body${showForm ? " has-side" : ""}`}>
           <div className="trig-main">
-            {undeployed?.map((w) => (
+            {undeployed?.filter((w) => !filter || w.id === filter).map((w) => (
               <p className="modal-hint" key={w.id} data-testid="trig-undeployed">
                 <a href={routePath({ page: "workflow", workflowId: w.id })}>{w.name || w.id}</a> has a schedule that is
                 not deployed, so it will not run.{" "}
@@ -703,7 +703,7 @@ curl -X POST "$url" \\
               </p>
             ))}
             {groups.length === 0 ? (
-              loaded && undeployed?.length === 0 && (
+              loaded && undeployed && !undeployed.some((w) => !filter || w.id === filter) && (
                 <p className="modal-hint">
                   No triggers yet. Add one to fire a workflow on a schedule, from a
                   webhook, or on demand.

@@ -450,3 +450,28 @@ test("New trigger from one workflow's triggers starts with that workflow chosen"
   await page.locator(".ws-head").getByRole("button", { name: "New trigger" }).click();
   await expect(panel(page).locator("select").first()).toHaveValue(id);
 });
+
+test("an undeployed schedule is named only under its own workflow's filter", async ({ page }) => {
+  await mock(page);
+  await page.route(/\/api\/triggers$/, (route) =>
+    route.request().method() === "GET" ? route.fulfill({ json: [] }) : route.fallback(),
+  );
+  await page.route(/\/api\/workflows$/, (route) =>
+    route.fulfill({
+      json: [
+        { id: "cron-one", name: "cron-one", kind: "CronWorkflow" },
+        { id: "cron-two", name: "cron-two", kind: "CronWorkflow" },
+        { id: "plain", name: "plain", kind: "Workflow" },
+      ],
+    }),
+  );
+  await page.route(/\/api\/workflows\/[^/]+\/deploy-schedule$/, (route) => route.fulfill({ json: { schedules: [] } }));
+  await page.goto("/triggers");
+  await expect(page.getByTestId("trig-undeployed")).toHaveCount(2);
+  await page.goto("/triggers?workflow=cron-one");
+  await expect(page.getByTestId("trig-undeployed")).toHaveText([/cron-one/]);
+  await expect(page.getByText("No triggers yet")).toHaveCount(0);
+  await page.goto("/triggers?workflow=plain");
+  await expect(page.getByText("No triggers yet")).toBeVisible();
+  await expect(page.getByTestId("trig-undeployed")).toHaveCount(0);
+});

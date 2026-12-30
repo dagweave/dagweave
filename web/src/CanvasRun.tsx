@@ -258,7 +258,7 @@ export function CanvasRun({
 
   return (
     <>
-      <div className="canvas-run-rail" data-phase={phase}>
+      <div className="canvas-run-rail" data-phase={run?.rejection ? "SUPERSEDED" : phase}>
         <div className="crr-main">
           <span className="crr-title">Live run</span>
           {source === "test" && <span className="crr-test-badge">TEST</span>}
@@ -310,7 +310,7 @@ export function CanvasRun({
           </button>
         </div>
 
-        {failed && (causeNode || causeMsg) && (
+        {failed && !run?.rejection && (causeNode || causeMsg) && (
           <div className="crr-cause">
             <span className="crr-cause-mark" aria-hidden="true">
               ✗

@@ -737,6 +737,8 @@ export function RunViewer({
         : "";
   const pickStep = (id: string | null) => {
     setStepId(id);
+    // A jump is asked for once: the next step opened leaves the page where it is.
+    setJumpTick(0);
     onRoute?.({ step: id ?? undefined, tab: "logs" });
   };
   const stepBy = (delta: number) => {
@@ -1226,7 +1228,7 @@ export function RunViewer({
             </button>
           </span>
         )}
-        {failed && (
+        {failed && !rejection && (
           <span className="rp-strip-actions">
             <button
               className="rp-btn"

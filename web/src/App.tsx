@@ -302,6 +302,8 @@ const DRAFT_KEY = "dagweave:draft:v1";
 const DRAFT_HELD_KEY = "dagweave:draft:unrestorable:v1";
 // The server copy the draft was last read from or saved as, so a reload still knows it.
 const DRAFT_SERVER_KEY = "dagweave:draft:server:v1";
+// Set while the draft holds something the server has not taken.
+const DRAFT_UNSAVED_KEY = "dagweave:draft:unsaved:v1";
 
 // The version a save quotes, and the workflowId field the stored document carries,
 // which a save keeps. gitHash is the file a linked workflow was opened at.
@@ -546,7 +548,7 @@ export function FlowEditor({
   useEffect(() => setQueuedFrom(null), [route.page]);
   const [showStartRun, setShowStartRun] = useState(false);
   // The question the canvas is waiting on: clearing it, or naming a template.
-  const [confirming, setConfirming] = useState<Confirmation | null>(null);
+  const [confirming, setConfirming] = useState<(Confirmation & { closed?: () => void }) | null>(null);
   const [naming, setNaming] = useState<{ proceed: () => void } | null>(null);
   const [prompting, setPrompting] = useState<PromptRequest | null>(null);
   // A persistent, dismissible run-attempt error shown on the canvas: why the
@@ -836,11 +838,13 @@ export function FlowEditor({
         } catch {
           /* no record of the server copy; saves go unguarded */
         }
-        // Restoring a draft isn't an edit; don't let the restore itself trigger
-        // a server save. The next real change autosaves as usual.
-        skipAutosaveRef.current = true;
+        // Restoring a saved draft isn't an edit, so it triggers no server save. One the server
+        // never took is kept on the canvas over the server's copy, and saved.
+        const unsaved = localStorage.getItem(DRAFT_UNSAVED_KEY) !== null;
+        if (unsaved) openedRef.current = ir.workflowId || "";
+        else skipAutosaveRef.current = true;
         setCanvasGen((g) => g + 1);
-        if (ir.workflowId) setSaveState("saved");
+        if (ir.workflowId && !unsaved) setSaveState("saved");
         // The draft doesn't carry the Git link, and without it every edit goes to
         // a save the server refuses, so it's asked for the way onLoad does.
         const id = ir.workflowId;
@@ -1598,9 +1602,13 @@ export function FlowEditor({
   }, [workflowId]);
 
   // A wait picked from the list names the steps connected now, so it follows lines and renames.
+  const wiredRef = useRef(new Map<string, string>());
   useEffect(() => {
-    setNodes((nds) => rewireDepends(nds, edges));
-  }, [nodes, edges, setNodes]);
+    const next = rewireDepends(nodes, edges, wiredRef.current, `${canvasGen}:${drillStack.length}`);
+    if (next === nodes) return;
+    const changed = new Map(next.filter((n, i) => n !== nodes[i]).map((n) => [n.id, n.data.depends]));
+    setNodes((nds) => nds.map((n) => (changed.has(n.id) ? { ...n, data: { ...n.data, depends: changed.get(n.id) } } : n)));
+  }, [nodes, edges, setNodes, canvasGen, drillStack.length]);
 
   const onDependsChange = useCallback(
     (nodeId: string, depends: string) => {
@@ -1919,13 +1927,19 @@ export function FlowEditor({
       try {
         // Persist the root workflow so a refresh mid-drill keeps subflow edits.
         const ir = toIR(workflowId, name, root.nodes, root.edges, params, settings, kind, cron, generateName, carried);
-        localStorage.setItem(DRAFT_KEY, JSON.stringify(ir));
+        const doc = JSON.stringify(ir);
+        localStorage.setItem(DRAFT_KEY, doc);
+        // With no record of a save, a restored unsaved draft keeps its mark.
+        if (lastSavedRef.current !== null) {
+          if (doc !== lastSavedRef.current) localStorage.setItem(DRAFT_UNSAVED_KEY, "1");
+          else localStorage.removeItem(DRAFT_UNSAVED_KEY);
+        }
       } catch {
         /* storage unavailable or full: not fatal */
       }
     }, 500);
     return () => window.clearTimeout(handle);
-  }, [root, name, workflowId, params, settings, kind, cron, generateName, carried]);
+  }, [root, name, workflowId, params, settings, kind, cron, generateName, carried, saveState]);
 
   // The draft banner's two ways back to a draft that would not load.
   const downloadHeldDraft = useCallback(() => {
@@ -1991,16 +2005,19 @@ export function FlowEditor({
     flashStatus(said, false, full);
   }, [setNodes, setEdges, flashStatus, noteServerCopy]);
 
+  const hasUnsaved = useCallback(() => {
+    if (root.nodes.length === 0 && !workflowIdRef.current) return false;
+    const doc = toIR(workflowIdRef.current, name, root.nodes, root.edges, params, settings, kind, cron, generateName, carried);
+    return JSON.stringify(doc) !== lastSavedRef.current;
+  }, [name, root, params, settings, kind, cron, generateName, carried]);
+
   // The one guard for leaving the canvas behind (New and the breadcrumb's Close).
   // Unsaved changes get the confirm first, which also covers a git-linked canvas that
   // never autosaves. A saved workflow still called "Untitled workflow" is offered a
   // name. Anything else is recoverable from Workflows, so it goes straight through.
   const leaveWorkflow = useCallback(
     (proceed: () => void, unsavedConfirm: Omit<Confirmation, "run">) => {
-      const doc = JSON.stringify(
-        toIR(workflowIdRef.current, name, root.nodes, root.edges, params, settings, kind, cron, generateName, carried),
-      );
-      if ((root.nodes.length > 0 || workflowIdRef.current) && doc !== lastSavedRef.current) {
+      if (hasUnsaved()) {
         setConfirming({ ...unsavedConfirm, run: async () => proceed() });
       } else if (root.nodes.length > 0 && workflowIdRef.current && !gitLinkedRef.current && name === "Untitled workflow") {
         setNaming({ proceed });
@@ -2008,7 +2025,7 @@ export function FlowEditor({
         proceed();
       }
     },
-    [name, root, params, settings, kind, cron, generateName, carried],
+    [hasUnsaved, name, root],
   );
 
   const onNew = useCallback(() => {
@@ -2092,12 +2109,14 @@ export function FlowEditor({
           : ir;
         try {
           const version = await api.updateWorkflow(id, body, copy?.version);
-          noteServerCopy({ id, version, workflowId: copy ? copy.workflowId : id });
+          if (canvasGenRef.current === gen) noteServerCopy({ id, version, workflowId: copy ? copy.workflowId : id });
         } catch (e) {
           // A link this canvas didn't know about refuses the save too, so look before calling it a conflict.
           const linkedRefusal = e instanceof GateError && e.code === GIT_LINKED_CODE;
           if (linkedRefusal || (e instanceof ApiError && e.status === 409)) {
             const link = await api.workflowGitLink(id).catch(() => null);
+            // A refusal for a workflow since left is only reported, not shown on the next canvas.
+            if (canvasGenRef.current !== gen) throw e;
             if (link) {
               adoptGitLink(link);
               setGitEdited(true);
@@ -2117,6 +2136,8 @@ export function FlowEditor({
       } else {
         await created();
       }
+      // What was saved has left the canvas, so none of what follows is about what is on it now.
+      if (canvasGenRef.current !== gen) return;
       // A create hands the row its id after doc was drawn, so record the doc as it reads with that id: the leave guard compares against it.
       const savedId = workflowIdRef.current;
       lastSavedRef.current =
@@ -2139,9 +2160,9 @@ export function FlowEditor({
         // autosave is expected to be capped. The always-on VerifyBanner already
         // explains the limit, so don't greet a brand-new user with a scary red
         // "Save failed" toast; the indicator says Not saved instead.
-        setSaveState("blocked");
+        if (canvasGenRef.current === gen) setSaveState("blocked");
       } else {
-        setSaveState("error");
+        if (canvasGenRef.current === gen) setSaveState("error");
         flashStatus(`Couldn't save. ${e instanceof Error ? e.message : String(e)}`, true);
       }
     } finally {
@@ -2686,6 +2707,28 @@ export function FlowEditor({
     const path = routePath(workflowId ? { page: "workflow", workflowId } : { page: "editor" });
     if (pathname !== path) window.history.replaceState(window.history.state, "", path + search + hash);
   }, [opening, route, under, workflowId]);
+  // An address change (Back, a link) asks before it replaces unsaved work, and staying puts the address back.
+  const openFromAddressRef = useRef<(id: string) => void>(() => {});
+  openFromAddressRef.current = (id) => {
+    const onCanvas = workflowIdRef.current;
+    if (id === onCanvas || readOnlyEditor || workflowMissing || !hasUnsaved()) {
+      void onLoad(id);
+      return;
+    }
+    let left = false;
+    setConfirming({
+      title: "Leave without saving?",
+      body: "Your latest changes aren't saved yet. Leaving drops them.",
+      action: "Leave",
+      run: async () => {
+        left = true;
+        void onLoad(id);
+      },
+      closed: () => {
+        if (!left) navigate(onCanvas ? { page: "workflow", workflowId: onCanvas } : { page: "editor" }, true);
+      },
+    });
+  };
   // /workflows/<id> opens that workflow once node types are known.
   const typesReady = Object.keys(typesMap).length > 0;
   const openWorkflowId = route.page === "workflow" ? route.workflowId : null;
@@ -2694,7 +2737,7 @@ export function FlowEditor({
     if (!openWorkflowId || !typesReady) return;
     // Back to the workflow already on the canvas keeps the canvas as it is.
     if (openedRef.current === openWorkflowId && workflowIdRef.current === openWorkflowId) return;
-    void onLoad(openWorkflowId);
+    openFromAddressRef.current(openWorkflowId);
   }, [openWorkflowId, typesReady, onLoad]);
 
   // The Runs screen's own Failed figure, summed the same way from the same
@@ -3414,6 +3457,8 @@ export function FlowEditor({
   useEffect(() => {
     autoFitRef.current = true;
     needFitRef.current = true;
+    setRunError(null);
+    setRunErrorFromValidity(false);
   }, [canvasGen]);
   useEffect(() => {
     if (!needFitRef.current || !nodesInitialized || insets.width === 0) return;
@@ -4922,7 +4967,10 @@ export function FlowEditor({
         >
         <ConfirmDialog
           confirmation={confirming}
-          onClose={() => setConfirming(null)}
+          onClose={() => {
+            setConfirming(null);
+            confirming.closed?.();
+          }}
         />
         </ErrorBoundary>
       )}
