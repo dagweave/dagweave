@@ -415,6 +415,22 @@ type clusterRefused struct{ err error }
 func (e *clusterRefused) Error() string { return e.err.Error() }
 func (e *clusterRefused) Unwrap() error { return e.err }
 
+// clusterNotFound names the cluster a lookup missed: store.ErrNotFound's own text
+// is about a workflow. errors.Is still finds it, so it stays a 404.
+type clusterNotFound struct{ id string }
+
+func (e *clusterNotFound) Error() string { return fmt.Sprintf("cluster %q not found", e.id) }
+func (e *clusterNotFound) Unwrap() error { return store.ErrNotFound }
+
+// dispatchConnector is GetConnector for the run dispatch path.
+func (s *Server) dispatchConnector(id, owner string) (store.Connector, error) {
+	c, err := s.Connectors.GetConnector(id, owner)
+	if errors.Is(err, store.ErrNotFound) {
+		err = &clusterNotFound{id}
+	}
+	return c, err
+}
+
 // writeDispatchErr maps a dispatchRun error onto the HTTP status the original
 // inline runWorkflow used: not-found -> 404, not-enrolled / compile failure ->
 // 400, per-run on an Argo install that cannot host it -> 409, a cluster that
@@ -497,7 +513,7 @@ func (s *Server) dispatchRunFrom(origin runOrigin, owner, workflowID, connectorI
 			return "", err
 		}
 	} else {
-		c, err := s.Connectors.GetConnector(connectorID, owner)
+		c, err := s.dispatchConnector(connectorID, owner)
 		if err != nil {
 			return "", err
 		}
@@ -645,7 +661,7 @@ func (s *Server) dispatchRunFrom(origin runOrigin, owner, workflowID, connectorI
 func (s *Server) checkRanked(owner string, ranked []store.RunTarget, actorID, triggerID string) error {
 	permitted := false
 	for _, t := range ranked {
-		c, err := s.Connectors.GetConnector(t.ConnectorID, owner)
+		c, err := s.dispatchConnector(t.ConnectorID, owner)
 		if err != nil {
 			return err
 		}

@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -431,4 +432,57 @@ func TestV1RunWorkflowSpillsOverARankedCluster(t *testing.T) {
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("POST bad ranking = %d, want 400", w.Code)
 	}
+}
+
+// A run naming a cluster that does not exist says so, not that the workflow is missing.
+func TestV1RunWorkflowNamesAnUnknownCluster(t *testing.T) {
+	f := newV1Fixture(t)
+	uid, sess := f.user(t, "owner@test")
+	wfID, real := f.runnable(t, uid)
+	tok := f.mint(t, sess, scopeRunsWrite)
+
+	refused := func(workflow, key, body string) string {
+		t.Helper()
+		w := f.post("/api/v1/workflows/"+workflow+"/run", tok.Token, key, body)
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("%s: POST = %d, want 404, body %s", key, w.Code, w.Body.String())
+		}
+		var got struct {
+			Error string `json:"error"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+			t.Fatalf("%s: decode %s: %v", key, w.Body.String(), err)
+		}
+		return got.Error
+	}
+
+	target := `","argoInstanceId":"inst-1","namespace":"argo"}`
+	ranked := `{"clusters":[{"connectorId":"` + real + target + `,{"connectorId":"nope` + target + `]}`
+	for key, body := range map[string]string{"k-single": runBody("nope"), "k-ranked": ranked} {
+		if got, want := refused(wfID, key, body), `cluster "nope" not found`; got != want {
+			t.Errorf("%s: error = %q, want %q", key, got, want)
+		}
+	}
+	if runs := f.runsFor(t, uid); len(runs) != 0 {
+		t.Errorf("runs = %+v, want none", runs)
+	}
+	if got := refused("nope", "k-workflow", runBody(real)); got != "workflow not found" {
+		t.Errorf("unknown workflow: error = %q, want %q", got, "workflow not found")
+	}
+
+	// Only a missing cluster is renamed: any other lookup failure passes through.
+	down := errors.New("store down")
+	f.srv.Connectors = failingConnectors{f.srv.Connectors, down}
+	if _, err := f.srv.dispatchConnector(real, uid); err != down {
+		t.Errorf("lookup error = %v, want %v", err, down)
+	}
+}
+
+type failingConnectors struct {
+	store.ConnectorStore
+	err error
+}
+
+func (c failingConnectors) GetConnector(string, string) (store.Connector, error) {
+	return store.Connector{}, c.err
 }
