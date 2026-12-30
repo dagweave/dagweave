@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/dagweave/dagweave/auth"
 	"github.com/dagweave/dagweave/authz"
@@ -266,6 +267,9 @@ type Server struct {
 
 	// readFold keeps an open log view from writing a read row on every poll.
 	readFold readFold
+
+	// now is the clock for the single sign-on limit on machines; injectable for tests, nil means time.Now.
+	now func() time.Time
 
 	// Audit is the append-only audit trail. Nil unless audit
 	// logging is configured, and every recordAudit call site is guarded on

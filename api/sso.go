@@ -379,6 +379,49 @@ func inSSODomain(email string, c auth.SSOConnection) bool {
 	return at >= 0 && c.HDDomain != "" && auth.NormalizeDomain(email[at+1:]) == c.HDDomain
 }
 
+// recordSSOSignIn restarts a member's single sign-on clock. A failed write is
+// logged and the sign-in goes ahead.
+func (s *Server) recordSSOSignIn(ctx context.Context, teamID, userID string) {
+	st, ok := s.ssoStore()
+	if !ok {
+		return
+	}
+	// Somebody in the domain who is not on the team has no clock to restart.
+	if err := st.RecordSSOSignIn(ctx, teamID, userID, s.clock()); err != nil && !errors.Is(err, auth.ErrMemberNotFound) {
+		log.Printf("sso: recording the sign-in of %s in %s: %v", userID, teamID, err)
+	}
+}
+
+// recordSSOLogin records a sign-in against the team whose verified connection
+// it went through. hd is Google's hosted domain: Workspace accounts count.
+func (s *Server) recordSSOLogin(ctx context.Context, provider string, u auth.User, hd string, orgConn *auth.SSOConnection) {
+	// An organisation sign-in names its connection; a GitHub sign-in without one went through none.
+	if orgConn != nil {
+		s.recordSSOSignIn(ctx, orgConn.TeamID, u.ID)
+		return
+	}
+	st, ok := s.ssoStore()
+	at := strings.LastIndex(u.Email, "@")
+	if !ok || at < 0 || provider == auth.ProviderGitHub {
+		return
+	}
+	conn, err := st.SSOConnectionByDomain(ctx, u.Email[at+1:])
+	if errors.Is(err, auth.ErrSSONotConfigured) {
+		return
+	}
+	if err != nil {
+		log.Printf("sso: recording the sign-in of %s: reading the connection: %v", u.ID, err)
+		return
+	}
+	if conn.VerifiedAt == nil || conn.Provider != provider {
+		return
+	}
+	if provider == auth.ProviderGoogle && (hd == "" || auth.NormalizeDomain(hd) != conn.HDDomain) {
+		return
+	}
+	s.recordSSOSignIn(ctx, conn.TeamID, u.ID)
+}
+
 // discoverResponse tells the login screen which second step to draw for an address.
 type discoverResponse struct {
 	Method   string `json:"method"`
@@ -479,6 +522,9 @@ func (s *Server) syncSSOGroups(r *http.Request, teamID string) {
 		if err != nil {
 			log.Printf("sso: oidc group recheck for %s in %s: %v", u.ID, teamID, err)
 			dir = nil
+		} else {
+			// The provider still vouches for them, whatever the membership sync below makes of it.
+			s.recordSSOSignIn(r.Context(), teamID, u.ID)
 		}
 	}
 	if dir != nil {

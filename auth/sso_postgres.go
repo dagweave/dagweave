@@ -12,11 +12,11 @@ import (
 // checkViolation is the SQLSTATE for a failed CHECK, which here is only ever sso_enforced_needs_verified.
 const checkViolation = "23514"
 
-const ssoColumns = `team_id, provider, hd_domain, admin_subject, verified_at, enforced, created_at, test_groups`
+const ssoColumns = `team_id, provider, hd_domain, admin_subject, verified_at, enforced, created_at, test_groups, sign_in_limit_days`
 
 func (p *PostgresStore) scanSSO(row pgx.Row) (SSOConnection, error) {
 	var c SSOConnection
-	err := row.Scan(&c.TeamID, &c.Provider, &c.HDDomain, &c.AdminSubject, &c.VerifiedAt, &c.Enforced, &c.CreatedAt, &c.TestGroups)
+	err := row.Scan(&c.TeamID, &c.Provider, &c.HDDomain, &c.AdminSubject, &c.VerifiedAt, &c.Enforced, &c.CreatedAt, &c.TestGroups, &c.SignInLimitDays)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return SSOConnection{}, ErrSSONotConfigured
 	}
@@ -86,13 +86,56 @@ func (p *PostgresStore) VerifySSOConnection(ctx context.Context, teamID string, 
 }
 
 // The schema's check is the backstop; this returns a sentinel the API can turn into a message rather than a 500.
+// The row is locked so that of two calls turning enforcement on, only one restarts the clocks.
 func (p *PostgresStore) SetSSOEnforced(ctx context.Context, teamID string, on bool) error {
-	tag, err := p.pool.Exec(ctx,
-		`UPDATE sso_connections SET enforced = $2 WHERE team_id = $1`, teamID, on)
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var was bool
+	err = tx.QueryRow(ctx,
+		`SELECT enforced FROM sso_connections WHERE team_id = $1 FOR UPDATE`, teamID).Scan(&was)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrSSONotConfigured
+	}
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `UPDATE sso_connections SET enforced = $2 WHERE team_id = $1`, teamID, on)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == checkViolation {
 		return ErrSSONotVerified
 	}
+	if err != nil {
+		return err
+	}
+	if on && !was {
+		if _, err := tx.Exec(ctx, `UPDATE team_members SET sso_signed_in_at = now() WHERE team_id = $1`, teamID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+func (p *PostgresStore) RecordSSOSignIn(ctx context.Context, teamID, userID string, at time.Time) error {
+	tag, err := p.pool.Exec(ctx,
+		`UPDATE team_members SET sso_signed_in_at = $3 WHERE team_id = $1 AND user_id = $2`, teamID, userID, at)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrMemberNotFound
+	}
+	return nil
+}
+
+func (p *PostgresStore) SetSSOSignInLimit(ctx context.Context, teamID string, days int) error {
+	if days < 0 || days > maxSSOSignInLimitDays {
+		return ErrSSOSignInLimit
+	}
+	tag, err := p.pool.Exec(ctx,
+		`UPDATE sso_connections SET sign_in_limit_days = $2 WHERE team_id = $1`, teamID, days)
 	if err != nil {
 		return err
 	}

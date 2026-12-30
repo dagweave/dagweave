@@ -194,6 +194,8 @@ type TeamMember struct {
 	CreatedAt time.Time
 	// MuteAlerts leaves this member out of the team's alert emails.
 	MuteAlerts bool
+	// SSOSignedInAt is when the member last signed in through the team's single sign-on, or when their clock last started.
+	SSOSignedInAt time.Time
 }
 
 // Where a group's membership comes from. Both kinds look identical downstream.

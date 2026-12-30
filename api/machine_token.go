@@ -50,13 +50,15 @@ func (s *Server) exchangeMachineToken(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, errNotAMachine)
 		return
 	}
-	// The owner may have left the team or changed role since this machine signed in.
-	if err := s.localOwner(r.Context(), c); err != nil {
-		status := http.StatusInternalServerError
-		if errors.Is(err, errLocalOwnerLeft) || errors.Is(err, errLocalOwnerRole) {
-			status = http.StatusForbidden
-		}
-		writeError(w, status, err)
+	// The owner may have left the team, changed role or gone past its sign-in limit, since this machine signed in.
+	refusal, err := s.machineRefusal(r.Context(), c)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	if refusal != nil {
+		//failopen:allow exchangeMachineToken open=403 0326-the-error-that-became-an-answer.md -- the refusal is the rule's answer, and a failed read has already answered 500
+		writeError(w, http.StatusForbidden, refusal)
 		return
 	}
 
