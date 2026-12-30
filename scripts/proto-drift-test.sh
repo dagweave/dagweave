@@ -180,7 +180,7 @@ if grep -qF "not run here, and not skipped" "$log"; then
 else
 	bad "exited 0 without saying the check moved: $(cat "$log")"
 fi
-if grep -qF "make proto-drift DAGWEAVE_DIR=.dagweave" "$log"; then
+if grep -qF "make proto-drift DAGWEAVE_DIR=../dagweave" "$log"; then
 	ok "named the command the other repo runs, so the claim can be checked"
 else
 	bad "did not name what runs over there: $(cat "$log")"

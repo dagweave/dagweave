@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Diffs this repo's vendored connector protos against the connector repo, which
-# owns them (proto/README.md), and fails on any difference. `make check` runs it.
-# It reads the connector at the commit the Makefile pins, out of that clone's
-# history, so the commit a shared checkout happens to sit on decides nothing.
-# A missing connector fails instead of skipping, because a green run without the
-# other tree hid a divergence. Where the connector's CI runs the diff, this one
-# exits 0 and says so.
+# owns them (proto/README.md), and fails on any difference. `make proto-drift` runs
+# it; `make check` and this repo's workflows do not, and the gate is in the
+# connector's CI. It reads the connector at the commit the Makefile pins, out of
+# that clone's history, so the commit a shared checkout happens to sit on decides
+# nothing. A missing connector fails instead of skipping, because a green run
+# without the other tree hid a divergence. Where the connector's CI runs the diff,
+# this one exits 0 and says so.
 set -uo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -22,10 +23,10 @@ fail() {
 # Set only in a CI that runs the diff from the connector's side.
 if [ "${PROTO_DRIFT_GATED_BY_CONNECTOR_CI:-}" = "1" ]; then
   echo "proto-drift: not run here, and not skipped. The gate is in the connector's CI:
-       dagweave/connector .github/workflows/build.yml is the file, and the job in it
-       that clones this repo is where the diff runs, with 'make proto-drift DAGWEAVE_DIR=.dagweave'
-       in its test job. That side has both trees and a token for this one while this runner
-       has neither." >&2
+       dagweave/connector .github/workflows/check.yml is the file, and its 'proto-drift'
+       job, which clones this repo, is where the diff runs, with
+       'make proto-drift DAGWEAVE_DIR=../dagweave'. That side has both trees and a
+       token for this one while this runner has neither." >&2
   exit 0
 fi
 
