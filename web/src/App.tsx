@@ -2936,16 +2936,21 @@ export function FlowEditor({
       let own = rest.filter((t) => t.connectorId === id);
       if (own.length === 0) {
         const served = c.servedInstances?.length ? c.servedInstances : [undefined];
-        // The server ranks ten at most; the saved order keeps its places.
-        own = served.slice(0, Math.max(1, 10 - rest.length)).map((s) => ({
+        const all = served.map((s) => ({
           connectorId: id,
           argoInstanceId: s?.argoInstanceId,
           namespace: s?.namespace || "argo",
         }));
+        // The server ranks ten at most. The saved order gives up a place only when it is full,
+        // and one that can take the run is always among those that fit.
+        const room = Math.max(1, 10 - rest.length);
+        own = all.slice(0, room);
+        const { first } = placeRun(all, listings[workflowId] ?? []);
+        if (first && !own.includes(first)) own[room - 1] = first;
       }
       setClusterRanking([...own, ...rest.filter((t) => t.connectorId !== id)].slice(0, 10));
     },
-    [clusters, clusterRanking],
+    [clusters, clusterRanking, listings, workflowId],
   );
   useEffect(() => {
     if (workflowId) void readRanking();

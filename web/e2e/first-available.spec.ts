@@ -357,9 +357,9 @@ test("first available: picking a cluster with many namespaces keeps the order wi
   expect(sent[0].clusters).toEqual([A1, A2, ...more.slice(0, 7), B]);
 });
 
-test("first available: a cluster picked over a full order still goes first", async ({ page }) => {
+test("first available: a cluster picked over a full order goes first, in a namespace that can take the run", async ({ page }) => {
   const full = Array.from({ length: 10 }, (_, i) => ({ ...B, namespace: `ns-${i}` }));
-  const sent = await openTwoClusters(page, full, [A2, ...full]);
+  const sent = await openTwoClusters(page, full, [A1, A2, ...full]);
   await chip(page).click();
   await page.getByRole("menuitemradio", { name: "prod-cluster" }).click();
   await page.locator(".tb-cta-main").click();
