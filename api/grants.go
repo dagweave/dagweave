@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -82,15 +83,7 @@ func grantAuditDetails(sub authz.Subject, relation, reason string) map[string]st
 // after the workflow is deleted or the person removed. An id that no longer
 // resolves is left out and the row keeps the id.
 func (s *Server) grantNames(r *http.Request, d map[string]string, sub authz.Subject, obj authz.Object) map[string]string {
-	if sub.IsGroup() {
-		if gs, ok := s.groupStore(); ok {
-			if g, err := gs.GetGroup(r.Context(), sub.GroupID); err == nil {
-				d["granteeGroupName"] = g.Name
-			}
-		}
-	} else if email := s.actorEmail(r.Context(), sub.UserID); email != "" {
-		d["granteeEmail"] = email
-	}
+	s.granteeName(r.Context(), d, sub)
 	owner := s.ownerID(r)
 	name := ""
 	switch obj.Type {
@@ -109,6 +102,19 @@ func (s *Server) grantNames(r *http.Request, d map[string]string, sub authz.Subj
 		d["objectName"] = name
 	}
 	return d
+}
+
+// granteeName is the half of grantNames that says who holds the grant.
+func (s *Server) granteeName(ctx context.Context, d map[string]string, sub authz.Subject) {
+	if sub.IsGroup() {
+		if gs, ok := s.groupStore(); ok {
+			if g, err := gs.GetGroup(ctx, sub.GroupID); err == nil {
+				d["granteeGroupName"] = g.Name
+			}
+		}
+	} else if email := s.actorEmail(ctx, sub.UserID); email != "" {
+		d["granteeEmail"] = email
+	}
 }
 
 // grantTarget validates the {objType} and {id} path values and, on success,
@@ -263,6 +269,10 @@ func (s *Server) revoke(w http.ResponseWriter, r *http.Request, sub authz.Subjec
 	}
 	if !grantableRelations[obj.Type][relation] {
 		writeError(w, http.StatusBadRequest, errGrantRelation)
+		return
+	}
+	if err := s.dropUnmovedShare(r.Context(), obj, relation, sub); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	if err := s.Authz.Revoke(r.Context(), obj, relation, sub); err != nil {

@@ -3,6 +3,7 @@
 package store
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -346,6 +347,19 @@ type TemplateStore interface {
 	// resident). An absent name is false. Used by the GC sweep to never delete
 	// protected WFTs.
 	TemplateVetted(ownerID, name string) (bool, error)
+	// ListTemplateRefs returns every registered template of every owner, for the pass
+	// at server start that moves stored shares. Never for a request.
+	ListTemplateRefs(ctx context.Context) ([]TemplateRef, error)
+	// WithTemplateShareLock runs fn while no other server on the same database can be
+	// running its own. An error means fn did not run.
+	WithTemplateShareLock(ctx context.Context, fn func()) error
+}
+
+// TemplateRef names one template row: its unique id, and the owner and name that locate it.
+type TemplateRef struct {
+	ID      string
+	OwnerID string
+	Name    string
 }
 
 // Both backends implement it, asserted here so a signature drift is a compile error rather than a wiring-time surprise.
@@ -678,6 +692,23 @@ func (m *Memory) GetTemplateRef(ownerID, name string) (string, json.RawMessage, 
 		return row.id, row.body, nil
 	}
 	return "", nil, ErrNotFound
+}
+
+// ListTemplateRefs implements TemplateStore.
+func (m *Memory) ListTemplateRefs(_ context.Context) ([]TemplateRef, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := make([]TemplateRef, 0, len(m.templates))
+	for key, row := range m.templates {
+		out = append(out, TemplateRef{ID: row.id, OwnerID: key.owner, Name: key.name})
+	}
+	return out, nil
+}
+
+// WithTemplateShareLock implements TemplateStore. One process holds this store, so there is no other server to wait for.
+func (m *Memory) WithTemplateShareLock(_ context.Context, fn func()) error {
+	fn()
+	return nil
 }
 
 // ListVersions implements TemplateStore, ordered by version ascending.

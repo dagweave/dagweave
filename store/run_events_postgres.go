@@ -58,18 +58,23 @@ func (p *Postgres) ListenRunEvents(ctx context.Context) (<-chan RunEventNotice, 
 	return ch, nil
 }
 
-// listenConn opens a connection outside the pool and registers it for the channel.
+// dial opens a connection outside the pool.
 //
 // Through pgxpool.ParseConfig, not pgx's: the URL carries pool_max_conns, which
 // only the pool parser knows. pgx.Connect hands an unknown key straight to the
 // server, which answers FATAL: unrecognized configuration parameter. A
 // DATABASE_URL carrying pool_max_conns is that case.
-func (p *Postgres) listenConn(ctx context.Context) (*pgx.Conn, error) {
+func (p *Postgres) dial(ctx context.Context) (*pgx.Conn, error) {
 	cfg, err := pgxpool.ParseConfig(p.databaseURL)
 	if err != nil {
 		return nil, err
 	}
-	conn, err := pgx.ConnectConfig(ctx, cfg.ConnConfig)
+	return pgx.ConnectConfig(ctx, cfg.ConnConfig)
+}
+
+// listenConn opens a connection outside the pool and registers it for the channel.
+func (p *Postgres) listenConn(ctx context.Context) (*pgx.Conn, error) {
+	conn, err := p.dial(ctx)
 	if err != nil {
 		return nil, err
 	}

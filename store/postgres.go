@@ -284,6 +284,34 @@ func (p *Postgres) GetTemplateRef(ownerID, name string) (string, json.RawMessage
 	return id, body, nil
 }
 
+// ListTemplateRefs implements TemplateStore.
+func (p *Postgres) ListTemplateRefs(ctx context.Context) ([]TemplateRef, error) {
+	rows, err := p.pool.Query(ctx, `SELECT id, owner_id, name FROM workflow_templates`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[TemplateRef])
+}
+
+// Arbitrary, and it must never change, like the migration lock's own id in db/migrate.go.
+const templateShareLockID int64 = 9110254
+
+// WithTemplateShareLock implements TemplateStore. The lock is session-scoped and sits on a
+// connection outside the pool, because fn needs the pool and a pool may hold only one.
+func (p *Postgres) WithTemplateShareLock(ctx context.Context, fn func()) error {
+	conn, err := p.dial(ctx)
+	if err != nil {
+		return err
+	}
+	// Closing the connection is what gives the lock back.
+	defer func() { _ = conn.Close(context.Background()) }()
+	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock($1)`, templateShareLockID); err != nil {
+		return err
+	}
+	fn()
+	return nil
+}
+
 // ListVersions implements TemplateStore, ordered by version ascending.
 func (p *Postgres) ListVersions(ownerID, base string) ([]TemplateSummary, error) {
 	rows, err := p.pool.Query(context.Background(),
