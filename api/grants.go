@@ -271,11 +271,7 @@ func (s *Server) revoke(w http.ResponseWriter, r *http.Request, sub authz.Subjec
 		writeError(w, http.StatusBadRequest, errGrantRelation)
 		return
 	}
-	if err := s.dropUnmovedShare(r.Context(), obj, relation, sub); err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	if err := s.Authz.Revoke(r.Context(), obj, relation, sub); err != nil {
+	if err := s.revokeShare(r.Context(), obj, relation, sub); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}

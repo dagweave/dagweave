@@ -514,6 +514,23 @@ func TestTemplateShareMoveFinishesAfterAFailure(t *testing.T) {
 		f.move()
 		f.want(f.name, map[string]string{"other": "carol"})
 	})
+	// A share the pass has not moved is under the name alone, so there is none under the id to delete.
+	t.Run("revoked before it moved", func(t *testing.T) {
+		f := newMoveFixture(t)
+		f.s.Audit = f.mem
+		f.old(f.name, person("bob"))
+		if code := f.revoke("bob"); code != http.StatusNoContent {
+			t.Fatalf("revoke = %d, want 204", code)
+		}
+		f.want(f.name, map[string]string{})
+		got, err := f.mem.ListAudit(store.AuditFilter{OwnerID: "acme", Action: auditActionGrantRevoke})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 1 {
+			t.Fatalf("acme has %d revoke rows, want 1", len(got))
+		}
+	})
 }
 
 type unreadTrail struct {

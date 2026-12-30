@@ -342,16 +342,27 @@ func (m *templateShareMove) record(ctx context.Context, name string, rows []stor
 	}
 }
 
-// dropUnmovedShare removes what the pass left stored under the template's name when
-// the same share is revoked, or the next start would bring it back.
-func (s *Server) dropUnmovedShare(ctx context.Context, obj authz.Object, relation string, sub authz.Subject) error {
+// revokeShare removes a share, and with it what the pass left stored under the
+// template's name, or the next start would bring that back.
+func (s *Server) revokeShare(ctx context.Context, obj authz.Object, relation string, sub authz.Subject) error {
 	if obj.Type != "template" {
-		return nil
+		return s.Authz.Revoke(ctx, obj, relation, sub)
 	}
+	share := authz.Grantee{UserID: sub.UserID, GroupID: sub.GroupID, Relation: relation}
 	old := sharedByName(obj.Label())
-	held, err := s.holdsShare(ctx, old, authz.Grantee{UserID: sub.UserID, GroupID: sub.GroupID, Relation: relation})
-	if err != nil || !held {
+	unmoved, err := s.holdsShare(ctx, old, share)
+	if err != nil {
 		return err
 	}
-	return s.Authz.Revoke(ctx, old, relation, sub)
+	if unmoved {
+		// OpenFGA refuses to delete a tuple it does not hold, and an unmoved share may have none under the id.
+		moved, err := s.holdsShare(ctx, obj, share)
+		if err != nil {
+			return err
+		}
+		if err := s.Authz.Revoke(ctx, old, relation, sub); err != nil || !moved {
+			return err
+		}
+	}
+	return s.Authz.Revoke(ctx, obj, relation, sub)
 }
