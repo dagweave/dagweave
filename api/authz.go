@@ -119,7 +119,7 @@ func (s *Server) auditRefusal(r *http.Request, act authz.Action, obj authz.Objec
 	for k, v := range extra {
 		details[k] = v
 	}
-	s.recordAudit(r, s.ownerID(r), auditActionForRefusal(act), outcome, obj.Type, obj.ID, details)
+	s.recordAudit(r, s.ownerID(r), auditActionForRefusal(act), outcome, obj.Type, obj.Label(), details)
 }
 
 // auditActionForRefusal names a refusal after the capability it wanted: "workflow:write" becomes "workflow.write".

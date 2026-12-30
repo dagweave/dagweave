@@ -357,7 +357,7 @@ func (s *Server) grantDispatchScope(w http.ResponseWriter, r *http.Request) {
 
 // scopeNames adds the grantee, cluster and namespace by name, for the same reason grantNames does.
 func (s *Server) scopeNames(r *http.Request, d map[string]string, sub authz.Subject, sc store.DispatchScope) map[string]string {
-	s.grantNames(r, d, sub, "", "")
+	s.grantNames(r, d, sub, authz.Object{})
 	if s.Connectors != nil {
 		if c, err := s.Connectors.GetConnector(sc.ConnectorID, s.ownerID(r)); err == nil {
 			d["clusterName"] = c.Name

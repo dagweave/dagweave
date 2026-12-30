@@ -239,6 +239,9 @@ type TemplateStore interface {
 	// GetTemplate returns a template body by minted name, owner-scoped.
 	// ErrNotFound if absent.
 	GetTemplate(ownerID, name string) (json.RawMessage, error)
+	// GetTemplateRef is GetTemplate with the row's unique id, which names the
+	// template where its name, unique only per owner, cannot.
+	GetTemplateRef(ownerID, name string) (id string, body json.RawMessage, err error)
 	// ListVersions returns every version of a base for the owner, ordered by
 	// version ascending.
 	ListVersions(ownerID, base string) ([]TemplateSummary, error)
@@ -291,6 +294,8 @@ type TemplateStore interface {
 	// team in teamIDs. ErrNotFound if no such shared row exists. It is the shared
 	// counterpart to GetTemplate for referencing a teammate's published WFT.
 	GetTeamTemplate(name string, teamIDs []string) (json.RawMessage, error)
+	// GetTeamTemplateRef is GetTeamTemplate with the id of the row whose body it returns.
+	GetTeamTemplateRef(name string, teamIDs []string) (id string, body json.RawMessage, err error)
 	// ListMarketplaceListings returns a bounded window of the marketplace listings
 	// the viewer may see: the latest published version per (owner, base) at either
 	// listing visibility and owned by one of viewerIDs, or at VisibilityOrganisation
@@ -456,6 +461,7 @@ type installedKey struct {
 
 // templateRow is one in-memory registry row.
 type templateRow struct {
+	id          string
 	base        string
 	version     int
 	name        string
@@ -641,7 +647,12 @@ func (m *Memory) ResolveOrMint(ownerID, base, contentHash string, body, inputSch
 	}
 	version := maxVersion + 1
 	name := fmt.Sprintf("%s-v%d", base, version)
+	id, err := newID()
+	if err != nil {
+		return "", 0, err
+	}
 	m.templates[templateKey{owner: ownerID, name: name}] = templateRow{
+		id:          id,
 		base:        base,
 		version:     version,
 		name:        name,
@@ -655,12 +666,18 @@ func (m *Memory) ResolveOrMint(ownerID, base, contentHash string, body, inputSch
 
 // GetTemplate implements TemplateStore.
 func (m *Memory) GetTemplate(ownerID, name string) (json.RawMessage, error) {
+	_, body, err := m.GetTemplateRef(ownerID, name)
+	return body, err
+}
+
+// GetTemplateRef implements TemplateStore.
+func (m *Memory) GetTemplateRef(ownerID, name string) (string, json.RawMessage, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if row, ok := m.templates[templateKey{owner: ownerID, name: name}]; ok {
-		return row.body, nil
+		return row.id, row.body, nil
 	}
-	return nil, ErrNotFound
+	return "", nil, ErrNotFound
 }
 
 // ListVersions implements TemplateStore, ordered by version ascending.
@@ -983,14 +1000,20 @@ func (m *Memory) ListTeamTemplates(teamIDs []string) ([]TeamTemplate, error) {
 // GetTeamTemplate implements TemplateStore: a team-visible body by minted name
 // owned by any team in teamIDs. ErrNotFound if no shared row matches.
 func (m *Memory) GetTeamTemplate(name string, teamIDs []string) (json.RawMessage, error) {
+	_, body, err := m.GetTeamTemplateRef(name, teamIDs)
+	return body, err
+}
+
+// GetTeamTemplateRef implements TemplateStore.
+func (m *Memory) GetTeamTemplateRef(name string, teamIDs []string) (string, json.RawMessage, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	for _, owner := range teamIDs {
 		if row, ok := m.templates[templateKey{owner: owner, name: name}]; ok && row.visibility == VisibilityTeam {
-			return row.body, nil
+			return row.id, row.body, nil
 		}
 	}
-	return nil, ErrNotFound
+	return "", nil, ErrNotFound
 }
 
 // listingVisibleTo reports whether a row is a listing viewers may see: published,
