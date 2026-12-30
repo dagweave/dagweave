@@ -25,8 +25,8 @@ if [ "${PROTO_DRIFT_GATED_BY_CONNECTOR_CI:-}" = "1" ]; then
   echo "proto-drift: not run here, and not skipped. The gate is in the connector's CI:
        dagweave/connector .github/workflows/check.yml is the file, and its 'proto-drift'
        job, which clones this repo, is where the diff runs, with
-       'make proto-drift DAGWEAVE_DIR=../dagweave'. That side has both trees and a
-       token for this one while this runner has neither." >&2
+       'make proto-drift DAGWEAVE_DIR=../dagweave'. That job checks out both repos,
+       and this runner has only this one." >&2
   exit 0
 fi
 

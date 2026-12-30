@@ -40,7 +40,7 @@ says() {
 
 box="$tmp/box"
 mkdir -p "$box/scripts" "$box/web/src"
-# A symlink, so the thing under test cannot drift from the thing in `check`.
+# A symlink, so the thing under test cannot drift from the thing the make target runs.
 ln -sfn "$here/recipe-drift.sh" "$box/scripts/recipe-drift.sh"
 modal() {
 	printf 'const recipe = "https://github.com/argoproj/argo-workflows/releases/download/%s/quick-start-minimal.yaml";\n' "$1" >"$box/web/src/ConnectorsModal.tsx"

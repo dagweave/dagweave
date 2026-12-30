@@ -60,7 +60,7 @@ printed_a_diff() { grep -q '^--- ' "$log"; }
 v1=proto/dagweave/connector/v1
 box="$tmp/box"
 mkdir -p "$box/scripts" "$box/$v1"
-# A symlink, so the thing under test cannot drift from the thing in `check`.
+# A symlink, so the thing under test cannot drift from the thing the make target runs.
 ln -sfn "$here/proto-drift.sh" "$box/scripts/proto-drift.sh"
 
 g() { git -c user.name=agent -c user.email=agent@example.invalid -c commit.gpgsign=false "$@"; }
