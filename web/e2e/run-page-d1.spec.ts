@@ -194,6 +194,18 @@ test.describe("who started a run", () => {
     await expect(page.locator(".run-started-by")).toContainText("Started by schedule");
     await expect(page.locator(".run-started-by")).toContainText("(0 6 * * *)");
   });
+
+  test("the line names a webhook, a schedule and a person once each", async ({ page }) => {
+    const line = page.locator(".run-started-by");
+    const id = "trig-12345678";
+    const trigger = { id, type: "webhook", workflowId: "wf1", connectorId: "c1", namespace: "n", enabled: true };
+    await openRun(page, { source: "webhook", triggerId: id, trigger }, "?tab=overview");
+    await expect(line).toHaveText("Started by a webhook trigger trig-123");
+    await openRun(page, { source: "cron", triggerId: id, trigger: { ...trigger, type: "cron", cronSpec: "0 6 * * *" } }, "?tab=overview");
+    await expect(line).toHaveText("Started by schedule trig-123 (0 6 * * *)");
+    await openRun(page, { source: "manual", actorEmail: "ann@example.com" }, "?tab=overview");
+    await expect(line).toHaveText("Started by ann@example.com");
+  });
 });
 
 test.describe("outputs", () => {

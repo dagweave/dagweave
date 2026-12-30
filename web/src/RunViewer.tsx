@@ -1179,7 +1179,7 @@ export function RunViewer({
                 {run.triggerId && run.trigger?.type !== "cron" && (
                   <>
                     {" "}
-                    through {run.trigger ? `a ${run.trigger.type} trigger` : "trigger"}{" "}
+                    {run.source === "webhook" ? "trigger" : `through ${run.trigger ? `a ${run.trigger.type} trigger` : "trigger"}`}{" "}
                     {triggerRef(run.triggerId)}
                     {run.trigger && triggerSpec(run.trigger) && ` (${triggerSpec(run.trigger)})`}
                   </>
