@@ -192,8 +192,8 @@ func TestTheClusterRoutesLeaveMachinesAlone(t *testing.T) {
 	}
 }
 
-// Someone dropped from the team by a group sync, which never touches the
-// connector store, still has machines. The channel refuses them.
+// Someone whose membership went without their machines being revoked still has
+// them. The channel refuses them.
 func TestTheChannelRefusesAMachineWhoseOwnerLeftTheTeam(t *testing.T) {
 	m := newMachinesTeam(t, "starter")
 	ctx := context.Background()

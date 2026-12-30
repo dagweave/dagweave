@@ -93,8 +93,9 @@ func roleRank(role authz.Role) int {
 
 // SyncMembership brings one user's membership of one team into line with the
 // directory. Safe to call on every stale request: with nothing to change it
-// writes nothing.
-func SyncMembership(ctx context.Context, st SyncStore, dir GroupDirectory, teamID, userID, domain, email string) (SyncResult, error) {
+// writes nothing. revoke runs before the membership is deleted; if it fails the
+// member stays, so the next sync tries again.
+func SyncMembership(ctx context.Context, st SyncStore, dir GroupDirectory, teamID, userID, domain, email string, revoke func(teamID, userID string) error) (SyncResult, error) {
 	var out SyncResult
 	groups, err := st.ListGroups(ctx, teamID)
 	if err != nil {
@@ -198,6 +199,9 @@ func SyncMembership(ctx context.Context, st SyncStore, dir GroupDirectory, teamI
 	}
 	// In no mapped group and not an owner: not in the team.
 	if current != RoleNone && owners > 0 {
+		if err := revoke(teamID, userID); err != nil {
+			return out, err
+		}
 		if err := st.RemoveMember(ctx, teamID, userID); err != nil {
 			return out, err
 		}

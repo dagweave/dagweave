@@ -987,6 +987,9 @@ func (s *Server) outerMux(cs *ConnectorService) *http.ServeMux {
 
 	// Mounted here, not in Handler(): the pusher holds a signed assertion, not a session.
 	if s.LogIngest != nil {
+		if s.Connectors != nil {
+			s.LogIngest.localGate = s.localConnectGrace
+		}
 		mux.Handle("POST /api/logs/push", s.LogIngest)
 	}
 

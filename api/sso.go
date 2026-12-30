@@ -482,7 +482,7 @@ func (s *Server) syncSSOGroups(r *http.Request, teamID string) {
 		}
 	}
 	if dir != nil {
-		if _, err := auth.SyncMembership(r.Context(), sync, dir, teamID, u.ID, subject, u.Email); err != nil {
+		if _, err := auth.SyncMembership(r.Context(), sync, dir, teamID, u.ID, subject, u.Email, s.revokeFor(r)); err != nil {
 			log.Printf("sso: group sync for %s in %s: %v", u.ID, teamID, err)
 		}
 	}

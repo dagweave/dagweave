@@ -120,12 +120,13 @@ func (s *Server) githubTeamBinds(ctx context.Context, u auth.User, c auth.SSOCon
 
 // syncGitHubOrgTeams reconciles the signer-in's team and groups against their GitHub teams. A
 // failure is logged and the sign-in goes ahead, as the OpenID Connect sync does.
-func (s *Server) syncGitHubOrgTeams(ctx context.Context, u auth.User, c auth.SSOConnection, teams []string) {
+func (s *Server) syncGitHubOrgTeams(r *http.Request, u auth.User, c auth.SSOConnection, teams []string) {
+	ctx := r.Context()
 	sync, ok := s.Auth.Store.(auth.SyncStore)
 	if !ok {
 		return
 	}
-	if _, err := auth.SyncMembership(ctx, sync, claimGroups(teams), c.TeamID, u.ID, c.HDDomain, u.Email); err != nil {
+	if _, err := auth.SyncMembership(ctx, sync, claimGroups(teams), c.TeamID, u.ID, c.HDDomain, u.Email, s.revokeFor(r)); err != nil {
 		log.Printf("sso: github team sync for %s in %s: %v", u.ID, c.TeamID, err)
 	}
 }
