@@ -13,6 +13,9 @@ COPY go.mod go.sum ./
 ENV GOPRIVATE=github.com/dagweave/*
 RUN --mount=type=secret,id=netrc,target=/root/.netrc,required=false go mod download
 COPY . .
+# The bundle is not committed, so it is written from catalog/PINNED_SHA here. .git is
+# not in the context, so the script is told where to clone the catalog.
+RUN CATALOG_REPO=/tmp/catalog ./scripts/catalog-bundle.sh --if-stale
 # The commit the running process reports as its build. Unset in a local build,
 # and /api/version says unknown.
 ARG DAGWEAVE_SHA=""

@@ -6,7 +6,8 @@ A release is a `v*` tag on `main`, for example `v0.1.6`. Pushing the tag runs `.
 
 - builds the api and web images and pushes them to `ghcr.io/dagweave/oss/api` and `ghcr.io/dagweave/oss/web`, tagged with the version,
 - signs each image with cosign, keyless,
-- packages `charts/dagweave` with `scripts/release-chart.sh`, which lints and renders it and fails unless the tag is `vX.Y.Z` and the chart's version, appVersion and image tags all equal it, then pushes it to `oci://ghcr.io/dagweave/oss/dagweave`.
+- packages `charts/dagweave` with `scripts/release-chart.sh`, which lints and renders it and fails unless the tag is `vX.Y.Z` and the chart's version, appVersion and image tags all equal it, then pushes it to `oci://ghcr.io/dagweave/oss/dagweave`,
+- creates the tag's GitHub Release page with generated notes, and leaves a page that already exists as it is.
 
 The images and the chart share the tag. The chart's version, its appVersion and the image tag all equal the git tag with its `v`, so `v0.1.5` is chart `v0.1.5`, appVersion `v0.1.5` and images `:v0.1.5`. Charts up to 0.1.4 were published without the `v`; pass the `v` form from v0.1.5 on, for example `helm install --version v0.1.5`. One tag releases all three. Cut the tag from a `main` commit whose checks are green. A merge to `main` does not release by itself.
 

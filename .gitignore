@@ -31,5 +31,6 @@ scratch-ui/
 /server
 
 # Written from catalog/PINNED_SHA by every build, so a Renovate bump of the pin is the whole change.
+/catalog/bundle.json
 /catalog-site/
 /catalog-pack/

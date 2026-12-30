@@ -31,6 +31,7 @@ Tooling comes from the nix flake via direnv (Go, Node, git). `cd` into the repo
 to load it, or prefix commands with `direnv exec . `.
 
 ```sh
+make sync-catalog        # first: writes catalog/bundle.json, which the Go build embeds
 go test ./...            # the pure-Go suite; the Postgres and OpenFGA suites are build-tagged out of it
 make integration-test    # those suites against real containers; a missing service or a skip is a failure
 go run ./cmd/server      # API on :8080 (ADDR overrides), in-memory store, every feature flag off
