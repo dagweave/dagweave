@@ -7,6 +7,7 @@
 package api
 
 import (
+	"context"
 	"log"
 	"net/http"
 	"strconv"
@@ -100,12 +101,14 @@ func (c *storeCollector) Collect(ch chan<- prometheus.Metric) {
 		runsCh, connsCh := make(chan counts, 1), make(chan counts, 1)
 		go func() { n, err := adm.RunCountsByPhase(); runsCh <- counts{n, err} }()
 		go func() { n, err := adm.ConnectorCountsByStatus(); connsCh <- counts{n, err} }()
-		timeout := time.After(metricsScrapeTimeout)
+		// A context rather than time.After: it stays expired, so it bounds the second read too.
+		ctx, cancel := context.WithTimeout(context.Background(), metricsScrapeTimeout)
+		defer cancel()
 		read := func(c <-chan counts) counts {
 			select {
 			case v := <-c:
 				return v
-			case <-timeout:
+			case <-ctx.Done():
 				return counts{err: http.ErrHandlerTimeout}
 			}
 		}

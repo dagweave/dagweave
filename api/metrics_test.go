@@ -112,3 +112,32 @@ func TestMetricsScrapeSurvivesASlowStore(t *testing.T) {
 		t.Fatalf("a slow store answered %d and %q, want a 200 reporting scrape_success 0", w.Code, w.Body.String())
 	}
 }
+
+type twoSlowReads struct{ slowCounts }
+
+func (s twoSlowReads) RunCountsByPhase() (map[string]int, error) {
+	<-s.release
+	return map[string]int{"Succeeded": 1}, nil
+}
+
+// The scrape timeout bounds both reads together, not only the first one to use it up.
+func TestMetricsScrapeSurvivesTwoSlowReads(t *testing.T) {
+	old := metricsScrapeTimeout
+	metricsScrapeTimeout = 50 * time.Millisecond
+	defer func() { metricsScrapeTimeout = old }()
+	slow := twoSlowReads{slowCounts{Memory: store.NewMemory(), release: make(chan struct{})}}
+	h := (&Server{Store: slow}).MetricsHandler()
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() { done <- scrape(t, h) }()
+	select {
+	case w := <-done:
+		close(slow.release)
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "dagweave_store_scrape_success 0") {
+			t.Fatalf("two slow reads answered %d and %q, want a 200 reporting scrape_success 0", w.Code, w.Body.String())
+		}
+	case <-time.After(5 * time.Second):
+		close(slow.release)
+		<-done
+		t.Fatal("the scrape was still waiting for the store after its timeout")
+	}
+}
