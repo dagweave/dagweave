@@ -31,14 +31,14 @@ func (p *Postgres) CreateRun(r Run) (string, error) {
 		`INSERT INTO runs (`+runColumns+`)
 		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,
 		         $20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,
-		         COALESCE(NULLIF($35, ''), `+localOwnerOf("$3")+`), $36, $37, $38, $39, $40, $41, $42, $43, $44, $45)`,
+		         COALESCE(NULLIF($35, ''), `+localOwnerOf("$3")+`), $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46)`,
 		r.ID, r.OwnerID, r.ConnectorID, r.WorkflowID, r.TriggerID, r.CommandID,
 		r.ArgoNamespace, r.ArgoName, r.ArgoUID, r.ArgoInstanceID, r.Phase, r.Message,
 		r.Progress, r.Nodes, r.Artifacts, r.Logs, r.StartedAt, r.FinishedAt, r.CreatedAt,
 		r.Source, r.ActorID, r.Resources, r.RootCauseNode, r.RootCauseMessage, r.Params, r.Test,
 		r.Manifest, r.Adopted, r.IRHash, r.TeamIDs, r.DispatchedAt, r.Placement,
 		r.InputArtifacts, r.UploadArtifacts, r.LocalOwnerUserID, r.SharedAt, r.TraceID,
-		r.TriggeredBy, r.Annotations, r.Outputs, r.GitSource, r.Archived, r.ParentRunID, r.StartFingerprint, r.AwaitingStep)
+		r.TriggeredBy, r.Annotations, r.Outputs, r.GitSource, r.Archived, r.ParentRunID, r.StartFingerprint, r.AwaitingStep, r.Decisions)
 	if err != nil {
 		return "", err
 	}
@@ -57,15 +57,17 @@ const sqlNotLocalPrivate = `(local_owner_user_id = '' OR shared_at IS NOT NULL)`
 // sqlPhaseFilter is phaseFilterMatches over the phase column, for a text parameter.
 func sqlPhaseFilter(param string) string {
 	return `(` + param + ` = ''
-	 OR (lower(` + param + `) = 'failed' AND upper(phase) IN ('FAILED', 'ERROR'))
+	 OR (lower(` + param + `) = 'failed' AND upper(phase) IN ('FAILED', 'ERROR') AND ` + sqlNotRejected + `)
+	 OR (lower(` + param + `) = 'rejected' AND upper(phase) IN ('PENDING', 'RUNNING', 'FAILED', 'ERROR') AND NOT (` + sqlNotRejected + `))
 	 OR (lower(` + param + `) = 'running' AND upper(phase) IN ('RUNNING', 'PENDING'))
-	 OR (lower(` + param + `) = 'approval' AND awaiting_step <> '')
-	 OR (lower(` + param + `) NOT IN ('failed', 'running', 'approval') AND upper(phase) = upper(` + param + `)))`
+	 OR (lower(` + param + `) = 'approval' AND awaiting_step <> '' AND ` + sqlNotRejected + `)
+	 OR (lower(` + param + `) NOT IN ('failed', 'rejected', 'running', 'approval') AND upper(phase) = upper(` + param + `)))`
 }
 
-// sqlRunFilter is RunFilter.matches over a runs row, for its three parameters.
-func sqlRunFilter(phase, connector, since, namespace, prefix, archived string) string {
+// sqlRunFilter is RunFilter.matches over a runs row, for its parameters.
+func sqlRunFilter(phase, connector, since, namespace, prefix, archived, workflow string) string {
 	return sqlPhaseFilter(phase) + ` AND (` + connector + ` = '' OR connector_id = ` + connector + `)
+	 AND (` + workflow + ` = '' OR workflow_id = ` + workflow + `)
 	 AND (` + namespace + ` = '' OR argo_namespace = ` + namespace + `)
 	 AND starts_with(argo_name, ` + prefix + `)
 	 AND (` + archived + ` = '' OR (` + archived + ` = 'only') = archived)
@@ -165,9 +167,9 @@ func (p *Postgres) ListRunsPaged(ownerID, viewerID string, limit, offset int, in
 	rows, err := p.pool.Query(context.Background(),
 		`SELECT `+runListColumns+` FROM runs WHERE owner_id = $1 AND ($4 OR NOT test) AND NOT adopted
 		   AND `+sqlVisibleTo("$5")+`
-		   AND `+sqlRunFilter("$6", "$7", "$8", "$9", "$10", "$11")+`
+		   AND `+sqlRunFilter("$6", "$7", "$8", "$9", "$10", "$11", "$12")+`
 		 ORDER BY created_at DESC LIMIT $2 OFFSET $3`, ownerID, limit, offset, includeTest, viewerID,
-		f.Phase, f.ConnectorID, f.Since, f.Namespace, f.NamePrefix, f.Archived)
+		f.Phase, f.ConnectorID, f.Since, f.Namespace, f.NamePrefix, f.Archived, f.WorkflowID)
 	if err != nil {
 		return nil, err
 	}
@@ -193,9 +195,9 @@ func (p *Postgres) ListAdoptedRuns(ownerID, viewerID string, connectorIDs []stri
 		 WHERE owner_id = $1 AND adopted
 		   AND ((local_owner_user_id = '' AND connector_id = ANY($4))
 		        OR (local_owner_user_id <> '' AND `+sqlVisibleTo("$5")+`))
-		   AND `+sqlRunFilter("$6", "$7", "$8", "$9", "$10", "$11")+`
+		   AND `+sqlRunFilter("$6", "$7", "$8", "$9", "$10", "$11", "$12")+`
 		 ORDER BY created_at DESC LIMIT $2 OFFSET $3`,
-		ownerID, limit, offset, connectorIDs, viewerID, f.Phase, f.ConnectorID, f.Since, f.Namespace, f.NamePrefix, f.Archived)
+		ownerID, limit, offset, connectorIDs, viewerID, f.Phase, f.ConnectorID, f.Since, f.Namespace, f.NamePrefix, f.Archived, f.WorkflowID)
 	if err != nil {
 		return nil, err
 	}
@@ -263,8 +265,8 @@ func (p *Postgres) WorkflowMetrics(ownerID, workflowID string, since time.Time) 
 		`SELECT
 		   count(*) FILTER (WHERE upper(phase) <> 'QUEUED'),
 		   count(*) FILTER (WHERE upper(phase) = 'SUCCEEDED'),
-		   count(*) FILTER (WHERE upper(phase) = 'FAILED'),
-		   count(*) FILTER (WHERE upper(phase) = 'ERROR'),
+		   count(*) FILTER (WHERE upper(phase) = 'FAILED' AND `+sqlNotRejected+`),
+		   count(*) FILTER (WHERE upper(phase) = 'ERROR' AND `+sqlNotRejected+`),
 		   COALESCE(avg(EXTRACT(EPOCH FROM finished_at - started_at))
 		     FILTER (WHERE upper(phase) = 'SUCCEEDED' AND started_at IS NOT NULL AND finished_at IS NOT NULL), 0),
 		   COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM finished_at - started_at))
@@ -273,8 +275,8 @@ func (p *Postgres) WorkflowMetrics(ownerID, workflowID string, since time.Time) 
 		     FILTER (WHERE upper(phase) = 'SUCCEEDED' AND started_at IS NOT NULL AND finished_at IS NOT NULL), 0),
 		   count(*) FILTER (WHERE upper(phase) = 'SUCCEEDED' AND started_at IS NOT NULL AND finished_at IS NOT NULL),
 		   COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM finished_at - started_at))
-		     FILTER (WHERE upper(phase) IN ('FAILED','ERROR') AND started_at IS NOT NULL AND finished_at IS NOT NULL), 0),
-		   count(*) FILTER (WHERE upper(phase) IN ('FAILED','ERROR') AND started_at IS NOT NULL AND finished_at IS NOT NULL),
+		     FILTER (WHERE upper(phase) IN ('FAILED','ERROR') AND `+sqlNotRejected+` AND started_at IS NOT NULL AND finished_at IS NOT NULL), 0),
+		   count(*) FILTER (WHERE upper(phase) IN ('FAILED','ERROR') AND `+sqlNotRejected+` AND started_at IS NOT NULL AND finished_at IS NOT NULL),
 		   count(*) FILTER (WHERE upper(phase) = 'QUEUED')
 		 FROM runs
 		 WHERE owner_id = $1 AND workflow_id = $2 AND created_at >= $3 AND NOT test AND NOT adopted
@@ -295,7 +297,7 @@ func (p *Postgres) WorkflowMetrics(ownerID, workflowID string, since time.Time) 
 	dayRows, err := p.pool.Query(context.Background(),
 		`SELECT date_trunc('day', created_at AT TIME ZONE 'UTC') AS day,
 		        count(*),
-		        count(*) FILTER (WHERE upper(phase) IN ('FAILED','ERROR'))
+		        count(*) FILTER (WHERE upper(phase) IN ('FAILED','ERROR') AND `+sqlNotRejected+`)
 		 FROM runs
 		 WHERE owner_id = $1 AND workflow_id = $2 AND created_at >= $3 AND NOT test AND NOT adopted
 		   AND (local_owner_user_id = '' OR shared_at IS NOT NULL)
@@ -355,8 +357,8 @@ func (p *Postgres) OwnerMetrics(ownerID string, since time.Time) (RunMetrics, er
 		`SELECT
 		   count(*) FILTER (WHERE upper(phase) <> 'QUEUED'),
 		   count(*) FILTER (WHERE upper(phase) = 'SUCCEEDED'),
-		   count(*) FILTER (WHERE upper(phase) = 'FAILED'),
-		   count(*) FILTER (WHERE upper(phase) = 'ERROR'),
+		   count(*) FILTER (WHERE upper(phase) = 'FAILED' AND `+sqlNotRejected+`),
+		   count(*) FILTER (WHERE upper(phase) = 'ERROR' AND `+sqlNotRejected+`),
 		   COALESCE(avg(EXTRACT(EPOCH FROM finished_at - started_at))
 		     FILTER (WHERE upper(phase) = 'SUCCEEDED' AND started_at IS NOT NULL AND finished_at IS NOT NULL), 0),
 		   COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM finished_at - started_at))
@@ -365,8 +367,8 @@ func (p *Postgres) OwnerMetrics(ownerID string, since time.Time) (RunMetrics, er
 		     FILTER (WHERE upper(phase) = 'SUCCEEDED' AND started_at IS NOT NULL AND finished_at IS NOT NULL), 0),
 		   count(*) FILTER (WHERE upper(phase) = 'SUCCEEDED' AND started_at IS NOT NULL AND finished_at IS NOT NULL),
 		   COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM finished_at - started_at))
-		     FILTER (WHERE upper(phase) IN ('FAILED','ERROR') AND started_at IS NOT NULL AND finished_at IS NOT NULL), 0),
-		   count(*) FILTER (WHERE upper(phase) IN ('FAILED','ERROR') AND started_at IS NOT NULL AND finished_at IS NOT NULL),
+		     FILTER (WHERE upper(phase) IN ('FAILED','ERROR') AND `+sqlNotRejected+` AND started_at IS NOT NULL AND finished_at IS NOT NULL), 0),
+		   count(*) FILTER (WHERE upper(phase) IN ('FAILED','ERROR') AND `+sqlNotRejected+` AND started_at IS NOT NULL AND finished_at IS NOT NULL),
 		   count(*) FILTER (WHERE upper(phase) = 'QUEUED')
 		 FROM runs
 		 WHERE owner_id = $1 AND created_at >= $2 AND NOT test AND NOT adopted
@@ -387,7 +389,7 @@ func (p *Postgres) OwnerMetrics(ownerID string, since time.Time) (RunMetrics, er
 	dayRows, err := p.pool.Query(context.Background(),
 		`SELECT date_trunc('day', created_at AT TIME ZONE 'UTC') AS day,
 		        count(*),
-		        count(*) FILTER (WHERE upper(phase) IN ('FAILED','ERROR'))
+		        count(*) FILTER (WHERE upper(phase) IN ('FAILED','ERROR') AND `+sqlNotRejected+`)
 		 FROM runs
 		 WHERE owner_id = $1 AND created_at >= $2 AND NOT test AND NOT adopted
 		   AND (local_owner_user_id = '' OR shared_at IS NOT NULL)
@@ -444,8 +446,8 @@ func (p *Postgres) WorkflowsHealth(ownerID string, since, mid time.Time) ([]Work
 		`SELECT workflow_id,
 		        count(*) FILTER (WHERE upper(phase) <> 'QUEUED'),
 		        count(*) FILTER (WHERE upper(phase) = 'SUCCEEDED'),
-		        count(*) FILTER (WHERE upper(phase) = 'FAILED'),
-		        count(*) FILTER (WHERE upper(phase) = 'ERROR'),
+		        count(*) FILTER (WHERE upper(phase) = 'FAILED' AND `+sqlNotRejected+`),
+		        count(*) FILTER (WHERE upper(phase) = 'ERROR' AND `+sqlNotRejected+`),
 		        count(*) FILTER (WHERE upper(phase) NOT IN ('SUCCEEDED','FAILED','ERROR','SUPERSEDED','QUEUED')),
 		        count(*) FILTER (WHERE upper(phase) = 'QUEUED'),
 		        count(*) FILTER (WHERE upper(phase) = 'SUCCEEDED' AND started_at IS NOT NULL AND finished_at IS NOT NULL),
@@ -454,14 +456,14 @@ func (p *Postgres) WorkflowsHealth(ownerID string, since, mid time.Time) ([]Work
 		        COALESCE(percentile_cont(0.95) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM finished_at - started_at))
 		          FILTER (WHERE upper(phase) = 'SUCCEEDED' AND started_at IS NOT NULL AND finished_at IS NOT NULL), 0),
 		        COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM finished_at - started_at))
-		          FILTER (WHERE upper(phase) IN ('FAILED','ERROR') AND started_at IS NOT NULL AND finished_at IS NOT NULL), 0),
-		        count(*) FILTER (WHERE upper(phase) IN ('FAILED','ERROR') AND started_at IS NOT NULL AND finished_at IS NOT NULL),
-		        count(*) FILTER (WHERE created_at >= $3 AND upper(phase) IN ('SUCCEEDED','FAILED','ERROR')),
-		        count(*) FILTER (WHERE created_at >= $3 AND upper(phase) IN ('FAILED','ERROR')),
-		        count(*) FILTER (WHERE created_at <  $3 AND upper(phase) IN ('SUCCEEDED','FAILED','ERROR')),
-		        count(*) FILTER (WHERE created_at <  $3 AND upper(phase) IN ('FAILED','ERROR')),
+		          FILTER (WHERE upper(phase) IN ('FAILED','ERROR') AND `+sqlNotRejected+` AND started_at IS NOT NULL AND finished_at IS NOT NULL), 0),
+		        count(*) FILTER (WHERE upper(phase) IN ('FAILED','ERROR') AND `+sqlNotRejected+` AND started_at IS NOT NULL AND finished_at IS NOT NULL),
+		        count(*) FILTER (WHERE created_at >= $3 AND upper(phase) IN ('SUCCEEDED','FAILED','ERROR') AND `+sqlNotRejected+`),
+		        count(*) FILTER (WHERE created_at >= $3 AND upper(phase) IN ('FAILED','ERROR') AND `+sqlNotRejected+`),
+		        count(*) FILTER (WHERE created_at <  $3 AND upper(phase) IN ('SUCCEEDED','FAILED','ERROR') AND `+sqlNotRejected+`),
+		        count(*) FILTER (WHERE created_at <  $3 AND upper(phase) IN ('FAILED','ERROR') AND `+sqlNotRejected+`),
 		        max(created_at) FILTER (WHERE upper(phase) <> 'QUEUED'),
-		        count(*) FILTER (WHERE awaiting_step <> '')
+		        count(*) FILTER (WHERE awaiting_step <> '' AND `+sqlNotRejected+`)
 		 FROM runs
 		 WHERE owner_id = $1 AND created_at >= $2 AND NOT test AND NOT adopted
 		   AND (local_owner_user_id = '' OR shared_at IS NOT NULL)
@@ -505,7 +507,7 @@ func (p *Postgres) WorkflowsRunSeries(ownerID string, since time.Time, bucket ti
 		`SELECT workflow_id,
 		        floor(EXTRACT(EPOCH FROM created_at - $2)::float8 / $3)::bigint AS bucket,
 		        count(*),
-		        count(*) FILTER (WHERE upper(phase) IN ('FAILED','ERROR')),
+		        count(*) FILTER (WHERE upper(phase) IN ('FAILED','ERROR') AND `+sqlNotRejected+`),
 		        count(*) FILTER (WHERE upper(phase) NOT IN ('SUCCEEDED','FAILED','ERROR','SUPERSEDED'))
 		 FROM runs
 		 WHERE owner_id = $1 AND created_at >= $2 AND NOT test AND NOT adopted
@@ -888,7 +890,7 @@ func (p *Postgres) patchRun(u RunStatusUpdate) (Run, error) {
 		 artifacts = COALESCE($10::jsonb, artifacts),
 		 logs = COALESCE($11::jsonb, logs),
 		 outputs = COALESCE($20::jsonb, outputs),
-		 started_at = COALESCE($12::timestamptz, started_at),
+		 started_at = LEAST($12::timestamptz, started_at),
 		 finished_at = CASE WHEN $16 <> '' THEN $13::timestamptz ELSE COALESCE($13::timestamptz, finished_at) END,
 		 root_cause_node = CASE WHEN $16 <> '' THEN '' ELSE root_cause_node END,
 		 root_cause_message = CASE WHEN $16 <> '' THEN '' ELSE root_cause_message END,
@@ -936,6 +938,18 @@ func (p *Postgres) patchRun(u RunStatusUpdate) (Run, error) {
 		}
 		r.AwaitingStep = awaiting
 	}
+	// Claimed one step at a time, so two reports racing each other name a step once.
+	for _, step := range awaitingSteps(r.Phase, r.Nodes) {
+		tag, err := p.pool.Exec(context.Background(),
+			`UPDATE runs SET approval_alerted = array_append(approval_alerted, $2)
+			 WHERE id = $1 AND NOT ($2 = ANY(approval_alerted))`, r.ID, step.id)
+		if err != nil {
+			return Run{}, err
+		}
+		if tag.RowsAffected() == 1 {
+			r.JustAwaiting = append(r.JustAwaiting, step.name)
+		}
+	}
 	// Transient: true only on the first terminal-failure transition (see Run.JustFailed).
 	r.JustFailed = isTerminalFailure(r.Phase) && !isTerminalFailure(prevPhase)
 	r.JustTerminal = isTerminalPhase(r.Phase) && !isTerminalPhase(prevPhase)
@@ -943,6 +957,25 @@ func (p *Postgres) patchRun(u RunStatusUpdate) (Run, error) {
 	r.JustOverturned = overturn != ""
 	r.JustUnfailed = isTerminalFailure(prevPhase) && !isTerminalFailure(r.Phase)
 	return r, nil
+}
+
+// RunWorkflowIDs is run id -> workflow id for those of ids that owner has.
+func (p *Postgres) RunWorkflowIDs(ownerID string, ids []string) (map[string]string, error) {
+	rows, err := p.pool.Query(context.Background(),
+		`SELECT id, workflow_id FROM runs WHERE owner_id = $1 AND id = ANY($2)`, ownerID, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var id, workflowID string
+		if err := rows.Scan(&id, &workflowID); err != nil {
+			return nil, err
+		}
+		out[id] = workflowID
+	}
+	return out, rows.Err()
 }
 
 // LatestGitHubRunStarts asks for one row per repo; see GitHubRunStarts.

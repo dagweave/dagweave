@@ -21,8 +21,8 @@
     "params": {
       "type": "array",
       "title": "Inputs from other steps",
-      "description": "Name each value this step takes from another step. Each name adds an input on the step. Read it in the script as {{inputs.parameters.NAME}}, not {{tasks.OTHER.outputs.result}}.",
-      "items": { "type": "string" }
+      "description": "Name the input, then drag from the result dot of the step that makes it to this input. Read it here as {{inputs.parameters.NAME}}.",
+      "items": { "type": "string", "title": "Input name" }
     }
   }
 }

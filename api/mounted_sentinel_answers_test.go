@@ -131,6 +131,13 @@ func TestTeamMemberRoutesThroughTheMountedRoute(t *testing.T) {
 	if n := auditCount(t, mem, auditActionTeamMemberRole); n != 1 {
 		t.Errorf("the trail holds %d role changes, want the 1 that demoted bob", n)
 	}
+	rows, err := mem.ListAudit(store.AuditFilter{OwnerID: "acme", Action: auditActionTeamMemberRole})
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("ListAudit: %v (%d rows)", err, len(rows))
+	}
+	if d := detailsOf(t, rows[0]); d["from"] != "editor" || d["to"] != "viewer" {
+		t.Errorf("role change details = %v, want from editor to viewer", d)
+	}
 }
 
 // TestGroupNameConflictThroughTheMountedRoute covers the one case the merged

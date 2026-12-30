@@ -471,6 +471,9 @@ func (s *ConnectorService) ReportStatus(ctx context.Context, stream *connect.Cli
 		if err == nil && run.JustUnfailed && s.Notifier != nil {
 			s.Notifier.NotifyRunCorrected(ctx, run)
 		}
+		if err == nil && len(run.JustAwaiting) > 0 && s.Notifier != nil {
+			s.Notifier.NotifyRunAwaiting(ctx, run)
+		}
 		// However the run ended: an ownerReference cannot parent a namespace, so nothing else will.
 		// A run ends once, so this stays on JustTerminal alone: an overturn is not a second ending.
 		if err == nil && run.JustTerminal && s.Namespaces != nil {

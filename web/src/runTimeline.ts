@@ -331,7 +331,34 @@ export type BarSort = "run" | "duration";
 // Row order only. Nothing here touches offsetPct or widthPct, so switching the
 // sort re-stacks the rows and leaves every bar where the clock put it.
 export function sortBars(bars: TimelineBar[], sort: BarSort): TimelineBar[] {
-  if (sort === "run") return bars;
+  if (sort === "run") return [...bars].sort((a, b) => a.offsetPct - b.offsetPct || a.name.localeCompare(b.name));
   // Equal-length steps fall back to start order so the list holds still.
   return [...bars].sort((a, b) => b.durationMs - a.durationMs || a.offsetPct - b.offsetPct);
+}
+
+// Run order: started steps by start time, then the rest in dependency order, ties by name.
+export function runOrder(all: RunNode[]): RunNode[] {
+  const started = all
+    .filter((n) => n.startedAt)
+    .sort((a, b) => Date.parse(a.startedAt!) - Date.parse(b.startedAt!) || a.name.localeCompare(b.name));
+  return [...started, ...unstartedOrder(all, all.filter((n) => !n.startedAt))];
+}
+
+// Steps with no start time, in dependency order by Argo's children, ties by name.
+export function unstartedOrder(all: RunNode[], unstarted: RunNode[]): RunNode[] {
+  const depth = new Map<string, number>();
+  // Longest path, bounded by the node count so a malformed cycle still ends.
+  for (let pass = 0, grew = true; grew && pass < all.length; pass++) {
+    grew = false;
+    for (const n of all) {
+      for (const c of n.children ?? []) {
+        const d = (depth.get(n.id) ?? 0) + 1;
+        if (d > (depth.get(c) ?? 0)) {
+          depth.set(c, d);
+          grew = true;
+        }
+      }
+    }
+  }
+  return [...unstarted].sort((a, b) => (depth.get(a.id) ?? 0) - (depth.get(b.id) ?? 0) || a.name.localeCompare(b.name));
 }

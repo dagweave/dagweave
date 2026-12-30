@@ -264,8 +264,30 @@ func (c *FGAChecker) groupsFor(ctx context.Context, ownerTeam, userID string) ([
 	return c.groups.GroupsFor(ctx, ownerTeam, userID)
 }
 
-// fgaSubject renders a Subject as an OpenFGA user string: a plain user, or the group's member userset.
+// dispatchUsersets are the team relations model.fga lets a dispatcher tuple name. Each
+// is held by that role and the ones above it, through the caller's contextual role tuple.
+var dispatchUsersets = map[Role]string{
+	RoleEditor: "editor_or_above",
+	RoleAdmin:  "admin_or_above",
+	RoleOwner:  "owner",
+}
+
+// RoleOfUserset is the inverse of dispatchUsersets, for reads.
+func RoleOfUserset(relation string) (Role, bool) {
+	for r, name := range dispatchUsersets {
+		if name == relation {
+			return r, true
+		}
+	}
+	return RoleNone, false
+}
+
+// fgaSubject renders a Subject as an OpenFGA user string: a plain user, the group's
+// member userset, or the team's userset for a role.
 func fgaSubject(sub Subject) string {
+	if sub.IsRole() {
+		return "team:" + sub.TeamID + "#" + dispatchUsersets[sub.Role]
+	}
 	if sub.IsGroup() {
 		return "group:" + sub.GroupID + "#member"
 	}

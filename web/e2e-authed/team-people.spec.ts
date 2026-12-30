@@ -61,3 +61,11 @@ test("a second owner lifts the rule from both of them", async ({ context, page }
     await expect(role.locator("option")).toHaveText(["Owner", "Admin", "Editor", "Viewer"]);
   }
 });
+
+test("the viewer role says how much a viewer can read", async ({ context, page }) => {
+  await asNewOwner(context, page, "Readers");
+  const pane = await openTeamPane(page, "People");
+  await expect(
+    pane.getByText("Reads every workflow, run and log in this team, including artifacts. Can't change or run anything."),
+  ).toBeVisible();
+});

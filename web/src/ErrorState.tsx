@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { ApiError } from "./api";
+import { WORKFLOW_GONE } from "./statusSentence";
 
 // What went wrong in a sentence a person can act on, and the raw text for Details.
 export function describeError(e: unknown): { cause: string; raw: string } {
@@ -9,7 +10,7 @@ export function describeError(e: unknown): { cause: string; raw: string } {
   if (e instanceof ApiError) {
     if (e.status >= 500) return { cause: "Dagweave hit a problem on its side. Trying again often works.", raw };
     if (e.status === 403) return { cause: "You don't have access to this.", raw };
-    if (e.status === 404) return { cause: "That no longer exists.", raw };
+    if (e.status === 404) return { cause: raw === WORKFLOW_GONE ? raw : "That no longer exists.", raw };
     if (e.status === 429) return { cause: "Too many requests. Wait a moment and try again.", raw };
   }
   if (e instanceof TypeError) {

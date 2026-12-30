@@ -12,6 +12,7 @@ import (
 	"github.com/dagweave/dagweave/auth"
 	"github.com/dagweave/dagweave/authz"
 	"github.com/dagweave/dagweave/store"
+	openfga "github.com/openfga/go-sdk"
 	"github.com/openfga/go-sdk/client"
 	// api/auth.go already has a credentials of its own, and it is the login one.
 	fgacreds "github.com/openfga/go-sdk/credentials"
@@ -342,23 +343,36 @@ func (s sdkClient) Check(ctx context.Context, user, relation, object string, con
 	return resp.GetAllowed(), nil
 }
 
+// errFGAModelTooOld is a role grant against a model pinned before role grants existed.
+// Every grant already stored keeps working under that model, so it is refused on its own.
+var errFGAModelTooOld = errors.New("this server pins an OpenFGA model that is too old for role grants. Whoever runs Dagweave can clear OPENFGA_MODEL_ID and restart it to write the new model")
+
 func (s sdkClient) Write(ctx context.Context, user, relation, object string) error {
+	// Granting twice is no error, as with the embedded backend's ON CONFLICT DO NOTHING.
 	_, err := s.c.WriteTuples(ctx).Body([]client.ClientTupleKey{
 		{User: user, Relation: relation, Object: object},
-	}).Execute()
+	}).Options(client.ClientWriteOptions{Conflict: client.ClientWriteConflictOptions{
+		OnDuplicateWrites: client.CLIENT_WRITE_REQUEST_ON_DUPLICATE_WRITES_IGNORE,
+	}}).Execute()
+	// With a duplicate ignored, all that OpenFGA can refuse in a role grant is its shape.
+	var invalid openfga.FgaApiValidationError
+	if strings.HasPrefix(user, "team:") && errors.As(err, &invalid) {
+		return fmt.Errorf("%w: %w", errFGAModelTooOld, err)
+	}
 	return err
 }
 
 func (s sdkClient) Delete(ctx context.Context, user, relation, object string) error {
 	_, err := s.c.DeleteTuples(ctx).Body([]client.ClientTupleKeyWithoutCondition{
 		{User: user, Relation: relation, Object: object},
-	}).Execute()
+	}).Options(client.ClientWriteOptions{Conflict: client.ClientWriteConflictOptions{
+		OnMissingDeletes: client.CLIENT_WRITE_REQUEST_ON_MISSING_DELETES_IGNORE,
+	}}).Execute()
 	return err
 }
 
-// Read returns the persisted tuples on object as authz.Grantees, stripping the
-// "user:" subject prefix. Only user-subject tuples (the fine-grained shares Grant
-// writes) are returned; any other subject shape is skipped defensively. It reads
+// Read returns the persisted tuples on object as authz.Grantees. Only the subject
+// shapes Grant writes are returned; any other is skipped defensively. It reads
 // every page, and a failed page fails the whole read.
 func (s sdkClient) Read(ctx context.Context, object string) ([]authz.Grantee, error) {
 	obj := object
@@ -393,6 +407,13 @@ func granteeFromFGASubject(subject string) (authz.Grantee, bool) {
 	if id, ok := strings.CutPrefix(subject, "group:"); ok {
 		if name, ok := strings.CutSuffix(id, "#member"); ok {
 			return authz.Grantee{GroupID: name}, true
+		}
+	}
+	if id, ok := strings.CutPrefix(subject, "team:"); ok {
+		if team, relation, ok := strings.Cut(id, "#"); ok {
+			if role, ok := authz.RoleOfUserset(relation); ok {
+				return authz.Grantee{TeamID: team, Role: role}, true
+			}
 		}
 	}
 	return authz.Grantee{}, false

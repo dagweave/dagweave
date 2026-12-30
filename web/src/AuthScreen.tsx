@@ -75,7 +75,7 @@ function signupSentMessage(mailOn: boolean | null, email: string): string {
   }
   return mailOn
     ? `We sent a link to ${email}. Click it to sign in. If you already have an account, the email has a password reset link instead.`
-    : "Sign in with the email and password you just used. If you already had an account, use Forgot your password.";
+    : "Sign in with the email and password you just used. If you already had an account, sign in with its password.";
 }
 
 // The one sentence for a config document that never arrived. It says the screen
@@ -402,7 +402,7 @@ export function AuthScreen({
             <Logo className="brand-logo" />
             <span>dagweave</span>
           </div>
-          <h2 className="auth-title">{mailOn === false ? "Account created" : "Check your email"}</h2>
+          <h2 className="auth-title">{mailOn === false ? "Now sign in" : "Check your email"}</h2>
           <p className="auth-hint">{signupSentMessage(mailOn, email.trim())}</p>
           {mailOn !== false && (
             <button

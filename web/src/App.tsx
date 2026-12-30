@@ -131,6 +131,7 @@ import { canvasBackgroundProps } from "./canvasTheme";
 import { CanvasMiniMap } from "./CanvasMiniMap";
 import { useCanvasInsets } from "./useCanvasInsets";
 import { useCan } from "./useCan";
+import { RemovedNotice } from "./RemovedNotice";
 import { NodeIcon } from "./nodeIcons";
 import { TRIGGER_TYPES, rankSteps } from "./triggerMeta";
 import { Inspector } from "./Inspector";
@@ -156,6 +157,7 @@ import { ErrorBoundary, PanelFallback } from "./ErrorBoundary";
 import { RunViewer } from "./RunViewer";
 import { CanvasRun } from "./CanvasRun";
 import { TestRunPanel } from "./TestRunPanel";
+import { StartsLine } from "./StartsLine";
 import {
   RunOverlayContext,
   EMPTY_OVERLAY,
@@ -179,10 +181,12 @@ import { WorkflowsPage } from "./WorkflowsPage";
 import { WorkspaceModal } from "./WorkspaceModal";
 import { NodeConfigDialog } from "./NodeConfigDialog";
 import { PhoneWorkflowView, phoneSteps } from "./PhoneWorkflowView";
+import { DESCRIPTION_ANNOTATION } from "./inspector/shared";
+import { rewireDepends } from "./dependsChoice";
 import { type Auth } from "./useAuth";
 import { useTeams } from "./TeamMenu";
 import { useTheme } from "./useTheme";
-import { restoreDeleted, useGraphHistory } from "./undoHistory";
+import { lostInputs, restoreDeleted, useGraphHistory } from "./undoHistory";
 
 // A file in a cluster's store can't wait for another cluster, so nothing is uploaded.
 const noPlaceForFiles = (why: string) =>
@@ -380,6 +384,9 @@ export function FlowEditor({
   const [workflows, setWorkflows] = useState<WorkflowSummary[]>([]);
   const [name, setName] = useState("Untitled workflow");
   const [workflowId, setWorkflowId] = useState("");
+  // The workflow being fetched, and the last one fetched or created on this canvas.
+  const [opening, setOpening] = useState<string | null>(null);
+  const openedRef = useRef("");
   // Bumped only where the canvas is swapped wholesale, which workflowId cannot stand in for: an unsaved workflow gains its id from the first autosave.
   const [canvasGen, setCanvasGen] = useState(0);
   const [params, setParams] = useState<WorkflowParam[]>([]);
@@ -448,7 +455,9 @@ export function FlowEditor({
     (to: Route, replace = false) => {
       const url = routePath(to);
       // Moving within one page, like a settings pane, replaces the entry and does not stack Back presses.
-      if (replace || parseRoute(window.location.pathname).page === to.page)
+      const here = parseRoute(window.location.pathname).page;
+      // An opened workflow's address is the editor's, so going to the editor from it stacks nothing.
+      if (replace || here === to.page || (here === "workflow" && to.page === "editor"))
         window.history.replaceState({ ...window.history.state, dagweave: window.history.state?.dagweave }, "", url);
       else window.history.pushState({ dagweave: true }, "", url);
       showRoute(to);
@@ -532,6 +541,9 @@ export function FlowEditor({
   }, [navigate]);
   // A phone gets runs and no canvas, so the editor is a notice there.
   const narrow = useNarrow();
+  // The workflow whose Run from a phone was queued, until dismissed or the page changes.
+  const [queuedFrom, setQueuedFrom] = useState<string | null>(null);
+  useEffect(() => setQueuedFrom(null), [route.page]);
   const [showStartRun, setShowStartRun] = useState(false);
   // The question the canvas is waiting on: clearing it, or naming a template.
   const [confirming, setConfirming] = useState<Confirmation | null>(null);
@@ -663,7 +675,7 @@ export function FlowEditor({
   // and pre-run block catch it. A catalog step declares its required params in the
   // item, not the registry.
   const missingRequired = useMemo(
-    () => nodesMissingRequired(root.nodes, typesMap, catalogMap),
+    () => nodesMissingRequired(root.nodes, typesMap, catalogMap, root.edges),
     [root, typesMap, catalogMap],
   );
   const requiredError = useMemo(
@@ -694,7 +706,7 @@ export function FlowEditor({
     if (!runError || !runErrorFromValidity || yamlError) return EMPTY_RUN_BLOCK;
     const m: Record<string, string> = {};
     for (const mr of missingRequired) {
-      if (!(mr.nodeId in m)) m[mr.nodeId] = `Add ${mr.fieldTitle.toLowerCase()}`;
+      if (!(mr.nodeId in m)) m[mr.nodeId] = mr.unfed ? `Connect ${mr.fieldTitle}` : `Add ${mr.fieldTitle.toLowerCase()}`;
     }
     return m;
   }, [runError, runErrorFromValidity, yamlError, missingRequired]);
@@ -704,6 +716,8 @@ export function FlowEditor({
   // Latest workflowId available to the debounced autosave without re-arming it.
   const workflowIdRef = useRef(workflowId);
   workflowIdRef.current = workflowId;
+  const canvasGenRef = useRef(canvasGen);
+  canvasGenRef.current = canvasGen;
   // Lets onLoad read the summary's readOnly flag without taking the list as a dep.
   const workflowsRef = useRef(workflows);
   workflowsRef.current = workflows;
@@ -1583,6 +1597,11 @@ export function FlowEditor({
     return () => (once ??= loadPastRun(workflowId).catch(() => null));
   }, [workflowId]);
 
+  // A wait picked from the list names the steps connected now, so it follows lines and renames.
+  useEffect(() => {
+    setNodes((nds) => rewireDepends(nds, edges));
+  }, [nodes, edges, setNodes]);
+
   const onDependsChange = useCallback(
     (nodeId: string, depends: string) => {
       setNodes((nds) =>
@@ -1981,7 +2000,7 @@ export function FlowEditor({
       const doc = JSON.stringify(
         toIR(workflowIdRef.current, name, root.nodes, root.edges, params, settings, kind, cron, generateName, carried),
       );
-      if (root.nodes.length > 0 && doc !== lastSavedRef.current) {
+      if ((root.nodes.length > 0 || workflowIdRef.current) && doc !== lastSavedRef.current) {
         setConfirming({ ...unsavedConfirm, run: async () => proceed() });
       } else if (root.nodes.length > 0 && workflowIdRef.current && !gitLinkedRef.current && name === "Untitled workflow") {
         setNaming({ proceed });
@@ -2052,13 +2071,18 @@ export function FlowEditor({
     if (id && doc === lastSavedRef.current) return;
     savingRef.current = true;
     setSaveState("saving");
+    const gen = canvasGenRef.current;
     try {
       const created = async () => {
         const c = await api.createWorkflow(ir);
+        // The canvas was swapped while the create was in flight. Its new id belongs to what left, and an
+        // emptied canvas holding it would be saved over that workflow.
+        if (canvasGenRef.current !== gen) return;
         workflowIdRef.current = c.id;
         setWorkflowId(c.id);
         setGitLookedUp(c.id);
         noteServerCopy({ id: c.id, version: c.version, workflowId: "" });
+        openedRef.current = c.id;
       };
       if (id) {
         const copy = serverCopyRef.current?.id === id ? serverCopyRef.current : null;
@@ -2144,7 +2168,8 @@ export function FlowEditor({
     // Gate on the root graph so an edit made while drilled into a subflow (where
     // the visible `nodes` may be a smaller inner graph, or momentarily empty)
     // still autosaves the whole workflow.
-    if (root.nodes.length === 0) return;
+    // Once saved, an emptied canvas is an edit like any other.
+    if (root.nodes.length === 0 && !workflowIdRef.current) return;
     // An unknown-workflow card means nothing on the canvas is the user's to save.
     if (workflowMissing) return;
     if (readOnlyEditor) return;
@@ -2155,6 +2180,7 @@ export function FlowEditor({
   const onLoad = useCallback(
     async (id: string) => {
       setWorkflowMissing(false);
+      setOpening(id);
       try {
         // A linked workflow is re-read from Git first, so it opens what the branch holds.
         let link = await api.workflowGitLink(id).catch(() => null);
@@ -2198,6 +2224,7 @@ export function FlowEditor({
         setCanvasGen((g) => g + 1);
         setSaveState("saved");
         setOpenFailure(null);
+        openedRef.current = id;
         return true;
       } catch (e) {
         if (e instanceof ApiError && e.status === 404) {
@@ -2207,6 +2234,8 @@ export function FlowEditor({
         }
         setOpenFailure({ id, error: e });
         return false;
+      } finally {
+        setOpening((o) => (o === id ? null : o));
       }
     },
     [typesMap, catalogMap, setNodes, setEdges, flashStatus, noteServerCopy],
@@ -2646,14 +2675,27 @@ export function FlowEditor({
     setAddSourceIntent(false);
   }, [showClustersPage]);
 
-  // /workflows/<id> opens that workflow once node types are known, then gives the editor its own path back.
+  // The editor's address is the saved workflow on the canvas, or "/" for none. It is left alone while
+  // the workflow an address names is still to be opened. This must stay above the effect that opens it.
+  const attemptedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (opening !== null || (under.page !== "editor" && under.page !== "workflow") || route.page === "run") return;
+    if (route.page === "workflow" && attemptedRef.current !== route.workflowId) return;
+    const { pathname, search, hash } = window.location;
+    if (pathname !== "/" && !pathname.startsWith("/workflows/")) return;
+    const path = routePath(workflowId ? { page: "workflow", workflowId } : { page: "editor" });
+    if (pathname !== path) window.history.replaceState(window.history.state, "", path + search + hash);
+  }, [opening, route, under, workflowId]);
+  // /workflows/<id> opens that workflow once node types are known.
   const typesReady = Object.keys(typesMap).length > 0;
   const openWorkflowId = route.page === "workflow" ? route.workflowId : null;
   useEffect(() => {
+    attemptedRef.current = typesReady ? openWorkflowId : null;
     if (!openWorkflowId || !typesReady) return;
-    navigate({ page: "editor" }, true);
+    // Back to the workflow already on the canvas keeps the canvas as it is.
+    if (openedRef.current === openWorkflowId && workflowIdRef.current === openWorkflowId) return;
     void onLoad(openWorkflowId);
-  }, [openWorkflowId, typesReady, navigate, onLoad]);
+  }, [openWorkflowId, typesReady, onLoad]);
 
   // The Runs screen's own Failed figure, summed the same way from the same
   // response, so the badge cannot name a number the screen behind it does not.
@@ -2792,8 +2834,14 @@ export function FlowEditor({
       const runId = await onRunWorkflow(target);
       overlayStore.publish(EMPTY_OVERLAY);
       setCanvasRun({ runId, source: "manual" });
+      // A phone has no canvas to paint the run on, so it goes to the run; a queued one has nothing to show yet.
+      if (narrow) {
+        const phase = await api.getRun(runId).then((r) => r.phase, () => undefined);
+        if (phase === "QUEUED") setQueuedFrom(workflowId);
+        else openRun(runId);
+      }
     },
-    [clusters, confirmClusterRun, onRunWorkflow, readRanking, overlayStore, uploadRunFiles, machines],
+    [clusters, confirmClusterRun, onRunWorkflow, readRanking, overlayStore, uploadRunFiles, machines, narrow, openRun, workflowId],
   );
 
   // Set while Run or Deploy schedule is on its way: a first listing can take 20 seconds.
@@ -3250,8 +3298,12 @@ export function FlowEditor({
     saving: saveState === "saving",
     // The root graph, not the visible one: drilled into a subflow the visible
     // nodes can be momentarily empty while the workflow is not.
-    canvasEmpty: root.nodes.length === 0,
+    canvasEmpty: root.nodes.every((n) => n.type === TRIGGER_NODE_TYPE),
   });
+  // What starts the saved workflow, said on the laptop's bar and on the phone view.
+  const startsLine = workflowId && !workflowMissing ? (
+    <StartsLine workflowId={workflowId} isCron={kind === "CronWorkflow"} cron={cron} deployed={deployments.length > 0} />
+  ) : null;
   // A machine's runs are unmetered, so no limit stops one; the rest still does.
   const machineRunBlockedReason = runDisabledReason({
     viewOnly,
@@ -3396,7 +3448,9 @@ export function FlowEditor({
             ? "runs"
             : under.page === "runs" || under.page === "triggers" || under.page === "workflows"
               ? under.page
-              : null
+              : under.page === "analysis"
+                ? "runs"
+                : null
         }
         onNew={startBlank}
         onWorkflowsClick={() => navigate({ page: "workflows" })}
@@ -3425,14 +3479,16 @@ export function FlowEditor({
         teams={teams}
       />
       {/* The workflow's own controls sit under the global header, and only on the editor. */}
-      {view === "editor" && under.page !== "triggers" && under.page !== "settings" && !showWorkflows && (
+      {view === "editor" && under.page !== "triggers" && under.page !== "settings" && !showWorkflows && !showAnalysis && (
       <EditorBar
         name={name}
         onNameChange={setName}
         viewOnly={readOnlyEditor}
+        mayRun={!viewOnly}
         saveState={saveState}
         onRetrySave={() => void autosave()}
         onCloseWorkflow={onCloseWorkflow}
+        startsLine={narrow ? null : startsLine}
         onOpenRun={openRun}
         workflowId={workflowId || null}
         onPublishTemplate={onPublishTemplate}
@@ -3455,7 +3511,12 @@ export function FlowEditor({
         runInvalidReason={validityError}
         onWorkflowSettingsClick={openWorkflowSettings}
         onWorkflowRunsClick={() => navigate({ page: "runs", workflow: workflowId })}
-        onWorkflowHistoryClick={() => navigate({ page: "workflows", history: workflowId })}
+        onWorkflowTriggersClick={() => navigate({ page: "triggers", workflow: workflowId })}
+        onWorkflowHistoryClick={
+          caps.status !== "ready" || caps.can.manage
+            ? () => navigate({ page: "workflows", history: workflowId })
+            : undefined
+        }
         hasSavedWorkflow={!!workflowId}
         status={status}
         statusTitle={statusTitle}
@@ -3487,6 +3548,10 @@ export function FlowEditor({
         auth.user &&
         auth.user.emailVerified === false && <VerifyBanner unsaved={saveState === "blocked"} />}
 
+      {auth.mode === "authed" && auth.user && !auth.user.impersonating && (
+        <RemovedNotice userId={auth.user.id} teams={teams.state} />
+      )}
+
       {auth.mode === "authed" && auth.user?.impersonating && (
         <ImpersonationBanner
           targetEmail={auth.user.impersonatedEmail}
@@ -3508,6 +3573,7 @@ export function FlowEditor({
             }
           >
             <WorkflowsPage
+              me={me}
               teams={teams.state}
               workflows={workflows}
               loaded={workflowsLoaded}
@@ -3600,6 +3666,9 @@ export function FlowEditor({
             onAnalysis={() => navigate({ page: "analysis" })}
             hasConnector={connectors.some((c) => c.status === "online")}
             onStartRun={() => setShowStartRun(true)}
+            startAccess={
+              caps.ready && !caps.can.run ? (workflows.some((w) => w.can?.run) ? "some" : "none") : undefined
+            }
             phase={under.page === "runs" ? under.phase : undefined}
             connector={under.page === "runs" ? under.connector : undefined}
             workflow={under.page === "runs" ? under.workflow : undefined}
@@ -3625,6 +3694,8 @@ export function FlowEditor({
           </ErrorBoundary>
         ) : narrow ? (
           <PhoneWorkflowView
+            startsLine={startsLine}
+            description={settings.annotations?.[DESCRIPTION_ANNOTATION]}
             name={name}
             steps={phoneSteps(root.nodes, root.edges, (id) => typesMap[id]?.label)}
             hasWorkflow={!!workflowId}
@@ -3636,6 +3707,10 @@ export function FlowEditor({
             }
             runBlockedReason={runBlockedReason}
             onRun={() => void startCanvasRun()}
+            runError={runError}
+            queued={queuedFrom !== null && queuedFrom === workflowId}
+            onDismissQueued={() => setQueuedFrom(null)}
+            onQueuedRuns={() => navigate({ page: "runs", phase: "queued" })}
             onRuns={() => (workflowId ? setExecutionsFor({ id: workflowId, name }) : navigate({ page: "runs" }))}
           />
         ) : (
@@ -4028,6 +4103,7 @@ export function FlowEditor({
               >
               <CanvasRun
                 runId={canvasRun.runId}
+                viewOnly={viewOnly}
                 source={canvasRun.source}
                 machine={canvasRun.machine}
                 me={me}
@@ -4052,11 +4128,12 @@ export function FlowEditor({
             </div>
 
             {lastDeleted && lastDeleted.at === `${canvasGen}:${drillStack.length}` && (
-              <div className="undo-toast" role="status">
+              <div className="undo-toast" role="status" style={{ width: "max-content", maxWidth: "calc(100% - 16px)" }}>
                 <span>
                   {lastDeleted.nodes.length === 1
                     ? `Deleted ${stepDisplayName(lastDeleted.nodes[0].id, lastDeleted.nodes[0].data, "step")}.`
                     : `Deleted ${lastDeleted.nodes.length} steps.`}
+                  {lostInputs(lastDeleted, nodes)}
                 </span>
                 <button onClick={undoDelete} title="Undo (Ctrl+Z)">
                   Undo
@@ -4139,6 +4216,7 @@ export function FlowEditor({
         {selectedTrigger ? (
           <TriggerPanel
             node={selectedTrigger}
+            hasSteps={root.nodes.some((n) => n.type !== TRIGGER_NODE_TYPE)}
             cron={cron}
             onChangeTriggerKind={changeTriggerKind}
             onCronChange={setCron}
@@ -4172,6 +4250,7 @@ export function FlowEditor({
           onOpenSubflow={(n) => setSubflowNodeId(n.id)}
           revealSettings={revealSettings}
           onOpenWorkflowSettings={openWorkflowSettings}
+          onOpenNotifications={auth.mode === "authed" ? () => navigate({ page: "settings", pane: "notifications" }) : undefined}
           settings={settings}
           onSettingsChange={setSettings}
           params={params}
@@ -4480,7 +4559,8 @@ export function FlowEditor({
             pane={under.page === "settings" ? under.pane : undefined}
             user={auth.mode === "authed" ? (auth.user ?? null) : null}
             onPane={(pane, replace) => navigate({ page: "settings", pane }, replace)}
-            onBack={() => leave({ page: "editor" })}
+            hasOpenWorkflow={!!workflowId || root.nodes.length > 0}
+            onBack={() => navigate({ page: workflowId || root.nodes.length > 0 ? "editor" : "workflows" })}
             renderTeam={(pane, onSections) => (
               <TeamSettingsModal
                 pane={pane}
@@ -4672,7 +4752,7 @@ export function FlowEditor({
             runId={viewingRunId}
             me={me}
             // The editor under a run is only a notice on a phone, so closing goes to the runs.
-            onClose={() => leave(narrow && under.page === "editor" ? { page: "runs" } : under)}
+            onClose={() => leave(narrow && (under.page === "editor" || under.page === "workflow") ? { page: "runs" } : under)}
             onRerun={() => {
               // Re-run dispatched: the run page shows a toast linking to the new run, and the
               // aggregate refreshes so the Runs badge reflects it.

@@ -32,7 +32,7 @@ test("a clipboard that refuses does not get reported as a copy", async ({
   const shown = ((await secret.textContent()) ?? "").trim();
   expect(shown.length, "the token should be on screen to copy by hand").toBeGreaterThan(8);
 
-  const copy = page.getByRole("button", { name: /^Copy/ });
+  const copy = page.getByRole("button", { name: /^(Copy|Copied)$/ });
   await copy.click();
   await expect(page.getByTestId("token-copy-failed")).toBeVisible();
   await expect(copy).toHaveText("Copy");

@@ -4,6 +4,7 @@ import (
 	"context"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -126,6 +127,27 @@ func (p *Postgres) ListAuditActions(f AuditFilter) ([]string, error) {
 // lock over millions of rows at once.
 const auditPruneBatch = 10000
 
+func (p *Postgres) ListAuditObjects(owner string) (map[string]map[string]bool, error) {
+	rows, err := p.pool.Query(context.Background(),
+		`SELECT DISTINCT object_type, object_id FROM audit_events WHERE owner_id = $1 AND object_id <> ''`, owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]map[string]bool{}
+	for rows.Next() {
+		var kind, id string
+		if err := rows.Scan(&kind, &id); err != nil {
+			return nil, err
+		}
+		if out[kind] == nil {
+			out[kind] = map[string]bool{}
+		}
+		out[kind][id] = true
+	}
+	return out, rows.Err()
+}
+
 // PruneAuditReads leaves the window to the database clock, the same clock the
 // 0089 trigger checks, so the two cannot disagree about which rows are old.
 func (p *Postgres) PruneAuditReads(ctx context.Context) (int64, error) {
@@ -147,6 +169,9 @@ func (p *Postgres) PruneAuditReads(ctx context.Context) (int64, error) {
 	}
 }
 
+// likeLiteral makes LIKE read its wildcards and escape character as themselves.
+var likeLiteral = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
 func (p *Postgres) ListAudit(f AuditFilter) ([]AuditEvent, error) {
 	// Build the WHERE incrementally; owner is always constrained, the rest are
 	// optional. Newest-first, bounded by the clamped page size.
@@ -157,10 +182,10 @@ func (p *Postgres) ListAudit(f AuditFilter) ([]AuditEvent, error) {
 		q += ` AND action = $` + strconv.Itoa(len(args))
 	}
 	if f.Actor != "" {
-		args = append(args, f.Actor)
-		n := strconv.Itoa(len(args))
-		q += ` AND (actor_user_id = $` + n + ` OR actor_email = $` + n +
-			` OR actor_token_id = $` + n + ` OR actor_token_name = $` + n + `)`
+		args = append(args, f.Actor, "%"+likeLiteral.Replace(f.Actor)+"%")
+		n, like := strconv.Itoa(len(args)-1), strconv.Itoa(len(args))
+		q += ` AND (actor_user_id = $` + n + ` OR actor_email ILIKE $` + like +
+			` OR actor_token_id = $` + n + ` OR actor_token_name ILIKE $` + like + `)`
 	}
 	if f.Outcome != "" {
 		args = append(args, f.Outcome)
@@ -173,6 +198,18 @@ func (p *Postgres) ListAudit(f AuditFilter) ([]AuditEvent, error) {
 	if f.ObjectID != "" {
 		args = append(args, f.ObjectID)
 		q += ` AND object_id = $` + strconv.Itoa(len(args))
+	}
+	if f.Object != "" {
+		// The same places AuditEvent.objectMatches looks.
+		args = append(args, "%"+likeLiteral.Replace(f.Object)+"%", f.ObjectIDs)
+		like, ids := "$"+strconv.Itoa(len(args)-1), "$"+strconv.Itoa(len(args))
+		q += ` AND ((object_id <> '' AND (object_id ILIKE ` + like + ` OR object_id = ANY(` + ids + `::text[])))`
+		for _, at := range []string{"", "details,", "details,details,"} {
+			q += ` OR details #>> '{` + at + `name}' ILIKE ` + like +
+				` OR details #>> '{` + at + `objectName}' ILIKE ` + like +
+				` OR (object_type = 'user' AND details #>> '{` + at + `email}' ILIKE ` + like + `)`
+		}
+		q += `)`
 	}
 	switch f.Reads {
 	case AuditReadsHide:

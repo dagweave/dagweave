@@ -644,6 +644,8 @@ export type ClusterResourcesResponse = {
   truncated: boolean;
   // False when the connector returned no ClusterWorkflowTemplate at all, which an older one never does.
   clusterTemplatesListed: boolean;
+  // Whether the caller may delete on this cluster.
+  canDelete?: boolean;
 };
 
 // ClusterImportRequest is the body of POST /api/cluster/import: import the named
@@ -797,6 +799,8 @@ export type RunSummary = {
   source?: string;
   actorId?: string;
   actorEmail?: string;
+  // The name of the API token the run was started with.
+  actorToken?: string;
   phase: RunPhase;
   message?: string;
   // Denormalised failing node + its message, filled the first time a run lands
@@ -805,6 +809,8 @@ export type RunSummary = {
   rootCauseMessage?: string;
   // The Suspend step a RUNNING run waits at for an approval, empty when none does.
   awaitingStep?: string;
+  // Set when the run ended because somebody rejected it.
+  rejection?: RunDecision;
   startedAt?: string;
   finishedAt?: string;
   createdAt?: string;
@@ -964,6 +970,8 @@ export type RunEvent = {
   rootCauseMessage?: string;
   // Sent on every frame, empty once nothing waits, so it clears.
   awaitingStep?: string;
+  // Set when the run ended because somebody rejected it.
+  rejection?: RunDecision;
   etaSeconds?: number;
   // Carries the end of a queue wait: the frame that releases a run is the only
   // thing that tells a watching browser the wait is over.
@@ -1251,6 +1259,7 @@ export type RunDetail = {
   triggerId?: string;
   // That trigger, while it exists and the reader may see triggers.
   trigger?: Trigger;
+  triggerDeleted?: boolean;
   // How the run was fired (manual/cron/webhook/api/test). The viewer badges a
   // "test" run so it is never mistaken for a real production run.
   source?: string;
@@ -1260,8 +1269,15 @@ export type RunDetail = {
   progress?: string;
   // The Suspend step this run waits at for an approval, empty when none does.
   awaitingStep?: string;
-  // Who approved which step, oldest first, from the audit trail.
-  approvals?: { by: string; at: string; steps: string }[];
+  afterApproval?: string[];
+  // The same steps with image and first command line, left out for a caller who may not read the workflow.
+  afterApprovalSteps?: { name: string; image?: string; command?: string }[];
+  // The workflow's own description, sent while the run waits to a caller who may read the workflow.
+  workflowDescription?: string;
+  // Set when the run ended because somebody rejected it.
+  rejection?: RunDecision;
+  // Who approved which step, oldest first.
+  approvals?: RunDecision[];
   nodes?: RunNode[];
   artifacts?: RunArtifact[];
   logs?: RunLog[];
@@ -1437,6 +1453,9 @@ export type AuditEvent = {
   action: string;
   objectType?: string;
   objectId?: string;
+  // Resolved when the trail is read; objectDeleted says the team no longer has it.
+  objectName?: string;
+  objectDeleted?: boolean;
   outcome: string;
   details?: unknown;
   read?: boolean;
@@ -1456,6 +1475,9 @@ export type Team = {
   name: string;
   role: TeamRole;
   personal: boolean;
+  // The caller's own personal team, and the one owner of a team they do not own.
+  yours?: boolean;
+  ownerEmail?: string;
   // What the role allows, from the server's own role table. Absent on an old server.
   can?: Can;
   // The organisation the team is in, absent for none.
@@ -1501,8 +1523,17 @@ export type SSOConnection = {
 
 export type SSOProvider = { id: string; name: string; issuer?: string };
 
+export type NotificationSummary = {
+  notifyOnFailure: boolean;
+  notifyOnApproval: boolean;
+  notifyOnConnectorOffline: boolean;
+  email: boolean;
+  slack: boolean;
+};
+
 export type NotificationSettings = {
   notifyOnFailure: boolean;
+  notifyOnApproval: boolean;
   notifyEmail: string;
   slackWebhookUrl: string;
   muteConnectorOffline: boolean;
@@ -1540,10 +1571,15 @@ export type GroupEntry = {
 // runner and deleter carry one verb each, so a group can run without editing.
 export type GrantRelation = "viewer" | "editor" | "runner" | "deleter";
 
+// A dispatch grant to a role covers that role and every role above it.
+export type DispatchRole = Exclude<TeamRole, "viewer">;
+
 // One explicit per-resource grant. The server sets exactly one of the subjects.
 export type Grant = {
   userId?: string;
   groupId?: string;
+  // Dispatch grants only.
+  role?: DispatchRole;
   relation: GrantRelation;
 };
 
@@ -1840,3 +1876,10 @@ export type PodEvent = {
 
 // A run and the runs it started or was started by, flat; each row names its parent.
 export type RunTree = { rootId: string; runs: RunSummary[] };
+
+// One approval or rejection of the steps a run waited at; by is empty with auth off.
+export interface RunDecision {
+  by: string;
+  at: string;
+  steps: string;
+}

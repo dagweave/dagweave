@@ -22,7 +22,7 @@ func answerControls(t *testing.T, h *queueHarness, controls bool) *[]*connectorv
 		defer close(done)
 		for {
 			for _, cmd := range h.dispatcher.drain(h.connID) {
-				if cmd.GetRetryWorkflow() != nil || cmd.GetResumeWorkflow() != nil {
+				if cmd.GetRetryWorkflow() != nil || cmd.GetResumeWorkflow() != nil || cmd.GetApplyWorkflowTemplate() != nil {
 					*seen = append(*seen, cmd)
 					h.dispatcher.ResolveApply(h.connID, cmd.GetCommandId(), &connectorv1.ApplyResourceResult{Ok: true})
 				}

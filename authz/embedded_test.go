@@ -26,7 +26,8 @@ func (f fakeOwners) OwnerTeam(_ context.Context, obj Object) (string, error) {
 type memTuples map[string]bool
 
 func tkey(obj Object, relation string, sub Subject) string {
-	return obj.Type + "\x00" + obj.ID + "\x00" + relation + "\x00" + sub.UserID + "\x00" + sub.GroupID
+	return obj.Type + "\x00" + obj.ID + "\x00" + relation + "\x00" + sub.UserID + "\x00" + sub.GroupID +
+		"\x00" + sub.TeamID + "\x00" + sub.Role.String()
 }
 
 func (m memTuples) Has(_ context.Context, obj Object, relation string, sub Subject) (bool, error) {

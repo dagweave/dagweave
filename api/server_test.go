@@ -140,7 +140,7 @@ func TestAPI(t *testing.T) {
 		}
 	}
 
-	// duplicate -> new id, IR copied, name suffixed " copy".
+	// duplicate -> new id, IR copied, name suffixed " copy" in the record and the document.
 	var dup struct {
 		ID string `json:"id"`
 	}
@@ -150,8 +150,8 @@ func TestAPI(t *testing.T) {
 	}
 	var copied map[string]any
 	getJSON(t, srv.URL+"/api/workflows/"+dup.ID, &copied)
-	if copied["name"] != "hello-world" {
-		t.Fatalf("duplicate IR name = %v, want the source IR unchanged", copied["name"])
+	if copied["name"] != "hello-world copy" {
+		t.Fatalf("duplicate IR name = %v, want %q", copied["name"], "hello-world copy")
 	}
 	getJSON(t, srv.URL+"/api/workflows", &list)
 	var dupName string

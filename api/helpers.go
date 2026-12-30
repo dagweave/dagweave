@@ -54,6 +54,20 @@ func nameOf(raw []byte) string {
 	return v.Name
 }
 
+// withName sets the document's name, leaving its other fields as they are.
+func withName(raw []byte, name string) ([]byte, error) {
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, err
+	}
+	quoted, err := json.Marshal(name)
+	if err != nil {
+		return nil, err
+	}
+	doc["name"] = quoted
+	return json.Marshal(doc)
+}
+
 // folderOf pulls the workflow folder out of raw IR, tolerating malformed input.
 // The folder is an optional top-level string sibling of name; absent means "".
 func folderOf(raw []byte) string {

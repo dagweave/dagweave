@@ -20,6 +20,7 @@ import (
 //     that covers the action's capability.
 //  4. Coarse role: the subject's team_members role in the owning team, mapped
 //     through the role -> capability table.
+//  5. Role grant, for dispatch only: a tuple naming that same role, or one below it.
 //
 // Grants are additive: an explicit tuple can only widen access, never narrow it.
 type EmbeddedChecker struct {
@@ -82,7 +83,28 @@ func (c *EmbeddedChecker) Can(ctx context.Context, sub Subject, act Action, obj 
 	if role == RoleNone && ownerTeam == sub.UserID {
 		role = RoleOwner
 	}
-	return roleAllows(role, need), nil
+	if roleAllows(role, need) {
+		return true, nil
+	}
+	return c.hasRoleGrant(ctx, role, need, obj, ownerTeam)
+}
+
+// hasRoleGrant reports whether the object was granted to the role the caller holds in
+// its owning team, or to one below it. Only dispatcher takes a role, as in model.fga.
+func (c *EmbeddedChecker) hasRoleGrant(ctx context.Context, role Role, need capability, obj Object, ownerTeam string) (bool, error) {
+	if c.tuples == nil || obj.ID == "" || need != capDispatch {
+		return false, nil
+	}
+	for _, granted := range DispatchRoles {
+		if !role.CoversDispatchGrant(granted) {
+			continue
+		}
+		ok, err := c.tuples.Has(ctx, obj, RelationDispatcher, Subject{TeamID: ownerTeam, Role: granted})
+		if err != nil || ok {
+			return ok, err
+		}
+	}
+	return false, nil
 }
 
 // hasGrant reports whether an explicit tuple grants the subject a role covering

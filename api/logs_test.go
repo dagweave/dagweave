@@ -400,3 +400,21 @@ func TestSanitizeLogOptions(t *testing.T) {
 		t.Fatalf("containers=all = %+v, want AllContainers true", got)
 	}
 }
+
+// A step that is still running, or ran no pod, is never told its cluster sends no logs.
+func TestNotHostedIsOnlySaidOfAFinishedPodStep(t *testing.T) {
+	st := store.NewMemory()
+	s := &Server{Runs: st, Store: st, LogSource: NewLokiLogSource("http://loki.invalid")}
+	for node, want := range map[string]bool{
+		`{"id":"n1","phase":"SUCCEEDED"}`:                true,
+		`{"id":"n1","phase":"RUNNING"}`:                  false,
+		`{"id":"n1","phase":"FAILED","type":"Suspend"}`:  false,
+		`{"id":"n1","phase":"SUCCEEDED","hasPod":false}`: false,
+	} {
+		res := LogResult{Kind: LogResultCollecting}
+		s.markNotHosted(store.Run{OwnerID: "team", Nodes: json.RawMessage("[" + node + "]")}, "n1", &res)
+		if res.NotHosted != want {
+			t.Errorf("%s: notHosted = %v, want %v", node, res.NotHosted, want)
+		}
+	}
+}

@@ -41,8 +41,8 @@ export function Inspector(props: Props) {
       </Section>,
     );
   }
-  // Parameters lead; every other workflow setting folds under one Advanced.
-  const isLead = (n: unknown) => ["subflow-inputs", "params"].includes(String((n as ReactElement).key));
+  // The description and the parameters lead; every other workflow setting folds under one Advanced.
+  const isLead = (n: unknown) => ["description", "subflow-inputs", "params"].includes(String((n as ReactElement).key));
   const lead = workflowSections.filter(isLead);
   const rest = workflowSections.filter((n) => !isLead(n));
   const workflowBody =

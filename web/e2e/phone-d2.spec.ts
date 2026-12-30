@@ -52,12 +52,12 @@ function pickItem(page: Page, label: string) {
       await page.locator(".node-config").getByRole("button", { name: "Add step" }).click();
       await page.locator(".tb-test").click();
       const target = page.locator(".trp-target");
-      await expect(target).toContainText("No cluster connected yet");
+      await expect(target).toContainText("Connect a cluster to run this");
       await expect(target.getByRole("button", { name: "Connect a cluster" })).toBeVisible();
       await expect(target.getByRole("button", { name: "Change" })).toHaveCount(0);
     });
 
-    test("a blank argument does not block the container step, and the step takes the name typed", async ({ page }) => {
+    test("a blank argument is named and holds the container step until it is removed, and the step takes the name typed", async ({ page }) => {
       await boot(page);
       await page.goto("/");
       await page.locator(".canvas-empty").getByRole("button", { name: "Add a step" }).click();
@@ -67,6 +67,9 @@ function pickItem(page: Page, label: string) {
       await dialog.locator("#root_image").fill("alpine:3.20");
       await dialog.locator("#root_args__add").click();
       await expect(dialog).not.toContainText("must be text");
+      await expect(dialog).toContainText("Fill in or remove the empty row");
+      await expect(dialog.getByRole("button", { name: "Add step" })).toBeDisabled();
+      await dialog.locator("#root_args_0__remove").click();
       await expect(dialog.getByRole("button", { name: "Add step" })).toBeEnabled();
       await dialog.getByLabel("Step name").fill("fetch-data");
       await dialog.getByRole("button", { name: "Add step" }).click();

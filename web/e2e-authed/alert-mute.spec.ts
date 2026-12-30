@@ -10,6 +10,7 @@ import {
   signOut,
   signUp,
   switchTeam,
+  withMail,
 } from "./authed";
 
 const MUTE = "Do not email me these alerts";
@@ -56,6 +57,7 @@ test("a viewer mutes alert emails for themselves, and it is still ticked after a
 });
 
 test("an owner's mute takes them off the list of who is emailed and keeps their unsaved edits", async ({ context, page }) => {
+  await withMail(page);
   const { email } = await asNewOwner(context, page, "Hush two");
   const pane = await openTeamPane(page, "Notifications");
   const who = pane.getByTestId("notif-recipients");
@@ -75,6 +77,7 @@ test("an owner's mute takes them off the list of who is emailed and keeps their 
 });
 
 test("a mute that was not saved says so and does not stay ticked", async ({ context, page }) => {
+  await withMail(page);
   const { teamId } = await asNewOwner(context, page, "Hush three");
   await page.route("**/notifications/mute", (route) =>
     route.request().method() === "PUT"

@@ -322,6 +322,15 @@ export function ConnectorsModal({
           </div>
         </div>
 
+        {/* Until a cluster has connected once, the words come before anything that asks for one. */}
+        {!unread && connectors.every((c) => c.status === "pending") && (
+          <p className="modal-hint" data-testid="cluster-what">
+            A cluster is one or more computers managed by Kubernetes, and a run’s steps can happen there. Argo
+            Workflows is the software on the cluster that runs them. helm is the tool that installs Dagweave’s
+            connector there, so the cluster can take your runs.
+          </p>
+        )}
+
         {connectedBack && (
           <div className="connector-connected">
             <p role="status">Cluster connected.</p>
@@ -378,7 +387,28 @@ export function ConnectorsModal({
                 its public address, or run the cluster on this machine with the commands below.
               </p>
             ) : (
-              <pre className="connector-helm">{createdCmd}</pre>
+              <>
+                <pre className="connector-helm">{createdCmd}</pre>
+                <details className="connector-no-cluster">
+                  <summary>What this installs</summary>
+                  <p className="modal-hint">
+                    A connector in its own namespace. It connects out to this server, so it needs no open port. By
+                    default it may, across the whole cluster:
+                  </p>
+                  <ul className="modal-hint">
+                    <li>Create, change and delete Argo workflows, templates and schedules</li>
+                    <li>Read pods, their logs and resource use, events and config maps</li>
+                    <li>Delete pods</li>
+                    <li>
+                      Read secrets by name. A workflow it creates can also mount any secret in that workflow&apos;s
+                      namespace.
+                    </li>
+                  </ul>
+                  <p className="modal-hint">
+                    A log shipper also runs on every node. It can list pods, namespaces and nodes.
+                  </p>
+                </details>
+              </>
             )}
             <details
               className="connector-no-cluster"

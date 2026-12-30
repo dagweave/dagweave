@@ -1,7 +1,8 @@
 // Postgres relation_tuples implementation of authz.TupleStore. The schema is
 // applied by NewPostgresStore (db/migrations). subjectColumns picks the three
 // subject columns per call, so a user tuple writes ('user', <id>) with an empty
-// subject_relation, and a group tuple writes ('group', <id>, 'member').
+// subject_relation, a group tuple writes ('group', <id>, 'member') and a role grant
+// writes ('team', <id>, <role>).
 package auth
 
 import (
@@ -66,10 +67,10 @@ func (p *PostgresStore) ListForSubject(ctx context.Context, sub authz.Subject, o
 	return out, rows.Err()
 }
 
-// ListForObject returns user and group grants alike; the share view shows both.
+// ListForObject returns user, group and role grants alike.
 func (p *PostgresStore) ListForObject(ctx context.Context, obj authz.Object) ([]authz.Grantee, error) {
 	rows, err := p.pool.Query(ctx,
-		`SELECT subject_type, subject_id, relation FROM relation_tuples
+		`SELECT subject_type, subject_id, subject_relation, relation FROM relation_tuples
 		 WHERE object_type = $1 AND object_id = $2`,
 		obj.Type, obj.ID)
 	if err != nil {
@@ -78,11 +79,11 @@ func (p *PostgresStore) ListForObject(ctx context.Context, obj authz.Object) ([]
 	defer rows.Close()
 	out := []authz.Grantee{}
 	for rows.Next() {
-		var subjectType, subjectID, relation string
-		if err := rows.Scan(&subjectType, &subjectID, &relation); err != nil {
+		var subjectType, subjectID, subjectRelation, relation string
+		if err := rows.Scan(&subjectType, &subjectID, &subjectRelation, &relation); err != nil {
 			return nil, err
 		}
-		out = append(out, granteeFor(subjectType, subjectID, relation))
+		out = append(out, granteeFor(subjectType, subjectID, subjectRelation, relation))
 	}
 	return out, rows.Err()
 }

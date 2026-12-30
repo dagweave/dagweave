@@ -42,7 +42,8 @@ export function RerunDrawer({ runId, params, workflowId, sourceFailed, onStarted
   const panel = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    (first.current ?? panel.current)?.focus();
+    // Focus without scrolling, so the sheet opens at its title.
+    (first.current ?? panel.current)?.focus({ preventScroll: true });
   }, []);
 
   // Esc closes from anywhere: the button just pressed is disabled while the request runs, and focus falls to the page.

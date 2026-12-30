@@ -746,8 +746,8 @@ func (s *Server) rightsizeWorkflow(w http.ResponseWriter, r *http.Request) {
 	}
 	// A token opens a pull request only with the scope Push to Git takes.
 	if tok, ok := apiTokenFromContext(r.Context()); ok && linked && !tok.HasScope(scopeGitWrite) {
-		s.recordAudit(r, owner, auditActionAPITokenScope, store.AuditOutcomeDenied, "api_token", tok.ID,
-			map[string]string{"reason": "scope_missing", "scope": scopeGitWrite, "path": r.URL.Path})
+		s.recordAudit(r, owner, auditActionWorkflowRightsize, store.AuditOutcomeDenied, "workflow", id,
+			map[string]string{"reason": "token lacks the scope " + scopeGitWrite, "scope": scopeGitWrite, "path": r.URL.Path})
 		writeError(w, http.StatusForbidden, errScopeMissing(tok, scopeGitWrite))
 		return
 	}

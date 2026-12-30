@@ -16,6 +16,7 @@ import type {
   CreateConnectorResult,
   CreateTriggerRequest,
   CreateTriggerResult,
+  DispatchRole,
   DispatchScope,
   DispatchScopingMode,
   EphemeralNamespaceMode,
@@ -37,6 +38,7 @@ import type {
   NodeLogResult,
   NodeType,
   NotificationSettings,
+  NotificationSummary,
   OrganisationState,
   SSOConnection,
   SSORole,
@@ -70,7 +72,7 @@ import type {
   WorkflowSummary,
 } from "./types";
 import { drawableIR } from "./graph";
-import { statusSentence } from "./statusSentence";
+import { statusSentence, WORKFLOW_GONE } from "./statusSentence";
 
 // Empty (the default) makes client requests same-origin (/api), which the Next
 // rewrite proxies to the Go API. Override with NEXT_PUBLIC_API_BASE only to point
@@ -455,6 +457,7 @@ async function errorInfo(
 export type RunListFilter = {
   phase?: string;
   connectorId?: string;
+  workflowId?: string;
   since?: string;
   includeTest?: boolean;
   namespace?: string;
@@ -469,6 +472,7 @@ function runListQuery(opts?: { limit?: number; offset?: number } & RunListFilter
   if (opts?.offset != null) q.set("offset", String(opts.offset));
   if (opts?.phase) q.set("phase", opts.phase);
   if (opts?.connectorId) q.set("connectorId", opts.connectorId);
+  if (opts?.workflowId) q.set("workflowId", opts.workflowId);
   if (opts?.since) q.set("since", opts.since);
   if (opts?.namespace) q.set("namespace", opts.namespace);
   if (opts?.namePrefix) q.set("namePrefix", opts.namePrefix);
@@ -591,6 +595,8 @@ export type AuditQuery = {
   outcome?: string;
   objectType?: string;
   objectId?: string;
+  // Any part of the name or id of what was acted on.
+  object?: string;
   reads?: "hide" | "only";
   from?: string;
   to?: string;
@@ -617,6 +623,7 @@ function auditParams(opts?: AuditQuery): URLSearchParams {
   if (opts?.outcome) q.set("outcome", opts.outcome);
   if (opts?.objectType) q.set("objectType", opts.objectType);
   if (opts?.objectId) q.set("objectId", opts.objectId);
+  if (opts?.object) q.set("object", opts.object);
   if (opts?.reads) q.set("reads", opts.reads);
   if (opts?.from) q.set("from", opts.from);
   if (opts?.to) q.set("to", opts.to);
@@ -1351,7 +1358,17 @@ export const api = {
         body: JSON.stringify(body),
         headers: key ? { "Idempotency-Key": key } : undefined,
       },
-    );
+    ).catch(async (e: unknown) => {
+      // A cluster can be what was not found, so ask whether the workflow still reads.
+      if (e instanceof ApiError && e.status === 404) {
+        const gone = await api.getWorkflow(id).then(
+          () => false,
+          (again) => again instanceof ApiError && again.status === 404,
+        );
+        if (gone) throw new ApiError(404, WORKFLOW_GONE, undefined, e.serverText);
+      }
+      throw e;
+    });
   },
 
   // Clusters to rank, unavailable ones included with their reason.
@@ -1596,14 +1613,15 @@ export const api = {
   // The other actions on a run already on its cluster, each a 204 once the connector confirms.
   // Terminate ends it at once without exit handlers; suspend holds it where it is; resume lets a suspended
   // one go; retry restarts a Failed run's failed steps on the same run.
-  terminateRun(id: string): Promise<void> {
-    return req<void>(`/api/runs/${encodeURIComponent(id)}/terminate`, { method: "POST" });
+  // With steps, the caller decided on what the run waited at when they looked: the server answers 409 if that is over.
+  terminateRun(id: string, steps?: string): Promise<void> {
+    return req<void>(`/api/runs/${encodeURIComponent(id)}/terminate`, { method: "POST", body: steps && JSON.stringify({ steps }) });
   },
   suspendRun(id: string): Promise<void> {
     return req<void>(`/api/runs/${encodeURIComponent(id)}/suspend`, { method: "POST" });
   },
-  resumeRun(id: string): Promise<void> {
-    return req<void>(`/api/runs/${encodeURIComponent(id)}/resume`, { method: "POST" });
+  resumeRun(id: string, steps?: string): Promise<void> {
+    return req<void>(`/api/runs/${encodeURIComponent(id)}/resume`, { method: "POST", body: steps && JSON.stringify({ steps }) });
   },
   // Argo retries the failed run with a selector naming this step.
   retryRunNode(id: string, nodeId: string): Promise<void> {
@@ -1861,10 +1879,15 @@ export const api = {
   // A team's run-failure notification settings. Owner/admin only server-side.
   getNotificationSettings(
     teamId: string,
-  ): Promise<NotificationSettings & { ownerEmails: string[] }> {
-    return req<NotificationSettings & { ownerEmails: string[] }>(
+  ): Promise<NotificationSettings & { ownerEmails: string[]; emailSetUp: boolean }> {
+    return req<NotificationSettings & { ownerEmails: string[]; emailSetUp: boolean }>(
       `/api/teams/${encodeURIComponent(teamId)}/notifications`,
     );
+  },
+
+  // Which alerts are on and by which way. Any member; carries no webhook or address.
+  getNotificationSummary(teamId: string): Promise<NotificationSummary> {
+    return req<NotificationSummary>(`/api/teams/${encodeURIComponent(teamId)}/notifications/summary`);
   },
 
   // Replace a team's run-failure notification settings (200 on success).
@@ -2200,6 +2223,7 @@ export const api = {
     namespace: string;
     userId?: string;
     groupId?: string;
+    role?: DispatchRole;
   }): Promise<DispatchScope> {
     return req<DispatchScope>(`/api/dispatch-scopes/grants`, {
       method: "POST",
@@ -2210,6 +2234,10 @@ export const api = {
   // Drop one grant. The scope row stays, so the target keeps its id.
   revokeDispatchScope(scopeId: string, grant: Grant): Promise<void> {
     const base = `/api/dispatch-scopes/${encodeURIComponent(scopeId)}/grants`;
+    // Returned on its own: api/client_routes_test.go reads a ternary of two arms, not three.
+    if (grant.role) {
+      return req<void>(`${base}/roles/${encodeURIComponent(grant.role)}`, { method: "DELETE" });
+    }
     const path = grant.groupId
       ? `${base}/groups/${encodeURIComponent(grant.groupId)}`
       : `${base}/${encodeURIComponent(grant.userId ?? "")}`;

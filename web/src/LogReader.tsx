@@ -2,6 +2,8 @@ import type { ClipboardEvent as ReactClipboardEvent, KeyboardEvent as ReactKeybo
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import type { NodeLogRange, RunNode } from "./types";
+import { unstartedOrder } from "./runTimeline";
+import { groupSteps } from "./stepGroups";
 import {
   COPY_MAX,
   FALLBACK_LINES,
@@ -31,6 +33,9 @@ const HOSTED_LOGS_DOCS = "https://docs.dagweave.com/connector/#step-logs-in-dagw
 
 const retryDelay = (n: number) => (n < 10 ? 2000 : Math.min(15000, 2000 + (n - 9) * 2000));
 const ended = (n: RunNode) => ["SUCCEEDED", "FAILED", "ERROR", "SUPERSEDED"].includes(n.phase);
+// A step the run's end caught before its pod: Argo gives it this message and no time of its own.
+const neverStarted = (n: RunNode) =>
+  /^workflow shutdown with strategy/.test(n.message ?? "") && !n.containerStartedAt && n.startedAt === n.finishedAt;
 
 type Props = {
   runId: string;
@@ -164,14 +169,22 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
       }
       setLoading(true);
       setError(null);
-      const all_ = nodesRef.current;
-      Promise.all(all_.map((n) => api.getNodeLogs(runId, n.id, { tail: lines, allContainers: all }).catch(() => null)))
+      // In the order the steps started, ties in graph order, with the attempts of one step together.
+      const at = (n: RunNode) => (n.startedAt ? Date.parse(n.startedAt) : Infinity);
+      const ran = nodesRef.current.filter((n) => n.phase);
+      const all_ = groupSteps(unstartedOrder(nodesRef.current, ran).sort((a, b) => at(a) - at(b) || 0)).flatMap((e) =>
+        e.kind === "step" ? [e.node] : e.nodes,
+      );
+      // The range read says where each tail starts, so a line keeps the number it has in its own step.
+      Promise.all(all_.map((n) => api.getNodeLogRange(runId, n.id, { tail: lines, allContainers: all }).catch(() => null)))
         .then((rs) => {
           const all: LogLine[] = [];
           rs.forEach((r, i) => {
             if (r?.kind !== "content") return;
             const name = all_[i].name || all_[i].id;
-            parseLines(r.content ?? "", 1, name).forEach((l) => all.push({ ...l, n: all.length + 1 }));
+            parseLines(r.content ?? "", r.first ?? 1, name).forEach((l) =>
+              all.push({ ...l, n: all.length + 1, from: { stepId: all_[i].id, n: l.n } }),
+            );
           });
           setMerged(all);
         })
@@ -241,6 +254,15 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
   }, [result, merged, first]);
   const total = single ? (result?.total ?? 0) : lines.length;
   const lastLoaded = lines.length ? lines[lines.length - 1].n : 0;
+  // In the merged stream: some step's earlier lines are not held.
+  const cut = !single && lines.some((l) => (l.from?.n ?? 1) > 1);
+  const count = total.toLocaleString() + (cut ? " loaded lines" : " lines");
+  const showing = () =>
+    !lines.length
+      ? ""
+      : single
+        ? "Showing lines " + lines[0].n.toLocaleString() + " to " + lastLoaded.toLocaleString() + " of " + total.toLocaleString() + "."
+        : "Showing " + count + ".";
 
   // The server searches the whole log of a single step. The merged stream is only what it holds.
   useEffect(() => {
@@ -281,15 +303,26 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
   const hitNums = useMemo(() => new Set(hitLines), [hitLines]);
   const currentLine = hitLines.length ? hitLines[Math.min(cur, hitLines.length - 1)] : -1;
 
+  // What scrolls the log: the pane, or on a narrow screen the page it sits in.
+  const scroller = useCallback(() => {
+    const p = pane.current;
+    return p && window.matchMedia("(max-width: 800px), (max-height: 500px)").matches ? (p.closest<HTMLElement>(".rp") ?? p) : p;
+  }, []);
   const scrollToLine = useCallback((n: number, context = CONTEXT_ROWS) => {
     const el = pane.current?.querySelector<HTMLElement>("[data-n=\"" + n + "\"]");
     if (!el || !pane.current) return false;
-    pane.current.scrollTop = Math.max(0, el.offsetTop - context * (el.offsetHeight || 19));
+    const box = scroller()!;
+    const top = box === pane.current ? el.offsetTop : box.scrollTop + el.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    box.scrollTop = Math.max(0, top - context * (el.offsetHeight || 19));
     return true;
-  }, []);
+  }, [scroller]);
   const scrollToEnd = useCallback(() => {
-    if (pane.current) pane.current.scrollTop = pane.current.scrollHeight;
-  }, []);
+    const p = pane.current;
+    const box = scroller();
+    if (!p || !box) return;
+    if (box === p) p.scrollTop = p.scrollHeight;
+    else box.scrollTop += p.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom;
+  }, [scroller]);
 
   // Shows line n: scrolls to it when it is held, else loads the window around it first.
   const jumpTo = useCallback(
@@ -321,7 +354,9 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
   })();
   const targetLine = lastErrorLine ?? firstErrorLine;
   const openedAt = (n: number) =>
-    lastErrorLine !== null
+    !single
+      ? "Opened at the first error, in " + lines[n - 1].step + " at line " + lines[n - 1].from!.n.toLocaleString() + "."
+      : lastErrorLine !== null
       ? "Opened at line " + n.toLocaleString() + " of " + total.toLocaleString() + ", the last error. Use Errors only to see earlier ones."
       : "Opened at the first error: line " + n.toLocaleString() + " of " + total.toLocaleString() + ".";
 
@@ -346,9 +381,10 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
     deepDone.current = true;
     const deep = deepLine.current;
     deepLine.current = null;
-    if (deep !== null && deep >= 1) {
+    // A bare #L<n> says no step, so it names no line in the merged stream.
+    if (single && deep !== null && deep >= 1) {
       setAnchor(deep);
-      if (!single || (deep >= first && deep <= lastLoaded)) scrollToLine(deep);
+      if (deep >= first && deep <= lastLoaded) scrollToLine(deep);
       else {
         pendingLine.current = deep;
         void fetchRange({ from: Math.max(1, deep - Math.floor(LOG_WINDOW / 2)), limit: LOG_WINDOW }, allContainers);
@@ -356,6 +392,8 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
       setStatus("Opened at line " + deep.toLocaleString() + (total ? " of " + total.toLocaleString() : "") + ".");
       return;
     }
+    // Opening a log leaves a narrow screen's page where it is, unless the reader asked to jump.
+    if (scroller() !== pane.current && !jumpTick) return;
     if (failedHere) {
       if (targetLine === null) {
         scrollToEnd();
@@ -367,9 +405,9 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
       }
     } else {
       scrollToEnd();
-      setStatus("Opened at the end of the log, " + total.toLocaleString() + " lines.");
+      setStatus("Opened at the end of the log, " + count + ".");
     }
-  }, [lines, key, failedHere, targetLine, lastErrorLine, jumpTo, total, scrollToEnd, scrollToLine, single, first, lastLoaded, fetchRange, allContainers]);
+  }, [lines, key, failedHere, scroller, jumpTick, targetLine, lastErrorLine, jumpTo, total, count, scrollToEnd, scrollToLine, single, first, lastLoaded, fetchRange, allContainers]);
 
   // What the one status line says follows the log: a failed or waiting step, a finished run, a cleared search.
   useEffect(() => {
@@ -395,7 +433,7 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
     if (query) hadQuery.current = true;
     else if (hadQuery.current) {
       hadQuery.current = false;
-      setStatus(lines.length ? "Showing lines " + lines[0].n.toLocaleString() + " to " + lastLoaded.toLocaleString() + " of " + total.toLocaleString() + "." : "");
+      setStatus(showing());
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
@@ -411,14 +449,22 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
   }, [lines, follow, running, pausedAt, scrollToEnd]);
   const onScroll = () => {
     const p = pane.current;
-    if (!p || !follow || !running) return;
-    const atEnd = p.scrollHeight - p.scrollTop - p.clientHeight < 40;
+    const box = scroller();
+    if (!p || !box || !follow || !running) return;
+    const atEnd =
+      box === p ? p.scrollHeight - p.scrollTop - p.clientHeight < 40 : p.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom < 40;
     if (!atEnd && pausedAt === null) setPausedAt(lastLoaded);
     if (atEnd && pausedAt !== null) setPausedAt(null);
   };
   useEffect(() => {
     if (!follow) setPausedAt(null);
   }, [follow]);
+  useEffect(() => {
+    const box = scroller();
+    if (!box || box === pane.current) return;
+    box.addEventListener("scroll", onScroll);
+    return () => box.removeEventListener("scroll", onScroll);
+  });
 
   const goHit = (delta: number) => {
     if (!hitLines.length) return;
@@ -477,7 +523,7 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
   const copyVisible = () => {
     const p = pane.current;
     if (!p) return;
-    const box = p.getBoundingClientRect();
+    const box = scroller()!.getBoundingClientRect();
     const seen: LogLine[] = [];
     const byN = new Map(lines.map((l) => [l.n, l]));
     p.querySelectorAll<HTMLElement>("[data-n]").forEach((el) => {
@@ -497,11 +543,14 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
       flash("Could not read the whole log to copy it. Download it instead.");
     }
   };
+  // What a line is called: by its own step's number in the merged stream.
+  const lineName = (l: LogLine | undefined, n: number) => (l?.from ? "line " + l.from.n + " of " + l.step : "line " + n);
   const copyLink = (n: number) => {
     const u = new URL(window.location.href);
-    u.hash = "L" + n;
-    if (single) u.searchParams.set("step", single.id);
-    void write(u.toString(), "Copied link to line " + n);
+    const from = single ? undefined : lines[n - 1]?.from;
+    u.hash = "L" + (from?.n ?? n);
+    u.searchParams.set("step", single?.id ?? from!.stepId);
+    void write(u.toString(), "Copied link to " + lineName(single ? undefined : lines[n - 1], n));
   };
 
   // "?" works anywhere outside a text field. Esc closes the list and gives focus back to where "?" was pressed.
@@ -547,7 +596,7 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
         goHit(-1);
         break;
       case "l": {
-        const top = pane.current?.getBoundingClientRect().top ?? 0;
+        const top = scroller()?.getBoundingClientRect().top ?? 0;
         let n = currentLine;
         if (n < 0)
           for (const el of Array.from(pane.current?.querySelectorAll<HTMLElement>("[data-n]") ?? [])) {
@@ -594,7 +643,7 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
     if (view) {
       const hidden = view.reduce((s, v) => s + (v.kind === "gap" ? v.count : 0), 0);
       setStatus("Errors only: " + hidden.toLocaleString() + " lines hidden in the loaded part of the log.");
-    } else setStatus(lines.length ? "Showing lines " + lines[0].n.toLocaleString() + " to " + lastLoaded.toLocaleString() + " of " + total.toLocaleString() + "." : "");
+    } else setStatus(showing());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onlyErrors]);
 
@@ -605,12 +654,12 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
     return (
       <div
         key={l.n}
-        id={"L" + l.n}
+        id={single ? "L" + l.n : undefined}
         data-n={l.n}
         className={"rp-line" + (l.level ? " rp-" + l.level : "") + (l.n === currentLine || l.n === anchor ? " rp-current" : "")}
       >
-        <button className="rp-ln" tabIndex={-1} onClick={() => copyLink(l.n)} aria-label={"Copy link to line " + l.n} title="Copy link to this line">
-          {l.n}
+        <button className="rp-ln" tabIndex={-1} onClick={() => copyLink(l.n)} aria-label={"Copy link to " + lineName(l, l.n)} title="Copy link to this line">
+          {l.from?.n ?? l.n}
         </button>
         {showTs && <span className="rp-ts">{l.ts}</span>}
         <span className="rp-text">
@@ -632,6 +681,16 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
     );
   };
 
+  // A row of the merged stream, under a note when it is the first one held of a step that printed more before it.
+  const noted = (l: LogLine) => [
+    l.from && l.from.n > 1 && lines[l.n - 2]?.from?.stepId !== l.from.stepId && (
+      <p key={"earlier" + l.n} className="rp-earlier">
+        Earlier lines of {l.step} are not loaded. Open {l.step} to read them.
+      </p>
+    ),
+    row(l),
+  ];
+
   const empty = (() => {
     if (notStarted) return <>This step has not started. Its log appears here when it does.</>;
     if (error)
@@ -646,6 +705,9 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
     if (loading && !result && !merged) return <>Loading logs…</>;
     if (merged && merged.length === 0) return <>No step has printed anything yet.</>;
     if (!result) return null;
+    // Only a finished step that ran a pod can be missing its log for good.
+    if (result.notHosted && single && !(ended(single) && single.hasPod !== false)) return <>Logs are on the way.</>;
+    if (single && neverStarted(single)) return <>This step never started, so it has no log.</>;
     if (result.notHosted)
       return (
         <>
@@ -884,18 +946,20 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
           </p>
         )}
         {view
-          ? view.map((v) =>
-              v.kind === "line" ? (
-                row(v.line)
-              ) : openGaps.includes(v.from) ? (
-                lines.filter((l) => l.n >= v.from && l.n <= v.to).map(row)
-              ) : (
+          ? view.map((v) => {
+              if (v.kind === "line") return noted(v.line);
+              const gap = lines.filter((l) => l.n >= v.from && l.n <= v.to);
+              if (openGaps.includes(v.from)) return gap.map(noted);
+              return [
+                // A step that starts inside the fold still says its earlier lines are missing.
+                ...gap.map((l) => noted(l)[0]),
                 <button key={"gap" + v.from} className="rp-gap" onClick={() => setOpenGaps((g) => [...g, v.from])}>
-                  … {v.count.toLocaleString()} lines hidden ({v.from.toLocaleString()} to {v.to.toLocaleString()}) · click to show
-                </button>
-              ),
-            )
-          : lines.map(row)}
+                  … {v.count.toLocaleString()} lines hidden
+                  {single ? " (" + v.from.toLocaleString() + " to " + v.to.toLocaleString() + ")" : ""} · click to show
+                </button>,
+              ];
+            })
+          : lines.map(noted)}
         {lines.length > 0 && single && !running && lastLoaded < total && (
           <p className="rp-later">
             Lines {(lastLoaded + 1).toLocaleString()} to {total.toLocaleString()} are not loaded.{" "}

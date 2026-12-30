@@ -721,3 +721,20 @@ func TestUpdateRunStatusKeepsTheTraceID(t *testing.T) {
 		t.Errorf("TraceID = %q after a report without one", r.TraceID)
 	}
 }
+
+// A retried run reports a new start: its duration still runs from the first one.
+func TestUpdateRunStatusKeepsTheFirstStart(t *testing.T) {
+	s := NewMemory()
+	first := time.Date(2026, 8, 16, 10, 0, 0, 0, time.UTC)
+	later := first.Add(time.Hour)
+	if _, err := s.CreateRun(Run{OwnerID: "alice", ConnectorID: "conn-1", CommandID: "cmd", Phase: "FAILED", StartedAt: &first}); err != nil {
+		t.Fatal(err)
+	}
+	run, err := s.UpdateRunStatus(RunStatusUpdate{OwnerID: "alice", ConnectorID: "conn-1", CommandID: "cmd", Phase: "RUNNING", StartedAt: &later})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run.StartedAt == nil || !run.StartedAt.Equal(first) {
+		t.Fatalf("StartedAt = %v, want %v", run.StartedAt, first)
+	}
+}

@@ -17,6 +17,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -138,7 +139,14 @@ func bootstrapFGA(t *testing.T, apiURL string) *client.OpenFgaClient {
 	if err := fga.SetStoreId(st.GetId()); err != nil {
 		t.Fatalf("set store id: %v", err)
 	}
-	modelJSON, err := transformer.TransformDSLToJSON(authz.ModelDSL)
+	pinModel(t, fga, authz.ModelDSL)
+	return fga
+}
+
+// pinModel writes dsl into the client's store and pins the client to it.
+func pinModel(t *testing.T, fga *client.OpenFgaClient, dsl string) {
+	t.Helper()
+	modelJSON, err := transformer.TransformDSLToJSON(dsl)
 	if err != nil {
 		t.Fatalf("transform model.fga: %v", err)
 	}
@@ -146,14 +154,13 @@ func bootstrapFGA(t *testing.T, apiURL string) *client.OpenFgaClient {
 	if err := json.Unmarshal([]byte(modelJSON), &body); err != nil {
 		t.Fatalf("decode model: %v", err)
 	}
-	resp, err := fga.WriteAuthorizationModel(ctx).Body(body).Execute()
+	resp, err := fga.WriteAuthorizationModel(context.Background()).Body(body).Execute()
 	if err != nil {
 		t.Fatalf("write model: %v", err)
 	}
 	if err := fga.SetAuthorizationModelId(resp.GetAuthorizationModelId()); err != nil {
 		t.Fatalf("set model id: %v", err)
 	}
-	return fga
 }
 
 // TestFGAIntegration exercises the real OpenFGA decision for the write/create/read
@@ -387,4 +394,134 @@ func TestFGAIntegrationDispatch(t *testing.T) {
 		t.Fatalf("Revoke on the connector: %v", err)
 	}
 	assert("revoked on the connector", inGroup, conn, false)
+}
+
+// TestFGAIntegrationDispatchRole: a grant to a team role, decided by the real model for
+// each role, on both kinds of target, then read back and revoked.
+func TestFGAIntegrationDispatchRole(t *testing.T) {
+	sdk := sdkClient{c: bootstrapFGA(t, startOpenFGA(t))}
+	ctx := context.Background()
+	as := func(role authz.Role, team string) authz.Checker {
+		return authz.NewFGA(sdk, fixedRole{role: role}, fixedOwner{team: team}, nil, true)
+	}
+	can := func(role authz.Role, team string, obj authz.Object) bool {
+		t.Helper()
+		ok, err := as(role, team).Can(ctx, authz.Subject{UserID: "U"}, authz.ActionNamespaceDispatch, obj)
+		if err != nil {
+			t.Fatalf("Can(%s of %s, %+v): %v", role, team, obj, err)
+		}
+		return ok
+	}
+	grants := as(authz.RoleOwner, "T")
+
+	for _, typ := range []string{"namespace", "connector"} {
+		for _, granted := range authz.DispatchRoles {
+			obj := authz.Object{Type: typ, ID: "for-" + granted.String()}
+			sub := authz.Subject{TeamID: "T", Role: granted}
+			// Twice, because granting what is already granted is not an error.
+			for range 2 {
+				if err := grants.Grant(ctx, obj, authz.RelationDispatcher, sub); err != nil {
+					t.Fatalf("Grant %s on %s: %v", granted, typ, err)
+				}
+			}
+			for _, role := range []authz.Role{authz.RoleNone, authz.RoleViewer, authz.RoleEditor, authz.RoleAdmin, authz.RoleOwner} {
+				if got, want := can(role, "T", obj), role.CoversDispatchGrant(granted); got != want {
+					t.Errorf("%s granted to %s: %q may run = %v, want %v", typ, granted, role, got, want)
+				}
+			}
+			// The same object seen as another team's: its owner holds that team's role, not T's.
+			if can(authz.RoleOwner, "other", obj) {
+				t.Errorf("%s granted to %s of T let another team's owner in", typ, granted)
+			}
+			got, err := grants.GrantsFor(ctx, obj)
+			if want := (authz.Grantee{TeamID: "T", Role: granted, Relation: authz.RelationDispatcher}); err != nil || len(got) != 1 || got[0] != want {
+				t.Errorf("GrantsFor = %+v, %v; want only %+v", got, err, want)
+			}
+			// Twice again, as the embedded backend allows.
+			for range 2 {
+				if err := grants.Revoke(ctx, obj, authz.RelationDispatcher, sub); err != nil {
+					t.Fatalf("Revoke %s on %s: %v", granted, typ, err)
+				}
+			}
+			if can(authz.RoleOwner, "T", obj) {
+				t.Errorf("%s: the owner still runs after the %s grant was revoked", typ, granted)
+			}
+		}
+	}
+
+	// The model itself has no viewer grant to store.
+	if err := sdk.Write(ctx, "team:T#viewer", authz.RelationDispatcher, "namespace:v"); err == nil {
+		t.Error("the model stored a dispatch grant to every viewer")
+	}
+}
+
+// TestFGAIntegrationDispatchRoleUpgrade: an install whose model predates role grants. Its
+// grants survive the new model, and until then a role grant is refused and harms nothing.
+func TestFGAIntegrationDispatchRoleUpgrade(t *testing.T) {
+	fga := bootstrapFGA(t, startOpenFGA(t))
+	sdk := sdkClient{c: fga}
+	ctx := context.Background()
+	before := strings.NewReplacer(
+		", team#editor_or_above, team#admin_or_above, team#owner]", "]",
+		"    define editor_or_above: editor or admin or owner\n", "",
+		"    define admin_or_above: admin or owner\n", "",
+	).Replace(authz.ModelDSL)
+	if strings.Contains(before, "or_above") || strings.Contains(before, "team#") {
+		t.Fatal("the old model still names a role userset, so this proves nothing")
+	}
+	pinModel(t, fga, before)
+
+	scope := authz.Object{Type: "namespace", ID: "s"}
+	person := authz.NewFGA(sdk, fixedRole{role: authz.RoleEditor}, fixedOwner{team: "T"}, nil, true)
+	grouped := authz.NewFGA(sdk, fixedRole{role: authz.RoleEditor}, fixedOwner{team: "T"}, fixedGroups{"release"}, true)
+	can := func(c authz.Checker, user string) bool {
+		t.Helper()
+		ok, err := c.Can(ctx, authz.Subject{UserID: user}, authz.ActionNamespaceDispatch, scope)
+		if err != nil {
+			t.Fatalf("Can(%s): %v", user, err)
+		}
+		return ok
+	}
+	for _, sub := range []authz.Subject{{UserID: "bob"}, {GroupID: "release"}} {
+		if err := person.Grant(ctx, scope, authz.RelationDispatcher, sub); err != nil {
+			t.Fatalf("Grant %+v on the old model: %v", sub, err)
+		}
+	}
+	editors := authz.Subject{TeamID: "T", Role: authz.RoleEditor}
+	if err := person.Grant(ctx, scope, authz.RelationDispatcher, editors); !errors.Is(err, errFGAModelTooOld) {
+		t.Fatalf("a role grant on the old model = %v, want errFGAModelTooOld", err)
+	}
+	assertOldGrants := func(when string) {
+		t.Helper()
+		if !can(person, "bob") || !can(grouped, "carol") {
+			t.Errorf("%s: a grant made on the old model stopped working", when)
+		}
+	}
+	assertOldGrants("on the old model")
+	if can(person, "dave") {
+		t.Error("the refused role grant let an editor in")
+	}
+
+	// What a restart with an unpinned model does: the new model goes into the same store.
+	pinModel(t, fga, authz.ModelDSL)
+	assertOldGrants("on the new model")
+	if can(person, "dave") {
+		t.Error("the new model alone let an editor in")
+	}
+	if err := person.Grant(ctx, scope, authz.RelationDispatcher, editors); err != nil {
+		t.Fatalf("a role grant on the new model: %v", err)
+	}
+	if !can(person, "dave") {
+		t.Error("an editor was refused under the role grant")
+	}
+
+	// Going back to the old model leaves the old grants, and the role grant opens nothing.
+	pinModel(t, fga, before)
+	assertOldGrants("back on the old model")
+	if can(person, "dave") {
+		t.Error("the old model honours a role grant it does not know")
+	}
+	if err := person.Revoke(ctx, scope, authz.RelationDispatcher, editors); err != nil {
+		t.Errorf("revoking the role grant on the old model: %v", err)
+	}
 }

@@ -65,6 +65,7 @@ type v1DispatchGrantRequest struct {
 	Namespace      string `json:"namespace"`
 	UserID         string `json:"userId"`
 	GroupID        string `json:"groupId"`
+	Role           string `json:"role"`
 }
 
 type v1ScopingRequest struct {
@@ -145,6 +146,7 @@ func (s *Server) v1RevokeDispatchGrant(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		UserID  string `json:"userId"`
 		GroupID string `json:"groupId"`
+		Role    string `json:"role"`
 	}
 	if _, err := decodeStrict(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err)
@@ -152,6 +154,7 @@ func (s *Server) v1RevokeDispatchGrant(w http.ResponseWriter, r *http.Request) {
 	}
 	r.SetPathValue("userId", req.UserID)
 	r.SetPathValue("groupId", req.GroupID)
+	r.SetPathValue("role", req.Role)
 	s.revokeDispatchScope(w, r)
 }
 

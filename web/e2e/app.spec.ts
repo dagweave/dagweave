@@ -308,14 +308,12 @@ test("a CronWorkflow canvas swaps the primary CTA to Deploy schedule", async ({ 
   await pickItem(page, "Suspend").click();
   await expect(page.locator(".wf-node")).toHaveCount(1);
 
-  // The primary CTA is Deploy schedule (Run's cron-doc analogue); the one-shot
-  // Run verb sits in the Workflow actions menu.
+  // The primary CTA is Deploy schedule (Run's cron-doc analogue), with one-shot
+  // Run beside it.
   await expect(
     page.getByRole("button", { name: "Deploy schedule", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Workflow actions" }).click();
-  await expect(page.getByRole("menuitem", { name: "Run once", exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Run", exact: true })).toBeVisible();
 });
 
 // Deploying a schedule says where it deployed and can be taken back, and a
@@ -1773,8 +1771,8 @@ test("the Triggers page opens on a saved workflow and handles the no-connector s
 
   const modal = page.locator(".trig-panel");
   await expect(modal.getByRole("heading", { name: "Triggers" })).toBeVisible();
-  // A freshly-saved workflow has no triggers -> clean empty state.
-  await expect(modal.getByText(/No triggers yet/)).toBeVisible();
+  // No triggers. A cron workflow another test saved is named instead of the empty sentence.
+  await expect(modal.getByText(/No triggers yet/).or(modal.getByTestId("trig-undeployed")).first()).toBeVisible();
 
   // The local/CI API has no enrolled connectors, so the new-trigger form must
   // surface the no-connector state (not a half-broken picker) with a way to

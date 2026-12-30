@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/csv"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -214,7 +215,7 @@ func TestTheReadsFilterAndTheExport(t *testing.T) {
 	if err != nil || len(records) != 2 {
 		t.Fatalf("export has %d records (%v), want a header and the one read", len(records), err)
 	}
-	if head, row := records[0], records[1]; head[len(head)-1] != "read" || row[len(row)-1] != "true" || row[6] != auditActionWorkflowList {
+	if head, row := records[0], records[1]; slices.Index(head, "read") != 11 || row[11] != "true" || row[6] != auditActionWorkflowList {
 		t.Fatalf("export header %v row %v, want the read column set on workflow.list", head, row)
 	}
 	rows := f.newReads(t, uid, before)

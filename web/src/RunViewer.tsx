@@ -8,7 +8,7 @@ import { RunOutputs } from "./RunOutputs";
 import { RunGraph } from "./RunGraph";
 import { RightSize } from "./RightSize";
 import { gitFileUrl, shortSha } from "./gitLink";
-import { fmtAt, phaseTitle, phaseWord, startedBy, type Viewer } from "./runWords";
+import { decidedBy, fmtAt, noNameWords, phaseTitle, phaseWord, startedBy, withToken, type Viewer } from "./runWords";
 import { shortTriggerId, triggerSpec } from "./triggerWords";
 import { routePath } from "./route";
 import { useCan } from "./useCan";
@@ -26,7 +26,7 @@ import { StepExtras } from "./StepExtras";
 const VIEW_ONLY_RUN = "View only. Ask an editor to run this again.";
 import {
   buildTimeline,
-  sortBars,
+  sortBars, unstartedOrder,
   type BarSort,
   type GapKind,
   type PartKind,
@@ -117,6 +117,8 @@ const STUCK_HINT_MS = 2 * 60 * 1000;
 // the release sweep's own cadence (api.NewRunQueue in cmd/server/main.go) so the
 // count of what is ahead moves as the runs ahead go out.
 const QUEUE_POLL_MS = 5000;
+// How long a sent retry may go unreported before the page says so.
+const RETRY_WAIT_MS = 20_000;
 // While a run is not finished and the page is in view, its detail is fetched this often even if the stream is silent.
 const RUN_REFETCH_MS = 15_000;
 
@@ -166,38 +168,63 @@ function traceNote(run: RunDetail): string | null {
   return null;
 }
 
+// The clock time alone for today, else the date with it.
+function bannerTime(iso: string | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString() : fmtAt(iso, true);
+}
+
+// The same without seconds, for a decision.
+function clock(iso: string): string {
+  const d = new Date(iso);
+  return d.toDateString() === new Date().toDateString()
+    ? d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
+    : fmtAt(iso);
+}
+
 // The step an artifact came from. Argo keys a step's files as <workflow>/<pod>/<file>, so the pod
 // segment names the step; an artifact stored with no key names none.
 function artifactLabel(a: { name: string; key?: string }, nodes?: { id: string; name: string }[]): string {
   const segments = (a.key ?? "").split("/");
-  const node = nodes?.find((n) => segments.includes(n.id) || segments.includes(n.name));
-  return node ? `${node.name} / ${a.name}` : a.name;
+  // A pod is named <workflow>-<template>-<hash>, and its node id <workflow>-<hash>.
+  const pods = podLogNodes((nodes ?? []) as RunNode[]);
+  const node =
+    pods.find((n) => segments.includes(n.id) || segments.includes(n.name)) ??
+    pods.find((n) => segments.some((s) => s.endsWith(n.id.slice(n.id.lastIndexOf("-")))  && n.id.includes("-")));
+  return node ? `${stepTitle(pods, node)} / ${a.name}` : a.name;
 }
 
 // artifactNote explains a run whose artifacts have no link on them. Three causes
 // put a bare name on the row and there is nothing in the row to tell them apart:
 // the cluster signs no links at all, the signing failed, or the signature has
 // run out since. Null once every artifact has a link.
-function artifactNote(run: RunDetail): string | null {
+function artifactNote(run: RunDetail): { text: string; setup: boolean } | null {
   const arts = run.artifacts ?? [];
   if (arts.length === 0 || arts.every((a) => a.url)) return null;
   if (run.artifactsState === "disabled") {
-    return (
-      "Artifact downloads are off on this cluster. Set features.artifacts=true in the " +
-      "connector's Helm values and upgrade the chart."
-    );
+    return {
+      setup: true,
+      text:
+        "Artifact downloads are off on this cluster. Set features.artifacts=true in the " +
+        "connector's Helm values and upgrade the chart.",
+    };
   }
   if (arts.some((a) => a.urlExpired)) {
-    return (
-      "Download links expire an hour after the run reports. Renew link asks your connector " +
-      "to sign a new one. The files are still in your bucket under the same keys."
-    );
+    return {
+      setup: false,
+      text:
+        "Download links expire an hour after the run reports. Renew link asks your connector " +
+        "to sign a new one. The files are still in your bucket under the same keys.",
+    };
   }
-  return (
-    "These artifacts have no download link. The connector signs links with the " +
-    "artifactRepoRef Secret on its ArgoConnection when features.artifacts is on. Its log " +
-    "shows whether it couldn't read the Secret or the store refused the signature."
-  );
+  return {
+    setup: true,
+    text:
+      "These artifacts have no download link. The connector signs links with the " +
+      "artifactRepoRef Secret on its ArgoConnection when features.artifacts is on. Its log " +
+      "shows whether it couldn't read the Secret or the store refused the signature.",
+  };
 }
 
 // The extensions the serving handler will render. It decides on the bytes and
@@ -300,6 +327,10 @@ export function RunViewer({
   const [stopError, setStopError] = useState<string | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
   const [stopSent, setStopSent] = useState(false);
+  // A retry from here: sent, and after RETRY_WAIT_MS with no report of it, late. Null again once the run's new state is in.
+  const [retry, setRetry] = useState<"sent" | "late" | "seen" | null>(null);
+  const actionErrorRef = useRef<HTMLParagraphElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
   const { status: capabilities, can } = useCan();
   // What the other actions on a live or failed run last said, and whether this view suspended the run itself.
   const [actionError, setActionError] = useState<string | null>(null);
@@ -400,6 +431,30 @@ export function RunViewer({
       setActionError(`Couldn't ${label}: ${e instanceof Error ? e.message : String(e)}`);
     }
   };
+
+  // The run is finished and its stream closed, so ask until the cluster reports the retry, then load it afresh.
+  const finishedAt = run?.finishedAt;
+  const retryPending = retry === "sent" || retry === "late";
+  useEffect(() => {
+    if (!retryPending) return;
+    const late = window.setTimeout(() => setRetry("late"), RETRY_WAIT_MS);
+    const poll = window.setInterval(() => {
+      void api
+        .getRun(runId)
+        .then((r) => {
+          if (TERMINAL.includes(r.phase) && r.finishedAt === finishedAt) return;
+          setRun(r);
+          setRetry("seen");
+          setLoadTick((t) => t + 1);
+        })
+        .catch(() => undefined);
+    }, 2000);
+    return () => {
+      window.clearTimeout(late);
+      window.clearInterval(poll);
+    };
+  }, [retryPending, runId, finishedAt]);
+  const retryWith = (label: string, call: () => Promise<void>) => void doAction(label, call, () => setRetry("sent"));
 
   const askStop = () =>
     setConfirming({
@@ -511,6 +566,7 @@ export function RunViewer({
               nodes: ev.nodes ?? prev.nodes,
               // Sent on every frame and empty once nothing waits, so it replaces.
               awaitingStep: ev.awaitingStep ?? "",
+              rejection: ev.rejection,
               startedAt: ev.startedAt ?? prev.startedAt,
               finishedAt: ev.finishedAt ?? prev.finishedAt,
               // The frame that releases a run is what closes its queue wait, and
@@ -583,7 +639,9 @@ export function RunViewer({
   const failedNodeId = failedNode?.id;
   const failed = run?.phase === "FAILED" || run?.phase === "ERROR";
   // What the banner prints, so the line under the id does not print it twice.
-  const causeMessage = failed ? failedNode?.message || run?.message : undefined;
+  // The server's note that an earlier verdict was replaced says what happened before, not why the run failed.
+  const wasRetried = /^a later report replaced an earlier (FAILED|ERROR) /.test(run?.message ?? "");
+  const causeMessage = failed ? failedNode?.message || (wasRetried ? undefined : run?.message) : undefined;
   // The span formatter the timeline axis below already uses, so the two agree.
   const durationLabel = elapsedSpan(run?.startedAt, run?.finishedAt);
   // Only a finished run's parts hold still long enough to add up on the line above the steps.
@@ -598,6 +656,16 @@ export function RunViewer({
         : null,
     [done, run],
   );
+  const [linkCopied, setLinkCopied] = useState(false);
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 2000);
+    } catch (e) {
+      setActionError(`Couldn't copy the link: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
   const runTrace = run?.runTraceUrl ? safeHref(run.runTraceUrl) : null;
   // Its advice is about a cluster's ArgoConnection, which a laptop does not have.
   const noTrace = run && !run.local ? traceNote(run) : null;
@@ -644,7 +712,17 @@ export function RunViewer({
     : // A Suspend step runs no pod, so there is no log to ask for.
       stepNodes.filter((n) => n.type !== "Suspend");
   const selectedNode = selectedStep ? stepNodes.find((n) => n.id === selectedStep) : undefined;
+  // A retried step's parent ran no pod: its logs are its attempts', which Argo numbers from (0).
+  const attemptNo = (n: RunNode) => Number(/\((\d+)\)$/.exec(n.name)?.[1]);
+  const attempts =
+    selectedNode?.type === "Retry"
+      ? stepNodes
+          .filter((n) => n.name.startsWith(selectedNode.name + "(") && /^\(\d+\)$/.test(n.name.slice(selectedNode.name.length)))
+          .sort((a, b) => attemptNo(a) - attemptNo(b))
+      : [];
   const id8 = (run?.id ?? runId).slice(0, 8);
+  // An adopted run has no workflow id; one with an id and no name has lost its workflow.
+  const title = run?.workflowName ?? (run?.workflowId ? noNameWords(run.source) : "Run");
   const live = !!run && !TERMINAL.includes(run.phase);
   const failedCount = failedStepCount(stepNodes);
   // The server's say on whether this caller may run this run's workflow again. Unknown means ask nothing of it.
@@ -671,7 +749,8 @@ export function RunViewer({
   const tabHref = (id: string) =>
     "/runs/" + encodeURIComponent(runId) + (id === "logs" ? "" : "?tab=" + id) + (id === "logs" && selectedStep ? "?step=" + encodeURIComponent(selectedStep) : "");
   // A Suspend step with no duration holds the run for an approval. The server names it; the nodes say how many.
-  const waiting = !!run?.awaitingStep && (run.phase === "RUNNING" || run.phase === "PENDING");
+  // Rejected counts from the moment it is recorded, before the cluster has stopped the run.
+  const waiting = !!run?.awaitingStep && !run.rejection && (run.phase === "RUNNING" || run.phase === "PENDING");
   const awaitingSteps = waiting
     ? (run?.nodes ?? []).filter(awaitsApproval).map((n) => n.name || n.id)
     : [];
@@ -684,25 +763,73 @@ export function RunViewer({
       .then(setRun)
       .catch(() => undefined);
   };
+  // Once the reader's decision is answered the buttons that had the focus go, so it moves to what replaced them.
+  const answered = useRef(false);
+  useEffect(() => {
+    if (waiting || !answered.current) return;
+    answered.current = false;
+    (actionErrorRef.current ?? stripRef.current)?.focus();
+  }, [waiting]);
+  // Somebody else decided first: say so in the server's words and show the run as it is now.
+  const alreadyDecided = (e: unknown) => {
+    if (!(e instanceof ApiError && e.status === 409)) return false;
+    setActionError(e.message);
+    answered.current = true;
+    refetchRun();
+    return true;
+  };
   const approve = async () => {
     setActionError(null);
     setApproving(true);
     const what = approveName;
     try {
-      await api.resumeRun(runId);
+      await api.resumeRun(runId, what);
       setApproved(what);
       refetchRun();
       window.setTimeout(refetchRun, 2000);
     } catch (e) {
-      setActionError(`Couldn't approve the run: ${e instanceof Error ? e.message : String(e)}`);
+      if (!alreadyDecided(e)) setActionError(`Couldn't approve the run: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setApproving(false);
     }
   };
+  const after = (waiting && run?.afterApproval) || [];
+  const afterLine = after.length
+    ? "After approval: " + after.slice(0, 3).join(", ") + (after.length > 3 ? " and " + (after.length - 3) + " more" : "") + "."
+    : "";
+  const afterSteps = (waiting && run?.afterApprovalSteps) || [];
+  const afterList = afterSteps.some((s) => s.image || s.command) ? (
+    <div className="rp-after">
+      <span>After approval, these steps run:</span>
+      <ul>
+        {afterSteps.slice(0, 3).map((s) => (
+          <li key={s.name}>
+            {s.name}
+            {s.image && " · " + s.image}
+            {s.command && (
+              <>
+                {" · "}
+                <code>{s.command}</code>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      {afterSteps.length > 3 && <span>and {afterSteps.length - 3} more</span>}
+    </div>
+  ) : null;
+  const about = waiting && run?.workflowDescription ? <p className="rp-about">{run.workflowDescription}</p> : null;
+  const runParams = Object.entries(run?.params ?? {});
   const askApprove = () =>
     setConfirming({
       title: approveCount > 1 ? "Approve " + approveCount + " steps?" : "Approve " + approveName + "?",
-      body: "The run goes on past this step and starts the steps after it. This can't be undone. Your name is recorded as the approver.",
+      details: (about || afterList) && (
+        <div className="confirm-details" tabIndex={0} role="group" aria-label="What approving does">
+          {about}
+          {afterList}
+        </div>
+      ),
+      body: (afterList ? "" : (afterLine || "The run goes on past this step and starts the steps after it.") + " ") + "This can't be undone. Your name is recorded as the approver.",
       action: "Approve",
       dismiss: "Not yet",
       focusDismiss: true,
@@ -711,14 +838,30 @@ export function RunViewer({
   const askReject = () =>
     setConfirming({
       title: "Reject and end this run?",
-      body: "The run ends at once and is marked Failed. You can re-run it afterwards.",
+      body: "The run is marked Rejected and ends as soon as the cluster has stopped its steps. You can re-run it afterwards.",
       action: "Reject",
       dismiss: "Not yet",
       focusDismiss: true,
-      run: () => doAction("reject the run", () => api.terminateRun(runId), () => setStopSent(true)),
+      run: async () => {
+        const steps = approveName;
+        setActionError(null);
+        try {
+          await api.terminateRun(runId, steps);
+          const by = me?.status === "authed" ? me.email : "";
+          setRun((prev) => prev && { ...prev, rejection: { by, at: new Date().toISOString(), steps } });
+          answered.current = true;
+        } catch (e) {
+          if (!alreadyDecided(e)) setActionError(`Couldn't reject the run: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      },
     });
+  const rejection = run?.rejection;
+  // Who let a finished run past its approvals. A rejection says its own line.
+  const approvals = !live && !rejection ? (run?.approvals ?? []) : [];
   const stripText = !run
     ? ""
+    : rejection
+      ? decidedBy("Rejected", rejection, me) + " at " + rejection.steps + "." + (live ? " The run ends as soon as the cluster has stopped its steps." : retryReason ? " " + retryReason : "")
     : waiting
       ? "Waiting for approval at " + approveName + (durationLabel ? ", " + durationLabel : "") + "."
       : run.phase === "QUEUED"
@@ -734,7 +877,9 @@ export function RunViewer({
               : (failedNode ? stepTitle(podLogNodes(run?.nodes ?? []), failedNode) + " failed" : run.phase === "ERROR" ? "Run hit an error" : "Run failed") +
                 (causeMessage ? ": " + causeMessage : "") +
                 (retryReason ? " " + retryReason : "");
-  const shownStripText = viewOnly ? stripText + " " + VIEW_ONLY_RUN : stripText;
+  // While it waits there is nothing to run again; the disabled buttons point here for their reason.
+  const viewOnlyText = waiting ? "View only: an editor, admin or owner of this team can approve or reject it." : VIEW_ONLY_RUN;
+  const shownStripText = viewOnly ? stripText + " " + viewOnlyText : stripText;
 
   useEffect(() => {
     if (!live) return;
@@ -744,9 +889,9 @@ export function RunViewer({
   const baseTitle = useRef(typeof document === "undefined" ? "" : document.title);
   useEffect(() => {
     if (!run) return;
-    const word = waiting ? "Needs approval" : phaseWord(run.phase);
+    const word = waiting ? "Needs approval" : rejection ? "Rejected" : phaseWord(run.phase);
     const what = live ? word + (durationLabel ? " " + durationLabel : "") : word + (durationLabel ? " in " + durationLabel : "");
-    document.title = (run.workflowName ?? "Run") + " · " + what + " · " + run.id.slice(0, 8);
+    document.title = title + " · " + what + " · " + run.id.slice(0, 8);
   });
   useEffect(() => {
     const base = baseTitle.current;
@@ -774,11 +919,11 @@ export function RunViewer({
           </a>
           <span aria-hidden="true">/</span>
           {run?.workflowName && run.workflowId && onWorkflowRuns ? (
-            <button className="rp-crumb-link" onClick={() => onWorkflowRuns(run.workflowId, run.workflowName ?? "")}>
+            <button className="rp-crumb-link" title={run.workflowName} onClick={() => onWorkflowRuns(run.workflowId, run.workflowName ?? "")}>
               {run.workflowName}
             </button>
           ) : (
-            <span>{run?.workflowName ?? "Run"}</span>
+            <span title={title} className={run?.workflowId && !run.workflowName ? "runs-noname" : undefined}>{title}</span>
           )}
           <span aria-hidden="true">/</span>
           <span className="run-mono" aria-current="page">
@@ -787,10 +932,10 @@ export function RunViewer({
         </nav>
         {run && (
           <span
-            className={waiting ? "phase-badge phase-APPROVAL" : `phase-badge phase-${run.phase}`}
-            title={waiting ? "The run is paused at " + approveName + " until someone approves it." : phaseTitle(run.phase)}
+            className={waiting ? "phase-badge phase-APPROVAL" : `phase-badge phase-${rejection ? "SUPERSEDED" : run.phase}`}
+            title={waiting ? "The run is paused at " + approveName + " until someone approves it." : rejection ? undefined : phaseTitle(run.phase)}
           >
-            {waiting ? "Needs approval" : phaseWord(run.phase)}
+            {waiting ? "Needs approval" : rejection ? "Rejected" : phaseWord(run.phase)}
           </span>
         )}
             {run?.source === "test" && (
@@ -817,9 +962,18 @@ export function RunViewer({
                           </span>
                         )}
 
-        {durationLabel && <span className="rp-dur">{durationLabel}</span>}
-        {run?.startedAt && <span className="rp-started">started {timeAgo(run.startedAt)}</span>}
+        {durationLabel && <span className="rp-dur">{durationLabel}{wasRetried || retry === "seen" ? " including the retry" : ""}</span>}
+        {(run?.startedAt || run?.createdAt) && (
+          <span className="rp-started">
+            {run.startedAt ? "started" : "created"} {timeAgo(run.startedAt || run.createdAt!)}
+          </span>
+        )}
         <div className="rp-actions">
+            {run && (
+              <button onClick={() => void copyLink()}>
+                <span aria-live="polite">{linkCopied ? "Copied" : "Copy link"}</span>
+              </button>
+            )}
             {run?.local && (
               <ShareRunButton
                 runId={run.id}
@@ -873,8 +1027,9 @@ export function RunViewer({
                 className={run.phase === "SUCCEEDED" ? "rp-off" : "rp-primary"}
                 aria-disabled={retryReason || viewOnly ? true : undefined}
                 aria-describedby={retryReason || viewOnly ? "rp-strip-text" : undefined}
+                disabled={retry === "sent"}
                 onClick={() => {
-                  if (!retryReason && !viewOnly) doAction("retry the run", () => api.retryRun(runId));
+                  if (!retryReason && !viewOnly) retryWith("retry the run", () => api.retryRun(runId));
                 }}
                 title={
                   retryReason ||
@@ -943,7 +1098,12 @@ export function RunViewer({
           }}
         />
       )}
-      {approved !== null && (
+      {retry && (retryPending || live) && (
+        <p className="modal-hint rp-retry-note" role="status">
+          {retry === "late" ? "The cluster has not reported the retry yet." : "Retrying the failed steps. This page follows the run."}
+        </p>
+      )}
+      {approved !== null && live && !rejection && (
         <div className="rp-run-toast" role="status">
           <span className="rp-run-toast-msg">Approved {approved}. The run is going on.</span>
           <button type="button" className="rp-btn" onClick={() => setApproved(null)} aria-label="Dismiss">
@@ -973,12 +1133,16 @@ export function RunViewer({
       )}
         {failed && onRerun && !run?.adopted && (
           <p className="modal-hint run-retry-hint">
-            Retry failed steps runs only the failed steps again with the same inputs. Re-run starts a new run from step one.
+            Retry failed steps runs only the failed steps again, with the same inputs and the workflow as it was when this run started. Re-run starts a new run from step one with the workflow as it is saved now.
           </p>
         )}
         {cancelError && <p className="modal-error">Couldn&apos;t cancel the run: {cancelError}</p>}
         {stopError && <p className="modal-error">Couldn&apos;t stop the run: {stopError}</p>}
-        {actionError && <p className="modal-error">{actionError}</p>}
+        {actionError && (
+          <p className="modal-error" role="alert" tabIndex={-1} ref={actionErrorRef}>
+            {actionError}
+          </p>
+        )}
         {shareError && <p className="modal-error">{shareError}</p>}
         {stopSent && !TERMINAL.includes(run?.phase ?? "RUNNING") && (
           <p className="modal-hint run-stop-sent" role="status">
@@ -986,8 +1150,50 @@ export function RunViewer({
           </p>
         )}
         {error && run && <p className="modal-error">{error}</p>}
-      <div className="rp-strip" data-phase={run?.phase} data-waiting={waiting ? "" : undefined}>
-        <span className="rp-strip-text" id="rp-strip-text">{shownStripText}</span>
+      <div
+        className="rp-strip"
+        data-phase={rejection ? "SUPERSEDED" : run?.phase}
+        data-waiting={waiting ? "" : undefined}
+        data-approved={approvals.length ? "" : undefined}
+        role={rejection && live ? "status" : undefined}
+        tabIndex={-1}
+        ref={stripRef}
+      >
+        <div className="rp-strip-info">
+          <span className="rp-strip-text" id="rp-strip-text">{shownStripText}</span>
+          {waiting && run && (
+            <div className="rp-strip-by">
+              {!run.adopted && (
+                <span>
+                  {startedBy(run.source, run.actorEmail, me)} at {bannerTime(run.startedAt || run.createdAt)}.
+                </span>
+              )}
+              {runParams.slice(0, 3).map(([name, value]) => (
+                <code key={name} className="rp-strip-param" title={value}>
+                  {name}={value}
+                </code>
+              ))}
+              {runParams.length > 3 && (
+                <a
+                  href={tabHref("parameters")}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onRoute?.({ tab: "parameters", step: selectedStep ?? undefined });
+                  }}
+                >
+                  and {runParams.length - 3} more
+                </a>
+              )}
+            </div>
+          )}
+          {about}
+          {approvals.map((a, i) => (
+            <div key={i} className="rp-strip-approved">
+              {decidedBy("Approved", a, me)} at {a.steps}, {clock(a.at)}.
+            </div>
+          ))}
+          {afterList ?? (afterLine && <span className="rp-strip-after">{afterLine}</span>)}
+        </div>
         {waiting && (
           <span className="rp-strip-actions">
             <button
@@ -1079,7 +1285,7 @@ export function RunViewer({
               retryLockedBy={lockedBy}
               onRetry={
                 !run.adopted && !run.archived && !run.controlsUnavailable && (run.phase === "FAILED" || run.phase === "ERROR")
-                  ? (nodeId) => doAction("retry the step", () => api.retryRunNode(runId, nodeId))
+                  ? (nodeId) => retryWith("retry the step", () => api.retryRunNode(runId, nodeId))
                   : undefined
               }
             />
@@ -1115,12 +1321,27 @@ export function RunViewer({
                   <p>This step has no log. It pauses the run {selectedNode.suspendDuration ? "for a set time" : "until someone approves it"}.</p>
                   {selectedNode.message && <p>Message from the workflow: {selectedNode.message}</p>}
                 </div>
+              ) : selectedNode && !selectedNode.phase ? (
+                <p className="rp-empty">
+                  This step was skipped, so it has no log.{selectedNode.message ? " Reason: " + selectedNode.message : ""}
+                </p>
+              ) : attempts.length > 1 ? (
+                <div className="rp-empty">
+                  <p>This step ran {attempts.length} times. Each attempt has its own log.</p>
+                  <div className="rp-attempts">
+                    {attempts.map((n, i) => (
+                      <button key={n.id} className="rp-btn" onClick={() => pickStep(n.id)}>
+                        Attempt {i + 1} ({phaseWord(n.phase)})
+                      </button>
+                    ))}
+                  </div>
+                </div>
               ) : run.local && selectedNode ? (
                 <LocalRunLogs runId={run.id} nodeId={selectedNode.id} local={run.local} />
               ) : (
                 <LogReader
                   runId={run.id}
-                  nodes={selectedNodes}
+                  nodes={attempts.length === 1 ? attempts : selectedNodes}
                   label={selectedNode ? stepTitle(stepNodes, selectedNode) : "All steps"}
                   failedStepId={failedNodeId}
                   jumpTick={jumpTick}
@@ -1142,9 +1363,14 @@ export function RunViewer({
             </p>
             {(run.approvals ?? []).map((a, i) => (
               <p key={i} className="modal-hint run-approved">
-                Approved by {a.by}, {fmtAt(a.at)}
+                {decidedBy("Approved", a, me)} · {a.steps} · {fmtAt(a.at)}
               </p>
             ))}
+            {rejection && (
+              <p className="modal-hint run-rejected">
+                {decidedBy("Rejected", rejection, me)} · {rejection.steps} · {fmtAt(rejection.at)}
+              </p>
+            )}
             {run.startedAt && (
               <p className="modal-hint run-times">
                 Started {fmtAt(run.startedAt)}
@@ -1170,6 +1396,8 @@ export function RunViewer({
             {!run.adopted && (
               <p className="modal-hint run-started-by">
                 {run.trigger?.type === "cron" ? "Started by schedule" : startedBy(run.source, run.actorEmail, me)}
+                {run.triggeredBy?.kind === "api-token" && withToken(run.actorEmail, run.triggeredBy.name)}
+                {run.triggerDeleted && " · its trigger has been deleted"}
                 {run.triggerId && run.trigger?.type === "cron" && (
                   <>
                     {" "}
@@ -1177,7 +1405,7 @@ export function RunViewer({
                     {triggerSpec(run.trigger) && ` (${triggerSpec(run.trigger)})`}
                   </>
                 )}
-                {run.triggerId && run.trigger?.type !== "cron" && (
+                {run.triggerId && !run.triggerDeleted && run.trigger?.type !== "cron" && (
                   <>
                     {" "}
                     {run.source === "webhook" ? "trigger" : `through ${run.trigger ? `a ${run.trigger.type} trigger` : "trigger"}`}{" "}
@@ -1196,8 +1424,10 @@ export function RunViewer({
                 of {run.git.path} on {run.git.ref}
               </p>
             )}
-            {run.message && run.message !== causeMessage && (
-              <p className="modal-hint">{run.message}</p>
+            {run.message && run.message !== causeMessage && !rejection && (
+              <p className="modal-hint">
+                {wasRetried ? "This run failed at first and was retried." : run.message}
+              </p>
             )}
             {run.deviceNote && <p className="modal-error run-device-note">{run.deviceNote}</p>}
             {noTrace && <p className="modal-hint run-trace-note">{noTrace}</p>}
@@ -1234,7 +1464,7 @@ export function RunViewer({
                 retryLockedBy={lockedBy}
                 onRetryStep={
                   !run.adopted && !run.archived && !run.controlsUnavailable && (run.phase === "FAILED" || run.phase === "ERROR")
-                    ? (nodeId) => doAction("retry the step", () => api.retryRunNode(runId, nodeId))
+                    ? (nodeId) => retryWith("retry the step", () => api.retryRunNode(runId, nodeId))
                     : undefined
                 }
               />
@@ -1265,8 +1495,14 @@ export function RunViewer({
                   These files live in your own storage, not in Dagweave. If one is deleted from
                   your bucket, it stays listed here but won&apos;t open.
                 </p>
-                {noArtifactLink && (
-                  <p className="modal-hint run-artifact-note">{noArtifactLink}</p>
+                {noArtifactLink && !noArtifactLink.setup && (
+                  <p className="modal-hint run-artifact-note">{noArtifactLink.text}</p>
+                )}
+                {noArtifactLink?.setup && can.manage && (
+                  <details className="modal-hint">
+                    <summary>Setup</summary>
+                    <p className="run-artifact-note">{noArtifactLink.text}</p>
+                  </details>
                 )}
                 <table className="run-artifact-table run-artifact-files">
                   <thead>
@@ -1564,9 +1800,9 @@ function RunSteps({
     const timed = new Set(bars.map((b) => b.id));
     return [
       ...bars.map((bar) => ({ node: byId.get(bar.id)!, bar })),
-      ...steps.filter((n) => !timed.has(n.id)).map((node) => ({ node, bar: null })),
+      ...unstartedOrder(nodes ?? [], steps.filter((n) => !timed.has(n.id))).map((node) => ({ node, bar: null })),
     ];
-  }, [bars, byId, steps]);
+  }, [bars, byId, steps, nodes]);
 
   // Over every step, not the ones drawn, and on the name the row prints.
   const needle = query.trim().toLowerCase();
@@ -2370,6 +2606,8 @@ function RunStepRow({
   const [allContainers, setAllContainers] = useState(false);
   // How many times we've auto-re-polled while the server reports "collecting".
   const [retries, setRetries] = useState(0);
+  // Only a finished step that ran a pod can be missing its log for good.
+  const notHosted = !!result?.notHosted && ["SUCCEEDED", "FAILED", "ERROR"].includes(node.phase) && node.hasPod !== false;
   const [tail, setTail] = useState(LOG_TAIL);
 
   const load = (all: boolean, lines = tail) => {
@@ -2571,7 +2809,12 @@ function RunStepRow({
         {open && <RightSize node={node} />}
         {open && <StepExtras runId={runId} nodeId={node.id} events={events} onRetry={onRetry} lockedBy={retryLockedBy} />}
         {open && local && <LocalRunLogs runId={runId} nodeId={node.id} local={local} />}
-        {open && !local && (
+        {open && (node.type === "Suspend" || !node.phase) && (
+          <span className="connector-meta run-node-msg">
+            {node.phase ? "This step has no log." : "This step was skipped, so it has no log."}
+          </span>
+        )}
+        {open && !local && node.type !== "Suspend" && !!node.phase && (
           <div className="run-node-logs">
             {loading && !result && <span className="connector-meta">Loading logs…</span>}
             {error && <span className="connector-meta">{error}</span>}
@@ -2623,7 +2866,7 @@ function RunStepRow({
             {result?.kind === "pointer" && (
               <span className="connector-meta run-mono">Logs stored at {result.location}</span>
             )}
-            {result?.notHosted && (
+            {notHosted && (
               <p className="connector-meta run-node-not-hosted">
                 {result.message}{" "}
                 <a href={HOSTED_LOGS_DOCS} target="_blank" rel="noreferrer">
@@ -2639,7 +2882,7 @@ function RunStepRow({
                 </button>
               </div>
             )}
-            {result?.kind === "collecting" && !result.notHosted && !printedNothing && (
+            {result?.kind === "collecting" && !notHosted && !printedNothing && (
               <div className="run-node-collecting-box">
                 <span
                   className={`connector-meta${

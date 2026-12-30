@@ -132,9 +132,15 @@ func TestSyncMembershipRemovesSomebodyTheDirectoryDropped(t *testing.T) {
 	if _, err := SyncMembership(ctx, f.st, inGroup, f.team, "carol", "acme.co.uk", "carol@acme.co.uk", noRevoke); err != nil {
 		t.Fatalf("seed sync: %v", err)
 	}
-	// Somebody put her in a manual group too, which a sync has no business touching.
+	// Somebody put her in a manual group too, which a sync leaves alone while she keeps her seat.
 	if err := f.st.AddGroupMember(ctx, GroupMember{GroupID: f.manual, UserID: "carol"}); err != nil {
 		t.Fatalf("manual group: %v", err)
+	}
+	if _, err := SyncMembership(ctx, f.st, inGroup, f.team, "carol", "acme.co.uk", "carol@acme.co.uk"); err != nil {
+		t.Fatalf("second sync: %v", err)
+	}
+	if ids, _ := f.st.GroupIDsForUser(ctx, f.team, "carol"); !slices.Contains(ids, f.manual) {
+		t.Fatalf("the sync deleted a manual group membership it does not own: %v", ids)
 	}
 
 	got, err := SyncMembership(ctx, f.st, fakeDirectory{}, f.team, "carol", "acme.co.uk", "carol@acme.co.uk", noRevoke)
@@ -145,11 +151,8 @@ func TestSyncMembershipRemovesSomebodyTheDirectoryDropped(t *testing.T) {
 		t.Fatalf("carol left every mapped group and kept her seat: %+v", got)
 	}
 	ids, _ := f.st.GroupIDsForUser(ctx, f.team, "carol")
-	if slices.Contains(ids, f.platform) {
-		t.Fatalf("she is still in the directory group she was dropped from: %v", ids)
-	}
-	if !slices.Contains(ids, f.manual) {
-		t.Fatalf("the sync deleted a manual group membership it does not own: %v", ids)
+	if len(ids) != 0 {
+		t.Fatalf("she left the team and kept places in its groups: %v", ids)
 	}
 }
 

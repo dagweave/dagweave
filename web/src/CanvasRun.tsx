@@ -4,13 +4,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useReactFlow } from "@xyflow/react";
 import { api } from "./api";
-import type { RunEvent, RunNode, RunPhase, RunQueueWait } from "./types";
+import type { RunEvent, RunNode, RunPhase, RunQueueWait, RunDecision } from "./types";
 import type { RFNode } from "./graph";
 import { mapRunNodes, type RunOverlay } from "./runOverlay";
 import { phaseTitle, phaseWord, startedBy, type Viewer } from "./runWords";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { causeMessage } from "./causeMessage";
-import { useCan, VIEW_ONLY_NOTE } from "./useCan";
+import { VIEW_ONLY_NOTE } from "./useCan";
 
 type Props = {
   runId: string;
@@ -34,6 +34,8 @@ type Props = {
   onEditSample?: () => void;
   // Called once a queued run has been cancelled, instead of leaving a rail for a run that is gone.
   onCancelled: () => void;
+  // Whether the caller may not run the open workflow, which a grant on it can change from their role.
+  viewOnly: boolean;
 };
 
 // A queued run publishes no frames, so its place in line is read on the queue sweep's cadence.
@@ -50,6 +52,7 @@ type LiveRun = {
   rootCauseNode?: string;
   rootCauseMessage?: string;
   etaSeconds?: number;
+  rejection?: RunDecision;
 };
 
 const TERMINAL: RunPhase[] = ["SUCCEEDED", "FAILED", "ERROR", "SUPERSEDED"];
@@ -65,6 +68,7 @@ export function CanvasRun({
   source,
   machine,
   me,
+  viewOnly,
   nodes,
   onOverlay,
   onClose,
@@ -114,6 +118,7 @@ export function CanvasRun({
               nodes: r.nodes,
               startedAt: r.startedAt,
               finishedAt: r.finishedAt,
+              rejection: r.rejection,
             });
             if (isTerminal(r.phase)) {
               stopped = true;
@@ -238,8 +243,6 @@ export function CanvasRun({
       },
     });
 
-  const caps = useCan();
-  const viewOnly = caps.ready && !caps.can.run;
   const phase: RunPhase = run?.phase ?? "PENDING";
   const failed = phase === "FAILED" || phase === "ERROR";
   const elapsedSec = run?.startedAt
@@ -259,8 +262,8 @@ export function CanvasRun({
         <div className="crr-main">
           <span className="crr-title">Live run</span>
           {source === "test" && <span className="crr-test-badge">TEST</span>}
-          <span className={`phase-badge phase-${phase}`} title={phaseTitle(phase)}>
-            {phaseWord(phase)}
+          <span className={`phase-badge phase-${run?.rejection ? "SUPERSEDED" : phase}`} title={run?.rejection ? undefined : phaseTitle(phase)}>
+            {run?.rejection ? "Rejected" : phaseWord(phase)}
           </span>
           {progressLabel && <span className="crr-metric">{progressLabel}</span>}
           <span className="crr-metric">elapsed {fmtClock(elapsedSec)}</span>

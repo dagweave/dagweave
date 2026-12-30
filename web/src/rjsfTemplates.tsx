@@ -310,8 +310,9 @@ export function ErrorListTemplate({ errors, registry }: ErrorListProps) {
         {registry.translateString(TranslatableString.ErrorsLabel)}
       </p>
       <ul>
+        {/* An input row's message names the row itself, so its field path says nothing more. */}
         {errors.map((error, i) => (
-          <li key={i}>{error.stack}</li>
+          <li key={i}>{error.message?.startsWith("Input ") ? error.message : error.stack}</li>
         ))}
       </ul>
     </div>

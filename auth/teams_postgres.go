@@ -61,19 +61,19 @@ func (p *PostgresStore) RenameTeam(ctx context.Context, teamID, name string) err
 
 func (p *PostgresStore) GetNotificationSettings(ctx context.Context, teamID string) (NotificationSettings, error) {
 	var (
-		on, muted    bool
-		email, slack *string
+		on, approval, muted bool
+		email, slack        *string
 	)
 	err := p.pool.QueryRow(ctx,
-		`SELECT notify_on_failure, notify_email, slack_webhook_url, mute_connector_offline FROM teams WHERE id = $1`, teamID).
-		Scan(&on, &email, &slack, &muted)
+		`SELECT notify_on_failure, notify_email, slack_webhook_url, mute_connector_offline, notify_on_approval FROM teams WHERE id = $1`, teamID).
+		Scan(&on, &email, &slack, &muted, &approval)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return NotificationSettings{}, ErrTeamNotFound
 	}
 	if err != nil {
 		return NotificationSettings{}, err
 	}
-	s := NotificationSettings{NotifyOnFailure: on, MuteConnectorOffline: muted}
+	s := NotificationSettings{NotifyOnFailure: on, NotifyOnApproval: approval, MuteConnectorOffline: muted}
 	if email != nil {
 		s.NotifyEmail = *email
 	}
@@ -86,9 +86,9 @@ func (p *PostgresStore) GetNotificationSettings(ctx context.Context, teamID stri
 func (p *PostgresStore) SetNotificationSettings(ctx context.Context, teamID string, s NotificationSettings) error {
 	tag, err := p.pool.Exec(ctx,
 		`UPDATE teams SET notify_on_failure = $2, notify_email = $3, slack_webhook_url = $4,
-		        mute_connector_offline = $5 WHERE id = $1`,
+		        mute_connector_offline = $5, notify_on_approval = $6 WHERE id = $1`,
 		teamID, s.NotifyOnFailure, strPtrOrNil(s.NotifyEmail), strPtrOrNil(s.SlackWebhookURL),
-		s.MuteConnectorOffline)
+		s.MuteConnectorOffline, s.NotifyOnApproval)
 	if err != nil {
 		return err
 	}
@@ -200,7 +200,12 @@ func (p *PostgresStore) SetAlertMute(ctx context.Context, teamID, userID string,
 }
 
 func (p *PostgresStore) RemoveMember(ctx context.Context, teamID, userID string) error {
-	ct, err := p.pool.Exec(ctx,
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	ct, err := tx.Exec(ctx,
 		`DELETE FROM team_members WHERE team_id = $1 AND user_id = $2`, teamID, userID)
 	if err != nil {
 		return err
@@ -208,7 +213,12 @@ func (p *PostgresStore) RemoveMember(ctx context.Context, teamID, userID string)
 	if ct.RowsAffected() == 0 {
 		return ErrMemberNotFound
 	}
-	return nil
+	if _, err := tx.Exec(ctx,
+		`DELETE FROM group_members WHERE user_id = $2
+		 AND group_id IN (SELECT id FROM groups WHERE team_id = $1)`, teamID, userID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (p *PostgresStore) ListTeamsForUser(ctx context.Context, userID string) ([]Team, error) {

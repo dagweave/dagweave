@@ -220,3 +220,58 @@ func TestAlertMuteIsReadOnlyWhileImpersonating(t *testing.T) {
 		t.Fatalf("impersonated PUT = %d, want 403 (%s)", w.Code, w.Body)
 	}
 }
+
+// Every member may learn which alerts are on and by which way, and nothing about where they go.
+func TestNotificationSummaryIsRedactedAndForMembersOnly(t *testing.T) {
+	f := newMemberRouteTeam(t)
+	as := f.s.Auth.Store.(*auth.MemoryStore)
+	f.s.Auth.Mailer = &recordingMailer{}
+	const hook, address = "https://hooks.slack.test/T0/secret", "ops@elsewhere.test"
+	set := func(email, slack string) {
+		t.Helper()
+		if err := as.SetNotificationSettings(t.Context(), f.tid, auth.NotificationSettings{
+			NotifyOnFailure: true, NotifyEmail: email, SlackWebhookURL: slack, MuteConnectorOffline: true,
+		}); err != nil {
+			t.Fatalf("SetNotificationSettings: %v", err)
+		}
+	}
+	get := func(session string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, "/api/teams/"+f.tid+"/notifications/summary", nil)
+		return throughTheMount(f.s, r, session)
+	}
+	want := func(session, body string) {
+		t.Helper()
+		w := get(session)
+		if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != body {
+			t.Errorf("summary = %d %s, want %s", w.Code, w.Body, body)
+		}
+	}
+
+	set(address, hook)
+	for _, role := range managedRoles {
+		want(f.sessions[role], `{"notifyOnFailure":true,"notifyOnApproval":false,"notifyOnConnectorOffline":false,"email":true,"slack":true}`)
+	}
+	// The owner is the only one a blank address reaches, so their mute leaves nobody.
+	set("", "")
+	viewer := f.sessions[auth.RoleViewer]
+	want(viewer, `{"notifyOnFailure":true,"notifyOnApproval":false,"notifyOnConnectorOffline":false,"email":true,"slack":false}`)
+	owner, err := as.UserByEmail(t.Context(), "owner@test")
+	if err != nil {
+		t.Fatalf("UserByEmail: %v", err)
+	}
+	if err := as.SetAlertMute(t.Context(), f.tid, owner.ID, true); err != nil {
+		t.Fatalf("SetAlertMute: %v", err)
+	}
+	want(viewer, `{"notifyOnFailure":true,"notifyOnApproval":false,"notifyOnConnectorOffline":false,"email":false,"slack":false}`)
+	set(address, "")
+	f.s.Auth.Mailer = nil
+	want(viewer, `{"notifyOnFailure":true,"notifyOnApproval":false,"notifyOnConnectorOffline":false,"email":false,"slack":false}`)
+
+	outside := teamSession(t, f.s, as, mkTeamUser(t, as, "stranger@test"), "")
+	if w := get(outside); w.Code != http.StatusNotFound {
+		t.Errorf("a non-member = %d, want 404", w.Code)
+	}
+	if w := get(""); w.Code != http.StatusUnauthorized {
+		t.Errorf("no session = %d, want 401", w.Code)
+	}
+}

@@ -178,6 +178,8 @@ test("snippets fill in the patterns people get wrong, with this step's names", a
   await expect(editor).toHaveText('{{tasks.fetch.outputs.parameters.count}} == "yes"');
 
   // The depends field has its own snippet: run whether fetch succeeded or was skipped.
+  await openSection(page, /^Wait for/);
+  await page.getByRole("combobox", { name: "Run this step after" }).selectOption({ label: "Something else (write an expression)" });
   const depends = await openBuilder(page, "Run this step after");
   await page.getByRole("button", { name: "Succeeded or skipped" }).click();
   await expect(depends).toHaveText("(fetch.Succeeded || fetch.Skipped)");

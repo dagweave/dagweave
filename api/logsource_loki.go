@@ -115,7 +115,7 @@ func (s *LokiLogSource) Fetch(ctx context.Context, run store.Run, nodeID string,
 	if err != nil {
 		return LogResult{}, err
 	}
-	content := joinEntries(entries)
+	content := strings.Join(markAttempts(run, nodeID)(entries, opts.Before == 0), "\n")
 	if content == "" && !opts.AllContainers && terminalPhase(nodePhaseFor(run, nodeID)) {
 		all, _ := selectorFor(run, nodeID, true)
 		// A hint and nothing more, so a failed probe leaves the plain answer below.
@@ -404,6 +404,36 @@ func joinEntries(entries []lokiEntry) string {
 	return b.String()
 }
 
+// markAttempts returns the entries' lines, page by page in time order, with a line of its own where the
+// node's current attempt starts. A run that is retried keeps its node ids, so an earlier attempt's lines
+// are in the same stream, older than the node's start. last says no newer page follows.
+func markAttempts(run store.Run, nodeID string) func(entries []lokiEntry, last bool) []string {
+	var nodes []runNode
+	_ = json.Unmarshal(run.Nodes, &nodes)
+	var start, mark string
+	for _, n := range nodes {
+		if n.ID == nodeID && n.StartedAt != nil {
+			start = strconv.FormatInt(n.StartedAt.UnixNano(), 10)
+			mark = "--- This step was run again at " + n.StartedAt.UTC().Format(time.DateTime) + " UTC. The lines above are from an earlier attempt. ---"
+		}
+	}
+	earlier := false
+	return func(entries []lokiEntry, last bool) []string {
+		var lines []string
+		for _, e := range entries {
+			if earlier && e.ns >= start {
+				lines = append(lines, mark)
+			}
+			earlier = e.ns < start
+			lines = append(lines, e.txt)
+		}
+		if earlier && last {
+			lines = append(lines, mark)
+		}
+		return lines
+	}
+}
+
 // Paging for a full read. Loki refuses a page over its max_entries_limit_per_query,
 // 5000 by default, so a log longer than that is read as forward pages, each starting
 // at the last timestamp the one before it ended on.
@@ -431,6 +461,7 @@ func (s *LokiLogSource) StreamFull(ctx context.Context, run store.Run, nodeID st
 		cur     = strconv.FormatInt(start.UnixNano(), 10)
 		skip    int // lines already emitted at timestamp cur
 		limit   = fullLogPage
+		lines   = markAttempts(run, nodeID)
 	)
 	for {
 		from, _ := strconv.ParseInt(cur, 10, 64)
@@ -442,12 +473,8 @@ func (s *LokiLogSource) StreamFull(ctx context.Context, run store.Run, nodeID st
 		for skip > 0 && len(page) > 0 && page[0].ns == cur {
 			page, skip = page[1:], skip-1
 		}
-		if len(page) > 0 {
-			lines := make([]string, len(page))
-			for i, e := range page {
-				lines[i] = e.txt
-			}
-			if err := emit(lines); err != nil {
+		if out := lines(page, len(entries) < used); len(out) > 0 {
+			if err := emit(out); err != nil {
 				return true, err
 			}
 			started = true

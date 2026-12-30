@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -309,6 +310,10 @@ func (s *Server) createTrigger(w http.ResponseWriter, r *http.Request) {
 		writeDispatchErr(w, err)
 		return
 	}
+	if err := s.requireServedNamespace(req.ConnectorID, owner, req.ArgoInstanceID, req.Namespace); err != nil {
+		writeDispatchErr(w, err)
+		return
+	}
 
 	t := store.Trigger{
 		OwnerID:        owner,
@@ -527,14 +532,28 @@ func (s *Server) updateTrigger(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Only a move is checked, so a trigger saved before can still be switched off or edited.
+	if req.Namespace != existing.Namespace || req.ArgoInstanceID != existing.ArgoInstanceID {
+		if err := s.requireServedNamespace(existing.ConnectorID, owner, req.ArgoInstanceID, req.Namespace); err != nil {
+			writeDispatchErr(w, err)
+			return
+		}
+	}
+
 	updated := existing
 	updated.Namespace = req.Namespace
 	updated.ArgoInstanceID = req.ArgoInstanceID
 	updated.Enabled = req.Enabled
+	// Turning a trigger off starts nothing, so it needs no dispatch grant: an editor, who cannot delete
+	// it, has to be able to stop it.
+	turnsOff := existing.Enabled && !req.Enabled && req.Namespace == existing.Namespace &&
+		req.ArgoInstanceID == existing.ArgoInstanceID && r.URL.RawQuery == "" && !req.RotateSecret && !req.RotateSigningKey
 	// Re-stamped because an edit can move the trigger somewhere the old scope never covered.
-	if err := s.stampTriggerDispatchScope(r, &updated); err != nil {
-		writeDispatchErr(w, err)
-		return
+	if !turnsOff {
+		if err := s.stampTriggerDispatchScope(r, &updated); err != nil {
+			writeDispatchErr(w, err)
+			return
+		}
 	}
 
 	if req.Paths != nil || req.PathsIgnore != nil {
@@ -762,6 +781,35 @@ func (s *Server) requireEnrolledConnector(connectorID, owner string) error {
 		return &badRequest{errMachineNeedsAPerson}
 	}
 	return nil
+}
+
+// requireServedNamespace refuses a namespace an online cluster says it does not serve. A cluster that is
+// offline, has reported nothing, or serves every namespace (reported as "") is not refused.
+func (s *Server) requireServedNamespace(connectorID, owner, argoInstanceID, namespace string) error {
+	c, err := s.Connectors.GetConnector(connectorID, owner)
+	if err != nil {
+		return err
+	}
+	if connectorStatus(c, time.Now()) != store.ConnectorStatusOnline {
+		return nil
+	}
+	served := []string{}
+	for _, si := range c.ServedInstances {
+		if argoInstanceID != "" && si.ArgoInstanceID != argoInstanceID {
+			continue
+		}
+		if si.Namespace == "" || si.Namespace == namespace {
+			return nil
+		}
+		served = append(served, si.Namespace)
+	}
+	if len(served) == 0 {
+		return nil
+	}
+	slices.Sort(served)
+	served = slices.Compact(served)
+	msg := fmt.Sprintf("%s does not serve the namespace %s. It serves %s.", c.Name, namespace, strings.Join(served, ", "))
+	return &badRequest{errors.New(msg)}
 }
 
 func validTriggerType(t string) bool {

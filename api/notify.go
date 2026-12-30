@@ -20,6 +20,7 @@ import (
 type RunFailureNotifier interface {
 	NotifyRunFailed(ctx context.Context, run store.Run)
 	NotifyRunCorrected(ctx context.Context, run store.Run)
+	NotifyRunAwaiting(ctx context.Context, run store.Run)
 }
 
 // ConnectorOfflineNotifier fires an out-of-band alert the first time a connector
@@ -67,6 +68,10 @@ func NewRunNotifier(teams auth.TeamStore, users notifierUserLookup, workflows no
 // no-op when the team has no settings, the master toggle is off, or no channel is
 // configured, so the feature stays inert until an owner/admin turns it on.
 func (n *runNotifier) NotifyRunFailed(ctx context.Context, run store.Run) {
+	// A rejection is somebody's decision, not a failure to alert on.
+	if run.Rejection() != nil {
+		return
+	}
 	// The team's channels are for the team's runs, and a run on somebody's machine is theirs.
 	if n.teams == nil || run.LocalOwnerUserID != "" {
 		return
@@ -127,6 +132,43 @@ func (n *runNotifier) NotifyRunCorrected(ctx context.Context, run store.Run) {
 	if settings.SlackWebhookURL != "" && n.slack != nil {
 		if err := n.slack.Send(ctx, settings.SlackWebhookURL, runCorrectedSlackText(wfName, run, link)); err != nil {
 			log.Printf("[notify] run-corrected slack for run %s: %v", run.ID, err)
+		}
+	}
+}
+
+// NotifyRunAwaiting says a run has started waiting for an approval at run.JustAwaiting,
+// over the same two channels and behind a switch of its own.
+func (n *runNotifier) NotifyRunAwaiting(ctx context.Context, run store.Run) {
+	// The team's channels are for the team's runs, and a run on somebody's machine is theirs.
+	if n.teams == nil || run.LocalOwnerUserID != "" || run.Rejection() != nil {
+		return
+	}
+	settings, err := n.teams.GetNotificationSettings(ctx, run.OwnerID)
+	if err != nil {
+		log.Printf("[notify] run-awaiting settings for run %s: %v", run.ID, err)
+		return
+	}
+	if !settings.NotifyOnApproval {
+		return
+	}
+
+	wfName := n.workflowName(run)
+	link := n.runLink(run.ID)
+	said := fmt.Sprintf("%s is waiting for approval at %s.", wfName, strings.Join(run.JustAwaiting, ", "))
+
+	if n.mail != nil {
+		subject := fmt.Sprintf("dagweave run needs approval: %s", wfName)
+		for _, to := range n.recipients(ctx, run.OwnerID, settings) {
+			if err := n.mail.SendRunFailed(ctx, to, subject, fmt.Sprintf("%s\n\nView the run: %s\n", said, link)); err != nil {
+				log.Printf("[notify] run-awaiting email for run %s: %v", run.ID, err)
+			}
+		}
+	}
+
+	if settings.SlackWebhookURL != "" && n.slack != nil {
+		text := fmt.Sprintf(":raised_hand: %s\n<%s|View run %s>", said, link, run.ID)
+		if err := n.slack.Send(ctx, settings.SlackWebhookURL, text); err != nil {
+			log.Printf("[notify] run-awaiting slack for run %s: %v", run.ID, err)
 		}
 	}
 }

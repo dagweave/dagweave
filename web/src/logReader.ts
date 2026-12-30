@@ -13,6 +13,8 @@ export type LogLine = {
   level: "error" | "warn" | "info" | "";
   // The step a line came from, set only in the merged "All steps" stream.
   step?: string;
+  // There too: that step and the line's number in its own log. n is then only its place in the stream.
+  from?: { stepId: string; n: number };
 };
 
 const TS = /^(\d{4}-\d{2}-\d{2}[T ])?\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})?\s+/;

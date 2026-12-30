@@ -109,7 +109,8 @@ var (
 	argLimit  = mcpArg{"limit", "integer", "Maximum number of items to return. Omit for the server default."}
 	argOffset = mcpArg{"offset", "integer", "How many items to skip from the newest, for paging."}
 	// The Runs screen's filters, as the runs lists take them.
-	argRunPhase     = mcpArg{"phase", "string", "Only runs in this phase. failed takes every kind of failure, running takes pending runs too, queued takes runs still waiting in Dagweave's queue."}
+	argRunPhase     = mcpArg{"phase", "string", "Only runs in this phase. failed takes every kind of failure except a rejection, rejected takes runs someone rejected at an approval step, running takes pending runs too, queued takes runs still waiting in Dagweave's queue."}
+	argRunWorkflow  = mcpArg{"workflowId", "string", "Only this workflow's runs."}
 	argRunConnector = mcpArg{"connectorId", "string", "Only runs that went to this connector or machine."}
 	argRunSince     = mcpArg{"since", "string", "Only runs created at or after this RFC 3339 time."}
 	// The one document every authoring tool takes, so checking and saving are the same bytes.
@@ -141,6 +142,7 @@ var mcpToolset = []mcpTool{
 			{"includeTest", "boolean", "Include test runs, which are hidden from the normal history. Defaults to false."},
 			argRunPhase,
 			argRunConnector,
+			argRunWorkflow,
 			argRunSince,
 		},
 	},
@@ -221,7 +223,7 @@ var mcpToolset = []mcpTool{
 		args: []mcpArg{
 			argLimit,
 			{"action", "string", "Return only events with this exact action, for example apitoken.revoke."},
-			{"actor", "string", "Return only events by this actor, given as a user id or an email address."},
+			{"actor", "string", "Return only events by this actor: a user id or token id, or any part of an email or token name."},
 			{"outcome", "string", "Return only events with this outcome: success or failure."},
 			{"objectType", "string", "Return only events about this kind of object, for example workflow, run or api_token."},
 			{"objectId", "string", "Return only events about the object with this id, such as a workflow id. Give objectType too."},
@@ -1160,6 +1162,7 @@ var mcpToolset = []mcpTool{
 		pathArgs: []mcpPathArg{argTeamID},
 		args: []mcpArg{
 			{"notifyOnFailure", "boolean", "Alert when a run fails."},
+			{"notifyOnApproval", "boolean", "Alert when a run waits for approval."},
 			{"notifyEmail", "string", "Send alerts here. Empty uses the addresses of owners who have not muted alerts."},
 			{"slackWebhookUrl", "string", "A Slack incoming webhook. Empty turns Slack off."},
 			{"muteConnectorOffline", "boolean", "Don't alert when a connector goes offline."},
@@ -1351,24 +1354,24 @@ var mcpToolset = []mcpTool{
 	},
 	{
 		name:   "dagweave_grant_dispatch_scope",
-		desc:   "Let a member or a group run in one namespace. Give userId or groupId.",
+		desc:   "Let a member, a group or a team role run in one namespace. Give one of userId, groupId or role.",
 		method: http.MethodPost,
 		route:  "/api/v1/dispatch-scopes/grants",
 		args: []mcpArg{
 			{"connectorId", "string", "The connector."},
 			{"argoInstanceId", "string", "The Argo instance."},
 			{"namespace", "string", "The namespace."},
-			argGrantUser, argGrantGroup, argIdempotency,
+			argGrantUser, argGrantGroup, argGrantRole, argIdempotency,
 		},
 		required: []string{"connectorId", "namespace", mcpIdempotencyArg},
 	},
 	{
 		name:     "dagweave_revoke_dispatch_scope",
-		desc:     "Take away a member's or a group's grant on a namespace. Give userId or groupId.",
+		desc:     "Take away a member's, a group's or a role's grant on a namespace. Give one of userId, groupId or role.",
 		method:   http.MethodDelete,
 		route:    "/api/v1/dispatch-scopes/{scopeId}/grants",
 		pathArgs: []mcpPathArg{argScopeID},
-		args:     []mcpArg{argGrantUser, argGrantGroup, argIdempotency},
+		args:     []mcpArg{argGrantUser, argGrantGroup, argGrantRole, argIdempotency},
 		required: []string{mcpIdempotencyArg},
 	},
 	{
@@ -1494,6 +1497,7 @@ var (
 	argRole         = mcpArg{"role", "string", "owner, admin, editor or viewer."}
 	argGrantUser    = mcpArg{"userId", "string", "A member, from dagweave_list_members."}
 	argGrantGroup   = mcpArg{"groupId", "string", "A group, from dagweave_list_groups."}
+	argGrantRole    = mcpArg{"role", "string", "editor, admin or owner. It covers that role and every role above it."}
 	argRelation     = mcpArg{"relation", "string", "viewer or editor, or runner for a workflow."}
 	argConnectorID  = mcpPathArg{mcpArg{"connectorId", "string", "The connector id, from dagweave_list_connectors."}, "id"}
 	argSourceID     = mcpPathArg{mcpArg{"sourceId", "string", "The data source id, from dagweave_list_sources."}, "id"}

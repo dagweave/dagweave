@@ -5,12 +5,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { useDialog } from "./useDialog";
 
 // A destructive action waiting on an answer; reason, when set, adds a text field.
 export type Confirmation = {
   title: string;
   body?: string;
+  // Drawn above body, for what does not fit one sentence.
+  details?: ReactNode;
   action: string;
   // The label for backing out, when "Cancel" would read as the action itself.
   dismiss?: string;
@@ -70,6 +73,7 @@ export function ConfirmDialog({
         tabIndex={-1}
       >
         <h3 className="confirm-title">{confirmation.title}</h3>
+        {confirmation.details}
         {(checked && confirmation.option?.checkedBody ? confirmation.option.checkedBody : confirmation.body) && (
           <p className="confirm-body">{checked && confirmation.option?.checkedBody ? confirmation.option.checkedBody : confirmation.body}</p>
         )}

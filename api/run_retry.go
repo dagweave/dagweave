@@ -63,7 +63,17 @@ func (s *Server) commandRun(w http.ResponseWriter, r *http.Request, audit, failV
 		writeRefusal(w, err)
 		return
 	}
+	var claim store.RunDecision
+	if audit == auditActionRunResume {
+		if claim, err = s.claimRunDecision(w, r, run, store.RunApproved); err != nil {
+			writeClaimErr(w, err)
+			return
+		}
+	}
 	if status, err := s.sendRunCommand(run, failVerb, noAck, phaseOK, build); err != nil {
+		if status != http.StatusGatewayTimeout {
+			s.dropRunDecision(r, run, claim)
+		}
 		if status == 0 {
 			writeDispatchErr(w, err)
 		} else {
@@ -73,8 +83,10 @@ func (s *Server) commandRun(w http.ResponseWriter, r *http.Request, audit, failV
 	}
 	details := map[string]string{"workflowId": run.WorkflowID}
 	if audit == auditActionRunResume {
-		// Read before the command, so a second approval finds nothing waiting and records no steps.
-		details["steps"] = run.AwaitingStep
+		details["steps"] = claim.Steps
+	}
+	if rej := run.Rejection(); audit == auditActionRunRetry && rej != nil {
+		s.addRunDecision(r, run, store.RunRetried, rej.Steps)
 	}
 	s.recordAudit(r, s.ownerID(r), audit, store.AuditOutcomeSuccess, "run", run.ID, details)
 	w.WriteHeader(http.StatusNoContent)

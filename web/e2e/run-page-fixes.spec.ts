@@ -12,7 +12,7 @@ const LONG = Array.from({ length: 3000 }, (_, i) =>
   i === 59 ? "10:00:59 ERROR row 60 failed validation" : "10:00:" + String(i % 60).padStart(2, "0") + " INFO processed batch " + i,
 ).join("\n");
 
-type State = { phase: string; nodes?: { id: string; name: string; phase: string }[] };
+type State = { phase: string; nodes?: { id: string; name: string; phase: string; [more: string]: unknown }[] };
 
 async function mock(page: Page, state: State, logFor: (node: string) => string = () => LONG) {
   const hits = { run: 0 };
@@ -119,7 +119,7 @@ test("a retried step has one name in the list, the log heading and the strip, an
   );
   await page.goto("/runs/" + RUN_ID + "?step=b1");
   await expect(page.getByRole("region", { name: "Log of build, attempt 2 of 3" })).toBeVisible();
-  await expect(page.locator(".rp-steps .rp-step-name").getByText("build, attempt 2 of 3")).toBeVisible();
+  await expect(page.locator(".rp-steps .rp-step-name").getByText("attempt 2", { exact: true })).toBeVisible();
   await expect(page.locator(".rp-strip-text")).toContainText("build, attempt 1 of 3 failed");
   await expect(page.getByRole("button", { name: "Retry 2 failed steps" })).toBeVisible();
   const retry = page.locator(".rp-retry").first();
@@ -284,4 +284,81 @@ test("the group holding the step being read can be shut and opened", async ({ pa
   await group.click();
   await expect(group).toHaveAttribute("aria-expanded", "true");
   await expect(nested).toHaveCount(2);
+});
+
+test("a step retried by its own strategy counts as one failed step, and each attempt's name can be read", async ({ page }) => {
+  await mock(page, {
+    phase: "FAILED",
+    nodes: [
+      { id: "r", name: "sum-the-orders-of-the-day", type: "Retry", phase: "FAILED" },
+      { id: "r-0", name: "sum-the-orders-of-the-day(0)", type: "Pod", phase: "FAILED" },
+      { id: "r-1", name: "sum-the-orders-of-the-day(1)", type: "Pod", phase: "FAILED" },
+    ],
+  });
+  await page.goto("/runs/" + RUN_ID + "?step=r-1");
+  await expect(page.getByRole("button", { name: "Retry failed steps" })).toBeVisible();
+  const names = page.locator(".rp-nested .rp-step-name");
+  await expect(names).toHaveText(["attempt 1", "attempt 2"]);
+  expect(await names.evaluateAll((els) => els.every((el) => el.scrollWidth <= el.clientWidth))).toBe(true);
+});
+
+test("a retry says it was sent and the run's new state arrives without a reload", async ({ page }) => {
+  const state: State = { phase: "FAILED" };
+  await mock(page, state);
+  let retries = 0;
+  await page.route("**/api/runs/" + RUN_ID + "/retry", (route) => {
+    retries++;
+    return route.fulfill({ status: 204, body: "" });
+  });
+  await page.goto("/runs/" + RUN_ID);
+  await page.getByRole("button", { name: "Retry failed steps" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Retrying the failed steps. This page follows the run." })).toBeVisible();
+  expect(retries).toBe(1);
+  state.phase = "RUNNING";
+  await expect(page.locator(".phase-badge")).toHaveText("Running", { timeout: 6000 });
+  state.phase = "SUCCEEDED";
+  await expect(page.locator(".phase-badge")).toHaveText("Succeeded", { timeout: 20_000 });
+  await expect(page.getByText("Retrying the failed steps.")).toHaveCount(0);
+});
+
+test("a retry the cluster never reports is said to be late, and can be sent again", async ({ page }) => {
+  await page.clock.install();
+  await mock(page, { phase: "FAILED" });
+  await page.route("**/api/runs/" + RUN_ID + "/retry", (route) => route.fulfill({ status: 204, body: "" }));
+  await page.goto("/runs/" + RUN_ID);
+  const button = page.getByRole("button", { name: "Retry failed steps" });
+  await button.click();
+  await expect(button).toBeDisabled();
+  await page.clock.runFor(21_000);
+  await expect(page.getByText("The cluster has not reported the retry yet.")).toBeVisible();
+  await expect(button).toBeEnabled();
+});
+
+test("a retried run's duration says it includes the retry", async ({ page }) => {
+  await mock(page, { phase: "SUCCEEDED" });
+  await page.route("**/api/runs/" + RUN_ID, async (route) =>
+    route.fulfill({
+      json: {
+        id: RUN_ID, workflowId: "wf1", workflowName: "ci-pipeline", connectorId: "c1", phase: "SUCCEEDED",
+        startedAt: "2026-01-01T10:00:00Z", finishedAt: "2026-01-01T10:02:18Z",
+        message: "a later report replaced an earlier FAILED verdict on this run", nodes: [],
+      },
+    }),
+  );
+  await page.goto("/runs/" + RUN_ID);
+  await expect(page.locator(".rp-dur")).toHaveText("2m18s including the retry");
+});
+
+test("a step the run's end caught before its pod says it never started", async ({ page }) => {
+  const at = "2026-01-01T10:00:00Z";
+  await mock(page, {
+    phase: "FAILED",
+    nodes: [{ id: "pod-9", name: "deploy", type: "Pod", phase: "FAILED", message: "workflow shutdown with strategy: Terminate", startedAt: at, finishedAt: at }],
+  });
+  await page.route("**/api/runs/" + RUN_ID + "/nodes/*/log-range**", (route) =>
+    route.fulfill({ json: { kind: "collecting", nodeId: "pod-9", message: "This cluster doesn't send step logs to your Dagweave server.", notHosted: true } }),
+  );
+  await page.goto("/runs/" + RUN_ID + "?step=pod-9");
+  await expect(page.getByText("This step never started, so it has no log.")).toBeVisible();
+  await expect(page.getByText("doesn't send step logs")).toHaveCount(0);
 });

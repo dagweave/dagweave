@@ -13,7 +13,7 @@ import type {
 import { podResourcesVerdict, resourceClaimsVerdict } from "../clusterCapability";
 import { CodeEditor } from "../CodeEditor";
 import { Section } from "../sectionTemplate";
-import { KIND_OPTIONS } from "./shared";
+import { DESCRIPTION_ANNOTATION, KIND_OPTIONS } from "./shared";
 import { ClusterNote, OrphanClaimNote } from "./configSchema";
 import {
   ResourceClaimRows,
@@ -25,7 +25,7 @@ import { TemplatePick, TemplateBody } from "./outputs";
 import { type InspectorEnv } from "./useInspectorEnv";
 
 export function buildWorkflowSections(env: InspectorEnv): ReactNode[] {
-  const { settings, onSettingsChange, params, onParamsChange, kind, onKindChange, cron, onCronChange, dark, cluster, unusedClaims, subflow, templateNames, lifecycleYaml, navItem, q, show } = env;
+  const { settings, onSettingsChange, params, onParamsChange, kind, onKindChange, cron, onCronChange, dark, cluster, unusedClaims, subflow, templateNames, lifecycleYaml, navItem, q, show, readOnly, onOpenNotifications, mayManage } = env;
   const s = settings;
   const patch = (p: Partial<WorkflowSettings>) =>
     onSettingsChange({ ...s, ...p });
@@ -36,6 +36,29 @@ export function buildWorkflowSections(env: InspectorEnv): ReactNode[] {
   );
 
   const workflowSections: ReactNode[] = [];
+  const { [DESCRIPTION_ANNOTATION]: description, ...otherAnnotations } = s.annotations ?? {};
+  const setAnnotations = (others: Record<string, string>, text: string | undefined) => {
+    const next = { ...others, ...(text ? { [DESCRIPTION_ANNOTATION]: text } : {}) };
+    patch({ annotations: Object.keys(next).length ? next : undefined });
+  };
+  if (show("description") && !(readOnly && !description)) {
+    workflowSections.push(
+      <div key="description" className="settings-field">
+        <span>Description</span>
+        {readOnly ? (
+          <p className="description-text">{description}</p>
+        ) : (
+          <textarea
+            aria-label="Description"
+            rows={3}
+            value={description ?? ""}
+            placeholder="What this workflow does, in plain words"
+            onChange={(e) => setAnnotations(otherAnnotations, e.target.value)}
+          />
+        )}
+      </div>,
+    );
+  }
   if (subflow && show("inputs", "subflow")) {
     workflowSections.push(
       <Section
@@ -581,10 +604,8 @@ export function buildWorkflowSections(env: InspectorEnv): ReactNode[] {
           <div className="settings-field">
             <span>Manifest annotations</span>
             <MapRows
-              value={s.annotations}
-              onChange={(m) =>
-                patch({ annotations: Object.keys(m).length ? m : undefined })
-              }
+              value={s.annotations && otherAnnotations}
+              onChange={(m) => setAnnotations(m, description)}
             />
           </div>
           <div className="settings-field">
@@ -955,7 +976,7 @@ export function buildWorkflowSections(env: InspectorEnv): ReactNode[] {
     }
 
     if (
-      show("lifecycle", "ttl", "timeout", "gc", "pod gc", "garbage", "exit")
+      show("lifecycle", "ttl", "timeout", "gc", "pod gc", "garbage", "exit", "when a run fails")
     ) {
       const pg = s.podGC;
       const patchPodGC = (
@@ -985,6 +1006,31 @@ export function buildWorkflowSections(env: InspectorEnv): ReactNode[] {
           forceOpen={!!q}
           anchorId={navItem("sec-lifecycle", "Lifecycle")}
         >
+          <p className="foreach-hint" data-testid="run-failed-how">
+            {onOpenNotifications ? (
+              <>
+                To have your team told when a run fails, {mayManage ? "" : "ask an admin to "}turn on “Alert when a
+                run fails” in{" "}
+                <a
+                  href="/settings/notifications"
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                    e.preventDefault();
+                    onOpenNotifications();
+                  }}
+                >
+                  Settings &gt; Notifications
+                </a>
+                .
+              </>
+            ) : (
+              "This install has no sign-in, so Dagweave sends no alert when a run fails."
+            )}
+          </p>
+          <p className="foreach-hint" data-testid="exit-handler-what">
+            An exit handler is a template that runs when the whole run ends, passed or failed. You can’t write one
+            here: pick one this workflow already has, or import YAML that sets onExit.
+          </p>
           <label className="settings-field">
             <span>Exit handler template</span>
             <TemplatePick

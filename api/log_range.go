@@ -259,7 +259,7 @@ func (s *Server) getNodeLogRange(w http.ResponseWriter, r *http.Request) {
 		} else {
 			res, err = s.logSource().Fetch(r.Context(), run, nodeID, opts)
 			if err == nil {
-				s.markNotHosted(run.OwnerID, &res)
+				s.markNotHosted(run, nodeID, &res)
 				s.markAdoptedNotShipped(run, m, &res)
 			}
 		}

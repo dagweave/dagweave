@@ -1,7 +1,8 @@
 // Dispatch scoping: being allowed to edit a workflow is not being allowed to send
 // it to prod. A scope names one (connector, argo instance, namespace) target, and
 // namespace:dispatch on that scope, or on the connector (covering everything it
-// serves), is the only way to hold it. No coarse role reaches it.
+// serves), is the only way to hold it. No coarse role reaches it by itself. A grant may
+// name a role, and it then covers that role and every role above it: see authz.DispatchRoles.
 //
 // dagweave's answer is advisory. The connector is in the user's cluster and
 // dagweave is not, so a refusal here stops the dispatch leaving dagweave while the
@@ -185,12 +186,60 @@ func (s *Server) scopeHasDispatcher(ctx context.Context, sc store.DispatchScope)
 			return false, err
 		}
 		for _, g := range grants {
-			if g.Relation == authz.RelationDispatcher {
+			if g.Relation != authz.RelationDispatcher {
+				continue
+			}
+			if g.TeamID == "" {
 				return true, nil
+			}
+			held, err := s.dispatchRoleHeld(ctx, sc.OwnerID, g)
+			if err != nil || held {
+				return held, err
 			}
 		}
 	}
 	return false, nil
+}
+
+// dispatchRoleHeld reports whether a role grant is the owning team's and somebody on
+// that team holds the role or a higher one.
+func (s *Server) dispatchRoleHeld(ctx context.Context, owner string, g authz.Grantee) (bool, error) {
+	ts, ok := s.teamStore()
+	if !ok || g.TeamID != owner {
+		return false, nil
+	}
+	members, err := ts.ListMembers(ctx, owner)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(members, func(m auth.TeamMember) bool {
+		return m.Role.CoversDispatchGrant(g.Role)
+	}), nil
+}
+
+var (
+	errDispatchSubject = errors.New("exactly one of userId, groupId or role is required")
+	errDispatchRole    = errors.New("role must be editor, admin or owner")
+)
+
+// dispatchSubject reads who a dispatch grant is about. A role is always the caller's own
+// team's: no request names a team, so none can reach another one.
+func dispatchSubject(owner, userID, groupID, role string) (authz.Subject, error) {
+	if role == "" {
+		sub := authz.Subject{UserID: userID, GroupID: groupID}
+		if !oneSubject(sub) {
+			return authz.Subject{}, errDispatchSubject
+		}
+		return sub, nil
+	}
+	if userID != "" || groupID != "" {
+		return authz.Subject{}, errDispatchSubject
+	}
+	r, ok := authz.ParseDispatchRole(role)
+	if !ok {
+		return authz.Subject{}, errDispatchRole
+	}
+	return authz.Subject{TeamID: owner, Role: r}, nil
 }
 
 // refuseDispatch records the denial and returns it. The trail has to carry refusals,
@@ -288,9 +337,9 @@ func (s *Server) listDispatchScopes(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// grantDispatchScope grants a user or group dispatch on one target, creating the
+// grantDispatchScope grants a user, group or team role dispatch on one target, creating the
 // scope row if this is the first grant on it: body {connectorId, argoInstanceId,
-// namespace, userId|groupId}.
+// namespace, userId|groupId|role}.
 func (s *Server) grantDispatchScope(w http.ResponseWriter, r *http.Request) {
 	owner, ok := s.scopeAdmin(w, r)
 	if !ok {
@@ -302,14 +351,15 @@ func (s *Server) grantDispatchScope(w http.ResponseWriter, r *http.Request) {
 		Namespace      string `json:"namespace"`
 		UserID         string `json:"userId"`
 		GroupID        string `json:"groupId"`
+		Role           string `json:"role"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, maxBody)).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, errors.New("invalid request body"))
 		return
 	}
-	sub := authz.Subject{UserID: strings.TrimSpace(body.UserID), GroupID: strings.TrimSpace(body.GroupID)}
-	if !oneSubject(sub) {
-		writeError(w, http.StatusBadRequest, errGrantSubject)
+	sub, err := dispatchSubject(owner, strings.TrimSpace(body.UserID), strings.TrimSpace(body.GroupID), strings.TrimSpace(body.Role))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
 		return
 	}
 	connectorID := strings.TrimSpace(body.ConnectorID)
@@ -329,7 +379,7 @@ func (s *Server) grantDispatchScope(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if !s.granteeInOwningTeam(r, sub) {
+	if !sub.IsRole() && !s.granteeInOwningTeam(r, sub) {
 		s.recordAudit(r, owner, auditActionScopeGrant, store.AuditOutcomeDenied, "namespace", "",
 			grantAuditDetails(sub, authz.RelationDispatcher, "grantee_not_in_owning_team"))
 		writeError(w, http.StatusNotFound, errors.New("that user or group is not part of this team"))
@@ -346,6 +396,10 @@ func (s *Server) grantDispatchScope(w http.ResponseWriter, r *http.Request) {
 	}
 	obj := dispatchGrantObject(sc)
 	if err := s.Authz.Grant(r.Context(), obj, authz.RelationDispatcher, sub); err != nil {
+		if errors.Is(err, errFGAModelTooOld) {
+			writeError(w, http.StatusConflict, errFGAModelTooOld)
+			return
+		}
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
@@ -370,15 +424,16 @@ func (s *Server) scopeNames(r *http.Request, d map[string]string, sub authz.Subj
 }
 
 // revokeDispatchScope drops one grant on a scope: DELETE .../{scopeId}/grants/{userId}
-// or .../{scopeId}/grants/groups/{groupId}. The scope row stays, so the target keeps its id.
+// or .../{scopeId}/grants/groups/{groupId} or .../{scopeId}/grants/roles/{role}. The
+// scope row stays, so the target keeps its id.
 func (s *Server) revokeDispatchScope(w http.ResponseWriter, r *http.Request) {
-	sub := authz.Subject{UserID: r.PathValue("userId"), GroupID: r.PathValue("groupId")}
 	owner, ok := s.scopeAdmin(w, r)
 	if !ok {
 		return
 	}
-	if !oneSubject(sub) {
-		writeError(w, http.StatusBadRequest, errGrantSubject)
+	sub, err := dispatchSubject(owner, r.PathValue("userId"), r.PathValue("groupId"), r.PathValue("role"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
 		return
 	}
 	sc, err := s.DispatchScopes.GetDispatchScope(r.PathValue("scopeId"), owner)

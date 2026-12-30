@@ -8,6 +8,8 @@ type team
     define editor: [user]
     define viewer: [user]
     define member: owner or admin or editor or viewer
+    define editor_or_above: editor or admin or owner
+    define admin_or_above: admin or owner
     define can_manage_members: owner or admin
     define can_manage_billing: owner
     define can_read: viewer or editor or admin or owner
@@ -44,11 +46,11 @@ type connector
     define viewer: [user, group#member] or editor or can_read from owner_team
     define editor: [user, group#member] or can_write from owner_team
     define deleter: [user, group#member] or editor or can_delete from owner_team
-    define dispatcher: [user, group#member]
+    define dispatcher: [user, group#member, team#editor_or_above, team#admin_or_above, team#owner]
 type namespace
   relations
     define owner_team: [team]
-    define dispatcher: [user, group#member]
+    define dispatcher: [user, group#member, team#editor_or_above, team#admin_or_above, team#owner]
 type saspec
   relations
     define owner_team: [team]

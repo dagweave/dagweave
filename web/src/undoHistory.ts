@@ -4,7 +4,7 @@
 // Selection, measured size and drag state are view state, so they never make
 // an entry. An undo is an ordinary edit as far as autosave is concerned.
 import { useCallback, useEffect, useRef } from "react";
-import type { RFEdge, RFNode } from "./graph";
+import { portName, stepDisplayName, type RFEdge, type RFNode } from "./graph";
 
 export type GraphSnapshot = { nodes: RFNode[]; edges: RFEdge[] };
 
@@ -100,6 +100,24 @@ export function restoreDeleted(
     (e) => !edgeIds.has(e.id) && all.has(e.source) && all.has(e.target),
   );
   return { nodes: nodes.concat(back), edges: edges.concat(wires) };
+}
+
+// What the delete left unfed: each surviving step that read a deleted step's value or file.
+export function lostInputs(
+  deleted: { nodes: RFNode[]; edges: RFEdge[] },
+  left: RFNode[],
+): string {
+  const name = (n: RFNode) => stepDisplayName(n.id, n.data, "step");
+  return deleted.edges
+    .filter((e) => e.data?.kind === "data")
+    .map((e) => {
+      const from = deleted.nodes.find((n) => n.id === e.source);
+      const to = left.find((n) => n.id === e.target);
+      if (!from || !to || deleted.nodes.some((n) => n.id === to.id)) return "";
+      const whose = deleted.nodes.length === 1 ? "its" : `${name(from)}'s`;
+      return ` ${name(to)} used ${whose} ${portName(e.sourceHandle)} as ${portName(e.targetHandle)}, and now gets nothing.`;
+    })
+    .join("");
 }
 
 export type UndoKey = "undo" | "redo" | null;

@@ -14,9 +14,8 @@ export type RunGateState = {
   workflowId: string;
   // Whether an autosave is in flight right now (so we can say "Saving…" not "Save").
   saving: boolean;
-  // Whether the root graph holds no nodes. Autosave returns early on an empty
-  // root (App.tsx), so an empty canvas can never mint an id and "save" is not a
-  // thing the reader can go and do.
+  // Whether the root graph holds no steps. A new canvas with none is never saved
+  // (App.tsx), so "save" is not a thing the reader can go and do.
   canvasEmpty: boolean;
   // The server says this caller may not run this workflow (a viewer). Absent means ask nothing of it.
   viewOnly?: boolean;
@@ -34,6 +33,8 @@ export function runDisabledReason(s: RunGateState): string | null {
   if (s.emailVerificationEnabled && s.emailVerified === false) {
     return "Verify your email to run";
   }
+  // A saved workflow emptied of its steps has nothing to run.
+  if (s.canvasEmpty && s.workflowId) return "Add a step first";
   if (!s.workflowId) {
     if (s.saving) {
       return "Saving your workflow…";

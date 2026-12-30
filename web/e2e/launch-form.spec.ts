@@ -83,6 +83,8 @@ test("a required or pattern-bound value is refused before submit", async ({ page
   const go = sheet.getByRole("button", { name: "Run", exact: true });
   const ticket = sheet.getByLabel("ticket");
   await expect(go).toBeDisabled();
+  await expect(sheet.getByText("Fill in ticket first.")).toBeVisible();
+  await expect(go).toHaveAccessibleDescription("Fill in ticket first.");
 
   await ticket.fill("not a ticket");
   await expect(sheet.getByRole("alert")).toContainText("Has to match [A-Z]+-[0-9]+");
@@ -92,6 +94,7 @@ test("a required or pattern-bound value is refused before submit", async ({ page
   await ticket.fill("OPS-42");
   await expect(sheet.getByRole("alert")).toHaveCount(0);
   await expect(go).toBeEnabled();
+  await expect(go).toHaveAccessibleDescription("");
 
   await sheet.getByLabel("env").selectOption("prod");
   await sheet.getByLabel("regions").selectOption(["eu", "apac"]);

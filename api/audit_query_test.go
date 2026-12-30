@@ -85,7 +85,7 @@ func TestListAuditCSVExport(t *testing.T) {
 	if len(lines) != 2 { // header + one row
 		t.Fatalf("csv lines = %d, want 2:\n%s", len(lines), w.Body.String())
 	}
-	if !strings.HasPrefix(lines[0], "occurred_at,") || !strings.HasSuffix(strings.TrimSpace(lines[0]), ",details,read") {
+	if !strings.HasPrefix(lines[0], "occurred_at,") || !strings.HasSuffix(strings.TrimSpace(lines[0]), ",details,read,object_name") {
 		t.Errorf("header row = %q, want it to end with the details and read columns", lines[0])
 	}
 	if !strings.Contains(lines[1], "auth.login") {

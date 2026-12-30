@@ -454,6 +454,8 @@ func (s *Server) revokeAPIToken(w http.ResponseWriter, r *http.Request) {
 	}
 	u, _ := userFromContext(r.Context())
 	id := r.PathValue("id")
+	// Read first: the revoke row is the last place the name is shown.
+	before, beforeErr := tokens.APITokenByID(r.Context(), id)
 	if err := tokens.RevokeAPIToken(r.Context(), id, u.ID, time.Now()); err != nil {
 		if errors.Is(err, auth.ErrAPITokenNotFound) {
 			// Owner-scoped, so a stranger's token lands here like an unknown id.
@@ -465,7 +467,11 @@ func (s *Server) revokeAPIToken(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	s.recordAudit(r, s.ownerID(r), auditActionAPITokenRevoke, store.AuditOutcomeSuccess, "api_token", id, nil)
+	var details any
+	if beforeErr == nil {
+		details = map[string]string{"name": before.Name}
+	}
+	s.recordAudit(r, s.ownerID(r), auditActionAPITokenRevoke, store.AuditOutcomeSuccess, "api_token", id, details)
 	w.WriteHeader(http.StatusNoContent)
 }
 

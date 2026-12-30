@@ -9,3 +9,7 @@ export function statusSentence(status: number): string {
   if (status >= 500) return "The server hit a problem. Try again in a moment.";
   return "That didn't work. Check what you entered and try again.";
 }
+
+// A run refused with "not found" when the workflow itself no longer reads either.
+export const WORKFLOW_GONE =
+  "This workflow is no longer open to you. It was deleted, or your access to it was removed. Ask an admin of its team.";

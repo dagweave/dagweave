@@ -320,3 +320,31 @@ test("a paramless workflow is one-click testable with nothing to paste", async (
   expect(runBody.test).toBe(true);
   expect(runBody.params ?? {}).toEqual({});
 });
+
+test("a run refused on a workflow that is gone says it is no longer open to you", async ({ page }) => {
+  await mockOnlineConnector(page);
+  await openBlank(page);
+  await addRunContainer(page);
+  await page.locator(".name-input").fill(`gone-${Date.now()}`);
+  await waitSaved(page);
+
+  let gone = false;
+  await page.route("**/api/workflows/*/run", (route) => route.fulfill({ status: 404, json: { error: "not found" } }));
+  await page.route(/\/api\/workflows\/[^/?]+$/, (route) =>
+    gone && route.request().method() === "GET"
+      ? route.fulfill({ status: 404, json: { error: "not found" } })
+      : route.fallback(),
+  );
+  await page.locator(".tb-test").click();
+  const panel = page.locator(".test-run-panel");
+  const runTest = panel.getByRole("button", { name: "Run test" });
+  const err = panel.locator(".trp-run-error");
+
+  // Something else was not found, a cluster say, while the workflow still reads.
+  await runTest.click();
+  await expect(err).toContainText("isn't available");
+
+  gone = true;
+  await runTest.click();
+  await expect(err).toContainText("This workflow is no longer open to you.");
+});

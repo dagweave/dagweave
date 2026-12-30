@@ -118,7 +118,7 @@ test("workflow rows carry can, and a Can run grant lifts only that workflow", as
   expect(rest.can, "the one with no grant").toEqual({ write: false, run: false, delete: false });
 });
 
-test("a viewer's workflow menu has the read items only, an editor's has no Delete", async ({ context, page }) => {
+test("a viewer's workflow menu has the read items only, an editor's Delete is off", async ({ context, page }) => {
   const w = await world(context, page);
   const open = async () => {
     await visit(page, "/workflows");
@@ -136,11 +136,11 @@ test("a viewer's workflow menu has the read items only, an editor's has no Delet
   await actAs(context, w, w.editor);
   await open();
   await expect(page.getByRole("menuitem", { name: /Rename/ })).toHaveCount(1);
-  await expect(page.getByRole("menuitem", { name: /Delete/ })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: /Delete/ })).toHaveAttribute("aria-disabled", "true");
 
   await actAs(context, w, w.admin);
   await open();
-  await expect(page.getByRole("menuitem", { name: /Delete/ })).toHaveCount(1);
+  await expect(page.getByRole("menuitem", { name: /Delete/ })).not.toHaveAttribute("aria-disabled", "true");
 });
 
 for (const size of SIZES) {

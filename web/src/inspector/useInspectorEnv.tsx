@@ -11,6 +11,7 @@ import {
 import { unusedNodeClaims } from "../resourceClaimUse";
 import { stringify as stringifyYaml } from "yaml";
 import { copyText, lifecycleTemplateYaml } from "../yamlActions";
+import { useCan } from "../useCan";
 import {
   type LoopType,
   type Props,
@@ -44,6 +45,7 @@ export function useInspectorEnv(props: Props) {
     onOpenSubflow,
     revealSettings,
     onOpenWorkflowSettings,
+    onOpenNotifications,
     settings,
     onSettingsChange,
     params,
@@ -265,8 +267,13 @@ export function useInspectorEnv(props: Props) {
   // workflow; the compiler drops it, so its only control points at the settings.
   const isWftRefNode = selectedNode?.data.typeId === WORKFLOW_TEMPLATE_REF_TYPE;
 
+  // Who may turn alerts on. Said only once the server has answered.
+  const { ready, can } = useCan();
+  const mayManage = !ready || can.manage;
+
   return {
     props,
+    mayManage,
     selectedNode,
     selectedType,
     selectedSchema,
@@ -286,6 +293,7 @@ export function useInspectorEnv(props: Props) {
     onOpenSubflow,
     revealSettings,
     onOpenWorkflowSettings,
+    onOpenNotifications,
     settings,
     onSettingsChange,
     params,

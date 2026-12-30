@@ -218,6 +218,7 @@ export function ApiTokensModal() {
                 it yourself before you close this.
               </p>
             )}
+            <ApiExample token={minted} />
             <div className="token-reveal-actions">
               <button onClick={() => void copyToken()}>
                 {copied ? "Copied" : "Copy"}
@@ -352,6 +353,63 @@ export function ApiTokensModal() {
         <EditScopesDialog edit={editing} onClose={() => setEditing(null)} />
       )}
     </div>
+  );
+}
+
+// Where the token is used, with one call its scopes allow. The secret stays out of the command.
+function ApiExample({ token }: { token: ApiToken }) {
+  const base = `${window.location.origin}/api/v1`;
+  const auth = `-H "Authorization: Bearer $DAGWEAVE_TOKEN"`;
+  const starts = token.scopes.includes("runs:write");
+  const reads = token.scopes.includes("runs:read");
+  const path = token.scopes.includes("workflows:read") ? "/workflows" : reads ? "/runs" : null;
+  return (
+    <div className="token-example">
+      <p className="modal-hint">
+        API base address: <code>{base}</code>
+      </p>
+      {starts ? (
+        <>
+          <ExampleCall
+            name="Start a run"
+            curl={`curl -X POST ${auth} -H "Content-Type: application/json" -H "Idempotency-Key: $(uuidgen)" -d '{"connectorId":"CONNECTOR_ID","namespace":"NAMESPACE"}' ${base}/workflows/WORKFLOW_ID/run`}
+          />
+          <p className="modal-hint">
+            WORKFLOW_ID is the end of the workflow&apos;s address, <code>/workflows/&lt;id&gt;</code>. For
+            CONNECTOR_ID and NAMESPACE, send the same header to{" "}
+            <code>{base}/workflows/WORKFLOW_ID/clusters</code>.
+          </p>
+          {reads ? (
+            <>
+              <ExampleCall name="Read its result" curl={`curl ${auth} ${base}/runs/RUN_ID`} />
+              <p className="modal-hint">RUN_ID is the id that starting the run answers with.</p>
+            </>
+          ) : (
+            <p className="modal-hint">Add Read runs to read the result.</p>
+          )}
+        </>
+      ) : (
+        path && <ExampleCall name="Example call" curl={`curl ${auth} ${base}${path}`} />
+      )}
+    </div>
+  );
+}
+
+function ExampleCall({ name, curl }: { name: string; curl: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <>
+      <pre className="token-curl" tabIndex={0} aria-label={name}>
+        {curl}
+      </pre>
+      <button
+        type="button"
+        aria-label={name === "Example call" ? "Copy the example call" : `Copy ${name}`}
+        onClick={() => void copyText(curl).then(() => setCopied(true), () => {})}
+      >
+        {copied ? "Copied" : "Copy"}
+      </button>
+    </>
   );
 }
 

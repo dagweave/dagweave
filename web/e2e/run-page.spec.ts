@@ -27,8 +27,8 @@ async function mock(
         connectorId: "c1",
         phase,
         nodes: [
-          { id: "pod-1", name: "package", phase: "SUCCEEDED" },
-          { id: "pod-2", name: "unit-tests", phase: failed ? "FAILED" : phase },
+          { id: "pod-1", name: "package", phase: "SUCCEEDED", children: ["pod-2"] },
+          { id: "pod-2", name: "unit-tests", phase: failed ? "FAILED" : phase, children: ["pod-3"] },
           { id: "pod-3", name: "build", phase: failed ? "PENDING" : phase },
           ...(extra.nodes ?? []),
         ],

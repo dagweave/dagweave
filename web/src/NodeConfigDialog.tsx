@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import Form from "@rjsf/core";
+import Form, { getDefaultRegistry } from "@rjsf/core";
 import type { IChangeEvent } from "@rjsf/core";
-import type { RJSFSchema, UiSchema } from "@rjsf/utils";
+import type { BaseInputTemplateProps, FormValidation, RJSFSchema, UiSchema } from "@rjsf/utils";
 import { validator, withoutBlankItems } from "./rjsfValidator";
 import { rjsfTemplates } from "./rjsfTemplateSet";
 import type { NodeType } from "./types";
@@ -12,6 +12,32 @@ import { useDialog } from "./useDialog";
 const uiSchema: UiSchema = {
   "ui:submitButtonOptions": { norender: true },
 };
+
+const EMPTY_ROW = "Fill in or remove the empty row";
+const EMPTY_INPUT = /^Input \d+: give it a name or remove it\.$/;
+
+// Marks every list row left empty; saving would drop it without a word.
+function markEmptyRows(value: unknown, errors: FormValidation, list?: string): boolean {
+  if (!value || typeof value !== "object") return false;
+  let found = false;
+  const at = errors as unknown as Record<string, FormValidation>;
+  for (const [key, item] of Object.entries(value)) {
+    if (Array.isArray(value) && (item === undefined || item === null || item === "")) {
+      at[key]?.addError(list === "params" ? `Input ${Number(key) + 1}: give it a name or remove it.` : EMPTY_ROW);
+      found = true;
+    } else if (at[key] && markEmptyRows(item, at[key], key)) {
+      found = true;
+    }
+  }
+  return found;
+}
+
+const DefaultInput = getDefaultRegistry().templates.BaseInputTemplate;
+function RowInput(props: BaseInputTemplateProps) {
+  const invalid = props.rawErrors?.some((e) => e === EMPTY_ROW || EMPTY_INPUT.test(e)) || undefined;
+  return <DefaultInput {...props} aria-invalid={invalid} />;
+}
+const templates = { ...rjsfTemplates, BaseInputTemplate: RowInput };
 
 type Props = {
   type: NodeType;
@@ -29,7 +55,11 @@ export function NodeConfigDialog({ type, defaultName, onCancel, onConfirm }: Pro
   const schema = type.configSchema as RJSFSchema;
   const [formData, setFormData] = useState<Record<string, unknown>>({});
   const [name, setName] = useState(defaultName);
-  const valid = validator.validateFormData(formData, schema).errors.length === 0;
+  const customValidate = (data: unknown, errors: FormValidation) => {
+    markEmptyRows(data, errors);
+    return errors;
+  };
+  const valid = validator.validateFormData(formData, schema, customValidate).errors.length === 0;
 
   return (
     <div className="modal-backdrop" {...dialog.backdrop}>
@@ -52,7 +82,8 @@ export function NodeConfigDialog({ type, defaultName, onCancel, onConfirm }: Pro
             schema={schema}
             validator={validator}
             uiSchema={uiSchema}
-            templates={rjsfTemplates}
+            templates={templates}
+            customValidate={customValidate}
             formData={formData}
             liveValidate
             onChange={(e: IChangeEvent) =>

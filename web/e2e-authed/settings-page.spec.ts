@@ -29,7 +29,7 @@ test("the list names every pane, with Notifications first-level, and opens on Pe
   expect(path(page)).toBe("/settings/notifications");
   await list(page).getByRole("link", { name: "Live objects", exact: true }).click();
   expect(path(page)).toBe("/settings/clusters/live");
-  await page.getByRole("button", { name: "Back to the editor" }).click();
+  await page.getByRole("button", { name: /^Back to / }).click();
   await expect(list(page)).toHaveCount(0);
 });
 

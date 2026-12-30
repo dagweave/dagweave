@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import type { ApiToken } from "./api";
+import { useEffect, useId, useState } from "react";
+import { api, type ApiToken } from "./api";
+import { useCan } from "./useCan";
 import { useDialog } from "./useDialog";
 
 // Shared by the personal and team token panels.
@@ -80,6 +81,52 @@ export function tokenState(t: { expiresAt?: string; revokedAt?: string }) {
   };
 }
 
+// The scopes the caller can put to use: what their role does, plus what a grant on one of the
+// workflows gives them. The server decides every call either way.
+function useUsableScopes(): (scope: string) => boolean {
+  const { ready, can } = useCan();
+  const [granted, setGranted] = useState({ write: false, run: false, delete: false });
+  const limited = ready && !(can.write && can.run && can.delete);
+  useEffect(() => {
+    if (!limited) return;
+    let live = true;
+    api
+      .listWorkflows()
+      .then((rows) => {
+        if (!live) return;
+        setGranted({
+          write: rows.some((w) => w.can?.write),
+          run: rows.some((w) => w.can?.run),
+          delete: rows.some((w) => w.can?.delete),
+        });
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [limited]);
+  return (scope) => {
+    switch (scope) {
+      case "runs:write":
+        return can.run || granted.run;
+      case "workflows:write":
+        return can.write || granted.write;
+      case "workflows:delete":
+        return can.delete || granted.delete;
+      case "triggers:write":
+      case "git:write":
+      case "templates:write":
+      case "clusters:write":
+        return can.write;
+      case "audit:read":
+      case "team:write":
+        return can.manage;
+      default:
+        return true;
+    }
+  };
+}
+
 export function ScopePicker({
   scopes,
   onChange,
@@ -89,12 +136,21 @@ export function ScopePicker({
   onChange: (next: string[]) => void;
   label?: string;
 }) {
+  const usable = useUsableScopes();
+  const auditHint = useId();
+  // A scope already ticked stays listed, so it can be unticked.
+  const shown = SCOPES.filter((s) => usable(s.value) || scopes.includes(s.value));
   return (
     <div className="token-scopes" role="group" aria-label={label ?? "Scopes"}>
-      {SCOPES.map((s) => (
+      {shown.length < SCOPES.length && (
+        <p className="modal-hint token-scopes-note">Your role limits what this token can do.</p>
+      )}
+      {shown.map((s) => {
+        const box = (
         <label key={s.value} title={s.value}>
           <input
             type="checkbox"
+            aria-describedby={s.value === "audit:read" ? auditHint : undefined}
             checked={scopes.includes(s.value)}
             onChange={() =>
               onChange(
@@ -106,7 +162,17 @@ export function ScopePicker({
           />
           {s.label}
         </label>
-      ))}
+        );
+        if (s.value !== "audit:read") return box;
+        return (
+          <div key={s.value}>
+            {box}
+            <p className="modal-hint token-scope-hint" id={auditHint}>
+              Shows who did what across the team, including email addresses.
+            </p>
+          </div>
+        );
+      })}
     </div>
   );
 }

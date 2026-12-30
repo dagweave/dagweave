@@ -12,8 +12,8 @@
 // (how container.image marks itself mandatory without a `required` entry). This
 // is a light presence check and not a full JSON-Schema validator.
 
-import type { NodeTypeMap, RFNode } from "./graph";
-import { CATALOG_REF_TYPE, stepDisplayName, TRIGGER_NODE_TYPE } from "./graph";
+import type { NodeTypeMap, RFEdge, RFNode } from "./graph";
+import { CATALOG_REF_TYPE, portName, stepDisplayName, TRIGGER_NODE_TYPE } from "./graph";
 
 export type MissingRequired = {
   nodeId: string;
@@ -23,6 +23,8 @@ export type MissingRequired = {
   field: string;
   // The schema's human title for that field ("Image"), for messaging.
   fieldTitle: string;
+  // An input no wire feeds: it is connected, not filled in.
+  unfed?: boolean;
 };
 
 type JSONSchema = {
@@ -93,6 +95,7 @@ export function nodesMissingRequired(
   nodes: readonly RFNode[],
   types: NodeTypeMap,
   catalog: NodeTypeMap,
+  edges: readonly RFEdge[] = [],
 ): MissingRequired[] {
   const missing: MissingRequired[] = [];
   for (const node of nodes) {
@@ -112,6 +115,19 @@ export function nodesMissingRequired(
         fieldTitle,
       });
     }
+    // A named input with no wire would run with an empty value.
+    const params = node.data.config?.params;
+    for (const name of Array.isArray(params) ? params : []) {
+      if (typeof name !== "string" || !name) continue;
+      if (edges.some((e) => e.target === node.id && portName(e.targetHandle) === name)) continue;
+      missing.push({
+        nodeId: node.id,
+        label: stepDisplayName(node.id, node.data, node.data.label || node.data.typeId),
+        field: "params",
+        fieldTitle: name,
+        unfed: true,
+      });
+    }
   }
   return missing;
 }
@@ -125,7 +141,9 @@ export function requiredFieldMessage(
 ): string | null {
   if (missing.length === 0) return null;
   const [first, ...rest] = missing;
-  const base = `Add ${first.fieldTitle.toLowerCase()} to the "${first.label}" step`;
+  const base = first.unfed
+    ? `Connect ${first.fieldTitle} to the "${first.label}" step`
+    : `Add ${first.fieldTitle.toLowerCase()} to the "${first.label}" step`;
   if (rest.length === 0) return `${base}.`;
   const more = rest.length;
   return `${base}, and fill ${more} more required field${more > 1 ? "s" : ""}.`;

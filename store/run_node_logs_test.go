@@ -58,6 +58,7 @@ func runRunNodeLogs(t *testing.T, s RunStore) {
 		RootCauseNode:    "transform",
 		RootCauseMessage: "exit code 1",
 		AwaitingStep:     "approve-prod",
+		Decisions:        json.RawMessage(`[{"kind":"approved","steps":"approve-prod"}]`),
 		Params:           json.RawMessage(`{"shards":"64"}`),
 		InputArtifacts:   json.RawMessage(`{"rows.csv":"a,b\n1,2\n"}`),
 		UploadArtifacts:  json.RawMessage(`{"big.bin":{"filename":"quarterly.csv","content":"AAAA"}}`),

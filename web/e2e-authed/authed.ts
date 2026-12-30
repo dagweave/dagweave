@@ -220,3 +220,12 @@ export async function asNewOwner(
   return { email, teamId };
 }
 
+
+// The harness server has no mailer. This answers as one that does, for the specs about who is emailed.
+export async function withMail(page: Page): Promise<void> {
+  await page.route(/\/api\/teams\/[^/]+\/notifications$/, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...(await res.json()), emailSetUp: true } });
+  });
+}

@@ -77,6 +77,8 @@ type clusterResourcesResponse struct {
 	// ClusterWorkflowTemplate. A connector that predates listing them returns none,
 	// which the page says instead of showing an empty section as the truth.
 	ClusterTemplatesListed bool `json:"clusterTemplatesListed"`
+	// CanDelete is the caller's answer for this cluster, by role or a grant on it.
+	CanDelete bool `json:"canDelete"`
 }
 
 func managedKind(kind string) bool {
@@ -136,7 +138,15 @@ func (s *Server) listLiveResources(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows := clusterResourceRows(list.items)
-	resp := clusterResourcesResponse{Items: rows, Truncated: list.truncated()}
+	resp := clusterResourcesResponse{Items: rows, Truncated: list.truncated(), CanDelete: true}
+	if role, gated := s.callerRole(r); gated {
+		_, obj, err := store.OwnedConnector(s.Connectors, req.ConnectorID, s.ownerID(r))
+		if err != nil {
+			writeSentinelErr(w, err)
+			return
+		}
+		resp.CanDelete = s.rowCan(r, canFor(role).Delete, authz.ActionConnectorDelete, obj)
+	}
 	for _, row := range rows {
 		if row.Kind == kindClusterWorkflowTemplate {
 			resp.ClusterTemplatesListed = true

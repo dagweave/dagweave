@@ -26,7 +26,7 @@ test("an owner can set the scoping mode, so a refusal below means something", as
 }) => {
   await asNewOwner(context, page, "Holds the keys");
   const pane = await openTeamPane(page, "Dispatch scoping");
-  await expect(pane).toContainText("Choose which namespaces each person or group can dispatch to");
+  await expect(pane).toContainText("Choose which namespaces each person, group or team role can dispatch to");
 
   const res = await apiFetch(context.request, "put", "/api/dispatch-scoping", {
     mode: "enforce",

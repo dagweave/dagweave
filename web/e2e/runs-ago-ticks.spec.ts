@@ -37,7 +37,7 @@ test("a run's age keeps counting when polls bring nothing new", async ({ page })
   await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
   await page.goto("/runs");
   const when = page.locator(".exec-row .exec-when").first();
-  await expect(when).toHaveText("2m ago");
+  await expect(when).toHaveText("3m ago");
   await page.clock.runFor(125_000);
-  await expect(when).toHaveText("4m ago");
+  await expect(when).toHaveText("5m ago");
 });

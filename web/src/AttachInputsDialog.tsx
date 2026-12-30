@@ -92,7 +92,8 @@ export function AttachInputsDialog({
 }) {
   const [values, setValues] = useState(() => launchDefaults(fields));
   const [touched, setTouched] = useState(false);
-  const badParam = fields.some((f) => launchError(f, values[f.param.name] ?? "") !== null);
+  const badField = fields.find((f) => launchError(f, values[f.param.name] ?? "") !== null);
+  const badParam = badField !== undefined;
   const [attached, setAttached] = useState<Record<string, Attached>>({});
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
@@ -230,7 +231,7 @@ export function AttachInputsDialog({
         </div>
         )}
         {toStore && uploadsRefused && (
-          <p className="attach-note attach-note-warn">
+          <p className="attach-note attach-note-warn" id="attach-blocked">
             None of your clusters accept file uploads yet, so this run would fail. Ask
             whoever runs your cluster to turn on artifact uploads (
             <a
@@ -257,17 +258,22 @@ export function AttachInputsDialog({
           </p>
         )}
         {overCap && byRoute && oversized && (
-          <p className="attach-error">
+          <p className="attach-error" id="attach-blocked">
             {oversized.fileName} is {human(oversized.bytes)}, over the{" "}
             {human(MAX_HANDLE_UPLOAD_BYTES)} limit for one file.
           </p>
         )}
         {overCap && !byRoute && (
-          <p className="attach-error">
+          <p className="attach-error" id="attach-blocked">
             {human(total)} attached, over the {human(MAX_UPLOAD_ARTIFACT_BYTES)} limit for a run.
           </p>
         )}
         {error && <p className="attach-error">{error}</p>}
+        {badField && !overCap && !(toStore && uploadsRefused) && (
+          <p className="attach-note" id="attach-blocked">
+            {(values[badField.param.name] ?? "").trim() === "" ? "Fill in" : "Fix"} {badField.param.name} first.
+          </p>
+        )}
         <div className="confirm-actions">
           <button type="button" onClick={onClose} disabled={running}>
             Cancel
@@ -277,6 +283,7 @@ export function AttachInputsDialog({
             type="button"
             onClick={() => void go()}
             disabled={running || overCap || badParam || (toStore && uploadsRefused)}
+            aria-describedby={overCap || badParam || (toStore && uploadsRefused) ? "attach-blocked" : undefined}
           >
             Run
           </button>

@@ -9,6 +9,7 @@ import { api } from "./api";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { copyText } from "./yamlActions";
 import { unreadNotice } from "./unreadNotice";
+import { useCan } from "./useCan";
 import type { Connector, Source } from "./types";
 
 const DOCS_URL = "https://docs.dagweave.com/test-with-real-data/#set-up-a-source";
@@ -26,6 +27,7 @@ export function DataSourcesSection({
   const clusters = connectors.filter((c) => c.kind !== "local");
   const [sources, setSources] = useState<Source[] | null>(null);
   const [unread, setUnread] = useState(false);
+  const { can } = useCan();
   const [adding, setAdding] = useState(openForm);
   const [name, setName] = useState("");
   const [type, setType] = useState<Source["type"]>("postgres");
@@ -161,6 +163,12 @@ export function DataSourcesSection({
       ) : sources === null ? null : sources.length === 0 ? (
         <p className="modal-hint">No data sources yet.</p>
       ) : (
+        <>
+        {!can.delete && (
+          <p className="modal-hint" id="source-delete-why">
+            Ask an admin or owner to remove a data source.
+          </p>
+        )}
         <ul className="workflow-list data-list source-list">
           <li className="data-head">
             <span className="conn-name">Source</span>
@@ -189,7 +197,10 @@ export function DataSourcesSection({
                   </button>
                   <button
                     className="danger"
+                    aria-disabled={can.delete ? undefined : true}
+                    aria-describedby={can.delete ? undefined : "source-delete-why"}
                     onClick={() =>
+                      can.delete &&
                       setConfirming({
                         title: `Remove the data source ${s.name}?`,
                         body: "Test runs stop offering it. The Secret stays in the cluster until you delete it there.",
@@ -215,6 +226,7 @@ export function DataSourcesSection({
             );
           })}
         </ul>
+        </>
       )}
 
       {confirming && <ConfirmDialog confirmation={confirming} onClose={() => setConfirming(null)} />}

@@ -27,15 +27,18 @@ export function insertToken(current: string | undefined, token: string): string 
 // StepOutputPicker is the "use the output of step X" control: a dropdown of
 // upstream steps' outputs that, on pick, hands back the exact Argo token, so an
 // author references data by choosing "<step> -> <field>" and does not hand-type
-// {{tasks.x.outputs.parameters.y}}. Renders nothing when there is no upstream
-// output to reference.
+// {{tasks.x.outputs.parameters.y}}. Says so when no step runs before this one, and
+// renders nothing when those that do have no outputs.
 export function StepOutputPicker({
   outputs,
+  noneBefore,
   onPick,
 }: {
   outputs: AvailableOutput[];
+  noneBefore: boolean;
   onPick: (token: string) => void;
 }) {
+  if (noneBefore) return <p className="foreach-hint">No step runs before this one. Connect one first.</p>;
   if (outputs.length === 0) return null;
   return (
     <select

@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { api, type AuditQuery } from "./api";
 import { usePane } from "./useDialog";
 import { fmtAt } from "./runWords";
-import { auditSentence } from "./auditSentence";
+import { auditSentence, detailsOf } from "./auditSentence";
 import type { AuditEvent } from "./types";
 
 type Props = {
@@ -37,6 +37,12 @@ function groupActions(actions: string[]): { label: string; actions: string[] }[]
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
+// The two actions that also record a decision on a waiting step.
+const ACTION_LABEL: Record<string, string> = {
+  "run.resume": "run.resume (approve or resume)",
+  "run.terminate": "run.terminate (reject or terminate)",
+};
+
 // datetime-local yields a local wall-clock string (no zone); toISOString renders
 // it back as the RFC3339 the API expects. Empty stays empty.
 function toRfc3339(local: string): string | undefined {
@@ -57,6 +63,14 @@ export function AuditModal({ onOpenObject }: Props) {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [object, setObject] = useState<ObjectFilter | null>(null);
+  // Kept in the address, so a reload or a shared link asks the same question.
+  const [named, setNamed] = useState(() => new URLSearchParams(window.location.search).get("object") ?? "");
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (named) url.searchParams.set("object", named);
+    else url.searchParams.delete("object");
+    window.history.replaceState(window.history.state, "", url);
+  }, [named]);
   const [open, setOpen] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [hasMore, setHasMore] = useState(false);
@@ -67,6 +81,17 @@ export function AuditModal({ onOpenObject }: Props) {
 
   const dialog = usePane();
 
+  const clearFilters = () => {
+    setAction("");
+    setActor("");
+    setNamed("");
+    setOutcome("");
+    setObject(null);
+    setReads("hide");
+    setFrom("");
+    setTo("");
+  };
+
   // The current filter set as an API query (before/limit added per call).
   const filters = useMemo<AuditQuery>(
     () => ({
@@ -75,11 +100,12 @@ export function AuditModal({ onOpenObject }: Props) {
       outcome: outcome || undefined,
       objectType: object?.type,
       objectId: object?.id,
+      object: named.trim() || undefined,
       reads: reads || undefined,
       from: toRfc3339(from),
       to: toRfc3339(to),
     }),
-    [action, actor, outcome, object, reads, from, to],
+    [action, actor, outcome, object, named, reads, from, to],
   );
 
   // Load a page. before === undefined replaces the list (initial / filter
@@ -153,7 +179,7 @@ export function AuditModal({ onOpenObject }: Props) {
               <optgroup key={g.label} label={g.label}>
                 {g.actions.map((a) => (
                   <option key={a} value={a}>
-                    {a}
+                    {ACTION_LABEL[a] ?? a}
                   </option>
                 ))}
               </optgroup>
@@ -181,9 +207,16 @@ export function AuditModal({ onOpenObject }: Props) {
           <input
             type="text"
             aria-label="Actor"
-            placeholder="Actor (email, id or token name)"
+            placeholder="Actor: email or token name"
             value={actor}
             onChange={(e) => setActor(e.target.value)}
+          />
+          <input
+            type="text"
+            aria-label="Workflow or object"
+            placeholder="Workflow or object: name or id"
+            value={named}
+            onChange={(e) => setNamed(e.target.value)}
           />
           <label>
             From
@@ -228,7 +261,16 @@ export function AuditModal({ onOpenObject }: Props) {
         )}
 
         {events.length === 0 && !loading && !error ? (
-          <p className="modal-hint">No audit events yet.</p>
+          action || actor.trim() || named.trim() || outcome || object || reads !== "hide" || from || to ? (
+            <p className="modal-hint">
+              No events match these filters.{" "}
+              <button type="button" className="link-button" onClick={clearFilters}>
+                Clear filters
+              </button>
+            </p>
+          ) : (
+            <p className="modal-hint">No audit events yet.</p>
+          )
         ) : (
           <ul className="workflow-list audit-list">
             <li className="audit-row audit-head">
@@ -401,17 +443,14 @@ function AuditDetail({
   );
 }
 
-function detailsOf(event: AuditEvent): Record<string, unknown> {
-  const d = event.details;
-  return d && typeof d === "object" && !Array.isArray(d) ? (d as Record<string, unknown>) : {};
+// The object as a person would name it: its name, else what it was and a short id.
+function objectLabel(event: AuditEvent): string {
+  const type = TYPE_WORDS[event.objectType ?? ""] ?? event.objectType;
+  if (event.objectName) return `${type} ${event.objectName}`;
+  return event.objectDeleted ? `a deleted ${type} (${short(event.objectId)})` : `${type} ${short(event.objectId)}`;
 }
 
-// The object as a person would name it: the name the event recorded, else a short id.
-function objectLabel(event: AuditEvent): string {
-  const d = detailsOf(event);
-  const name = typeof d.name === "string" && d.name ? d.name : "";
-  return `${event.objectType} ${name || short(event.objectId)}`;
-}
+const TYPE_WORDS: Record<string, string> = { connector: "cluster" };
 
 // The link a row's object gets, or "" where the app has no page for it or it is gone.
 function opensTo(event: AuditEvent): string {
@@ -419,7 +458,7 @@ function opensTo(event: AuditEvent): string {
     case "workflow":
       return event.action === "workflow.delete" ? "" : "Open workflow";
     case "run":
-      return "Open run";
+      return event.objectDeleted ? "" : "Open run";
     case "trigger":
       return "Open triggers";
     default:

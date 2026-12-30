@@ -1,11 +1,22 @@
 import { RELATION_LABEL } from "./ShareModal";
-import type { AuditEvent } from "./types";
+import type { AuditEvent, DispatchRole } from "./types";
+
+export const DISPATCH_ROLE_LABEL: Record<DispatchRole, string> = {
+  owner: "Owners only",
+  admin: "Admins and above",
+  editor: "Editors and above",
+};
 
 const ROLE_WORD: Record<string, string> = { owner: "Owner", admin: "Admin", editor: "Editor", viewer: "Viewer" };
 
 function str(d: unknown, k: string): string {
   const v = d && typeof d === "object" ? (d as Record<string, unknown>)[k] : undefined;
   return typeof v === "string" ? v : "";
+}
+
+function list(d: unknown, k: string): string {
+  const v = d && typeof d === "object" ? (d as Record<string, unknown>)[k] : undefined;
+  return Array.isArray(v) ? v.join(", ") : "";
 }
 
 function role(v: string): string {
@@ -16,16 +27,49 @@ function level(v: string): string {
   return (RELATION_LABEL as Record<string, string>)[v] ?? v;
 }
 
+// An event's own details. The server puts them one level down when a proxy it does not trust
+// forwarded the request, and again when an admin was impersonating somebody.
+export function detailsOf(e: AuditEvent): Record<string, unknown> {
+  let d: Record<string, unknown> = isRecord(e.details) ? e.details : {};
+  while (("unverifiedForwardedFor" in d || "impersonatedUserId" in d) && isRecord(d.details)) d = d.details;
+  return d;
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === "object" && !Array.isArray(v);
+}
+
 // A row as a sentence, built from the names the event recorded. "" when the row
 // carries none (an older row), and the viewer then shows what it always did.
 export function auditSentence(e: AuditEvent): string {
-  const d = e.details;
+  const d = detailsOf(e);
   const grantee = str(d, "granteeEmail") || str(d, "granteeGroupName");
   const object = str(d, "objectName") || str(d, "name");
   const denied = e.outcome === "denied" ? " (refused)" : "";
   switch (e.action) {
+    case "workflow.update": {
+      const parts: string[] = [];
+      for (const [word, key] of [["added", "stepsAdded"], ["removed", "stepsRemoved"], ["changed", "stepsChanged"]] as const) {
+        const names = list(d, key);
+        if (!names) continue;
+        // Only the first of them needs to say that these are steps.
+        const label = parts.length ? word[0].toUpperCase() + word.slice(1) : `Steps ${word}`;
+        parts.push(`${label}: ${names}.`);
+      }
+      const other = list(d, "changed");
+      if (other) parts.push(`${parts.length ? "Also changed" : "Changed"}: ${other}.`);
+      if (parts.length && object) parts.unshift(`Updated ${object}.`);
+      return parts.length ? `${parts.join(" ")}${denied}` : "";
+    }
+    case "run.resume":
+    case "run.terminate": {
+      const steps = str(d, "steps");
+      if (!steps) return "";
+      const where = e.objectName ? ` in ${e.objectName}` : "";
+      return `${e.action === "run.resume" ? "Approved" : "Rejected"} ${steps}${where}${denied}`;
+    }
     case "team.member.role": {
-      const email = str(d, "email");
+      const email = str(d, "email") || (e.objectName ?? "");
       const to = str(d, "to") || str(d, "role");
       if (!email || !to) return "";
       const from = str(d, "from");
@@ -44,8 +88,16 @@ export function auditSentence(e: AuditEvent): string {
     case "scope.grant":
     case "scope.revoke": {
       const cluster = str(d, "clusterName");
-      if (!grantee || !cluster) return "";
+      const toRole = str(d, "granteeRole");
+      if (!(grantee || toRole) || !cluster) return "";
       const ns = str(d, "namespace") || "the whole cluster";
+      // "Let Owners only dispatch" reads as shutting everyone else out, so a role goes last.
+      if (toRole) {
+        const label = (DISPATCH_ROLE_LABEL as Record<string, string>)[toRole] ?? toRole;
+        return e.action === "scope.grant"
+          ? `Granted dispatch to ${cluster} / ${ns} to ${label}${denied}`
+          : `Revoked dispatch to ${cluster} / ${ns} from ${label}${denied}`;
+      }
       return e.action === "scope.grant"
         ? `Let ${grantee} dispatch to ${cluster} / ${ns}${denied}`
         : `Stopped ${grantee} dispatching to ${cluster} / ${ns}${denied}`;
