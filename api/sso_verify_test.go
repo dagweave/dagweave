@@ -37,6 +37,10 @@ type fakeGoogle struct {
 	verifyRedirect string
 }
 
+func (f fakeGoogle) signIn(context.Context, string) (string, string, string, error) {
+	return f.id, f.email, f.hd, f.err
+}
+
 func (f fakeGoogle) HostedDomain(context.Context, string) (string, error) { return f.hd, nil }
 
 func (f fakeGoogle) VerifyAuthCodeURL(state string) string {
