@@ -1009,8 +1009,8 @@ export function buildWorkflowSections(env: InspectorEnv): ReactNode[] {
           <p className="foreach-hint" data-testid="run-failed-how">
             {onOpenNotifications ? (
               <>
-                To have your team told when a run fails, {mayManage ? "" : "ask an admin to "}turn on “Alert when a
-                run fails” in{" "}
+                To have your team told when a run fails, {mayManage ? "" : "ask an admin to "}turn on "Alert when a
+                run fails" in{" "}
                 <a
                   href="/settings/notifications"
                   onClick={(e) => {
@@ -1028,7 +1028,7 @@ export function buildWorkflowSections(env: InspectorEnv): ReactNode[] {
             )}
           </p>
           <p className="foreach-hint" data-testid="exit-handler-what">
-            An exit handler is a template that runs when the whole run ends, passed or failed. You can’t write one
+            An exit handler is a template that runs when the whole run ends, passed or failed. You can't write one
             here: pick one this workflow already has, or import YAML that sets onExit.
           </p>
           <label className="settings-field">

@@ -325,8 +325,8 @@ export function ConnectorsModal({
         {/* Until a cluster has connected once, the words come before anything that asks for one. */}
         {!unread && connectors.every((c) => c.status === "pending") && (
           <p className="modal-hint" data-testid="cluster-what">
-            A cluster is one or more computers managed by Kubernetes, and a run’s steps can happen there. Argo
-            Workflows is the software on the cluster that runs them. helm is the tool that installs Dagweave’s
+            A cluster is one or more computers managed by Kubernetes, and a run's steps can happen there. Argo
+            Workflows is the software on the cluster that runs them. helm is the tool that installs Dagweave's
             connector there, so the cluster can take your runs.
           </p>
         )}
