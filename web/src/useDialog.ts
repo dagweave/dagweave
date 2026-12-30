@@ -24,7 +24,7 @@ if (typeof document !== "undefined") {
 }
 
 const FOCUSABLE =
-  'a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+  'a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
 
 // Tab and Shift+Tab wrap inside the panel instead of reaching the page behind it.
 function trapTab(e: KeyboardEvent, panel: HTMLElement) {
@@ -71,7 +71,8 @@ export function useDialog(onClose: () => void) {
     // A menu item is gone once its menu closes, so fall back to the trigger that opened it.
     const opener = opened.current;
     const trigger = Date.now() - menuClickAt < 1000 ? menuTrigger : null;
-    panel.current?.focus();
+    // A field the dialog autofocuses keeps the focus it took.
+    if (!panel.current?.contains(document.activeElement)) panel.current?.focus();
     return () => {
       document.removeEventListener("keydown", onKey);
       open.splice(open.indexOf(token), 1);

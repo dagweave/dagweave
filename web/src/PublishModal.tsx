@@ -62,7 +62,7 @@ function LinkedPublish({
 
   return (
     <div className="modal-backdrop" {...dialog.backdrop}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <div className="modal" ref={dialog.panel} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
         <h2>Push to Git</h2>
         <p className="modal-hint">
           This workflow comes from <strong>{link.path}</strong> in {link.repo}, on {link.ref}. Your
@@ -259,7 +259,7 @@ function UnlinkedPublish({ workflowName, onClose, onPublish, onLink }: Props) {
 
   return (
     <div className="modal-backdrop" {...dialog.backdrop}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <div className="modal" ref={dialog.panel} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
         <h2>Push to Git</h2>
         <p className="modal-hint">
           Push this workflow's YAML to a Git repo. Your GitOps tool syncs it to

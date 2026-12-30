@@ -131,7 +131,7 @@ export function SubflowModal({
 
   return (
     <div className="modal-backdrop" {...dialog.backdrop}>
-      <div className="modal subflow-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="modal subflow-modal" ref={dialog.panel} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
         <div className="code-header">
           <nav className="subflow-crumb" aria-label="Breadcrumb">
             {path.map((id, i) => (
