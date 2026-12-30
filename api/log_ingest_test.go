@@ -1,8 +1,10 @@
 package api
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
+	"github.com/dagweave/dagweave/auth"
 	"github.com/dagweave/dagweave/store"
 )
 
@@ -288,5 +291,61 @@ func TestLogIngestWorksOnEitherInstance(t *testing.T) {
 	orgs, _ := loki.writes()
 	if len(orgs) != 2 || orgs[0] != "team-a" || orgs[1] != "team-a" {
 		t.Fatalf("one loki saw %v, want both instances writing to team-a", orgs)
+	}
+}
+
+// membershipDown is a team store that cannot answer a membership lookup.
+type membershipDown struct{ *auth.MemoryStore }
+
+func (membershipDown) GetMembership(context.Context, string, string) (auth.TeamMember, error) {
+	return auth.TeamMember{}, errors.New("store down")
+}
+
+func TestLogIngestChecksTheMachineOwnersMembership(t *testing.T) {
+	f := newDeviceFixture(t)
+	loki := &fakeLokiPush{}
+	lokiSrv := httptest.NewServer(loki)
+	t.Cleanup(lokiSrv.Close)
+	f.s.Dispatcher = NewDispatcher()
+	f.s.LogIngest = NewLokiIngest(lokiSrv.URL, f.ms)
+	app := httptest.NewServer(f.s.OuterHandler(NewConnectorService(f.ms, f.ms, f.s.Dispatcher, nil)))
+	t.Cleanup(app.Close)
+
+	enroll := func(id string) ed25519.PrivateKey {
+		pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+		if err := f.ms.BindEnrollment(id, pub, id, "v1"); err != nil {
+			t.Fatalf("BindEnrollment: %v", err)
+		}
+		return priv
+	}
+	machine, _, err := f.ms.CreateMachine("acme", f.bob.ID, "bobs-mac")
+	if err != nil {
+		t.Fatalf("CreateMachine: %v", err)
+	}
+	machineKey := enroll(machine)
+	cluster, clusterKey := connectorFor(t, f.ms, "acme")
+	status := func(id string, key ed25519.PrivateKey) int {
+		token := signAssertion(t, key, id, logIngestAudience, time.Now().Add(time.Minute))
+		return push(t, app.URL+"/api/logs/push", "Bearer "+token, "", "{}").StatusCode
+	}
+
+	if got := status(machine, machineKey); got != http.StatusNoContent {
+		t.Fatalf("a current member's machine: %d, want 204", got)
+	}
+	if err := f.as.RemoveMember(context.Background(), "acme", f.bob.ID); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	if got := status(machine, machineKey); got != http.StatusForbidden {
+		t.Fatalf("a departed owner's machine: %d, want 403", got)
+	}
+	if orgs, _ := loki.writes(); len(orgs) != 1 {
+		t.Fatalf("loki saw %d writes, want only the member's", len(orgs))
+	}
+	if got := status(cluster, clusterKey); got != http.StatusNoContent {
+		t.Fatalf("a cluster connector: %d, want 204", got)
+	}
+	f.s.Auth.Store = membershipDown{f.as}
+	if got := status(machine, machineKey); got != http.StatusNoContent {
+		t.Fatalf("a failed membership lookup: %d, want 204", got)
 	}
 }

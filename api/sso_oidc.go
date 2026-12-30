@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"net/http"
 	"strings"
 
 	"github.com/dagweave/dagweave/auth"
@@ -128,7 +129,8 @@ func (s *Server) refreshOIDCGroups(ctx context.Context, sessionHash, refreshToke
 // syncOIDCGroups reconciles the signer-in's team and groups against the claim. A
 // failure is logged and the sign-in goes ahead, as the Google sync does, so a
 // store blip does not lock a company out.
-func (s *Server) syncOIDCGroups(ctx context.Context, u auth.User, groups []string) {
+func (s *Server) syncOIDCGroups(r *http.Request, u auth.User, groups []string) {
+	ctx := r.Context()
 	conn, ok, err := s.oidcConnectionFor(ctx, u.Email)
 	if err != nil {
 		log.Printf("sso: oidc group sync for %s: reading the connection: %v", u.ID, err)
@@ -138,7 +140,7 @@ func (s *Server) syncOIDCGroups(ctx context.Context, u auth.User, groups []strin
 	if !ok || !isSync {
 		return
 	}
-	if _, err := auth.SyncMembership(ctx, sync, claimGroups(groups), conn.TeamID, u.ID, conn.HDDomain, u.Email); err != nil {
+	if _, err := auth.SyncMembership(ctx, sync, claimGroups(groups), conn.TeamID, u.ID, conn.HDDomain, u.Email, s.revokeFor(r)); err != nil {
 		log.Printf("sso: oidc group sync for %s in %s: %v", u.ID, conn.TeamID, err)
 	}
 }

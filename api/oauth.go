@@ -350,10 +350,10 @@ func (s *Server) oauthCallback(provider string) http.HandlerFunc {
 			return
 		}
 		if carriesGroups(provider) {
-			s.syncOIDCGroups(r.Context(), u, groups)
+			s.syncOIDCGroups(r, u, groups)
 		}
 		if orgConn != nil && orgConn.Enforced {
-			s.syncGitHubOrgTeams(r.Context(), u, *orgConn, groups)
+			s.syncGitHubOrgTeams(r, u, *orgConn, groups)
 		}
 		s.auditEvent(r, u.ID, u.ID, u.Email, auditActionOAuth(provider), store.AuditOutcomeSuccess, "", "", nil)
 		// A social login issues a session directly and does not step up to TOTP,

@@ -401,6 +401,11 @@ func (s *Server) revokeMachines(r *http.Request, teamID, userID string) error {
 	return nil
 }
 
+// revokeFor is revokeMachines on behalf of r, in the shape a group sync calls.
+func (s *Server) revokeFor(r *http.Request) func(teamID, userID string) error {
+	return func(teamID, userID string) error { return s.revokeMachines(r, teamID, userID) }
+}
+
 // tellDeviceNoAccount lets a waiting CLI know the person who tried to approve it has no account.
 func (s *Server) tellDeviceNoAccount(code string) {
 	if code == "" {

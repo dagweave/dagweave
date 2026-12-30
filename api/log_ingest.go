@@ -7,6 +7,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -52,6 +53,8 @@ type LokiIngest struct {
 	connectors store.ConnectorStore
 	client     *http.Client
 	now        func() time.Time // injectable for tests; nil means time.Now
+	// localGate turns away a machine whose owner has left the team; nil lets everyone in.
+	localGate func(context.Context, store.Connector) error
 }
 
 // NewLokiIngest builds the ingest endpoint over the same LOKI_URL the log source
@@ -82,6 +85,12 @@ func (in *LokiIngest) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, http.StatusUnauthorized, err)
 		return
+	}
+	if in.localGate != nil {
+		if err := in.localGate(r.Context(), c); err != nil {
+			writeError(w, http.StatusForbidden, err)
+			return
+		}
 	}
 
 	out, err := http.NewRequestWithContext(r.Context(), http.MethodPost, in.pushURL,

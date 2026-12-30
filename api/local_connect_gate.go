@@ -11,7 +11,7 @@ import (
 
 var errLocalOwnerLeft = errors.New("This machine's owner is no longer in this team, so it can't connect. Run dagweave login to connect it to a team you're in.")
 
-// localConnectGrace runs on every call on a connector's channel. A machine whose
+// localConnectGrace runs on every call on a connector's channel and every log push. A machine whose
 // owner has left the team is refused outright, however they left: the People
 // page, a group sync or anything added later. A store that cannot answer lets
 // the machine in, so a blip never cuts one off.
