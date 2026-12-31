@@ -50,11 +50,12 @@ test("names SIGSEGV and SIGTERM and leaves an application's own code bare", asyn
 
   const lines = dialog.locator(".run-node-exit");
   await expect(lines).toHaveCount(3);
-  await expect(lines.nth(0)).toHaveText("exit 1");
-  await expect(lines.nth(1)).toHaveText("exit 139 · segmentation fault (SIGSEGV)");
-  await expect(lines.nth(2)).toHaveText("exit 143 · stopped (SIGTERM)");
+  // Steps with no start time are listed by name.
+  await expect(lines.nth(0)).toHaveText("exit 143 · stopped (SIGTERM)");
+  await expect(lines.nth(1)).toHaveText("exit 1");
+  await expect(lines.nth(2)).toHaveText("exit 139 · segmentation fault (SIGSEGV)");
   // No word is put to 1, because only the program that returned it knows one.
-  await expect(lines.nth(0)).toHaveAttribute("title", /depends on the program/);
+  await expect(lines.nth(1)).toHaveAttribute("title", /depends on the program/);
 });
 
 // What every run recorded before the contract change looks like: prose, no field.

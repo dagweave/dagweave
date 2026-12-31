@@ -336,9 +336,15 @@
   .exec-tabs-runs input {
     min-height: 44px;
   }
+  /* The 44px target reaches past its line, so a card is as tall while it runs as when it ends. */
+  .exec-table .runs-row > .exec-why-note {
+    overflow: visible;
+    overflow-wrap: anywhere;
+  }
   .exec-table .runs-row .exec-why-note a {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
+    margin-block: calc((1lh - 44px) / 2);
   }
 }
