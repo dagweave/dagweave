@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -102,6 +103,38 @@ func TestADeployedScheduleKeepsItsTimezoneAndSuspend(t *testing.T) {
 		t.Fatal(err)
 	}
 	listed(`"timezone":null,"suspended":null`)
+}
+
+// The Argo CRD requires at least one schedule, so a CronWorkflow with none is
+// refused before anything is recorded or sent.
+func TestDeployingACronWorkflowWithNoScheduleIsRefused(t *testing.T) {
+	for name, cron := range map[string]string{
+		"no cron key":     ``,
+		"empty cron":      `,"cron":{}`,
+		"blank schedule":  `,"cron":{"schedule":""}`,
+		"empty schedules": `,"cron":{"schedules":[]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, st, d, conn := scheduleServer(t)
+			ir := `{"workflowId":"w","name":"w","kind":"CronWorkflow","settings":{"workflowTemplateRef":{"name":"backing"}},"nodes":[],"edges":[]` + cron + `}`
+			wf, err := st.Create([]byte(ir), "w", "", "u1")
+			if err != nil {
+				t.Fatalf("save: %v", err)
+			}
+
+			err = s.dispatchCronDeploy("u1", wf, conn, "argo", "", "", nil)
+			var bad *badRequest
+			if !errors.As(err, &bad) || err.Error() != "This CronWorkflow has no schedule. Add one, then deploy it again." {
+				t.Fatalf("deploy = %v, want a bad request saying there is no schedule", err)
+			}
+			if got, err := st.ListSchedules("u1"); err != nil || len(got) != 0 {
+				t.Fatalf("installed schedules = %+v, %v, want none", got, err)
+			}
+			if cmds := d.drain(conn); len(cmds) != 0 {
+				t.Fatalf("commands = %v, want none", cmds)
+			}
+		})
+	}
 }
 
 // Removing a deployed schedule sends the cluster a delete for the CronWorkflow

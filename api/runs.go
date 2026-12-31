@@ -397,6 +397,10 @@ var errApplyNotConfirmed = errors.New("The cluster didn't confirm it installed t
 // CronWorkflow documents). It is wrapped in badRequest so it maps to a 400.
 var errNotCronWorkflow = errors.New("This workflow has no schedule to deploy.")
 
+// errNoSchedule is returned by dispatchCronDeploy for a CronWorkflow that lists no
+// schedule, which the Argo CRD requires. Wrapped in badRequest, so a 400.
+var errNoSchedule = errors.New("This CronWorkflow has no schedule. Add one, then deploy it again.")
+
 // badRequest wraps a dispatchRun failure that is the caller's fault (a 400), such as a
 // compile error over the stored IR, as opposed to an internal failure (500).
 // store.ErrNotFound and errConnectorNotEnrolled keep their own status mappings.
@@ -968,6 +972,9 @@ func (s *Server) dispatchCronDeploy(owner, workflowID, connectorID, namespace, a
 	doc, ok := cronWorkflowDoc(manifest)
 	if !ok {
 		return &badRequest{errNotCronWorkflow}
+	}
+	if len(doc.Spec.Schedules) == 0 {
+		return &badRequest{errNoSchedule}
 	}
 	// The run path asks this of the bytes it sends; a cron the cluster would refuse is otherwise stored and never runs.
 	if err := compiler.ValidateArgoAccepts(manifest); err != nil {
