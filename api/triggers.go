@@ -751,7 +751,7 @@ func (s *Server) recordTriggerFire(id string, fireErr error) {
 // requireEnrolledConnector confirms the connector is the owner's and enrolled,
 // so a created trigger can actually dispatch.
 func (s *Server) requireEnrolledConnector(connectorID, owner string) error {
-	c, err := s.Connectors.GetConnector(connectorID, owner)
+	c, err := s.dispatchConnector(connectorID, owner)
 	if err != nil {
 		return err
 	}

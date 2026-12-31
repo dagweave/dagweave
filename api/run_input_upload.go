@@ -133,7 +133,7 @@ func (s *Server) uploadRunInput(w http.ResponseWriter, r *http.Request) {
 // whether the workflow declares the artifact the file is being attached to. Both
 // are the run path's own checks, run here because this is the run path's send.
 func (s *Server) checkUploadTarget(owner, connectorID, argoInstanceID, namespace, actorID string, ir []byte, artifact string) error {
-	c, err := s.Connectors.GetConnector(connectorID, owner)
+	c, err := s.dispatchConnector(connectorID, owner)
 	if err != nil {
 		return err
 	}

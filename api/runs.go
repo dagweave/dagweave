@@ -422,7 +422,7 @@ type clusterNotFound struct{ id string }
 func (e *clusterNotFound) Error() string { return fmt.Sprintf("cluster %q not found", e.id) }
 func (e *clusterNotFound) Unwrap() error { return store.ErrNotFound }
 
-// dispatchConnector is GetConnector for the run dispatch path.
+// dispatchConnector is GetConnector with a miss reported as a missing cluster.
 func (s *Server) dispatchConnector(id, owner string) (store.Connector, error) {
 	c, err := s.Connectors.GetConnector(id, owner)
 	if errors.Is(err, store.ErrNotFound) {
@@ -931,7 +931,7 @@ func (s *Server) dispatchToCluster(run store.Run, record func(store.Run) error, 
 // point at which dagweave can refuse the target either, which is why the dispatch
 // gate below is here and not on the handler.
 func (s *Server) dispatchCronDeploy(owner, workflowID, connectorID, namespace, argoInstanceID, actorID string, teamIDs []string) error {
-	c, err := s.Connectors.GetConnector(connectorID, owner)
+	c, err := s.dispatchConnector(connectorID, owner)
 	if err != nil {
 		return err
 	}
