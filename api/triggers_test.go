@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -361,4 +362,73 @@ func TestTriggerListCarriesURLsWorkflowAndLastRun(t *testing.T) {
 	if byID[manual].LastRunID != fired.RunID || byID[hook].LastRunID != "" {
 		t.Errorf("last runs = manual %q, webhook %q; want %q and none", byID[manual].LastRunID, byID[hook].LastRunID, fired.RunID)
 	}
+}
+
+func TestUnknownClusterIsNamedOutsideRunStart(t *testing.T) {
+	// refused posts and checks for a 404 whose error names the cluster.
+	refused := func(t *testing.T, url, contentType string, body []byte) {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", contentType)
+		req.Header.Set(csrfHeader, "XMLHttpRequest")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var out struct {
+			Error string `json:"error"`
+		}
+		if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
+			t.Fatal(err)
+		}
+		if want := `cluster "nope" not found`; res.StatusCode != http.StatusNotFound || out.Error != want {
+			t.Fatalf("POST %s = %d %q, want 404 %q", url, res.StatusCode, out.Error, want)
+		}
+	}
+
+	t.Run("deploy-schedule", func(t *testing.T) {
+		st := store.NewMemory()
+		s := &Server{Store: st, Connectors: st, Runs: st, Dispatcher: NewDispatcher()}
+		srv := httptest.NewServer(s.Handler())
+		defer srv.Close()
+		ir := []byte(`{"workflowId":"cronwf","name":"cronwf","kind":"CronWorkflow","cron":{"schedule":"0 * * * *"},"nodes":[],"edges":[]}`)
+		wfID, err := st.Create(ir, "cronwf", "", store.GlobalOwner)
+		if err != nil {
+			t.Fatalf("Create workflow: %v", err)
+		}
+		refused(t, srv.URL+"/api/workflows/"+wfID+"/deploy-schedule", "application/json",
+			[]byte(`{"connectorId":"nope","namespace":"argo"}`))
+	})
+
+	t.Run("trigger", func(t *testing.T) {
+		srv, _, _, _, wfID := triggerTestServer(t)
+		refused(t, srv.URL+"/api/triggers", "application/json",
+			[]byte(`{"workflowId":"`+wfID+`","connectorId":"nope","namespace":"argo","type":"manual","enabled":true}`))
+	})
+
+	t.Run("upload", func(t *testing.T) {
+		_, srv, wfID, _, _ := uploadServer(t, nil)
+		var body bytes.Buffer
+		mp := multipart.NewWriter(&body)
+		for k, v := range map[string]string{"connectorId": "nope", "namespace": "argo", "artifact": "data"} {
+			if err := mp.WriteField(k, v); err != nil {
+				t.Fatalf("WriteField %s: %v", k, err)
+			}
+		}
+		part, err := mp.CreateFormFile("file", "data.txt")
+		if err != nil {
+			t.Fatalf("CreateFormFile: %v", err)
+		}
+		if _, err := part.Write([]byte("x")); err != nil {
+			t.Fatalf("write file part: %v", err)
+		}
+		if err := mp.Close(); err != nil {
+			t.Fatalf("close multipart: %v", err)
+		}
+		refused(t, srv.URL+"/api/workflows/"+wfID+"/inputs", mp.FormDataContentType(), body.Bytes())
+	})
 }
