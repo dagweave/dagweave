@@ -154,6 +154,12 @@ const (
 	auditActionRunShare   = "run.share"
 	auditActionRunUnshare = "run.unshare"
 
+	// The organisation's single sign-on, which decides how everybody in its teams gets in.
+	auditActionOrganisationSSOUpdate       = "organisation.sso.update"
+	auditActionOrganisationSSOEnforce      = "organisation.sso.enforce"
+	auditActionOrganisationSSOMachineLimit = "organisation.sso.machine_limit"
+	auditActionOrganisationSSORemove       = "organisation.sso.remove"
+
 	auditActionTeamCreate = "team.create"
 	// Which organisation a team is in decides who sees its organisation listings.
 	auditActionOrganisationCreate = "organisation.create"

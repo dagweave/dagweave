@@ -160,7 +160,8 @@ func writeSentinelErr(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, auth.ErrGroupExists),
 		errors.Is(err, auth.ErrSSODomainTaken),
-		errors.Is(err, auth.ErrSSONotVerified):
+		errors.Is(err, auth.ErrSSONotVerified),
+		errors.Is(err, auth.ErrSSOSetForOrganisation):
 		writeError(w, http.StatusConflict, err)
 	case errors.Is(err, store.ErrNotFound),
 		errors.Is(err, auth.ErrTeamNotFound),

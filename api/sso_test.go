@@ -39,6 +39,13 @@ func (b blipStore) SSOConnectionByTeam(ctx context.Context, teamID string) (auth
 	return b.MemoryStore.SSOConnectionByTeam(ctx, teamID)
 }
 
+func (b blipStore) SSOConnectionInForce(ctx context.Context, teamID string) (auth.SSOConnection, error) {
+	if b.connErr != nil {
+		return auth.SSOConnection{}, b.connErr
+	}
+	return b.MemoryStore.SSOConnectionInForce(ctx, teamID)
+}
+
 func TestSSOConnectionRoutes(t *testing.T) {
 	s, as := teamServer()
 	owner := mkTeamUser(t, as, "owner@test")

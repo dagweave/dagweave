@@ -12,6 +12,7 @@ import { whoseTeam } from "./TeamMenu";
 import { usePane } from "./useDialog";
 import { routePath } from "./route";
 import { useLeaveGuard } from "./settingsGuard";
+import { MachineSignInLimit, SsoStepHead } from "./ssoSteps";
 import { WaitingPermissions } from "./WaitingPermissions";
 import type {
   NotificationSummary,
@@ -504,6 +505,13 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
   const ownerCount = members.filter((m) => m.role === "owner").length;
   // With none of these the sync returns early, so an empty list is not configured.
   const mappedGroups = groups.filter((g) => g.source === "idp" && g.idpGroupId);
+  // The organisation whose required connection stands in for the team's own, whose steps are then not offered.
+  const ssoManagedBy = sso?.managedBy;
+  // Those that count for the connection in force.
+  const usedGroups = mappedGroups.filter((g) => !g.unused);
+  // What the mapping step calls the provider. A managed team is not told which the organisation uses.
+  const mapProvider = ssoManagedBy ? "identity provider" : ssoOIDC ? ssoName : "Google";
+  const canMap = !!ssoManagedBy || !!sso?.domain;
   // personRole survives a team switch; owner must not follow the caller to a team they only administer.
   const grantRole: TeamRole =
     personRole === "owner" && !canGrantOwner ? "editor" : personRole;
@@ -1220,7 +1228,9 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
     } catch (e) {
       setSsoError(e instanceof Error ? e.message : String(e));
     }
-  }, [selectedTeam]);
+    // Which mappings count depends on the connection in force, which the organisation can change.
+    await loadGroups(selectedTeam.id);
+  }, [selectedTeam, loadGroups]);
 
   useEffect(() => {
     if (section === "signin") void loadSSO();
@@ -1293,7 +1303,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
   // Anything typed into a form here and not yet submitted is lost when the pane changes.
   const typedUnsaved = [personEmail, newName, newGroupName, mapIdpGroup, mapGroupName, scopeSubject, nsName, specName, specSubject].some(
     (v) => v.trim() !== "",
-  ) || ssoDomain.trim() !== (sso?.domain ?? "") || ssoSubject.trim() !== (sso?.adminSubject ?? "");
+  ) || (!ssoManagedBy && (ssoDomain.trim() !== (sso?.domain ?? "") || ssoSubject.trim() !== (sso?.adminSubject ?? "")));
   const renameUnsaved = renaming && !!selectedTeam && teamName.trim() !== selectedTeam.name;
   useLeaveGuard(
     notifDirty
@@ -2638,13 +2648,22 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                     </>
                   ) : (
                   <>
-                  <p className="modal-lead">
-                    Sign your team in with {ssoOIDC ? ssoName : "Google Workspace"}, in {ssoOIDC ? "four" : "five"} steps.
-                  </p>
+                  {ssoManagedBy ? (
+                    <p className="modal-lead" data-testid="sso-managed">
+                      {ssoManagedBy.name} manages single sign-on for this team. An admin of the organisation can change it
+                      under Organisation. You still map provider groups to this team&apos;s groups and roles here.
+                    </p>
+                  ) : (
+                    <p className="modal-lead">
+                      Sign your team in with {ssoOIDC ? ssoName : "Google Workspace"}, in {ssoOIDC ? "four" : "five"} steps.
+                    </p>
+                  )}
 
                   {ssoError && <p className="modal-error">{ssoError}</p>}
 
                   <ol className="sso-steps">
+                    {!ssoManagedBy && (
+                    <>
                     <li className={sso?.domain ? "sso-step done" : "sso-step"}>
                       <SsoStepHead n={1} done={!!sso?.domain}>
                         {ssoGitHub ? "Enter the name of your GitHub organisation." : ssoOIDC ? "Enter the email domain your team signs in from." : "Enter your Workspace domain."}
@@ -2765,12 +2784,17 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                       )}
                     </li>
 
-                    <li className={mappedGroups.length > 0 ? "sso-step done" : "sso-step"}>
-                      <SsoStepHead n={ssoOIDC ? 3 : 4} done={mappedGroups.length > 0}>
-                        {ssoOIDC
-                          ? `Map a ${ssoName} group to a Dagweave group and a role.`
-                          : "Map a Google group to a Dagweave group and a role."}
-                      </SsoStepHead>
+                    </>
+                    )}
+
+                    <li className={usedGroups.length > 0 ? "sso-step done" : "sso-step"}>
+                      {ssoManagedBy ? (
+                        <p className="sso-step-head">Map a provider group to a Dagweave group and a role.</p>
+                      ) : (
+                        <SsoStepHead n={ssoOIDC ? 3 : 4} done={usedGroups.length > 0}>
+                          {`Map a ${mapProvider} group to a Dagweave group and a role.`}
+                        </SsoStepHead>
+                      )}
                       <form
                         className="notif-form"
                         onSubmit={(e) => {
@@ -2792,13 +2816,13 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                         }}
                       >
                         <label>
-                          {ssoOIDC ? `${ssoName} group` : "Google group"}
+                          {ssoManagedBy ? "Identity provider group" : `${mapProvider} group`}
                           <input
                             type="text"
-                            list={ssoOIDC ? "sso-test-groups" : undefined}
-                            placeholder={ssoOIDC ? sso?.testGroups?.[0] ?? "Engineering" : "engineering@acme.co.uk"}
+                            list={ssoOIDC && !ssoManagedBy ? "sso-test-groups" : undefined}
+                            placeholder={ssoManagedBy ? "Engineering" : ssoOIDC ? sso?.testGroups?.[0] ?? "Engineering" : "engineering@acme.co.uk"}
                             value={mapIdpGroup}
-                            disabled={!sso?.domain}
+                            disabled={!canMap}
                             onChange={(e) => setMapIdpGroup(e.target.value)}
                           />
                         </label>
@@ -2808,7 +2832,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                             type="text"
                             placeholder="Engineering"
                             value={mapGroupName}
-                            disabled={!sso?.domain}
+                            disabled={!canMap}
                             onChange={(e) => setMapGroupName(e.target.value)}
                           />
                         </label>
@@ -2818,7 +2842,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                           <select
                             className="team-role-select"
                             value={mapRole}
-                            disabled={!sso?.domain}
+                            disabled={!canMap}
                             onChange={(e) => setMapRole(e.target.value as SSORole)}
                           >
                             {roleOptions(ROLES.filter((r) => r !== "owner"))}
@@ -2828,7 +2852,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                           type="submit"
                           className="primary"
                           disabled={
-                            !sso?.domain || !mapIdpGroup.trim() || !mapGroupName.trim()
+                            !canMap || !mapIdpGroup.trim() || !mapGroupName.trim()
                           }
                         >
                           Map group
@@ -2842,13 +2866,13 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                       <p className="sso-step-warn">
                         A mapping can&apos;t be edited. To change one, delete it and map the group again.
                       </p>
-                      {ssoOIDC && !sso?.enforced && (
+                      {ssoOIDC && !ssoManagedBy && !sso?.enforced && (
                         <p className="sso-step-warn">Nobody is added from {ssoName} until step 4 is on.</p>
                       )}
-                      {ssoOIDC && !!sso?.testGroups?.length && (
+                      {ssoOIDC && !ssoManagedBy && !!sso?.testGroups?.length && (
                         <ul className="team-roster" data-testid="sso-mapping-preview">
                           {sso.testGroups.map((tg) => {
-                            const hit = mappedGroups.find(
+                            const hit = usedGroups.find(
                               (g) => g.idpGroupId.trim().toLowerCase() === tg.trim().toLowerCase(),
                             );
                             return (
@@ -2873,6 +2897,13 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                               </span>
                               <span className="phase-badge">{g.name}</span>
                               <span className="phase-badge">{g.ssoRole}</span>
+                              {g.unused && (
+                                <span className="sso-step-warn">
+                                  {ssoManagedBy
+                                    ? "Not used with the organisation's sign-on. To use it, delete it and map the group again."
+                                    : "Not used: it was made for the organisation's sign-on. To use it, delete it and map the group again."}
+                                </span>
+                              )}
                               <button className="team-danger" onClick={() => deleteGroup(g)}>
                                 Delete
                               </button>
@@ -2881,11 +2912,12 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                         </ul>
                       ) : (
                         <p className="sso-step-note">
-                          No groups mapped, so nobody is added from {ssoName}.
+                          No groups mapped, so nobody is added from {ssoManagedBy ? "the identity provider" : ssoName}.
                         </p>
                       )}
                     </li>
 
+                    {!ssoManagedBy && (
                     <li className={sso?.enforced ? "sso-step done" : "sso-step"}>
                       <SsoStepHead n={ssoOIDC ? 4 : 5} done={!!sso?.enforced}>
                         Make {ssoName} the only way in.
@@ -2909,48 +2941,28 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                         />
                         Require {ssoName} sign-in for this team
                       </label>
-                      <div className="notif-form">
-                        <label>
-                          Disconnect machines after
-                          <select
-                            className="team-role-select"
-                            value={sso?.machineSignInDays ?? 7}
-                            disabled={!sso?.domain}
-                            onChange={(e) => {
-                              const days = Number(e.target.value);
-                              void (async () => {
-                                try {
-                                  setSso(await api.setTeamSSOMachineSignIn(selectedTeam.id, days));
-                                  setSsoError(null);
-                                } catch (err) {
-                                  setSsoError(err instanceof Error ? err.message : String(err));
-                                }
-                              })();
-                            }}
-                          >
-                            {Array.from({ length: 30 }, (_, i) => (
-                              <option key={i + 1} value={i + 1}>
-                                {i === 0 ? "1 day" : `${i + 1} days`}
-                              </option>
-                            ))}
-                            <option value={0}>Never</option>
-                          </select>
-                        </label>
-                      </div>
-                      <p className="sso-step-note">
-                        While sign-in is required, a member&apos;s machines stop connecting once they haven&apos;t signed in through
-                        the provider for that long. Owners are not affected.
-                      </p>
-                      {sso?.machineSignInDays === 0 && (
-                        <p className="sso-step-warn">Machines of people disabled in your directory will stay connected.</p>
-                      )}
+                      <MachineSignInLimit
+                        days={sso?.machineSignInDays ?? 7}
+                        disabled={!sso?.domain}
+                        onChange={(days) => {
+                          void (async () => {
+                            try {
+                              setSso(await api.setTeamSSOMachineSignIn(selectedTeam.id, days));
+                              setSsoError(null);
+                            } catch (err) {
+                              setSsoError(err instanceof Error ? err.message : String(err));
+                            }
+                          })();
+                        }}
+                      />
                       <p className="sso-step-warn">
                         Passwords and GitHub stop working for anyone on the team with an @{sso?.domain} address.
                         Everyone else signs in as before.
                       </p>
                     </li>
+                    )}
                   </ol>
-                  {sso?.domain && (
+                  {!ssoManagedBy && sso?.domain && (
                     <div className="team-form-foot">
                       <button className="team-danger" onClick={removeSso}>
                         Remove {ssoName} sign-in
@@ -3177,16 +3189,4 @@ function andList(parts: (string | false)[]): string {
 
 function notifKey(onFailure: boolean, onApproval: boolean, muteOffline: boolean, email: string, slack: string): string {
   return JSON.stringify([onFailure, onApproval, muteOffline, email.trim(), slack.trim()]);
-}
-
-function SsoStepHead({ n, done, children }: { n: number; done: boolean; children: React.ReactNode }) {
-  return (
-    <p className="sso-step-head">
-      <span className="sso-step-num" aria-hidden="true">
-        {done ? "\u2713" : n}
-      </span>
-      <span className="sr-only">{done ? `Step ${n}, done: ` : `Step ${n}: `}</span>
-      {children}
-    </p>
-  );
 }

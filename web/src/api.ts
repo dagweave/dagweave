@@ -312,6 +312,8 @@ export type AdminTeam = {
   members: { userId: string; email: string; role: string }[];
   // Only when the team has a Google sign-in connection.
   sso?: { domain: string; enforced: boolean };
+  // Its organisation, whose connection stands in for the team's while it is required.
+  organisation?: { id: string; name: string; sso?: { domain: string; enforced: boolean } };
 };
 
 // What POST /api/admin/accounts says it did. created is false when the address
@@ -996,6 +998,10 @@ export const api = {
   // The way back in for a team locked out by its own Google sign-in.
   adminRemoveSSO(teamId: string): Promise<void> {
     return req<void>(`/api/admin/teams/${encodeURIComponent(teamId)}/sso`, { method: "DELETE" });
+  },
+
+  adminRemoveOrganisationSSO(organisationId: string): Promise<void> {
+    return req<void>(`/api/admin/organisations/${encodeURIComponent(organisationId)}/sso`, { method: "DELETE" });
   },
 
   // Ends a dispatched run the cluster stopped reporting on. 409 for one already finished or still queued.
@@ -1954,6 +1960,30 @@ export const api = {
       method: "PUT",
       body: JSON.stringify({ days }),
     });
+  },
+
+  // The single sign-on of the active team's organisation. Only its admins are answered.
+  getOrganisationSSO(): Promise<SSOConnection> {
+    return req<SSOConnection>("/api/organisation/sso");
+  },
+
+  saveOrganisationSSO(domain: string, adminSubject: string, provider: string): Promise<SSOConnection> {
+    return req<SSOConnection>("/api/organisation/sso", {
+      method: "PUT",
+      body: JSON.stringify({ provider, domain, adminSubject }),
+    });
+  },
+
+  removeOrganisationSSO(): Promise<void> {
+    return req<void>("/api/organisation/sso", { method: "DELETE" });
+  },
+
+  setOrganisationSSOEnforced(enforced: boolean): Promise<SSOConnection> {
+    return req<SSOConnection>("/api/organisation/sso/enforced", { method: "PUT", body: JSON.stringify({ enforced }) });
+  },
+
+  setOrganisationSSOMachineSignIn(days: number): Promise<SSOConnection> {
+    return req<SSOConnection>("/api/organisation/sso/machine-sign-in", { method: "PUT", body: JSON.stringify({ days }) });
   },
 
   // Add a member by email. A non-2xx (404 unknown email, 403 not owner/admin,

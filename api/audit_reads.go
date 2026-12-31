@@ -73,6 +73,7 @@ var v1Reads = map[string]auditRead{
 	"GET /api/v1/teams/{id}/groups":                   {"team.groups.list", "team", "id"},
 	"GET /api/v1/teams/{id}/groups/{groupId}/members": {"group.members.list", "group", "groupId"},
 	"GET /api/v1/teams/{id}/sso":                      {"team.sso.read", "team", "id"},
+	"GET /api/v1/organisation/sso":                    {"organisation.sso.read", "organisation", ""},
 	"GET /api/v1/grants/{objType}/{id}":               {"grant.list", "", "id"},
 	"GET /api/v1/dispatch-scopes":                     {"dispatchscope.list", "", ""},
 	"GET /api/v1/dispatch-scoping":                    {"dispatchscoping.read", "", ""},

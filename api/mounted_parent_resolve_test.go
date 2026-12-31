@@ -69,7 +69,9 @@ var parentResolveReads = map[string]bool{
 // nestedRouteWaivers names each nested route that resolves no parent and why that
 // is not this defect. An exception costs a sentence rather than being invisible,
 // the way mountReadWaivers does it.
-var nestedRouteWaivers = map[string]string{}
+var nestedRouteWaivers = map[string]string{
+	"DELETE /api/admin/organisations/{id}/sso": "superadmin only, so no organisation is hidden from the caller, and one with no connection is already a 404",
+}
 
 // minNestedRoutes is the floor under the walk. A classifier that stopped
 // recognising nesting would clear the whole surface without failing.

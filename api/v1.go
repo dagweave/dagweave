@@ -304,6 +304,17 @@ func (s *Server) v1TeamRoutes() []v1Route {
 					v1Route{http.MethodDelete, "/api/v1/teams/{id}/sso", scopeTeamWrite, strictBody[struct{}](s.deleteSSOConnection), false, false},
 				)
 			}
+			if _, ok := s.orgStore(); ok {
+				routes = append(routes, v1Route{http.MethodGet, "/api/v1/organisation/sso", scopeTeamRead, s.getOrganisationSSO, true, false})
+				if writes {
+					routes = append(routes,
+						v1Route{http.MethodPut, "/api/v1/organisation/sso", scopeTeamWrite, strictBody[v1SSORequest](s.putOrganisationSSO), false, false},
+						v1Route{http.MethodPut, "/api/v1/organisation/sso/enforced", scopeTeamWrite, strictBody[v1EnforcedRequest](s.putOrganisationSSOEnforced), false, false},
+						v1Route{http.MethodPut, "/api/v1/organisation/sso/machine-sign-in", scopeTeamWrite, strictBody[v1MachineSignInRequest](s.putOrganisationSSOMachineSignIn), false, false},
+						v1Route{http.MethodDelete, "/api/v1/organisation/sso", scopeTeamWrite, strictBody[struct{}](s.deleteOrganisationSSO), false, false},
+					)
+				}
+			}
 		}
 	}
 	if s.Authz != nil {

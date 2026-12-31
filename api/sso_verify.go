@@ -20,6 +20,7 @@ import (
 )
 
 // ssoVerifyCookie carries the team id beside the state, since the callback is a different route with no path parameter.
+// An organisation's id has organisationVerifyPrefix in front.
 const ssoVerifyCookie = "dagweave_sso_verify"
 
 // ssoVerifyProvider is the half of a provider that can start this round trip: an authorize URL aimed back here.
@@ -78,7 +79,7 @@ func (s *Server) startSSOVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	teamID := r.PathValue("id")
-	if _, err := s.requireTeamManager(r, ts, teamID); err != nil {
+	if err := s.requireTeamSSOEditor(r, ts, teamID); err != nil {
 		writeAuthzErr(w, err)
 		return
 	}
@@ -87,7 +88,12 @@ func (s *Server) startSSOVerify(w http.ResponseWriter, r *http.Request) {
 		writeSentinelErr(w, err)
 		return
 	}
-	p := s.oauthProvider(conn.Provider)
+	s.redirectToSSOVerify(w, r, conn.Provider, teamID)
+}
+
+// redirectToSSOVerify sends the caller to the provider with a cookie naming whose connection target is.
+func (s *Server) redirectToSSOVerify(w http.ResponseWriter, r *http.Request, provider, target string) {
+	p := s.oauthProvider(provider)
 	if p == nil {
 		writeSignInError(w, r, http.StatusNotFound, errSSOProviderOff)
 		return
@@ -105,7 +111,7 @@ func (s *Server) startSSOVerify(w http.ResponseWriter, r *http.Request) {
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     s.ssoVerifyCookieName(),
-		Value:    teamID + "|" + state,
+		Value:    target + "|" + state,
 		Path:     "/",
 		HttpOnly: true,
 		Secure:   s.Auth.SecureCookie,
@@ -141,9 +147,16 @@ func (s *Server) finishSSOVerify(w http.ResponseWriter, r *http.Request) {
 		s.finishSetupTest(w, r)
 		return
 	}
-	// The caller has to still be a manager of the team they started this for.
-	ts, _ := s.teamStore()
-	if _, err := s.requireTeamManager(r, ts, teamID); err != nil {
+	// The caller has to still be a manager of the team they started this for, or an admin of the organisation.
+	id, readConn, stamp, mismatch := teamID, st.SSOConnectionByTeam, st.VerifySSOConnection, errSSODomainMismatch
+	if orgID, ok := strings.CutPrefix(teamID, organisationVerifyPrefix); ok {
+		id, readConn, stamp, mismatch = orgID, st.SSOConnectionByOrganisation, st.VerifyOrganisationSSO, errSSOOrganisationDomainMismatch
+		err = s.requireOrganisationAdmin(r, orgID)
+	} else {
+		ts, _ := s.teamStore()
+		err = s.requireTeamSSOEditor(r, ts, teamID)
+	}
+	if err != nil {
 		writeAuthzErr(w, err)
 		return
 	}
@@ -152,7 +165,7 @@ func (s *Server) finishSSOVerify(w http.ResponseWriter, r *http.Request) {
 		writeSignInError(w, r, http.StatusBadRequest, errors.New("That check didn't go through. Start the domain check again."))
 		return
 	}
-	conn, err := st.SSOConnectionByTeam(r.Context(), teamID)
+	conn, err := readConn(r.Context(), id)
 	if err != nil {
 		writeSentinelErr(w, err)
 		return
@@ -169,10 +182,10 @@ func (s *Server) finishSSOVerify(w http.ResponseWriter, r *http.Request) {
 	}
 	// A personal gmail account has no hd at all, which reads as a mismatch and is refused.
 	if auth.NormalizeDomain(domain) != conn.HDDomain {
-		writeSignInError(w, r, http.StatusBadRequest, errSSODomainMismatch)
+		writeSignInError(w, r, http.StatusBadRequest, mismatch)
 		return
 	}
-	if err := st.VerifySSOConnection(r.Context(), teamID, time.Now(), groups...); err != nil {
+	if err := stamp(r.Context(), id, time.Now(), groups...); err != nil {
 		writeSentinelErr(w, err)
 		return
 	}
@@ -193,6 +206,8 @@ var verifiedPageCSP = func() string {
 
 // errSSODomainMismatch names both sides, because the usual cause is a typo in one of them.
 var errSSODomainMismatch = errors.New("that account is not on the domain this team claimed")
+
+var errSSOOrganisationDomainMismatch = errors.New("that account is not on the domain this organisation claimed")
 
 // errSSOProviderOff is the team's connection naming a provider this server has no client for.
 var errSSOProviderOff = errors.New("That sign-in provider isn't set up on this server.")

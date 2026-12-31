@@ -272,14 +272,14 @@ func TestDemotionEndsTheMachinesStream(t *testing.T) {
 			f.recheck(t, f.session(t, f.bob, ""), &countingDirectory{groups: readers})
 		}},
 		{"oidc", auth.ProviderOIDC, func(_ *testing.T, f machineRoleFixture) {
-			f.s.syncOIDCGroups(signIn(), f.bob, readers)
+			f.s.syncOIDCGroups(signIn(), auth.ProviderOIDC, f.bob, readers)
 		}},
 		{"github", auth.ProviderGitHub, func(t *testing.T, f machineRoleFixture) {
 			c, err := f.as.SSOConnectionByTeam(context.Background(), "acme")
 			if err != nil {
 				t.Fatalf("connection: %v", err)
 			}
-			f.s.syncGitHubOrgTeams(signIn(), f.bob, c, readers)
+			f.s.syncSSOTeams(signIn(), f.bob, c, claimGroups(readers), c.HDDomain)
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -219,6 +219,8 @@ type Group struct {
 	// The team role a directory-synced member gets; RoleNone on a manual group.
 	SSORole   authz.Role
 	CreatedAt time.Time
+	// OrganisationID is the organisation whose connection the mapping is for; empty for the team's own.
+	OrganisationID string
 }
 
 // GroupMember puts one user in one group. PK is (GroupID, UserID).

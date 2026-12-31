@@ -256,12 +256,12 @@ func (s *Server) oauthCallback(provider string) http.HandlerFunc {
 		// Only an OpenID Connect or SAML provider carries groups on the sign-in itself, and so does a GitHub org's teams.
 		var groups []string
 		var refreshToken string
-		var orgConn *auth.SSOConnection
+		// The connections in force for that GitHub organisation, all of which one sign-in satisfies.
+		var orgConns []auth.SSOConnection
 		if githubOrg != "" {
 			var oc githubOrgClaims
-			var conn auth.SSOConnection
 			var status int
-			oc, conn, status, err = s.githubOrgSignIn(r.Context(), p, code, githubOrg)
+			oc, orgConns, status, err = s.githubOrgSignIn(r.Context(), p, code, githubOrg)
 			if err != nil {
 				writeSignInError(w, r, status, err)
 				return
@@ -272,7 +272,7 @@ func (s *Server) oauthCallback(provider string) http.HandlerFunc {
 				writeSignInError(w, r, http.StatusForbidden, errNotOrgMember(githubOrg))
 				return
 			}
-			providerUserID, email, groups, orgConn = oc.Sub, oc.Email, oc.Teams, &conn
+			providerUserID, email, groups = oc.Sub, oc.Email, oc.Teams
 		} else if cp, ok := p.(oidcClaimer); ok {
 			var c oidcClaims
 			c, err = cp.loginClaims(r.Context(), code)
@@ -296,9 +296,15 @@ func (s *Server) oauthCallback(provider string) http.HandlerFunc {
 			writeSignInError(w, r, http.StatusServiceUnavailable, signInUnavailable("oauth: reading the team's group mapping", err))
 			return
 		}
+		var enforcedOrgConns []auth.SSOConnection
+		for _, c := range orgConns {
+			if c.Enforced {
+				enforcedOrgConns = append(enforcedOrgConns, c)
+			}
+		}
 		// The team lets in whoever sits in a team it mapped, as it does for an OpenID Connect group.
-		if orgConn != nil && !admitted && orgConn.Enforced {
-			if admitted, err = s.mappedGroupHit(r.Context(), orgConn.TeamID, groups); err != nil {
+		if !admitted {
+			if admitted, err = s.mappedGroupHit(r.Context(), enforcedOrgConns, groups); err != nil {
 				writeSignInError(w, r, http.StatusServiceUnavailable, signInUnavailable("oauth: reading the team's group mapping", err))
 				return
 			}
@@ -348,7 +354,7 @@ func (s *Server) oauthCallback(provider string) http.HandlerFunc {
 			return
 		}
 		// A GitHub org's people have one way in too: through the org, which is the only sign-in that checked.
-		if on && (conn.Provider != provider || (conn.Provider == auth.ProviderGitHub && (orgConn == nil || orgConn.TeamID != conn.TeamID))) {
+		if on && (conn.Provider != provider || (conn.Provider == auth.ProviderGitHub && (len(orgConns) == 0 || orgConns[0].HDDomain != conn.HDDomain))) {
 			s.auditEvent(r, u.ID, u.ID, u.Email, auditActionOAuth(provider),
 				store.AuditOutcomeFailure, "", "", map[string]string{"reason": "sso_enforced"})
 			writeSignInError(w, r, http.StatusForbidden, s.ssoEnforcedError(conn))
@@ -362,13 +368,13 @@ func (s *Server) oauthCallback(provider string) http.HandlerFunc {
 			return
 		}
 		if carriesGroups(provider) {
-			s.syncOIDCGroups(r, u, groups)
+			s.syncOIDCGroups(r, provider, u, groups)
 		}
-		if orgConn != nil && orgConn.Enforced {
-			s.syncGitHubOrgTeams(r, u, *orgConn, groups)
+		for _, c := range enforcedOrgConns {
+			s.syncSSOTeams(r, u, c, claimGroups(groups), c.HDDomain)
 		}
 		// After the syncs, which may be what makes them a member.
-		s.recordSSOLogin(r.Context(), provider, u, hd, orgConn)
+		s.recordSSOLogin(r.Context(), provider, u, hd, orgConns)
 		s.auditEvent(r, u.ID, u.ID, u.Email, auditActionOAuth(provider), store.AuditOutcomeSuccess, "", "", nil)
 		// A social login issues a session directly and does not step up to TOTP,
 		// even for somebody who has one enrolled: the provider ran its own second

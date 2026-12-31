@@ -10,7 +10,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"regexp"
 
@@ -56,26 +55,32 @@ func (s *Server) githubOrgOn() bool {
 }
 
 // githubOrgSignIn is the GitHub callback for somebody who came through org. It
-// returns the identity, the team slugs, and the connection that owns the org. The
+// returns the identity, the team slugs, and the connections in force for the org. The
 // status is the one to refuse with when the error is not nil.
-func (s *Server) githubOrgSignIn(ctx context.Context, p OAuthProvider, code, org string) (githubOrgClaims, auth.SSOConnection, int, error) {
+func (s *Server) githubOrgSignIn(ctx context.Context, p OAuthProvider, code, org string) (githubOrgClaims, []auth.SSOConnection, int, error) {
 	st, ok := s.ssoStore()
 	op, isOrg := p.(githubOrgProvider)
 	if !ok || !isOrg {
-		return githubOrgClaims{}, auth.SSOConnection{}, http.StatusForbidden, errSSOOrgOff(org)
+		return githubOrgClaims{}, nil, http.StatusForbidden, errSSOOrgOff(org)
 	}
-	conn, err := st.SSOConnectionByDomain(ctx, org)
-	if errors.Is(err, auth.ErrSSONotConfigured) || (err == nil && (conn.Provider != auth.ProviderGitHub || conn.VerifiedAt == nil)) {
-		return githubOrgClaims{}, conn, http.StatusForbidden, errSSOOrgOff(org)
-	}
+	inForce, err := st.SSOConnectionsInForceByDomain(ctx, org)
 	if err != nil {
-		return githubOrgClaims{}, conn, http.StatusServiceUnavailable, signInUnavailable("oauth: reading the organisation's connection", err)
+		return githubOrgClaims{}, nil, http.StatusServiceUnavailable, signInUnavailable("oauth: reading the organisation's connection", err)
+	}
+	var conns []auth.SSOConnection
+	for _, c := range inForce {
+		if c.Provider == auth.ProviderGitHub && c.VerifiedAt != nil {
+			conns = append(conns, c)
+		}
+	}
+	if len(conns) == 0 {
+		return githubOrgClaims{}, nil, http.StatusForbidden, errSSOOrgOff(org)
 	}
 	c, err := op.orgClaims(ctx, code, org, false)
 	if err != nil {
-		return c, conn, http.StatusBadGateway, err
+		return c, nil, http.StatusBadGateway, err
 	}
-	return c, conn, http.StatusOK, nil
+	return c, conns, http.StatusOK, nil
 }
 
 func errSSOOrgOff(org string) error {
@@ -85,52 +90,4 @@ func errSSOOrgOff(org string) error {
 // errNotOrgMember is what somebody sees when GitHub does not count them in the org.
 func errNotOrgMember(org string) error {
 	return fmt.Errorf("You aren't an active member of the %s GitHub organisation, so you can't sign in through it.", org)
-}
-
-// githubTeamBinds reports whether an enforced GitHub connection has put u in one of its mapped teams, which is the proof an
-// organisation connection has that this person is the org's to manage. Sign-in is the only thing that fills those groups.
-func (s *Server) githubTeamBinds(ctx context.Context, u auth.User, c auth.SSOConnection) (bool, error) {
-	if c.Provider != auth.ProviderGitHub {
-		return false, nil
-	}
-	sync, ok := s.Auth.Store.(auth.SyncStore)
-	if !ok {
-		return false, nil
-	}
-	held, err := sync.GroupIDsForUser(ctx, c.TeamID, u.ID)
-	if err != nil || len(held) == 0 {
-		return false, err
-	}
-	groups, err := sync.ListGroups(ctx, c.TeamID)
-	if err != nil {
-		return false, err
-	}
-	for _, g := range groups {
-		if g.Source != auth.GroupSourceIDP || g.IDPGroupID == "" {
-			continue
-		}
-		for _, id := range held {
-			if id == g.ID {
-				return true, nil
-			}
-		}
-	}
-	return false, nil
-}
-
-// syncGitHubOrgTeams reconciles the signer-in's team and groups against their GitHub teams. A
-// failure is logged and the sign-in goes ahead, as the OpenID Connect sync does.
-func (s *Server) syncGitHubOrgTeams(r *http.Request, u auth.User, c auth.SSOConnection, teams []string) {
-	ctx := r.Context()
-	sync, ok := s.Auth.Store.(auth.SyncStore)
-	if !ok {
-		return
-	}
-	res, err := auth.SyncMembership(ctx, roleSyncStore{sync, s}, claimGroups(teams), c.TeamID, u.ID, c.HDDomain, u.Email, s.revokeFor(r))
-	if err != nil {
-		log.Printf("sso: github team sync for %s in %s: %v", u.ID, c.TeamID, err)
-	}
-	if res.Removed {
-		s.auditSyncRemoval(r, c.TeamID, u.ID)
-	}
 }

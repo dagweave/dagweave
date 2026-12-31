@@ -114,11 +114,11 @@ func (o identityOutage) TokenByHash(ctx context.Context, hash string) (auth.User
 	return o.MemoryStore.TokenByHash(ctx, hash)
 }
 
-func (o identityOutage) SSOConnectionByDomain(ctx context.Context, domain string) (auth.SSOConnection, error) {
-	if err := o.down("SSOConnectionByDomain"); err != nil {
-		return auth.SSOConnection{}, err
+func (o identityOutage) SSOConnectionsInForceByDomain(ctx context.Context, domain string) ([]auth.SSOConnection, error) {
+	if err := o.down("SSOConnectionsInForceByDomain"); err != nil {
+		return nil, err
 	}
-	return o.MemoryStore.SSOConnectionByDomain(ctx, domain)
+	return o.MemoryStore.SSOConnectionsInForceByDomain(ctx, domain)
 }
 
 func (o identityOutage) ListTeamsForUser(ctx context.Context, userID string) ([]auth.Team, error) {
@@ -466,7 +466,7 @@ func TestSignInStepsTellAnOutageFromAMiss(t *testing.T) {
 		if w := post(s, "/api/auth/discover", `{"email":"someone@elsewhere.test"}`); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"password"`) {
 			t.Errorf("a domain with no connection: %d %s, want the password answer it always got", w.Code, w.Body)
 		}
-		failIdentityReads(s, as, "", "SSOConnectionByDomain")
+		failIdentityReads(s, as, "", "SSOConnectionsInForceByDomain")
 		wantSignInOutage(t, "discover with the domain read failing", post(s, "/api/auth/discover", `{"email":"someone@acme.co.uk"}`))
 	})
 

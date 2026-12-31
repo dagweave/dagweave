@@ -78,7 +78,7 @@ func TestSyncMembershipFollowsTheDirectory(t *testing.T) {
 		"alice@acme.co.uk": {"platform@acme.co.uk"},
 	}}
 
-	got, err := SyncMembership(ctx, f.st, dir, f.team, "alice", "acme.co.uk", "alice@acme.co.uk", noRevoke)
+	got, err := SyncMembership(ctx, f.st, dir, SSOConnection{TeamID: f.team}, f.team, "alice", "acme.co.uk", "alice@acme.co.uk", noRevoke)
 	if err != nil {
 		t.Fatalf("sync: %v", err)
 	}
@@ -101,7 +101,7 @@ func TestSyncMembershipFollowsTheDirectory(t *testing.T) {
 	}
 
 	// Running it again with nothing changed writes nothing.
-	again, err := SyncMembership(ctx, f.st, dir, f.team, "alice", "acme.co.uk", "alice@acme.co.uk", noRevoke)
+	again, err := SyncMembership(ctx, f.st, dir, SSOConnection{TeamID: f.team}, f.team, "alice", "acme.co.uk", "alice@acme.co.uk", noRevoke)
 	if err != nil {
 		t.Fatalf("second sync: %v", err)
 	}
@@ -116,7 +116,7 @@ func TestSyncMembershipTakesTheHigherRole(t *testing.T) {
 	dir := fakeDirectory{groups: map[string][]string{
 		"bob@acme.co.uk": {"platform@acme.co.uk", "sales@acme.co.uk"},
 	}}
-	got, err := SyncMembership(ctx, f.st, dir, f.team, "bob", "acme.co.uk", "bob@acme.co.uk", noRevoke)
+	got, err := SyncMembership(ctx, f.st, dir, SSOConnection{TeamID: f.team}, f.team, "bob", "acme.co.uk", "bob@acme.co.uk", noRevoke)
 	if err != nil {
 		t.Fatalf("sync: %v", err)
 	}
@@ -129,21 +129,21 @@ func TestSyncMembershipRemovesSomebodyTheDirectoryDropped(t *testing.T) {
 	ctx := context.Background()
 	f := newSyncFixture(t)
 	inGroup := fakeDirectory{groups: map[string][]string{"carol@acme.co.uk": {"platform@acme.co.uk"}}}
-	if _, err := SyncMembership(ctx, f.st, inGroup, f.team, "carol", "acme.co.uk", "carol@acme.co.uk", noRevoke); err != nil {
+	if _, err := SyncMembership(ctx, f.st, inGroup, SSOConnection{TeamID: f.team}, f.team, "carol", "acme.co.uk", "carol@acme.co.uk", noRevoke); err != nil {
 		t.Fatalf("seed sync: %v", err)
 	}
 	// Somebody put her in a manual group too, which a sync leaves alone while she keeps her seat.
 	if err := f.st.AddGroupMember(ctx, GroupMember{GroupID: f.manual, UserID: "carol"}); err != nil {
 		t.Fatalf("manual group: %v", err)
 	}
-	if _, err := SyncMembership(ctx, f.st, inGroup, f.team, "carol", "acme.co.uk", "carol@acme.co.uk", noRevoke); err != nil {
+	if _, err := SyncMembership(ctx, f.st, inGroup, SSOConnection{TeamID: f.team}, f.team, "carol", "acme.co.uk", "carol@acme.co.uk", noRevoke); err != nil {
 		t.Fatalf("second sync: %v", err)
 	}
 	if ids, _ := f.st.GroupIDsForUser(ctx, f.team, "carol"); !slices.Contains(ids, f.manual) {
 		t.Fatalf("the sync deleted a manual group membership it does not own: %v", ids)
 	}
 
-	got, err := SyncMembership(ctx, f.st, fakeDirectory{}, f.team, "carol", "acme.co.uk", "carol@acme.co.uk", noRevoke)
+	got, err := SyncMembership(ctx, f.st, fakeDirectory{}, SSOConnection{TeamID: f.team}, f.team, "carol", "acme.co.uk", "carol@acme.co.uk", noRevoke)
 	if err != nil {
 		t.Fatalf("sync: %v", err)
 	}
@@ -160,7 +160,7 @@ func TestSyncMembershipNeverRemovesAnOwner(t *testing.T) {
 	ctx := context.Background()
 	f := newSyncFixture(t)
 	// tim is the owner and is in no mapped group, which is the state that would delete him.
-	got, err := SyncMembership(ctx, f.st, fakeDirectory{}, f.team, "tim", "acme.co.uk", "tim@acme.co.uk", noRevoke)
+	got, err := SyncMembership(ctx, f.st, fakeDirectory{}, SSOConnection{TeamID: f.team}, f.team, "tim", "acme.co.uk", "tim@acme.co.uk", noRevoke)
 	if err != nil {
 		t.Fatalf("sync: %v", err)
 	}
@@ -186,12 +186,12 @@ func TestSyncMembershipReportsADirectoryFailureRatherThanEmptying(t *testing.T) 
 	ctx := context.Background()
 	f := newSyncFixture(t)
 	seed := fakeDirectory{groups: map[string][]string{"dave@acme.co.uk": {"platform@acme.co.uk"}}}
-	if _, err := SyncMembership(ctx, f.st, seed, f.team, "dave", "acme.co.uk", "dave@acme.co.uk", noRevoke); err != nil {
+	if _, err := SyncMembership(ctx, f.st, seed, SSOConnection{TeamID: f.team}, f.team, "dave", "acme.co.uk", "dave@acme.co.uk", noRevoke); err != nil {
 		t.Fatalf("seed sync: %v", err)
 	}
 	// A directory that errors must not read as a directory that returned nobody.
 	boom := errors.New("google: 503")
-	if _, err := SyncMembership(ctx, f.st, fakeDirectory{err: boom}, f.team, "dave", "acme.co.uk", "dave@acme.co.uk", noRevoke); !errors.Is(err, boom) {
+	if _, err := SyncMembership(ctx, f.st, fakeDirectory{err: boom}, SSOConnection{TeamID: f.team}, f.team, "dave", "acme.co.uk", "dave@acme.co.uk", noRevoke); !errors.Is(err, boom) {
 		t.Fatalf("a failed directory call answered %v", err)
 	}
 	members, _ := f.st.ListMembers(ctx, f.team)
@@ -210,7 +210,7 @@ func TestSyncMembershipMovesAnExistingMemberToTheirNewRole(t *testing.T) {
 	ctx := context.Background()
 	f := newSyncFixture(t)
 	inSales := fakeDirectory{groups: map[string][]string{"erin@acme.co.uk": {"sales@acme.co.uk"}}}
-	if _, err := SyncMembership(ctx, f.st, inSales, f.team, "erin", "acme.co.uk", "erin@acme.co.uk", noRevoke); err != nil {
+	if _, err := SyncMembership(ctx, f.st, inSales, SSOConnection{TeamID: f.team}, f.team, "erin", "acme.co.uk", "erin@acme.co.uk", noRevoke); err != nil {
 		t.Fatalf("seed sync: %v", err)
 	}
 	if got := memberRole(t, f.st, f.team, "erin"); got != RoleAdmin {
@@ -219,7 +219,7 @@ func TestSyncMembershipMovesAnExistingMemberToTheirNewRole(t *testing.T) {
 
 	// Sales to Platform is admin down to editor, and an add that conflicts would leave her an admin forever.
 	inPlatform := fakeDirectory{groups: map[string][]string{"erin@acme.co.uk": {"platform@acme.co.uk"}}}
-	got, err := SyncMembership(ctx, f.st, inPlatform, f.team, "erin", "acme.co.uk", "erin@acme.co.uk", noRevoke)
+	got, err := SyncMembership(ctx, f.st, inPlatform, SSOConnection{TeamID: f.team}, f.team, "erin", "acme.co.uk", "erin@acme.co.uk", noRevoke)
 	if err != nil {
 		t.Fatalf("sync: %v", err)
 	}
@@ -251,7 +251,7 @@ func TestSyncMembershipLeavesATeamWithNothingMappedAlone(t *testing.T) {
 	}
 
 	calls := 0
-	got, err := SyncMembership(ctx, st, fakeDirectory{calls: &calls}, "beta", "frank", "acme.co.uk", "frank@acme.co.uk", noRevoke)
+	got, err := SyncMembership(ctx, st, fakeDirectory{calls: &calls}, SSOConnection{TeamID: "beta"}, "beta", "frank", "acme.co.uk", "frank@acme.co.uk", noRevoke)
 	if err != nil {
 		t.Fatalf("sync: %v", err)
 	}
@@ -282,7 +282,7 @@ func TestSyncMembershipDefaultsToTheTeamOnlyOnJoin(t *testing.T) {
 	dir := fakeDirectory{groups: map[string][]string{"alice@acme.co.uk": {"platform@acme.co.uk"}}}
 	sync := func() {
 		t.Helper()
-		if _, err := SyncMembership(ctx, f.st, dir, f.team, "alice", "acme.co.uk", "alice@acme.co.uk", noRevoke); err != nil {
+		if _, err := SyncMembership(ctx, f.st, dir, SSOConnection{TeamID: f.team}, f.team, "alice", "acme.co.uk", "alice@acme.co.uk", noRevoke); err != nil {
 			t.Fatalf("sync: %v", err)
 		}
 	}
