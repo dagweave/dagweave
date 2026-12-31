@@ -1,7 +1,7 @@
 "use client";
 
 import { routePath } from "./route";
-import type { DependentTrigger, Group, ShareTaker, TeamMember } from "./types";
+import type { DependentTrigger, Group, ShareTaker, TeamMember, TriggerType } from "./types";
 
 // What the removal dialog and the waiting permissions share: who can take something over, and
 // how a place and what depends on it are named.
@@ -41,7 +41,14 @@ export function runPlace(p: { clusterName?: string; argoInstanceId?: string; nam
   return `${p.clusterName}${instance} / ${p.namespace || "the whole cluster"}`;
 }
 
-const TRIGGER_WORD: Record<string, string> = { cron: "Schedule", webhook: "Webhook" };
+const TRIGGER_WORD: Record<TriggerType, string> = {
+  manual: "Trigger",
+  cron: "Schedule",
+  webhook: "Webhook",
+  github: "GitHub trigger",
+  sns: "SNS trigger",
+  s3: "S3 trigger",
+};
 
 // Each opens the trigger in a new tab, where it can be paused or deleted instead.
 export function DependentTriggers({ triggers }: { triggers: DependentTrigger[] }) {
@@ -50,7 +57,7 @@ export function DependentTriggers({ triggers }: { triggers: DependentTrigger[] }
       {triggers.map((t) => (
         <li key={t.id}>
           <a href={routePath({ page: "triggers", trigger: t.id })} target="_blank" rel="noreferrer">
-            {TRIGGER_WORD[t.type] ?? "Trigger"} for {t.workflowName}
+            {TRIGGER_WORD[t.type]} for {t.workflowName}
           </a>
         </li>
       ))}

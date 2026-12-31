@@ -373,6 +373,46 @@ test("any trigger runs now, and its settings edit in the form that made it", asy
   expect(fired).toBe("t1");
 });
 
+// The API returns S3 triggers, which the form can't create but every screen has to name.
+test("an S3 trigger is named as S3, and the new-trigger form doesn't offer it", async ({ page }) => {
+  // The new-trigger form only shows its fields with a cluster online.
+  await page.route("**/api/connectors", (route) =>
+    route.fulfill({ json: [{ id: "prod", name: "prod", status: "online" }] }),
+  );
+  // And with a saved workflow to pick, which must not depend on the canvas autosave.
+  await page.route("**/api/workflows", (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ json: [{ id: "w", name: "nightly-etl" }] })
+      : route.fallback(),
+  );
+  const modal = await openTriggers(page, [
+    {
+      id: "t-s3-0001",
+      workflowId: "w",
+      workflowName: "nightly-etl",
+      connectorId: "prod",
+      namespace: "argo",
+      type: "s3",
+      enabled: true,
+      config: { bucket: "raw-uploads", topicArn: "arn:aws:sns:eu-west-1:1:t" },
+      snsUrl: "https://hooks.example/api/triggers/t-s3-0001/sns",
+    },
+  ]);
+  const row = modal.locator(".trigger-row");
+  await expect(row.locator(".trigger-detail")).toHaveText("raw-uploads");
+
+  await row.getByRole("button", { name: "Edit" }).click();
+  await expect(modal.getByLabel("Type").locator("option:checked")).toHaveText("AWS S3");
+  await modal.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByText("Delete this S3 trigger?")).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).last().click();
+
+  await modal.getByRole("button", { name: "Close" }).first().click();
+  await modal.getByRole("button", { name: "New trigger" }).click();
+  await expect(modal.getByLabel("Type")).toBeEnabled();
+  await expect(modal.getByLabel("Type").locator('option[value="s3"]')).toHaveCount(0);
+});
+
 // "connector offline" said what was wrong and nothing about where to fix it.
 test("a trigger's last error links to Clusters", async ({ page }) => {
   const modal = await openTriggers(page);

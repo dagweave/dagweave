@@ -1706,9 +1706,11 @@ export type ConnectorMenu = {
 
 // --- Triggers ----------------------------------------------------------
 // An entry point that dispatches a run: "manual" (fired from the UI via a
-// "Run now" button), "cron" (scheduled by CronSpec) or "webhook" (fired by an
-// external POST authenticated with a per-trigger secret).
-export type TriggerType = "manual" | "cron" | "webhook" | "github" | "sns";
+// "Run now" button), "cron" (scheduled by CronSpec), "webhook" (fired by an
+// external POST authenticated with a per-trigger secret), "github" (fired by a
+// push), "sns" (fired by a message to a topic) or "s3" (fired by an S3 event
+// notification delivered through an SNS topic).
+export type TriggerType = "manual" | "cron" | "webhook" | "github" | "sns" | "s3";
 
 // What a scheduled firing does while the trigger's last run is still going. Argo's names.
 export type ConcurrencyPolicy = "Allow" | "Forbid" | "Replace";
@@ -1729,7 +1731,8 @@ export type Trigger = {
   // GitHub only: the "owner/name" repo and branch a push must match to fire.
   gitRepo?: string;
   gitBranch?: string;
-  // Generic per-source config bag (non-secret). SNS triggers carry topicArn here.
+  // Generic per-source config bag (non-secret). SNS triggers carry topicArn here;
+  // S3 triggers carry bucket, topicArn and optional prefix and suffix.
   config?: Record<string, string>;
   nextFireAt?: string;
   lastFiredAt?: string;

@@ -212,6 +212,16 @@ test.describe("who started a run", () => {
     await openRun(page, { source: "manual", actorEmail: "ann@example.com" }, "?tab=overview");
     await expect(line).toHaveText("Started by ann@example.com");
   });
+
+  test("the line names an S3 trigger as S3, and an SNS one as SNS", async ({ page }) => {
+    const line = page.locator(".run-started-by");
+    const id = "trig-12345678";
+    const trigger = { id, type: "s3", workflowId: "wf1", connectorId: "c1", namespace: "n", enabled: true };
+    await openRun(page, { source: "s3", triggerId: id, trigger }, "?tab=overview");
+    await expect(line).toHaveText("Started by an S3 event through an S3 trigger trig-123");
+    await openRun(page, { source: "sns", triggerId: id, trigger: { ...trigger, type: "sns" } }, "?tab=overview");
+    await expect(line).toHaveText("Started by an SNS message through an SNS trigger trig-123");
+  });
 });
 
 test.describe("outputs", () => {

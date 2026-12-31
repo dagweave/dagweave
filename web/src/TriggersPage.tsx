@@ -15,7 +15,7 @@ import {
   unreachableAccountNotice,
 } from "./gitAccountNotice";
 import { fmtWhen, timeAgo } from "./timeAgo";
-import { shortTriggerId, triggerSpec } from "./triggerWords";
+import { shortTriggerId, triggerSpec, triggerTypeName } from "./triggerWords";
 import type {
   ConcurrencyPolicy,
   Connector,
@@ -942,7 +942,8 @@ curl -X POST "$url" \\
                     disabled={!!editing}
                     onChange={(e) => setType(e.target.value as TriggerType)}
                   >
-                    {TYPES.map((t) => (
+                    {/* S3 is made through the API only, so it is listed just to name one being edited. */}
+                    {(editing?.type === "s3" ? [...TYPES, { value: "s3", label: "AWS S3" }] : TYPES).map((t) => (
                       <option key={t.value} value={t.value}>
                         {t.label}
                       </option>
@@ -1118,7 +1119,7 @@ curl -X POST "$url" \\
                       onClick={() =>
                         can.delete &&
                         setConfirming({
-                          title: `Delete this ${editing.type} trigger?`,
+                          title: `Delete this ${triggerTypeName(editing.type)} trigger?`,
                           body: `Runs on ${connectorName(editing.connectorId)}${triggerSpec(editing) ? ` (${triggerSpec(editing)})` : ""}. It will stop firing this workflow.`,
                           action: "Delete",
                           run: () =>

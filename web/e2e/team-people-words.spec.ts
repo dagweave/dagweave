@@ -81,7 +81,12 @@ test("roles say what they can do, and making someone an owner asks first", async
 const ASK = "Remove ada@example.com?";
 const RUN = { objectType: "namespace", objectId: "s1", name: "argo", relation: "dispatcher", clusterName: "prod", namespace: "argo" };
 const WHOLE = { objectType: "connector", objectId: "c1", name: "prod", relation: "dispatcher", clusterName: "prod" };
-const NEEDS = [{ id: "t1", type: "webhook", workflowId: "w1", workflowName: "deploy-site" }];
+const NEEDS = [
+  { id: "t1", type: "webhook", workflowId: "w1", workflowName: "deploy-site" },
+  { id: "t2", type: "s3", workflowId: "w2", workflowName: "nightly-etl" },
+  { id: "t3", type: "sns", workflowId: "w3", workflowName: "page-oncall" },
+  { id: "t4", type: "github", workflowId: "w4", workflowName: "build-image" },
+];
 const TEMPLATE = { objectType: "template", objectId: "base", name: "base", relation: "deleter" };
 const EMPTY = { shares: [], blocking: [], tokens: [] };
 const REMOVAL = {
@@ -115,7 +120,13 @@ async function openRemoval(page: Page, first: { removal: Reply; groups?: Reply; 
 
 test("a removal sends what was handed over, to people and to groups", async ({ page }) => {
   const { ask, remove, sent } = await openRemoval(page, { removal: { json: REMOVAL } });
-  await expect(ask.locator(".removal-required")).toContainText("Webhook for deploy-site");
+  await expect(ask.locator(".removal-required")).toContainText("These triggers run with this person's permission.");
+  await expect(ask.locator(".removal-required .removal-triggers li")).toHaveText([
+    "Webhook for deploy-site",
+    "S3 trigger for nightly-etl",
+    "SNS trigger for page-oncall",
+    "GitHub trigger for build-image",
+  ]);
   await expect(ask.locator(".removal-row", { hasText: "the whole cluster" })).toContainText("Permission to run");
   // What blocks is listed once.
   await expect(ask.locator(".removal-row", { hasText: "prod / argo" })).toHaveCount(1);
@@ -248,6 +259,7 @@ test("a waiting list that can't be read says so, and a refused hand-over keeps t
   await expect(notice.getByRole("alert")).toContainText("store is down");
   list = { json: [entry] };
   await notice.getByRole("button", { name: "Try again" }).click();
+  await expect(notice).toContainText("triggers still run with their permission");
   await expect(notice).toContainText("prod / the whole cluster");
   await expect(notice).toContainText("Someone whose account is gone left the team");
   await notice.getByRole("combobox").selectOption({ label: "ada@example.com" });

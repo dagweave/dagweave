@@ -9,7 +9,7 @@ import { RunGraph } from "./RunGraph";
 import { RightSize } from "./RightSize";
 import { gitFileUrl, shortSha } from "./gitLink";
 import { decidedBy, fmtAt, noNameWords, phaseTitle, phaseWord, startedBy, withToken, type Viewer } from "./runWords";
-import { shortTriggerId, triggerSpec } from "./triggerWords";
+import { shortTriggerId, triggerSpec, triggerTypeName } from "./triggerWords";
 import { routePath } from "./route";
 import { useCan } from "./useCan";
 import { fmtDuration as fmtSpan, elapsedSpan, podLogNodes } from "./runOverlay";
@@ -1410,7 +1410,7 @@ export function RunViewer({
                 {run.triggerId && !run.triggerDeleted && run.trigger?.type !== "cron" && (
                   <>
                     {" "}
-                    {run.source === "webhook" ? "trigger" : `through ${run.trigger ? `a ${run.trigger.type} trigger` : "trigger"}`}{" "}
+                    {run.source === "webhook" ? "trigger" : `through ${run.trigger ? `${run.trigger.type === "s3" || run.trigger.type === "sns" ? "an" : "a"} ${triggerTypeName(run.trigger.type)} trigger` : "trigger"}`}{" "}
                     {triggerRef(run.triggerId)}
                     {run.trigger && triggerSpec(run.trigger) && ` (${triggerSpec(run.trigger)})`}
                   </>
