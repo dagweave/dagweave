@@ -22,8 +22,8 @@ import (
 // errSSODomainRequired refuses a blank domain before it can reach the store as an empty unique key.
 var errSSODomainRequired = errors.New("Enter the email domain your team signs in from.")
 
-// errSSOSubjectOIDC refuses a directory account on a connection whose groups come on the token.
-var errSSOSubjectOIDC = errors.New("An OpenID Connect connection takes its groups from the sign-in, so it has no admin email.")
+// errSSOSubjectClaims refuses a directory account on a connection whose groups come on the sign-in.
+var errSSOSubjectClaims = errors.New("This connection takes its groups from the sign-in, so it has no admin email.")
 
 // errSSOSubjectDomain refuses an address Google would refuse to impersonate on every call.
 var errSSOSubjectDomain = errors.New("The admin email has to be on your Workspace domain.")
@@ -190,7 +190,7 @@ func (s *Server) putSSOConnection(w http.ResponseWriter, r *http.Request) {
 	}
 	// The directory read is Google's; an OIDC or SAML provider sends its groups on the sign-in.
 	if carriesGroups(provider) && subject != "" {
-		writeError(w, http.StatusBadRequest, errSSOSubjectOIDC)
+		writeError(w, http.StatusBadRequest, errSSOSubjectClaims)
 		return
 	}
 	// Delegation reads the directory as somebody inside the domain, so an address outside it can only fail.
@@ -250,8 +250,14 @@ func (s *Server) putSSOEnforced(w http.ResponseWriter, r *http.Request) {
 				// No account behind the membership, so no session to end.
 			case readErr != nil:
 				err = readErr
-			case inSSODomain(u.Email, conn):
-				err = vs.DeleteUserSessions(r.Context(), u.ID)
+			default:
+				bound := inSSODomain(u.Email, conn)
+				if !bound {
+					bound, err = s.githubTeamBinds(r.Context(), u, conn)
+				}
+				if bound {
+					err = vs.DeleteUserSessions(r.Context(), u.ID)
+				}
 			}
 		}
 		if err != nil {
@@ -308,7 +314,7 @@ func (s *Server) putSSOMachineSignIn(w http.ResponseWriter, r *http.Request) {
 }
 
 // errSSOSignOutFailed is the 503 when enforcement went on but the sessions it should have ended did not.
-var errSSOSignOutFailed = errors.New("Google sign-in is now required, but we couldn't sign your team's other sessions out. Turn it on again to retry.")
+var errSSOSignOutFailed = errors.New("Single sign-on is now required, but we couldn't sign your team's other sessions out. Turn it on again to retry.")
 
 // deleteSSOConnection drops a team's own connection, which puts its members back on passwords.
 func (s *Server) deleteSSOConnection(w http.ResponseWriter, r *http.Request) {
