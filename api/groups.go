@@ -148,10 +148,10 @@ func (s *Server) createGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g := auth.Group{ID: id, TeamID: teamID, Name: name, Source: auth.GroupSourceManual, CreatedAt: time.Now()}
-	idp, name := strings.ToLower(strings.TrimSpace(body.IDPGroupID)), strings.TrimSpace(body.SSORole)
-	if idp != "" || name != "" {
+	idp, roleName := strings.ToLower(strings.TrimSpace(body.IDPGroupID)), strings.TrimSpace(body.SSORole)
+	if idp != "" || roleName != "" {
 		// A role the sync cannot rank reads as no role at all, which takes the whole group out of the team.
-		role, _ := authz.ParseRole(name)
+		role, _ := authz.ParseRole(roleName)
 		if idp == "" || !mappableRole(role) {
 			writeError(w, http.StatusBadRequest, errGroupMapping)
 			return
