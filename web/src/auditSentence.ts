@@ -14,6 +14,13 @@ function str(d: unknown, k: string): string {
   return typeof v === "string" ? v : "";
 }
 
+// The cluster, with the Argo instance when the row has one.
+function clusterPlace(d: unknown): string {
+  const cluster = str(d, "clusterName");
+  const instance = str(d, "argoInstanceId");
+  return cluster && instance ? `${cluster} / ${instance}` : cluster;
+}
+
 function list(d: unknown, k: string): string {
   const v = d && typeof d === "object" ? (d as Record<string, unknown>)[k] : undefined;
   return Array.isArray(v) ? v.join(", ") : "";
@@ -99,7 +106,7 @@ export function auditSentence(e: AuditEvent): string {
     }
     case "scope.grant":
     case "scope.revoke": {
-      const cluster = str(d, "clusterName");
+      const cluster = clusterPlace(d);
       const toRole = str(d, "granteeRole");
       if (!(grantee || toRole) || !cluster) return "";
       const ns = str(d, "namespace") || "the whole cluster";
@@ -115,7 +122,7 @@ export function auditSentence(e: AuditEvent): string {
         : `Stopped ${grantee} dispatching to ${cluster} / ${ns}${SHARE_REASON[str(d, "reason")] ?? ""}${denied}`;
     }
     case "scope.keep": {
-      const cluster = str(d, "clusterName");
+      const cluster = clusterPlace(d);
       if (!grantee || !cluster) return "";
       return `Kept dispatch to ${cluster} / ${str(d, "namespace") || "the whole cluster"} for ${grantee} after they left, because a trigger needs it${denied}`;
     }

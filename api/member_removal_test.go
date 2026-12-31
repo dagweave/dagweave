@@ -1018,3 +1018,64 @@ func TestMemberRemovalTellsInstancesApart(t *testing.T) {
 		}
 	}
 }
+
+// Two permissions can differ only by Argo instance, so the trail records it.
+func TestMemberRemovalAuditNamesTheInstance(t *testing.T) {
+	f := memoryRemovalFixture(t)
+	scope := func(instance string) string {
+		sc, err := f.ws.EnsureDispatchScope(store.DispatchScope{OwnerID: "acme", ConnectorID: f.conn, ArgoInstanceID: instance, Namespace: "prod"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.objects["acme namespace "+instance] = authz.Object{Type: "namespace", ID: sc.ID}
+		return sc.ID
+	}
+	second, none := scope("inst-2"), scope("")
+	for _, on := range []string{"acme namespace", "acme namespace inst-2", "acme namespace "} {
+		f.grant(t, on, authz.RelationDispatcher, person("bob"))
+	}
+	handOver := fmt.Sprintf(`{"handOver":[
+		{"objectType":"namespace","objectId":%q,"relation":"dispatcher","userId":"carol"},
+		{"objectType":"namespace","objectId":%q,"relation":"dispatcher","userId":"carol"}]}`, f.scope.ID, second)
+	if w := f.remove(t, handOver); w.Code != http.StatusNoContent {
+		t.Fatalf("remove bob = %d %s", w.Code, w.Body)
+	}
+	// dave is not on acme, so this one is waiting to be handed over.
+	f.grant(t, "acme namespace inst-2", authz.RelationDispatcher, person("dave"))
+	if w := f.giveOn(t, waitingBody(second, "dave", `"userId":"alice"`)); w.Code != http.StatusNoContent {
+		t.Fatalf("hand over dave's = %d %s", w.Code, w.Body)
+	}
+
+	events, err := f.ws.ListAudit(store.AuditFilter{OwnerID: "acme", Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for _, e := range events {
+		if e.Action != auditActionScopeGrant && e.Action != auditActionScopeRevoke {
+			continue
+		}
+		var d map[string]string
+		if err := json.Unmarshal(e.Details, &d); err != nil {
+			t.Fatalf("details of %s: %v", e.Action, err)
+		}
+		instance, ok := d["argoInstanceId"]
+		if !ok {
+			instance = "no instance"
+		}
+		got = append(got, fmt.Sprintf("%s %s %s %s", e.Action, e.ObjectID, d["granteeEmail"], instance))
+	}
+	sort.Strings(got)
+	want := lines(
+		"scope.grant "+f.scope.ID+" carol@test inst-1",
+		"scope.grant "+second+" carol@test inst-2",
+		"scope.grant "+second+" alice@test inst-2",
+		"scope.revoke "+f.scope.ID+" bob@test inst-1",
+		"scope.revoke "+second+" bob@test inst-2",
+		"scope.revoke "+second+" dave@test inst-2",
+		"scope.revoke "+none+" bob@test no instance",
+	)
+	if strings.Join(got, "\n") != want {
+		t.Fatalf("trail =\n%s\nwant\n%s", strings.Join(got, "\n"), want)
+	}
+}
