@@ -65,6 +65,7 @@ var v1Writes = map[string]auditRead{
 	"DELETE /api/v1/teams/{id}/groups/{groupId}/invites/{inviteId}": {auditActionGroupMemberRemove, "group", "groupId"},
 	"PUT /api/v1/teams/{id}/sso":                                    {"team.sso.update", "team", "id"},
 	"PUT /api/v1/teams/{id}/sso/enforced":                           {"team.sso.enforce", "team", "id"},
+	"PUT /api/v1/teams/{id}/sso/machine-sign-in":                    {auditActionSSOMachineLimit, "team", "id"},
 	"DELETE /api/v1/teams/{id}/sso":                                 {auditActionSSORemove, "team", "id"},
 	"POST /api/v1/grants/{objType}/{id}":                            {auditActionGrantCreate, "", "id"},
 	"DELETE /api/v1/grants/{objType}/{id}":                          {auditActionGrantRevoke, "", "id"},
