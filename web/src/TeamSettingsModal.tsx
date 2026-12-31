@@ -201,7 +201,9 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
   const ssoRef = useRef(sso);
   ssoRef.current = sso;
   const ssoProviders = sso?.providers ?? [];
-  const ssoProviderId = ssoProvider || ssoProviders[0]?.id || "google";
+  // What the select shows before anybody touches it.
+  const ssoUnedited = savedProvider(sso) || ssoProviders[0]?.id || "google";
+  const ssoProviderId = ssoProvider || ssoUnedited;
   // SAML and a GitHub org run the same four steps as OIDC: their groups also arrive with the sign-in.
   const ssoGitHub = ssoProviderId === "github";
   const ssoOIDC = ssoProviderId === "oidc" || ssoProviderId === "saml" || ssoGitHub;
@@ -1303,7 +1305,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
   // Anything typed into a form here and not yet submitted is lost when the pane changes.
   const typedUnsaved = [personEmail, newName, newGroupName, mapIdpGroup, mapGroupName, scopeSubject, nsName, specName, specSubject].some(
     (v) => v.trim() !== "",
-  ) || (!ssoManagedBy && (ssoDomain.trim() !== (sso?.domain ?? "") || ssoSubject.trim() !== (sso?.adminSubject ?? "")));
+  ) || (!ssoManagedBy && (ssoDomain.trim() !== (sso?.domain ?? "") || ssoSubject.trim() !== (sso?.adminSubject ?? "") || ssoProviderId !== ssoUnedited));
   const renameUnsaved = renaming && !!selectedTeam && teamName.trim() !== selectedTeam.name;
   useLeaveGuard(
     notifDirty
@@ -2675,7 +2677,8 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                             className="team-role-select"
                             aria-label="Sign-in provider"
                             value={ssoProviderId}
-                            onChange={(e) => setSsoProvider(e.target.value)}
+                            // Changed back to the unedited provider is no pick, so a later load still moves the select.
+                            onChange={(e) => setSsoProvider(e.target.value === ssoUnedited ? savedProvider(sso) : e.target.value)}
                           >
                             {ssoProviders.map((p) => (
                               <option key={p.id} value={p.id}>
