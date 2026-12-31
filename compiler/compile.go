@@ -253,7 +253,7 @@ func wrap(spec *wfv1.WorkflowSpec, meta metav1.ObjectMeta, wf *ir.Workflow) any 
 // IR's cron config. When the IR has no cron config (the user picked CronWorkflow
 // in the UI without importing one) it emits a bare spec; a caller that also set a
 // schedule via the UI supplies it through wf.Cron. With neither, the schedules
-// list stays empty and the projection reads that as zero runs.
+// list stays empty, which a draft may have and a schedule deploy refuses.
 func cronSpec(spec wfv1.WorkflowSpec, c *ir.CronConfig) wfv1.CronWorkflowSpec {
 	out := wfv1.CronWorkflowSpec{WorkflowSpec: spec}
 	if c == nil {

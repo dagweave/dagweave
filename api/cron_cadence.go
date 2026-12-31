@@ -36,7 +36,8 @@ var errBadCronSpec = errors.New("schedule is not a valid cron expression")
 // collisions and errs toward refusing.
 //
 // A CronWorkflow carrying no schedule at all projects zero. It commits the cluster
-// to nothing because it fires nothing, and Argo rejects it on its own terms.
+// to nothing because it fires nothing. The Argo CRD requires a schedule, so
+// dispatchCronDeploy refuses an empty list before asking.
 func projectedRunsPerMonth(specs []string, from time.Time) (int, error) {
 	total := 0
 	for _, spec := range specs {
