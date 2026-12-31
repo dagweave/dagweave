@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import { asNewOwner, call, openTeamPane, withMail } from "./authed";
 
 // L5 follow-up on a signed-in instance: invite links, Notifications, the leave guard, Audit and the
@@ -174,8 +174,9 @@ test("a window focus reload keeps the picked sign-in provider", async ({ context
   await expect(domainField(page)).toHaveValue("two.example");
   await expect(providerSelect(page)).toHaveValue("oidc");
 
-  // Nothing was typed, so leaving does not ask, and the pick is gone on the way back.
+  // The pick is unsaved, so leaving asks, and it is gone on the way back.
   await list(page).getByRole("link", { name: "Notifications", exact: true }).click();
+  await leaveAsk(page).getByRole("button", { name: "Leave" }).click();
   await list(page).getByRole("link", { name: "Sign-in", exact: true }).click();
   await expect(providerSelect(page)).toHaveValue("google");
 });
@@ -205,6 +206,80 @@ test("saving or removing a sign-in connection leaves no provider pick behind", a
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove", exact: true }).click();
   await expect(domainField(page)).toHaveValue("");
   await expect(providerSelect(page)).toHaveValue("google");
+});
+
+// Opens the Sign-in pane and waits for the connection to be on screen, so no check passes before it is.
+async function openSignIn(context: BrowserContext, page: Page, org: string, domain: string, provider: string) {
+  await asNewOwner(context, page, org);
+  const saved = await mockSSO(page, domain, provider);
+  await openTeamPane(page, "Sign-in");
+  await expect(providerSelect(page)).toHaveValue(domain ? provider : "google");
+  await expect(domainField(page)).toHaveValue(domain);
+  return saved;
+}
+
+const openPane = async (page: Page, name: string) => {
+  await list(page).getByRole("link", { name, exact: true }).click();
+};
+
+const onPane = (page: Page, path: string) => expect.poll(() => new URL(page.url()).pathname).toBe(`/settings/${path}`);
+
+for (const [state, domain, saved, other] of [
+  ["a saved connection", "one.example", "oidc", "google"],
+  ["no saved connection", "", "google", "oidc"],
+]) {
+  test.describe(`with ${state}`, () => {
+    test("changing only the sign-in provider asks before leaving the pane", async ({ context, page }) => {
+      await openSignIn(context, page, `Ask Provider ${other} Co`, domain, saved);
+      await providerSelect(page).selectOption(other);
+      await openPane(page, "Notifications");
+      await leaveAsk(page).getByRole("button", { name: "Leave" }).click();
+      await onPane(page, "notifications");
+      await openPane(page, "People");
+      await onPane(page, "people");
+      await expect(leaveAsk(page)).toHaveCount(0);
+      await openPane(page, "Sign-in");
+      await expect(providerSelect(page)).toHaveValue(saved);
+    });
+
+    test("an unchanged sign-in provider does not ask before leaving the pane", async ({ context, page }) => {
+      await openSignIn(context, page, `Quiet Provider ${other} Co`, domain, saved);
+      await openPane(page, "Notifications");
+      await onPane(page, "notifications");
+      await expect(leaveAsk(page)).toHaveCount(0);
+      await openPane(page, "Sign-in");
+      await providerSelect(page).selectOption(other);
+      await providerSelect(page).selectOption(saved);
+      await openPane(page, "Notifications");
+      await onPane(page, "notifications");
+      await expect(leaveAsk(page)).toHaveCount(0);
+    });
+  });
+}
+
+// Changing a pick back is no pick: a connection saved in another tab still moves the select.
+test("a sign-in provider changed back follows a connection saved elsewhere", async ({ context, page }) => {
+  const saved = await openSignIn(context, page, "Changed Back Co", "", "google");
+  await providerSelect(page).selectOption("oidc");
+  await providerSelect(page).selectOption("google");
+  Object.assign(saved, { domain: "one.example", provider: "oidc" });
+  await refocus(page);
+  await expect(domainField(page)).toHaveValue("one.example");
+  await expect(providerSelect(page)).toHaveValue("oidc");
+  await openPane(page, "Notifications");
+  await onPane(page, "notifications");
+  await expect(leaveAsk(page)).toHaveCount(0);
+});
+
+test("removing a sign-in connection leaves no unsaved provider behind", async ({ context, page }) => {
+  await openSignIn(context, page, "Removed Provider Co", "one.example", "oidc");
+  await page.locator("button.team-danger", { hasText: "Remove" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(domainField(page)).toHaveValue("");
+  await expect(providerSelect(page)).toHaveValue("google");
+  await openPane(page, "Notifications");
+  await onPane(page, "notifications");
+  await expect(leaveAsk(page)).toHaveCount(0);
 });
 
 test("the notification rate line stops talking about failed runs once that alert is off", async ({ context, page }) => {
