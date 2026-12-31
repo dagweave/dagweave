@@ -42,6 +42,8 @@ type OrganisationStore interface {
 	// AcceptOrganisationInvite puts teamID in orgID and drops every invite it had.
 	// ErrOrganisationInviteNotFound without an invite from orgID, and
 	// ErrTeamInOrganisation, with the invite kept, if the team is in one already.
+	// ErrSSOSetForOrganisation, with the invite kept, if the team and one already
+	// there each require their own single sign-on and the organisation doesn't.
 	AcceptOrganisationInvite(ctx context.Context, orgID, teamID string) error
 	// LeaveOrganisation takes teamID out of its organisation. ErrTeamNotFound if unknown.
 	LeaveOrganisation(ctx context.Context, teamID string) error
@@ -151,6 +153,11 @@ func (m *MemoryStore) AcceptOrganisationInvite(_ context.Context, orgID, teamID 
 	if t.OrganisationID != nil {
 		return ErrTeamInOrganisation
 	}
+	if m.orgRequiresSSO(orgID) {
+		m.restartClocks(teamID)
+	} else if m.ssoConns[teamID].Enforced && m.siblingRequiresSSO(orgID, teamID) {
+		return ErrSSOSetForOrganisation
+	}
 	t.OrganisationID = &orgID
 	m.teams[teamID] = t
 	for id := range m.orgs {
@@ -165,6 +172,9 @@ func (m *MemoryStore) LeaveOrganisation(_ context.Context, teamID string) error 
 	t, ok := m.teams[teamID]
 	if !ok {
 		return ErrTeamNotFound
+	}
+	if m.orgRequiresSSO(m.orgOf(teamID)) && m.ssoConns[teamID].Enforced {
+		m.restartClocks(teamID)
 	}
 	t.OrganisationID = nil
 	m.teams[teamID] = t

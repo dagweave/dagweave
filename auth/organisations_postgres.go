@@ -133,6 +133,13 @@ func (p *PostgresStore) AcceptOrganisationInvite(ctx context.Context, orgID, tea
 		return err
 	}
 	defer tx.Rollback(ctx)
+	// An unknown team has no invite, which is the answer below.
+	if _, err := lockTeamAndOrganisation(ctx, tx, teamID); err != nil && !errors.Is(err, ErrTeamNotFound) {
+		return err
+	}
+	if err := lockOrganisation(ctx, tx, orgID); err != nil {
+		return err
+	}
 	tag, err := tx.Exec(ctx, `DELETE FROM organisation_invites WHERE organisation_id = $1 AND team_id = $2`, orgID, teamID)
 	if err != nil {
 		return err
@@ -143,6 +150,17 @@ func (p *PostgresStore) AcceptOrganisationInvite(ctx context.Context, orgID, tea
 	if err := joinOrganisation(ctx, tx, orgID, teamID); err != nil {
 		return err
 	}
+	org, err := readOrganisationSSOState(ctx, tx, orgID, teamID)
+	if err != nil {
+		return err
+	}
+	if org.required {
+		if err := restartTeamClocks(ctx, tx, teamID); err != nil {
+			return err
+		}
+	} else if org.teamRequires && org.siblingRequires {
+		return ErrSSOSetForOrganisation
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM organisation_invites WHERE team_id = $1`, teamID); err != nil {
 		return err
 	}
@@ -150,14 +168,28 @@ func (p *PostgresStore) AcceptOrganisationInvite(ctx context.Context, orgID, tea
 }
 
 func (p *PostgresStore) LeaveOrganisation(ctx context.Context, teamID string) error {
-	tag, err := p.pool.Exec(ctx, `UPDATE teams SET organisation_id = NULL WHERE id = $1`, teamID)
+	tx, err := p.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 0 {
-		return ErrTeamNotFound
+	defer tx.Rollback(ctx)
+	orgID, err := lockTeamAndOrganisation(ctx, tx, teamID)
+	if err != nil {
+		return err
 	}
-	return nil
+	org, err := readOrganisationSSOState(ctx, tx, orgID, teamID)
+	if err != nil {
+		return err
+	}
+	if org.required && org.teamRequires {
+		if err := restartTeamClocks(ctx, tx, teamID); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE teams SET organisation_id = NULL WHERE id = $1`, teamID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (p *PostgresStore) OrganisationTeamIDs(ctx context.Context, teamIDs []string) ([]string, error) {

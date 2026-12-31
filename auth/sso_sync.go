@@ -33,7 +33,7 @@ type SyncResult struct {
 
 // SyncStore is the slice of the store a reconcile touches.
 type SyncStore interface {
-	ListGroups(ctx context.Context, teamID string) ([]Group, error)
+	MappedGroupStore
 	GroupIDsForUser(ctx context.Context, teamID, userID string) ([]string, error)
 	AddGroupMember(ctx context.Context, m GroupMember) error
 	RemoveGroupMember(ctx context.Context, groupID, userID string) error
@@ -92,22 +92,21 @@ func roleRank(role authz.Role) int {
 }
 
 // SyncMembership brings one user's membership of one team into line with the
-// directory. Safe to call on every stale request: with nothing to change it
+// directory that conn, the connection in force for the team, signs in through.
+// Safe to call on every stale request: with nothing to change it
 // writes nothing. revoke deletes their shares and machines before the membership
 // goes; if it fails the member stays, so the next sync tries again.
-func SyncMembership(ctx context.Context, st SyncStore, dir GroupDirectory, teamID, userID, domain, email string, revoke func(teamID, userID string) error) (SyncResult, error) {
+func SyncMembership(ctx context.Context, st SyncStore, dir GroupDirectory, conn SSOConnection, teamID, userID, domain, email string, revoke func(teamID, userID string) error) (SyncResult, error) {
 	var out SyncResult
-	groups, err := st.ListGroups(ctx, teamID)
+	groups, err := MappedGroups(ctx, st, conn, teamID)
 	if err != nil {
 		return out, err
 	}
-	mapped := map[string]Group{}
+	// The team and its organisation can each map one directory group.
+	mapped := map[string][]Group{}
 	idpGroup := map[string]bool{}
 	for _, g := range groups {
-		if g.Source != GroupSourceIDP || g.IDPGroupID == "" {
-			continue
-		}
-		mapped[g.IDPGroupID] = g
+		mapped[g.IDPGroupID] = append(mapped[g.IDPGroupID], g)
 		idpGroup[g.ID] = true
 	}
 	// A team with nothing mapped yet has no directory to be absent from, and reconciling it would delete everyone who joined by invite.
@@ -122,15 +121,15 @@ func SyncMembership(ctx context.Context, st SyncStore, dir GroupDirectory, teamI
 	}
 	want := map[string]bool{}
 	for _, name := range theirs {
-		g, ok := mapped[NormalizeDomain(name)]
+		gs, ok := mapped[NormalizeDomain(name)]
 		if !ok {
-			if g, ok = mapped[name]; !ok {
-				continue
-			}
+			gs = mapped[name]
 		}
-		want[g.ID] = true
-		if roleRank(g.SSORole) > roleRank(out.Role) {
-			out.Role = g.SSORole
+		for _, g := range gs {
+			want[g.ID] = true
+			if roleRank(g.SSORole) > roleRank(out.Role) {
+				out.Role = g.SSORole
+			}
 		}
 	}
 

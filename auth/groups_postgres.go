@@ -13,12 +13,12 @@ import (
 )
 
 // groupColumns is the fixed SELECT list, so every read scans in the same order.
-const groupColumns = `id, team_id, name, source, idp_group_id, sso_role, created_at`
+const groupColumns = `id, team_id, name, source, idp_group_id, sso_role, created_at, COALESCE(organisation_id, '')`
 
 func scanGroup(row pgx.Row) (Group, error) {
 	var g Group
 	var ssoRole string
-	err := row.Scan(&g.ID, &g.TeamID, &g.Name, &g.Source, &g.IDPGroupID, &ssoRole, &g.CreatedAt)
+	err := row.Scan(&g.ID, &g.TeamID, &g.Name, &g.Source, &g.IDPGroupID, &ssoRole, &g.CreatedAt, &g.OrganisationID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Group{}, ErrGroupNotFound
 	}
@@ -32,9 +32,9 @@ func scanGroup(row pgx.Row) (Group, error) {
 
 func (p *PostgresStore) CreateGroup(ctx context.Context, g Group) error {
 	_, err := p.pool.Exec(ctx,
-		`INSERT INTO groups (id, team_id, name, source, idp_group_id, sso_role, created_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-		g.ID, g.TeamID, g.Name, g.Source, g.IDPGroupID, g.SSORole.String(), g.CreatedAt)
+		`INSERT INTO groups (id, team_id, name, source, idp_group_id, sso_role, created_at, organisation_id)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, NULLIF($8, ''))`,
+		g.ID, g.TeamID, g.Name, g.Source, g.IDPGroupID, g.SSORole.String(), g.CreatedAt, g.OrganisationID)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == uniqueViolation {
 		return ErrGroupExists

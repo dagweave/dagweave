@@ -596,7 +596,7 @@ func (s *Server) syncSSOGroups(r *http.Request, teamID string) {
 		}
 	}
 	if dir != nil {
-		res, err := auth.SyncMembership(r.Context(), roleSyncStore{sync, s}, dir, teamID, u.ID, subject, u.Email, s.revokeFor(r))
+		res, err := auth.SyncMembership(r.Context(), roleSyncStore{sync, s}, dir, conn, teamID, u.ID, subject, u.Email, s.revokeFor(r))
 		if err != nil {
 			log.Printf("sso: group sync for %s in %s: %v", u.ID, teamID, err)
 		}
