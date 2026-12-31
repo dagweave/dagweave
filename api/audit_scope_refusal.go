@@ -54,6 +54,7 @@ var v1Writes = map[string]auditRead{
 	"POST /api/v1/teams/{id}/members":                               {auditActionTeamMemberAdd, "team", "id"},
 	"PATCH /api/v1/teams/{id}/members/{userId}":                     {auditActionTeamMemberRole, "user", "userId"},
 	"DELETE /api/v1/teams/{id}/members/{userId}":                    {auditActionTeamMemberRemove, "user", "userId"},
+	"POST /api/v1/teams/{id}/waiting-permissions/hand-over":         {auditActionScopeGrant, "", ""},
 	"PUT /api/v1/teams/{id}/notifications":                          {auditActionTeamNotifyUpdate, "team", "id"},
 	"POST /api/v1/teams/{id}/invites":                               {auditActionTeamInvite, "team", "id"},
 	"DELETE /api/v1/teams/{id}/invites/{inviteId}":                  {"team.invite.revoke", "team", "id"},

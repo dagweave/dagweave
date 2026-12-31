@@ -177,33 +177,42 @@ func (s *Server) triggerHoldsScope(triggerID, owner, scopeID string) bool {
 // carries the target's standing authorization and not any one person's. Only an
 // explicit dispatcher tuple holds namespace:dispatch, so listing them answers it.
 func (s *Server) scopeHasDispatcher(ctx context.Context, sc store.DispatchScope) (bool, error) {
+	_, held, err := s.standingDispatcher(ctx, sc, "", authz.Object{})
+	return held, err
+}
+
+// standingDispatcher is the object of the first grant that reaches the scope. Without,
+// when set, is a user to look past, as if they had already left the team. Only, when set
+// too, is the one object where their own grant is looked past, so one on the other counts.
+func (s *Server) standingDispatcher(ctx context.Context, sc store.DispatchScope, without string, only authz.Object) (authz.Object, bool, error) {
 	for _, obj := range []authz.Object{
 		{Type: "namespace", ID: sc.ID},
 		{Type: "connector", ID: sc.ConnectorID},
 	} {
 		grants, err := s.Authz.GrantsFor(ctx, obj)
 		if err != nil {
-			return false, err
+			return authz.Object{}, false, err
 		}
+		looksPast := without != "" && (only == authz.Object{} || only == obj)
 		for _, g := range grants {
-			if g.Relation != authz.RelationDispatcher {
+			if g.Relation != authz.RelationDispatcher || (looksPast && g.UserID == without) {
 				continue
 			}
 			if g.TeamID == "" {
-				return true, nil
+				return obj, true, nil
 			}
-			held, err := s.dispatchRoleHeld(ctx, sc.OwnerID, g)
+			held, err := s.dispatchRoleHeld(ctx, sc.OwnerID, g, without)
 			if err != nil || held {
-				return held, err
+				return obj, held, err
 			}
 		}
 	}
-	return false, nil
+	return authz.Object{}, false, nil
 }
 
 // dispatchRoleHeld reports whether a role grant is the owning team's and somebody on
-// that team holds the role or a higher one.
-func (s *Server) dispatchRoleHeld(ctx context.Context, owner string, g authz.Grantee) (bool, error) {
+// that team other than without holds the role or a higher one.
+func (s *Server) dispatchRoleHeld(ctx context.Context, owner string, g authz.Grantee, without string) (bool, error) {
 	ts, ok := s.teamStore()
 	if !ok || g.TeamID != owner {
 		return false, nil
@@ -213,7 +222,7 @@ func (s *Server) dispatchRoleHeld(ctx context.Context, owner string, g authz.Gra
 		return false, err
 	}
 	return slices.ContainsFunc(members, func(m auth.TeamMember) bool {
-		return m.Role.CoversDispatchGrant(g.Role)
+		return m.UserID != without && m.Role.CoversDispatchGrant(g.Role)
 	}), nil
 }
 

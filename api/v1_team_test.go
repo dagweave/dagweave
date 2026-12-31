@@ -11,7 +11,7 @@ import (
 
 func TestV1TeamSettings(t *testing.T) {
 	f := newV1Fixture(t)
-	_, sess := f.user(t, "owner@test")
+	me, sess := f.user(t, "owner@test")
 	created := f.sessionWrite(http.MethodPost, "/api/teams", sess, `{"name":"Data"}`)
 	var made struct{ ID string }
 	if err := json.Unmarshal(created.Body.Bytes(), &made); err != nil || made.ID == "" {
@@ -40,6 +40,10 @@ func TestV1TeamSettings(t *testing.T) {
 	assertReadsMatchTheUI(t, f, reader.Token, sess, []v1ReadCase{
 		{"/api/v1/teams", "/api/teams", "dagweave_list_teams", nil, false},
 		{team + "/members", "/api/teams/" + uid + "/members", "dagweave_list_members", map[string]any{"teamId": uid}, false},
+		{team + "/members/" + me + "/removal", "/api/teams/" + uid + "/members/" + me + "/removal", "dagweave_get_member_removal",
+			map[string]any{"teamId": uid, "userId": me}, false},
+		{team + "/waiting-permissions", "/api/teams/" + uid + "/waiting-permissions", "dagweave_list_waiting_permissions",
+			map[string]any{"teamId": uid}, false},
 		{team + "/invites", "/api/teams/" + uid + "/invites", "dagweave_list_invites", map[string]any{"teamId": uid}, false},
 		{team + "/notifications", "/api/teams/" + uid + "/notifications", "dagweave_get_notifications", map[string]any{"teamId": uid}, false},
 	})

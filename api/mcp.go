@@ -1140,13 +1140,47 @@ var mcpToolset = []mcpTool{
 		required: []string{"role", mcpIdempotencyArg},
 	},
 	{
-		name:     "dagweave_remove_member",
-		desc:     "Remove someone from a team. The last owner can't be removed.",
+		name: "dagweave_get_member_removal",
+		desc: "What removing someone from a team would delete: everything shared with them by name there, for good. " +
+			"blocking lists the run permissions that have to be handed over first, each with the schedules and webhooks that need it. " +
+			"tokens names their API tokens for the team. Owners and admins only.",
+		route:    "/api/v1/teams/{id}/members/{userId}/removal",
+		pathArgs: []mcpPathArg{argTeamID, argMemberID},
+	},
+	{
+		name: "dagweave_remove_member",
+		desc: "Remove someone from a team. This deletes everything shared with them by name there, for good. The last owner can't be removed. " +
+			"It's refused, with nothing changed, while an enabled schedule or webhook can only run because of their permission. " +
+			"The refusal lists those permissions under blocking. Ask who should take each one over, then call again with handOver.",
 		method:   http.MethodDelete,
 		route:    "/api/v1/teams/{id}/members/{userId}",
 		pathArgs: []mcpPathArg{argTeamID, argMemberID},
-		args:     []mcpArg{argIdempotency},
+		args: []mcpArg{
+			{"handOver", "objects", "Shares to give to somebody else before they are deleted. Each entry has the objectType, objectId and relation " +
+				"of one from blocking or shares in dagweave_get_member_removal, and either the userId of another member or the groupId of a group in the team."},
+			argIdempotency,
+		},
 		required: []string{mcpIdempotencyArg},
+	},
+	{
+		name: "dagweave_list_waiting_permissions",
+		desc: "List the run permissions waiting to be handed over: each belongs to someone who left the team, " +
+			"with the schedules and webhooks that stop without it. Owners and admins only.",
+		route:    "/api/v1/teams/{id}/waiting-permissions",
+		pathArgs: []mcpPathArg{argTeamID},
+	},
+	{
+		name:     "dagweave_hand_over_waiting_permission",
+		desc:     "Give a waiting run permission to a member or a group, and take it from the person who left. Ask who should get it. Give userId or groupId.",
+		method:   http.MethodPost,
+		route:    "/api/v1/teams/{id}/waiting-permissions/hand-over",
+		pathArgs: []mcpPathArg{argTeamID},
+		args: []mcpArg{
+			{"scopeId", "string", "The scopeId from dagweave_list_waiting_permissions."},
+			{"fromUserId", "string", "The userId from dagweave_list_waiting_permissions."},
+			argGrantUser, argGrantGroup, argIdempotency,
+		},
+		required: []string{"scopeId", "fromUserId", mcpIdempotencyArg},
 	},
 	{
 		name:     "dagweave_get_notifications",
@@ -1642,8 +1676,8 @@ func (s *Server) mcpToolList(tok auth.APIToken) []map[string]any {
 	return out
 }
 
-// prop renders one declared argument as a JSON Schema property. The only array
-// any tool takes is a list of strings, so items needs nothing declared alongside.
+// prop renders one declared argument as a JSON Schema property. An array is a list
+// of strings and objects a list of string maps, so items needs nothing declared alongside.
 func (a mcpArg) prop() map[string]any {
 	p := map[string]any{"type": a.typ, "description": a.desc}
 	if a.typ == "array" {
@@ -1651,6 +1685,10 @@ func (a mcpArg) prop() map[string]any {
 	}
 	if a.typ == "object" {
 		p["additionalProperties"] = map[string]any{"type": "string"}
+	}
+	if a.typ == "objects" {
+		p["type"] = "array"
+		p["items"] = map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}
 	}
 	// json is an object of any shape, passed on as it came.
 	if a.typ == "json" {
@@ -1924,6 +1962,20 @@ func argValue(a mcpArg, v any) (string, error) {
 			}
 			return string(b), nil
 		}
+	case "objects":
+		arr, ok := v.([]any)
+		for _, item := range arr {
+			_, isObj := item.(map[string]any)
+			ok = ok && isObj
+		}
+		if !ok {
+			return "", fmt.Errorf("argument %q must be a list of objects", a.name)
+		}
+		b, err := json.Marshal(arr)
+		if err != nil {
+			return "", err
+		}
+		return string(b), nil
 	case "json":
 		if obj, ok := v.(map[string]any); ok {
 			b, err := json.Marshal(obj)
@@ -1969,11 +2021,16 @@ func (m *capturedResponse) WriteHeader(code int) {
 }
 
 // mcpErrorText unwraps the API's {"error": ...} shape, falling back to the raw body.
+// A refused member removal also says what is blocking it, with the ids the next call needs.
 func mcpErrorText(body []byte) string {
 	var v struct {
-		Error string `json:"error"`
+		Error    string          `json:"error"`
+		Blocking json.RawMessage `json:"blocking"`
 	}
 	if err := json.Unmarshal(body, &v); err == nil && v.Error != "" {
+		if len(v.Blocking) > 0 {
+			return v.Error + "\nblocking: " + string(v.Blocking)
+		}
 		return v.Error
 	}
 	return strings.TrimSpace(string(body))

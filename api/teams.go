@@ -488,7 +488,20 @@ func (s *Server) removeMember(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// First, so a failure leaves them a member who can be removed again, not a stranger whose laptop still reports in.
+	over, err := readHandOver(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	// Their shares and machines go first, so a failure leaves them a member who can be removed again, not a stranger whose laptop still reports in.
+	if err := s.withShareLock(r.Context(), shareLockWait, func() error {
+		return s.releaseMember(r.Context(), teamID, target, over, func(action, objectType, objectID string, details map[string]string) {
+			s.recordAudit(r, teamID, action, store.AuditOutcomeSuccess, objectType, objectID, details)
+		})
+	}); err != nil {
+		writeRemovalErr(w, err)
+		return
+	}
 	if err := s.revokeMachines(r, teamID, target); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return

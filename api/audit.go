@@ -83,6 +83,8 @@ const (
 	// Who may send a run where, and whether the team checks at all.
 	auditActionScopeGrant  = "scope.grant"
 	auditActionScopeRevoke = "scope.revoke"
+	// Its holder left the team, and a schedule or webhook still needs it.
+	auditActionScopeKeep   = "scope.keep"
 	auditActionScopeMode   = "scope.mode"
 	auditActionScopeDelete = "scope.delete"
 
@@ -241,8 +243,8 @@ func (s *Server) writeAudit(r *http.Request, read bool, owner, actorID, actorEma
 // an assistant from the same person clicking: both resolve to the token owner's
 // email. A resolved user with no token came through the app, and a row with
 // neither was raised by no credential at all, which is a cluster enrolling, a
-// cron tick, a login that matched nobody, a group sync removing somebody and
-// revoking their machines, or the server removing a template share as it starts.
+// cron tick, a login that matched nobody, a group sync removing somebody with
+// their machines and shares, or the server cleaning up shares as it starts.
 // It is decided here at write time and
 // never at read time, so the rows written before this stay silent instead of
 // being read as browser clicks.

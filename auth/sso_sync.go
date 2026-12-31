@@ -93,8 +93,8 @@ func roleRank(role authz.Role) int {
 
 // SyncMembership brings one user's membership of one team into line with the
 // directory. Safe to call on every stale request: with nothing to change it
-// writes nothing. revoke runs before the membership is deleted; if it fails the
-// member stays, so the next sync tries again.
+// writes nothing. revoke deletes their shares and machines before the membership
+// goes; if it fails the member stays, so the next sync tries again.
 func SyncMembership(ctx context.Context, st SyncStore, dir GroupDirectory, teamID, userID, domain, email string, revoke func(teamID, userID string) error) (SyncResult, error) {
 	var out SyncResult
 	groups, err := st.ListGroups(ctx, teamID)

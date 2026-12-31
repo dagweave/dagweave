@@ -102,6 +102,22 @@ func (p *Postgres) List(ownerID string) []Summary {
 	return out
 }
 
+// WorkflowNames implements Store.
+func (p *Postgres) WorkflowNames(ctx context.Context, ownerID string) (map[string]string, error) {
+	rows, err := p.pool.Query(ctx,
+		`SELECT id, name, COALESCE(ir->>'generateName', '') FROM workflows WHERE owner_id = $1`, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	var id, name, generateName string
+	_, err = pgx.ForEachRow(rows, []any{&id, &name, &generateName}, func() error {
+		out[id] = listName(name, generateName)
+		return nil
+	})
+	return out, err
+}
+
 // SetLabels implements Store, replacing the workflow's labels wholesale. Exact-
 // owner match: globals (examples) are read-only to logged-in users.
 func (p *Postgres) SetLabels(id, ownerID string, labels []string) error {
@@ -287,6 +303,15 @@ func (p *Postgres) GetTemplateRef(ownerID, name string) (string, json.RawMessage
 // ListTemplateRefs implements TemplateStore.
 func (p *Postgres) ListTemplateRefs(ctx context.Context) ([]TemplateRef, error) {
 	rows, err := p.pool.Query(ctx, `SELECT id, owner_id, name FROM workflow_templates`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[TemplateRef])
+}
+
+// ListOwnerTemplateRefs implements TemplateStore.
+func (p *Postgres) ListOwnerTemplateRefs(ctx context.Context, ownerID string) ([]TemplateRef, error) {
+	rows, err := p.pool.Query(ctx, `SELECT id, owner_id, name FROM workflow_templates WHERE owner_id = $1`, ownerID)
 	if err != nil {
 		return nil, err
 	}
