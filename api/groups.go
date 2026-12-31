@@ -8,6 +8,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -29,10 +30,35 @@ type groupView struct {
 	Source     string `json:"source"`
 	IDPGroupID string `json:"idpGroupId,omitempty"`
 	SSORole    string `json:"ssoRole,omitempty"`
+	// Unused is a mapping that does not count for the connection the team signs in through now, so no sync fills it.
+	Unused bool `json:"unused,omitempty"`
 }
 
 func groupViewOf(g auth.Group) groupView {
 	return groupView{ID: g.ID, Name: g.Name, Source: g.Source, IDPGroupID: g.IDPGroupID, SSORole: g.SSORole.String()}
+}
+
+// unusedMappings names the mappings among a team's groups that do not count for the connection in force.
+func (s *Server) unusedMappings(ctx context.Context, teamID string, groups []auth.Group) (map[string]bool, error) {
+	unused := map[string]bool{}
+	for _, g := range groups {
+		if g.Source == auth.GroupSourceIDP {
+			unused[g.ID] = true
+		}
+	}
+	st, ok := s.Auth.Store.(auth.MappedGroupStore)
+	if len(unused) == 0 || !ok {
+		return nil, nil
+	}
+	c, err := s.connectionInForce(ctx, teamID)
+	if err != nil {
+		return nil, err
+	}
+	counting, err := auth.MappedGroups(ctx, st, c, teamID)
+	for _, g := range counting {
+		delete(unused, g.ID)
+	}
+	return unused, err
 }
 
 // errGroupNameRequired is the refusal create and rename share.
@@ -112,9 +138,16 @@ func (s *Server) listGroups(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	unused, err := s.unusedMappings(r.Context(), teamID, groups)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
 	out := make([]groupView, 0, len(groups))
 	for _, g := range groups {
-		out = append(out, groupViewOf(g))
+		v := groupViewOf(g)
+		v.Unused = unused[g.ID]
+		out = append(out, v)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -156,7 +189,13 @@ func (s *Server) createGroup(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, errGroupMapping)
 			return
 		}
-		g.Source, g.IDPGroupID, g.SSORole = auth.GroupSourceIDP, idp, role
+		// Its name is one the connection in force knows, so it counts for that connection alone.
+		conn, err := s.connectionInForce(r.Context(), teamID)
+		if err != nil {
+			writeError(w, http.StatusServiceUnavailable, storeUnavailable("mapping a group: reading the team's connection", err))
+			return
+		}
+		g.Source, g.IDPGroupID, g.SSORole, g.OrganisationID = auth.GroupSourceIDP, idp, role, conn.OrganisationID
 	}
 	if err := gs.CreateGroup(r.Context(), g); err != nil {
 		writeSentinelErr(w, err)
@@ -181,6 +220,11 @@ func (s *Server) updateGroup(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	unused, err := s.unusedMappings(r.Context(), g.TeamID, []auth.Group{g})
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, storeUnavailable("renaming a group: reading the team's connection", err))
+		return
+	}
 	if err := gs.RenameGroup(r.Context(), g.ID, name); err != nil {
 		writeSentinelErr(w, err)
 		return
@@ -188,7 +232,9 @@ func (s *Server) updateGroup(w http.ResponseWriter, r *http.Request) {
 	s.recordAudit(r, g.TeamID, auditActionGroupUpdate, store.AuditOutcomeSuccess, "group", g.ID,
 		map[string]string{"name": name, "previousName": g.Name})
 	g.Name = name
-	writeJSON(w, http.StatusOK, groupViewOf(g))
+	v := groupViewOf(g)
+	v.Unused = unused[g.ID]
+	writeJSON(w, http.StatusOK, v)
 }
 
 // deleteGroup drops the group and its membership. Grants naming it stop resolving.

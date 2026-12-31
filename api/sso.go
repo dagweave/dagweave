@@ -13,6 +13,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/dagweave/dagweave/auth"
@@ -383,9 +384,74 @@ func (s *Server) oidcName() string {
 	return "your identity provider"
 }
 
+// connectionInForce is the connection a team's members sign in through: its organisation's
+// while that one is required, otherwise the team's own. It is empty when there is none.
+func (s *Server) connectionInForce(ctx context.Context, teamID string) (auth.SSOConnection, error) {
+	st, ok := s.ssoStore()
+	if !ok {
+		return auth.SSOConnection{}, nil
+	}
+	c, err := st.SSOConnectionInForce(ctx, teamID)
+	if errors.Is(err, auth.ErrSSONotConfigured) {
+		return auth.SSOConnection{}, nil
+	}
+	return c, err
+}
+
+// ssoBinds reports whether u has to sign in through c once it is required.
+func (s *Server) ssoBinds(ctx context.Context, u auth.User, c auth.SSOConnection) (bool, error) {
+	st, ok := s.Auth.Store.(auth.SSOBindStore)
+	if !ok {
+		return false, nil
+	}
+	return auth.SSOBinds(ctx, st, c, u)
+}
+
+// ssoTeams is every team c signs people in to: its own, or all of its organisation's.
+func (s *Server) ssoTeams(ctx context.Context, c auth.SSOConnection) ([]string, error) {
+	st, ok := s.Auth.Store.(auth.OrganisationStore)
+	if c.OrganisationID == "" || !ok {
+		return []string{c.TeamID}, nil
+	}
+	teams, err := st.OrganisationTeams(ctx, c.OrganisationID)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(teams))
+	for _, t := range teams {
+		ids = append(ids, t.ID)
+	}
+	return ids, nil
+}
+
+// syncSSOTeams reconciles u's membership of every team c signs people in to. A
+// failure is logged and the other teams still sync, so a store blip does not
+// lock a company out.
+func (s *Server) syncSSOTeams(r *http.Request, u auth.User, c auth.SSOConnection, dir auth.GroupDirectory, subject string) {
+	st, ok := s.Auth.Store.(auth.SyncStore)
+	if !ok {
+		return
+	}
+	teamIDs, err := s.ssoTeams(r.Context(), c)
+	if err != nil {
+		log.Printf("sso: group sync for %s: listing the teams of organisation %s: %v", u.ID, c.OrganisationID, err)
+		return
+	}
+	for _, teamID := range teamIDs {
+		res, err := auth.SyncMembership(r.Context(), roleSyncStore{st, s}, dir, c, teamID, u.ID, subject, u.Email, s.revokeFor(r))
+		if err != nil {
+			log.Printf("sso: group sync for %s in %s: %v", u.ID, teamID, err)
+		}
+		if res.Removed {
+			s.auditSyncRemoval(r, teamID, u.ID)
+		}
+	}
+}
+
 // ssoEnforcedFor reports whether a password or GitHub sign-in has to be refused
 // for a user, and the connection that refuses it. A team that has not turned
 // enforcement on does not count, and neither does a team with no connection.
+// Where a team's organisation requires its own connection, that one is asked.
 //
 // Only ErrSSONotConfigured says there is no connection. Any other error is a read
 // that did not happen. It comes back as the error with on still true, so a caller
@@ -394,14 +460,10 @@ func (s *Server) oidcName() string {
 // all is a fact about the deployment and not a failed read, so it still lets
 // the password through.
 //
-// A connection binds only addresses in its own domain, because that is all the
-// domain proof covers. Anybody else on the team was added by a manager without
+// A connection binds only the people auth.SSOBinds names, because that is all its
+// proof covers. Anybody else on the team was added by a manager without
 // being asked, and counting them would let that manager shut any account out.
 func (s *Server) ssoEnforcedFor(ctx context.Context, u auth.User) (auth.SSOConnection, bool, error) {
-	st, ok := s.ssoStore()
-	if !ok {
-		return auth.SSOConnection{}, false, nil
-	}
 	ts, ok := s.teamStore()
 	if !ok {
 		return auth.SSOConnection{}, false, nil
@@ -411,25 +473,19 @@ func (s *Server) ssoEnforcedFor(ctx context.Context, u auth.User) (auth.SSOConne
 		return auth.SSOConnection{}, true, err
 	}
 	for _, t := range teams {
-		c, err := st.SSOConnectionByTeam(ctx, t.ID)
-		if errors.Is(err, auth.ErrSSONotConfigured) {
-			continue
-		}
+		c, err := s.connectionInForce(ctx, t.ID)
 		if err != nil {
 			return auth.SSOConnection{}, true, err
 		}
-		if c.Enforced && inSSODomain(u.Email, c) {
-			return c, true, nil
+		if !c.Enforced {
+			continue
 		}
-		// A GitHub org has no address domain to bind by, so it binds the people its own teams put in the team.
-		if c.Enforced {
-			bound, err := s.githubTeamBinds(ctx, u, c)
-			if err != nil {
-				return auth.SSOConnection{}, true, err
-			}
-			if bound {
-				return c, true, nil
-			}
+		bound, err := s.ssoBinds(ctx, u, c)
+		if err != nil {
+			return auth.SSOConnection{}, true, err
+		}
+		if bound {
+			return c, true, nil
 		}
 	}
 	return auth.SSOConnection{}, false, nil
@@ -441,47 +497,51 @@ func inSSODomain(email string, c auth.SSOConnection) bool {
 	return at >= 0 && c.HDDomain != "" && auth.NormalizeDomain(email[at+1:]) == c.HDDomain
 }
 
-// recordSSOSignIn restarts a member's single sign-on clock. A failed write is
-// logged and the sign-in goes ahead.
-func (s *Server) recordSSOSignIn(ctx context.Context, teamID, userID string) {
+// recordSSOSignIn restarts the single sign-on clock of a member on every team c signs
+// people in to. A failed write is logged and the sign-in goes ahead.
+func (s *Server) recordSSOSignIn(ctx context.Context, c auth.SSOConnection, userID string) {
 	st, ok := s.ssoStore()
 	if !ok {
 		return
 	}
-	// Somebody in the domain who is not on the team has no clock to restart.
-	if err := st.RecordSSOSignIn(ctx, teamID, userID, s.clock()); err != nil && !errors.Is(err, auth.ErrMemberNotFound) {
-		log.Printf("sso: recording the sign-in of %s in %s: %v", userID, teamID, err)
+	var err error
+	if c.OrganisationID != "" {
+		err = st.RecordOrganisationSSOSignIn(ctx, c.OrganisationID, userID, s.clock())
+	} else {
+		err = st.RecordSSOSignIn(ctx, c.TeamID, userID, s.clock())
+	}
+	// Somebody in the domain who is on no team has no clock to restart.
+	if err != nil && !errors.Is(err, auth.ErrMemberNotFound) {
+		log.Printf("sso: recording the sign-in of %s in %s%s: %v", userID, c.OrganisationID, c.TeamID, err)
 	}
 }
 
-// recordSSOLogin records a sign-in against the team whose verified connection
-// it went through. hd is Google's hosted domain: Workspace accounts count.
-func (s *Server) recordSSOLogin(ctx context.Context, provider string, u auth.User, hd string, orgConn *auth.SSOConnection) {
-	// An organisation sign-in names its connection; a GitHub sign-in without one went through none.
-	if orgConn != nil {
-		s.recordSSOSignIn(ctx, orgConn.TeamID, u.ID)
-		return
+// recordSSOLogin records a sign-in against each verified connection in force that
+// it satisfies. hd is Google's hosted domain: Workspace accounts count.
+func (s *Server) recordSSOLogin(ctx context.Context, provider string, u auth.User, hd string, orgConns []auth.SSOConnection) {
+	// A GitHub organisation sign-in names its connections; a GitHub sign-in without one went through none.
+	for _, c := range orgConns {
+		s.recordSSOSignIn(ctx, c, u.ID)
 	}
 	st, ok := s.ssoStore()
 	at := strings.LastIndex(u.Email, "@")
 	if !ok || at < 0 || provider == auth.ProviderGitHub {
 		return
 	}
-	conn, err := st.SSOConnectionByDomain(ctx, u.Email[at+1:])
-	if errors.Is(err, auth.ErrSSONotConfigured) {
-		return
-	}
+	conns, err := st.SSOConnectionsInForceByDomain(ctx, u.Email[at+1:])
 	if err != nil {
-		log.Printf("sso: recording the sign-in of %s: reading the connection: %v", u.ID, err)
+		log.Printf("sso: recording the sign-in of %s: reading the connections: %v", u.ID, err)
 		return
 	}
-	if conn.VerifiedAt == nil || conn.Provider != provider {
-		return
+	for _, c := range conns {
+		if c.VerifiedAt == nil || c.Provider != provider {
+			continue
+		}
+		if provider == auth.ProviderGoogle && (hd == "" || auth.NormalizeDomain(hd) != c.HDDomain) {
+			continue
+		}
+		s.recordSSOSignIn(ctx, c, u.ID)
 	}
-	if provider == auth.ProviderGoogle && (hd == "" || auth.NormalizeDomain(hd) != conn.HDDomain) {
-		return
-	}
-	s.recordSSOSignIn(ctx, conn.TeamID, u.ID)
 }
 
 // discoverResponse tells the login screen which second step to draw for an address.
@@ -519,17 +579,19 @@ func (s *Server) discoverLoginMethod(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, password)
 		return
 	}
-	c, err := st.SSOConnectionByDomain(r.Context(), body.Email[at+1:])
-	if failedToAsk(err, auth.ErrSSONotConfigured) {
+	conns, err := st.SSOConnectionsInForceByDomain(r.Context(), body.Email[at+1:])
+	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, signInUnavailable("discover: reading the domain's connection", err))
 		return
 	}
 	// Only an enforced connection changes the way in; a configured one still takes a password. A GitHub org is no address domain.
-	if err != nil || !c.Enforced || c.Provider == auth.ProviderGitHub {
-		writeJSON(w, http.StatusOK, password)
-		return
+	for _, c := range conns {
+		if c.Enforced && c.Provider != auth.ProviderGitHub {
+			writeJSON(w, http.StatusOK, discoverResponse{Method: "sso", Provider: c.Provider})
+			return
+		}
 	}
-	writeJSON(w, http.StatusOK, discoverResponse{Method: "sso", Provider: c.Provider})
+	writeJSON(w, http.StatusOK, password)
 }
 
 // auditSyncRemoval records that a group sync removed userID from teamID. The row has no actor: they did not remove themselves.
@@ -541,6 +603,11 @@ func (s *Server) auditSyncRemoval(r *http.Request, teamID, userID string) {
 // ssoGroupRecheck bounds how long a removal takes to bite. It mirrors sessionTouchInterval, which throttles last_seen_at the same way.
 const ssoGroupRecheck = 15 * time.Minute
 
+// askOnce is a directory asked at most once, however many teams are synced from it.
+type askOnce func() ([]string, error)
+
+func (a askOnce) GroupsFor(context.Context, string, string) ([]string, error) { return a() }
+
 // syncSSOGroups reconciles the caller's membership when their session has not
 // been checked for fifteen minutes. It runs on the request path:
 // sessions last thirty days, so a login-only check would let somebody removed
@@ -548,14 +615,6 @@ const ssoGroupRecheck = 15 * time.Minute
 // stale one costs one Admin SDK call, and a failure is logged and swallowed
 // because a Google outage must not log everybody out.
 func (s *Server) syncSSOGroups(r *http.Request, teamID string) {
-	st, ok := s.ssoStore()
-	if !ok {
-		return
-	}
-	sync, ok := s.Auth.Store.(auth.SyncStore)
-	if !ok {
-		return
-	}
 	c, err := r.Cookie(s.sessionCookieName())
 	if err != nil || c.Value == "" {
 		return
@@ -569,7 +628,7 @@ func (s *Server) syncSSOGroups(r *http.Request, teamID string) {
 	if sess.GroupsCheckedAt != nil && now.Sub(*sess.GroupsCheckedAt) < ssoGroupRecheck {
 		return
 	}
-	conn, err := st.SSOConnectionByTeam(r.Context(), teamID)
+	conn, err := s.connectionInForce(r.Context(), teamID)
 	// Only a connection people sign in with owns the roster; short of that the team still holds members the directory has never heard of.
 	if err != nil || conn.VerifiedAt == nil || !conn.Enforced {
 		return
@@ -583,26 +642,20 @@ func (s *Server) syncSSOGroups(r *http.Request, teamID string) {
 	if err != nil {
 		return
 	}
-	dir, subject := s.Directory, conn.AdminSubject
 	if oidc {
 		groups, err := s.refreshOIDCGroups(r.Context(), hash, sess.OIDCRefreshToken)
-		dir, subject = claimGroups(groups), conn.HDDomain
 		if err != nil {
 			log.Printf("sso: oidc group recheck for %s in %s: %v", u.ID, teamID, err)
-			dir = nil
 		} else {
-			// The provider still vouches for them, whatever the membership sync below makes of it.
-			s.recordSSOSignIn(r.Context(), teamID, u.ID)
+			s.syncSSOTeams(r, u, conn, claimGroups(groups), conn.HDDomain)
+			// The provider still vouches for them, whatever the membership sync made of it.
+			s.recordSSOSignIn(r.Context(), conn, u.ID)
 		}
-	}
-	if dir != nil {
-		res, err := auth.SyncMembership(r.Context(), roleSyncStore{sync, s}, dir, conn, teamID, u.ID, subject, u.Email, s.revokeFor(r))
-		if err != nil {
-			log.Printf("sso: group sync for %s in %s: %v", u.ID, teamID, err)
-		}
-		if res.Removed {
-			s.auditSyncRemoval(r, teamID, u.ID)
-		}
+	} else {
+		dir := askOnce(sync.OnceValues(func() ([]string, error) {
+			return s.Directory.GroupsFor(r.Context(), conn.AdminSubject, u.Email)
+		}))
+		s.syncSSOTeams(r, u, conn, dir, conn.AdminSubject)
 	}
 	// The stamp goes down even on a failure, so a directory that is down is retried on a cadence and not on every request.
 	if toucher, ok := s.Auth.Store.(interface {

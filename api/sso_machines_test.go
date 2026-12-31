@@ -103,14 +103,14 @@ func TestGroupSyncRemovalRevokesMachines(t *testing.T) {
 			f.recheck(t, f.session(t, f.bob, ""), &countingDirectory{})
 		}},
 		{"oidc", auth.ProviderOIDC, func(_ *testing.T, f syncedTeam) {
-			f.s.syncOIDCGroups(signIn(), f.bob, nil)
+			f.s.syncOIDCGroups(signIn(), auth.ProviderOIDC, f.bob, nil)
 		}},
 		{"github", auth.ProviderGitHub, func(t *testing.T, f syncedTeam) {
 			c, err := f.as.SSOConnectionByTeam(context.Background(), "acme")
 			if err != nil {
 				t.Fatalf("connection: %v", err)
 			}
-			f.s.syncGitHubOrgTeams(signIn(), f.bob, c, nil)
+			f.s.syncSSOTeams(signIn(), f.bob, c, claimGroups(nil), c.HDDomain)
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
