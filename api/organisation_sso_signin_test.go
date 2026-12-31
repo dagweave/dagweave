@@ -17,17 +17,17 @@ import (
 	"github.com/dagweave/dagweave/store"
 )
 
-// orgSSOFixture is newLimitFixture with alice and bob also on team beta, and acme and beta in organisation org.
-type orgSSOFixture struct {
+// signinSSOFixture is newLimitFixture with alice and bob also on team beta, and acme and beta in organisation org.
+type signinSSOFixture struct {
 	limitFixture
 	betas machine
 }
 
-// newOrgSSOFixture gives acme a required connection of its own to acmeProvider, and org one it requires.
-func newOrgSSOFixture(t *testing.T, acmeProvider, provider, domain string) orgSSOFixture {
+// newSigninSSOFixture gives acme a required connection of its own to acmeProvider, and org one it requires.
+func newSigninSSOFixture(t *testing.T, acmeProvider, provider, domain string) signinSSOFixture {
 	t.Helper()
 	ctx := context.Background()
-	f := orgSSOFixture{limitFixture: newLimitFixture(t, acmeProvider, "test")}
+	f := signinSSOFixture{limitFixture: newLimitFixture(t, acmeProvider, "test")}
 	f.team(t, "beta", f.bob)
 	f.ok(t, f.as.CreateOrganisation(ctx, auth.Organisation{ID: "org", Name: "Org"}, "acme", f.alice.ID))
 	f.join(t, "beta")
@@ -36,7 +36,7 @@ func newOrgSSOFixture(t *testing.T, acmeProvider, provider, domain string) orgSS
 	return f
 }
 
-func (f orgSSOFixture) ok(t *testing.T, err error) {
+func (f signinSSOFixture) ok(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
 		t.Fatal(err)
@@ -44,7 +44,7 @@ func (f orgSSOFixture) ok(t *testing.T, err error) {
 }
 
 // team makes a team owned by alice with the others as editors.
-func (f orgSSOFixture) team(t *testing.T, id string, editors ...auth.User) {
+func (f signinSSOFixture) team(t *testing.T, id string, editors ...auth.User) {
 	t.Helper()
 	ctx := context.Background()
 	f.ok(t, f.as.CreateTeam(ctx, auth.Team{ID: id, Name: id, CreatedAt: time.Now()}))
@@ -54,14 +54,14 @@ func (f orgSSOFixture) team(t *testing.T, id string, editors ...auth.User) {
 	}
 }
 
-func (f orgSSOFixture) join(t *testing.T, team string) {
+func (f signinSSOFixture) join(t *testing.T, team string) {
 	t.Helper()
 	f.ok(t, f.as.InviteTeam(context.Background(), "org", team))
 	f.ok(t, f.as.AcceptOrganisationInvite(context.Background(), "org", team))
 }
 
 // requires makes provider the organisation's one way in.
-func (f orgSSOFixture) requires(t *testing.T, provider, domain string) {
+func (f signinSSOFixture) requires(t *testing.T, provider, domain string) {
 	t.Helper()
 	ctx := context.Background()
 	f.ok(t, f.as.SaveOrganisationSSO(ctx, auth.SSOConnection{OrganisationID: "org", Provider: provider, HDDomain: domain, AdminSubject: "admin@" + domain}))
@@ -69,13 +69,13 @@ func (f orgSSOFixture) requires(t *testing.T, provider, domain string) {
 	f.orgEnforce(t, true)
 }
 
-func (f orgSSOFixture) orgEnforce(t *testing.T, on bool) {
+func (f signinSSOFixture) orgEnforce(t *testing.T, on bool) {
 	t.Helper()
 	f.ok(t, f.as.SetOrganisationSSOEnforced(context.Background(), "org", on))
 }
 
 // teamRequires gives a team a required connection of its own.
-func (f orgSSOFixture) teamRequires(t *testing.T, team, provider, domain string) {
+func (f signinSSOFixture) teamRequires(t *testing.T, team, provider, domain string) {
 	t.Helper()
 	ctx := context.Background()
 	f.ok(t, f.as.SaveSSOConnection(ctx, auth.SSOConnection{TeamID: team, Provider: provider, HDDomain: domain}))
@@ -84,7 +84,7 @@ func (f orgSSOFixture) teamRequires(t *testing.T, team, provider, domain string)
 }
 
 // signIn runs provider's callback for the person holding groups there. GitHub's is through the organisation acme-gh.
-func (f orgSSOFixture) signIn(t *testing.T, provider, email string, groups ...string) *httptest.ResponseRecorder {
+func (f signinSSOFixture) signIn(t *testing.T, provider, email string, groups ...string) *httptest.ResponseRecorder {
 	t.Helper()
 	r := oauthCallbackReq(f.s, provider)
 	switch provider {
@@ -101,14 +101,14 @@ func (f orgSSOFixture) signIn(t *testing.T, provider, email string, groups ...st
 	return w
 }
 
-func (f orgSSOFixture) signsIn(t *testing.T, provider, email string, groups ...string) {
+func (f signinSSOFixture) signsIn(t *testing.T, provider, email string, groups ...string) {
 	t.Helper()
 	if w := f.signIn(t, provider, email, groups...); w.Code != http.StatusFound || sessionCookieFrom(w) == nil {
 		t.Fatalf("%s sign-in of %s: %d %s", provider, email, w.Code, w.Body)
 	}
 }
 
-func (f orgSSOFixture) refused(t *testing.T, provider, email string, groups ...string) {
+func (f signinSSOFixture) refused(t *testing.T, provider, email string, groups ...string) {
 	t.Helper()
 	if w := f.signIn(t, provider, email, groups...); w.Code != http.StatusForbidden || sessionCookieFrom(w) != nil {
 		t.Fatalf("%s sign-in of %s: %d %s, want 403 and no session", provider, email, w.Code, w.Body)
@@ -116,7 +116,7 @@ func (f orgSSOFixture) refused(t *testing.T, provider, email string, groups ...s
 }
 
 // machines checks whether bob's machine is accepted on each team.
-func (f orgSSOFixture) machines(t *testing.T, acme, beta bool) {
+func (f signinSSOFixture) machines(t *testing.T, acme, beta bool) {
 	t.Helper()
 	for _, m := range []struct {
 		team string
@@ -130,14 +130,14 @@ func (f orgSSOFixture) machines(t *testing.T, acme, beta bool) {
 }
 
 // ageBoth puts bob's last sign-in on both teams past the default limit.
-func (f orgSSOFixture) ageBoth(t *testing.T) {
+func (f signinSSOFixture) ageBoth(t *testing.T) {
 	t.Helper()
 	for _, team := range []string{"acme", "beta"} {
 		f.signedIn(t, team, f.bob.ID, time.Now().Add(-8*oneDay))
 	}
 }
 
-func (f orgSSOFixture) role(t *testing.T, team, userID string) authz.Role {
+func (f signinSSOFixture) role(t *testing.T, team, userID string) authz.Role {
 	t.Helper()
 	m, err := f.as.GetMembership(context.Background(), team, userID)
 	if err != nil && !errors.Is(err, auth.ErrMemberNotFound) {
@@ -146,7 +146,7 @@ func (f orgSSOFixture) role(t *testing.T, team, userID string) authz.Role {
 	return m.Role
 }
 
-func (f orgSSOFixture) person(t *testing.T, email string, teams ...string) auth.User {
+func (f signinSSOFixture) person(t *testing.T, email string, teams ...string) auth.User {
 	t.Helper()
 	u := mkTeamUser(t, f.as, email)
 	for _, team := range teams {
@@ -155,7 +155,7 @@ func (f orgSSOFixture) person(t *testing.T, email string, teams ...string) auth.
 	return u
 }
 
-func (f orgSSOFixture) password(t *testing.T, email string) *httptest.ResponseRecorder {
+func (f signinSSOFixture) password(t *testing.T, email string) *httptest.ResponseRecorder {
 	t.Helper()
 	return do(t, f.s, http.MethodPost, "/api/auth/login", `{"email":"`+email+`","password":"correct-horse"}`, nil)
 }
@@ -167,7 +167,7 @@ func TestOrganisationSSOEndsTheLockout(t *testing.T) {
 		{auth.ProviderGitHub, "acme-gh"},
 	} {
 		t.Run(required.provider, func(t *testing.T) {
-			f := newOrgSSOFixture(t, auth.ProviderOIDC, auth.ProviderOIDC, "test")
+			f := newSigninSSOFixture(t, auth.ProviderOIDC, auth.ProviderOIDC, "test")
 			// A server upgraded with two such teams has both requirements, which nobody could add now.
 			f.ok(t, f.as.LeaveOrganisation(context.Background(), "beta"))
 			f.teamRequires(t, "beta", auth.ProviderGitHub, "acme-gh")
@@ -202,18 +202,18 @@ func TestOrganisationSSOEndsTheLockout(t *testing.T) {
 func TestOrganisationSSORestartsEveryTeamsClock(t *testing.T) {
 	for _, provider := range []string{auth.ProviderOIDC, auth.ProviderGoogle, auth.ProviderGitHub, "refresh"} {
 		t.Run(provider, func(t *testing.T) {
-			connection, domain, signIn := provider, "test", func(f orgSSOFixture) { f.signsIn(t, provider, f.bob.Email, "platform") }
+			connection, domain, signIn := provider, "test", func(f signinSSOFixture) { f.signsIn(t, provider, f.bob.Email, "platform") }
 			switch provider {
 			case auth.ProviderGitHub:
 				domain = "acme-gh"
 			case "refresh":
 				connection = auth.ProviderOIDC
-				signIn = func(f orgSSOFixture) {
+				signIn = func(f signinSSOFixture) {
 					f.s.Auth.OIDC = fakeRefresher{fakeOIDC: fakeOIDC{claims: oidcClaims{Sub: "o-bob", Email: f.bob.Email, Groups: []string{"platform"}}}}
 					f.recheck(t, auth.ProviderOIDC)
 				}
 			}
-			f := newOrgSSOFixture(t, auth.ProviderSAML, connection, domain)
+			f := newSigninSSOFixture(t, auth.ProviderSAML, connection, domain)
 			// GitHub binds whoever its teams put in a team, so one of beta's has to hold bob.
 			createMappedGroupAs(t, f.s, f.alice.ID, "beta", "Platform", "platform", auth.RoleEditor.String())
 			f.team(t, "outside", f.bob)
@@ -240,7 +240,7 @@ func TestOrganisationSSORestartsEveryTeamsClock(t *testing.T) {
 
 	// A team that left still holds the domain, so one sign-in satisfies its connection and the organisation's.
 	t.Run("a team that left", func(t *testing.T) {
-		f := newOrgSSOFixture(t, auth.ProviderOIDC, auth.ProviderOIDC, "test")
+		f := newSigninSSOFixture(t, auth.ProviderOIDC, auth.ProviderOIDC, "test")
 		f.ok(t, f.as.LeaveOrganisation(context.Background(), "acme"))
 		f.ageBoth(t)
 		f.machines(t, false, false)
@@ -248,7 +248,7 @@ func TestOrganisationSSORestartsEveryTeamsClock(t *testing.T) {
 		f.machines(t, true, true)
 	})
 	t.Run("a team that left with the same GitHub organisation", func(t *testing.T) {
-		f := newOrgSSOFixture(t, auth.ProviderSAML, auth.ProviderOIDC, "test")
+		f := newSigninSSOFixture(t, auth.ProviderSAML, auth.ProviderOIDC, "test")
 		f.ok(t, f.as.LeaveOrganisation(context.Background(), "beta"))
 		f.teamRequires(t, "beta", auth.ProviderGitHub, "acme-gh")
 		f.join(t, "beta")
@@ -264,7 +264,7 @@ func TestOrganisationSSORestartsEveryTeamsClock(t *testing.T) {
 		f.machines(t, true, true)
 	})
 	t.Run("a team that left for another provider", func(t *testing.T) {
-		f := newOrgSSOFixture(t, auth.ProviderGoogle, auth.ProviderOIDC, "test")
+		f := newSigninSSOFixture(t, auth.ProviderGoogle, auth.ProviderOIDC, "test")
 		f.ok(t, f.as.LeaveOrganisation(context.Background(), "acme"))
 		f.ageBoth(t)
 		f.s.recordSSOLogin(context.Background(), auth.ProviderOIDC, f.bob, "", nil)
@@ -272,7 +272,7 @@ func TestOrganisationSSORestartsEveryTeamsClock(t *testing.T) {
 	})
 	// Membership is synced first, so a team the sign-in itself adds starts with a fresh clock.
 	t.Run("a team joined by this sign-in", func(t *testing.T) {
-		f := newOrgSSOFixture(t, auth.ProviderSAML, auth.ProviderOIDC, "test")
+		f := newSigninSSOFixture(t, auth.ProviderSAML, auth.ProviderOIDC, "test")
 		createMappedGroupAs(t, f.s, f.alice.ID, "beta", "Platform", "platform", auth.RoleEditor.String())
 		f.ok(t, f.as.RemoveMember(context.Background(), "beta", f.bob.ID))
 		at := time.Now().Add(time.Hour).Truncate(time.Second)
@@ -294,7 +294,7 @@ func TestOrganisationSSORestartsEveryTeamsClock(t *testing.T) {
 
 func TestOrganisationSSORefusesOtherWaysIn(t *testing.T) {
 	ctx := context.Background()
-	f := newOrgSSOFixture(t, auth.ProviderGoogle, auth.ProviderOIDC, "test")
+	f := newSigninSSOFixture(t, auth.ProviderGoogle, auth.ProviderOIDC, "test")
 	mail := &capturingMailer{}
 	f.s.Auth.Tokens, f.s.Auth.Mailer, f.s.Auth.BaseURL = f.as, mail, "https://app.test"
 	// Beta has no connection of its own, so only the organisation's can bind these two.
@@ -331,7 +331,7 @@ func TestOrganisationSSORefusesOtherWaysIn(t *testing.T) {
 		f.signsIn(t, auth.ProviderOIDC, bound.Email)
 	})
 	t.Run("another GitHub organisation", func(t *testing.T) {
-		f := newOrgSSOFixture(t, auth.ProviderSAML, auth.ProviderGitHub, "acme-gh")
+		f := newSigninSSOFixture(t, auth.ProviderSAML, auth.ProviderGitHub, "acme-gh")
 		createMappedGroupAs(t, f.s, f.alice.ID, "beta", "Platform", "platform", auth.RoleEditor.String())
 		f.signsIn(t, auth.ProviderGitHub, "zoe@elsewhere", "platform")
 		f.team(t, "outside")
@@ -425,7 +425,7 @@ func TestOrganisationSSORefusesOtherWaysIn(t *testing.T) {
 	})
 	// Whom a GitHub organisation binds is read from the groups.
 	t.Run("failed group read", func(t *testing.T) {
-		f := newOrgSSOFixture(t, auth.ProviderSAML, auth.ProviderGitHub, "acme-gh")
+		f := newSigninSSOFixture(t, auth.ProviderSAML, auth.ProviderGitHub, "acme-gh")
 		createMappedGroupAs(t, f.s, f.alice.ID, "beta", "Platform", "platform", auth.RoleEditor.String())
 		f.signsIn(t, auth.ProviderGitHub, f.bob.Email, "platform")
 		f.s.Auth.SignupClosed, f.s.Auth.Store = true, noGroupsOn{f.as, "beta"}
@@ -439,7 +439,7 @@ func TestOrganisationSSORefusesOtherWaysIn(t *testing.T) {
 }
 
 func TestOrganisationSSOSetsTeamConnectionAside(t *testing.T) {
-	f := newOrgSSOFixture(t, auth.ProviderGoogle, auth.ProviderOIDC, "test")
+	f := newSigninSSOFixture(t, auth.ProviderGoogle, auth.ProviderOIDC, "test")
 	// On acme alone, so no other team's connection binds them.
 	const email = "carol@test"
 	f.person(t, email, "acme")
@@ -463,9 +463,9 @@ func TestOrganisationSSOSetsTeamConnectionAside(t *testing.T) {
 func TestOrganisationSSOAppliesEveryTeamsMapping(t *testing.T) {
 	ctx := context.Background()
 	// acme mapped a Google group before the organisation required OpenID Connect; beta and gamma map its groups.
-	setup := func(t *testing.T, provider, domain string) (f orgSSOFixture, legacy string) {
+	setup := func(t *testing.T, provider, domain string) (f signinSSOFixture, legacy string) {
 		t.Helper()
-		f = newOrgSSOFixture(t, auth.ProviderSAML, provider, domain)
+		f = newSigninSSOFixture(t, auth.ProviderSAML, provider, domain)
 		f.orgEnforce(t, false)
 		legacy = createMappedGroupAs(t, f.s, f.alice.ID, "acme", "Legacy", "legacy", auth.RoleAdmin.String())
 		f.ok(t, f.as.AddGroupMember(ctx, auth.GroupMember{GroupID: legacy, UserID: f.bob.ID}))
@@ -476,7 +476,7 @@ func TestOrganisationSSOAppliesEveryTeamsMapping(t *testing.T) {
 		createMappedGroupAs(t, f.s, f.alice.ID, "gamma", "Platform", "platform", auth.RoleViewer.String())
 		return f, legacy
 	}
-	roles := func(t *testing.T, f orgSSOFixture, userID string, acme, beta, gamma authz.Role) {
+	roles := func(t *testing.T, f signinSSOFixture, userID string, acme, beta, gamma authz.Role) {
 		t.Helper()
 		for team, want := range map[string]authz.Role{"acme": acme, "beta": beta, "gamma": gamma} {
 			if got := f.role(t, team, userID); got != want {
@@ -484,7 +484,7 @@ func TestOrganisationSSOAppliesEveryTeamsMapping(t *testing.T) {
 			}
 		}
 	}
-	keepsLegacy := func(t *testing.T, f orgSSOFixture, legacy string) {
+	keepsLegacy := func(t *testing.T, f signinSSOFixture, legacy string) {
 		t.Helper()
 		if ids, err := f.as.GroupIDsForUser(ctx, "acme", f.bob.ID); err != nil || len(ids) != 1 || ids[0] != legacy {
 			t.Errorf("bob's groups on acme = %v (%v), want the old mapping left alone", ids, err)
@@ -554,7 +554,7 @@ func TestOrganisationSSOAppliesEveryTeamsMapping(t *testing.T) {
 	})
 	// A GitHub connection signs nobody in until it is verified, and moves nobody until it is required.
 	t.Run("github not required", func(t *testing.T) {
-		f := newOrgSSOFixture(t, auth.ProviderSAML, auth.ProviderOIDC, "test")
+		f := newSigninSSOFixture(t, auth.ProviderSAML, auth.ProviderOIDC, "test")
 		f.ok(t, f.as.LeaveOrganisation(ctx, "beta"))
 		createMappedGroupAs(t, f.s, f.alice.ID, "beta", "Platform", "platform", auth.RoleEditor.String())
 		erin := f.person(t, "erin@elsewhere", "beta")
