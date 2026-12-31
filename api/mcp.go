@@ -1353,6 +1353,54 @@ var mcpToolset = []mcpTool{
 		required: []string{mcpIdempotencyArg},
 	},
 	{
+		name: "dagweave_get_organisation_sso",
+		desc: "Read the SSO setup of the organisation the token's team is in: the provider, the domain, whether it's proved, whether every team in the " +
+			"organisation has to sign in through it, how many days members' machines stay connected without a sign-in (0 is never refused), and the " +
+			"groups the last test sign-in carried. Only an admin of the organisation can.",
+		route: "/api/v1/organisation/sso",
+	},
+	{
+		name: "dagweave_set_organisation_sso",
+		desc: "Set the SSO provider and domain of the organisation the token's team is in, and for Google the admin account used to sync groups. " +
+			"Changing the provider or domain stops requiring it until the new one is proved. Proving the domain is done in the app, because it signs in " +
+			"to the provider. Only an admin of the organisation can.",
+		method: http.MethodPut,
+		route:  "/api/v1/organisation/sso",
+		args: []mcpArg{
+			{"provider", "string", "google, oidc, saml or github. Empty means google."},
+			{"domain", "string", "The email domain the organisation signs in from, or for github the GitHub organisation's name."},
+			{"adminSubject", "string", "A Workspace admin's address for the group sync. Empty keeps the one stored."},
+			argIdempotency,
+		},
+		required: []string{"domain", mcpIdempotencyArg},
+	},
+	{
+		name: "dagweave_set_organisation_sso_enforced",
+		desc: "Require the organisation's SSO on every team in it, or stop. Requiring it signs out everyone it covers except you, and sets each team's " +
+			"own SSO aside. It's refused while the domain isn't proved. Only an admin of the organisation can.",
+		method:   http.MethodPut,
+		route:    "/api/v1/organisation/sso/enforced",
+		args:     []mcpArg{{"enforced", "boolean", "true to make members of every team sign in through the organisation's SSO."}, argIdempotency},
+		required: []string{"enforced", mcpIdempotencyArg},
+	},
+	{
+		name: "dagweave_set_organisation_sso_machine_sign_in",
+		desc: "Set how long members' machines stay connected without their person signing in through the organisation's SSO. It applies while that SSO " +
+			"is required, and not to owners. Only an admin of the organisation can.",
+		method:   http.MethodPut,
+		route:    "/api/v1/organisation/sso/machine-sign-in",
+		args:     []mcpArg{{"days", "integer", "1 to 30 days, or 0 for never."}, argIdempotency},
+		required: []string{"days", mcpIdempotencyArg},
+	},
+	{
+		name:     "dagweave_delete_organisation_sso",
+		desc:     "Remove the organisation's SSO setup, which puts each team back on its own. Only an admin of the organisation can.",
+		method:   http.MethodDelete,
+		route:    "/api/v1/organisation/sso",
+		args:     []mcpArg{argIdempotency},
+		required: []string{mcpIdempotencyArg},
+	},
+	{
 		name:     "dagweave_list_grants",
 		desc:     "List who a workflow, connector or template is shared with, and how.",
 		route:    "/api/v1/grants/{objType}/{id}",

@@ -21,7 +21,7 @@ import (
 )
 
 // errSSODomainRequired refuses a blank domain before it can reach the store as an empty unique key.
-var errSSODomainRequired = errors.New("Enter the email domain your team signs in from.")
+var errSSODomainRequired = errors.New("Enter the email domain you sign in from.")
 
 // errSSOSubjectClaims refuses a directory account on a connection whose groups come on the sign-in.
 var errSSOSubjectClaims = errors.New("This connection takes its groups from the sign-in, so it has no admin email.")
@@ -54,6 +54,33 @@ type ssoConnectionView struct {
 	TestGroups []string `json:"testGroups"`
 	// Providers is what this server can run, so the pane offers only those.
 	Providers []ssoProviderView `json:"providers"`
+	// ManagedBy is the organisation whose required connection stands in for this team's own.
+	ManagedBy *orgTeamView `json:"managedBy,omitempty"`
+}
+
+// ssoView is a connection as the settings panes read it. It takes a store read's two results, and no connection is an empty view.
+func (s *Server) ssoView(c auth.SSOConnection, err error) (ssoConnectionView, error) {
+	if errors.Is(err, auth.ErrSSONotConfigured) {
+		return ssoConnectionView{TestGroups: []string{}, Providers: s.ssoProviders(), MachineSignInDays: auth.DefaultSSOSignInLimitDays}, nil
+	}
+	if err != nil {
+		return ssoConnectionView{}, err
+	}
+	groups := c.TestGroups
+	if groups == nil {
+		groups = []string{}
+	}
+	return ssoConnectionView{
+		Provider:     c.Provider,
+		TestGroups:   groups,
+		Providers:    s.ssoProviders(),
+		Domain:       c.HDDomain,
+		AdminSubject: c.AdminSubject,
+		Verified:     c.VerifiedAt != nil,
+		Enforced:     c.Enforced,
+
+		MachineSignInDays: c.SignInLimitDays,
+	}, nil
 }
 
 // ssoProviderView is one provider the server has a client for. Issuer is the discovered one, so an admin sees which identity provider it really is.
@@ -114,30 +141,57 @@ func (s *Server) getSSOConnection(w http.ResponseWriter, r *http.Request) {
 		writeAuthzErr(w, err)
 		return
 	}
-	c, err := st.SSOConnectionByTeam(r.Context(), teamID)
-	if errors.Is(err, auth.ErrSSONotConfigured) {
-		writeJSON(w, http.StatusOK, ssoConnectionView{TestGroups: []string{}, Providers: s.ssoProviders(), MachineSignInDays: auth.DefaultSSOSignInLimitDays})
-		return
-	}
+	view, err := s.ssoView(st.SSOConnectionByTeam(r.Context(), teamID))
 	if err != nil {
 		writeSentinelErr(w, err)
 		return
 	}
-	groups := c.TestGroups
-	if groups == nil {
-		groups = []string{}
+	if view.ManagedBy, err = s.ssoManagedBy(r.Context(), teamID); err != nil {
+		writeSentinelErr(w, err)
+		return
 	}
-	writeJSON(w, http.StatusOK, ssoConnectionView{
-		Provider:     c.Provider,
-		TestGroups:   groups,
-		Providers:    s.ssoProviders(),
-		Domain:       c.HDDomain,
-		AdminSubject: c.AdminSubject,
-		Verified:     c.VerifiedAt != nil,
-		Enforced:     c.Enforced,
+	writeJSON(w, http.StatusOK, view)
+}
 
-		MachineSignInDays: c.SignInLimitDays,
-	})
+// decodeSSOConnection reads the provider, domain and admin email a save carries, for a team or an organisation. Every error is the caller's.
+func (s *Server) decodeSSOConnection(r *http.Request) (auth.SSOConnection, error) {
+	var body struct {
+		Provider     string `json:"provider"`
+		Domain       string `json:"domain"`
+		AdminSubject string `json:"adminSubject"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, maxBody)).Decode(&body); err != nil {
+		return auth.SSOConnection{}, err
+	}
+	domain := auth.NormalizeDomain(body.Domain)
+	if domain == "" {
+		return auth.SSOConnection{}, errSSODomainRequired
+	}
+	provider := body.Provider
+	if provider == "" {
+		provider = auth.ProviderGoogle
+	}
+	// Google stays saveable without a client, as before; OIDC needs the operator's client to sign in through, and GitHub one that can read an org.
+	githubOrg := provider == auth.ProviderGitHub
+	if provider != auth.ProviderGoogle && (!(carriesGroups(provider) || githubOrg) || s.oauthProvider(provider) == nil || (githubOrg && !s.githubOrgOn())) {
+		return auth.SSOConnection{}, errSSOProviderOff
+	}
+	if githubOrg && !githubOrgPattern.MatchString(domain) {
+		return auth.SSOConnection{}, errSSOOrgInvalid
+	}
+	subject := strings.ToLower(strings.TrimSpace(body.AdminSubject))
+	if githubOrg && subject != "" {
+		return auth.SSOConnection{}, errSSOSubjectGitHub
+	}
+	// The directory read is Google's; an OIDC or SAML provider sends its groups on the sign-in.
+	if carriesGroups(provider) && subject != "" {
+		return auth.SSOConnection{}, errSSOSubjectClaims
+	}
+	// Delegation reads the directory as somebody inside the domain, so an address outside it can only fail.
+	if subject != "" && !strings.HasSuffix(subject, "@"+domain) {
+		return auth.SSOConnection{}, errSSOSubjectDomain
+	}
+	return auth.SSOConnection{Provider: provider, HDDomain: domain, AdminSubject: subject}, nil
 }
 
 // putSSOConnection saves the Workspace domain and the address the Admin SDK is
@@ -152,55 +206,18 @@ func (s *Server) putSSOConnection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	teamID := r.PathValue("id")
-	if _, err := s.requireTeamManager(r, ts, teamID); err != nil {
+	if err := s.requireTeamSSOEditor(r, ts, teamID); err != nil {
 		writeAuthzErr(w, err)
 		return
 	}
-	var body struct {
-		Provider     string `json:"provider"`
-		Domain       string `json:"domain"`
-		AdminSubject string `json:"adminSubject"`
-	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, maxBody)).Decode(&body); err != nil {
+	c, err := s.decodeSSOConnection(r)
+	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	domain := auth.NormalizeDomain(body.Domain)
-	if domain == "" {
-		writeError(w, http.StatusBadRequest, errSSODomainRequired)
-		return
-	}
-	provider := body.Provider
-	if provider == "" {
-		provider = auth.ProviderGoogle
-	}
-	// Google stays saveable without a client, as before; OIDC needs the operator's client to sign in through, and GitHub one that can read an org.
-	githubOrg := provider == auth.ProviderGitHub
-	if provider != auth.ProviderGoogle && (!(carriesGroups(provider) || githubOrg) || s.oauthProvider(provider) == nil || (githubOrg && !s.githubOrgOn())) {
-		writeError(w, http.StatusBadRequest, errSSOProviderOff)
-		return
-	}
-	if githubOrg && !githubOrgPattern.MatchString(domain) {
-		writeError(w, http.StatusBadRequest, errSSOOrgInvalid)
-		return
-	}
-	subject := strings.ToLower(strings.TrimSpace(body.AdminSubject))
-	if githubOrg && subject != "" {
-		writeError(w, http.StatusBadRequest, errSSOSubjectGitHub)
-		return
-	}
-	// The directory read is Google's; an OIDC or SAML provider sends its groups on the sign-in.
-	if carriesGroups(provider) && subject != "" {
-		writeError(w, http.StatusBadRequest, errSSOSubjectClaims)
-		return
-	}
-	// Delegation reads the directory as somebody inside the domain, so an address outside it can only fail.
-	if subject != "" && !strings.HasSuffix(subject, "@"+domain) {
-		writeError(w, http.StatusBadRequest, errSSOSubjectDomain)
-		return
-	}
+	c.TeamID = teamID
 	// The store keeps the stored subject when this is blank, so saving the domain alone does not switch the sync off.
-	if err := st.SaveSSOConnection(r.Context(), auth.SSOConnection{TeamID: teamID, Provider: provider, HDDomain: domain, AdminSubject: subject}); err != nil {
+	if err := st.SaveSSOConnection(r.Context(), c); err != nil {
 		writeSentinelErr(w, err)
 		return
 	}
@@ -216,7 +233,7 @@ func (s *Server) putSSOEnforced(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	teamID := r.PathValue("id")
-	if _, err := s.requireTeamManager(r, ts, teamID); err != nil {
+	if err := s.requireTeamSSOEditor(r, ts, teamID); err != nil {
 		writeAuthzErr(w, err)
 		return
 	}
@@ -233,33 +250,13 @@ func (s *Server) putSSOEnforced(w http.ResponseWriter, r *http.Request) {
 	}
 	// Sessions from before enforcement would otherwise run their thirty days, so members it binds are signed out; the caller stays in.
 	if body.Enforced {
-		caller, _ := userFromContext(r.Context())
-		// Both auth stores implement it, and auth/tokens.go asserts that.
-		vs, _ := s.Auth.Store.(auth.VerificationStore)
 		conn, err := st.SSOConnectionByTeam(r.Context(), teamID)
 		var members []auth.TeamMember
 		if err == nil {
 			members, err = ts.ListMembers(r.Context(), teamID)
 		}
-		for i := 0; err == nil && i < len(members); i++ {
-			if members[i].UserID == caller.ID {
-				continue
-			}
-			u, readErr := s.Auth.Store.UserByID(r.Context(), members[i].UserID)
-			switch {
-			case errors.Is(readErr, auth.ErrUserNotFound):
-				// No account behind the membership, so no session to end.
-			case readErr != nil:
-				err = readErr
-			default:
-				bound := inSSODomain(u.Email, conn)
-				if !bound {
-					bound, err = s.githubTeamBinds(r.Context(), u, conn)
-				}
-				if bound {
-					err = vs.DeleteUserSessions(r.Context(), u.ID)
-				}
-			}
+		if err == nil {
+			err = s.signOutSSOBound(r, conn, members)
 		}
 		if err != nil {
 			log.Printf("503: enforcing SSO on team %s: signing its members out: %v", teamID, err)
@@ -268,6 +265,52 @@ func (s *Server) putSSOEnforced(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.getSSOConnection(w, r)
+}
+
+// signOutSSOBound ends every session of the members a connection binds, except the caller's.
+func (s *Server) signOutSSOBound(r *http.Request, conn auth.SSOConnection, members []auth.TeamMember) error {
+	caller, _ := userFromContext(r.Context())
+	// Both auth stores implement these, and auth/tokens.go asserts the first.
+	vs, _ := s.Auth.Store.(auth.VerificationStore)
+	bs, _ := s.Auth.Store.(auth.SSOBindStore)
+	seen := map[string]bool{caller.ID: true}
+	for _, m := range members {
+		if seen[m.UserID] {
+			continue
+		}
+		seen[m.UserID] = true
+		u, err := s.Auth.Store.UserByID(r.Context(), m.UserID)
+		if errors.Is(err, auth.ErrUserNotFound) {
+			// No account behind the membership, so no session to end.
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		bound, err := auth.SSOBinds(r.Context(), bs, conn, u)
+		if err != nil {
+			return err
+		}
+		if bound {
+			if err := vs.DeleteUserSessions(r.Context(), u.ID); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// decodeSSOMachineDays reads the limit a save carries. The store holds it to its range.
+func decodeSSOMachineDays(r *http.Request) (int, error) {
+	// A pointer, because a missing or null days must not read as 0, which is never.
+	var body struct {
+		Days *int `json:"days"`
+	}
+	err := json.NewDecoder(io.LimitReader(r.Body, maxBody)).Decode(&body)
+	if err != nil || body.Days == nil {
+		return 0, errSSOMachineDays
+	}
+	return *body.Days, nil
 }
 
 // putSSOMachineSignIn sets how long members' machines stay connected without a
@@ -280,17 +323,13 @@ func (s *Server) putSSOMachineSignIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	teamID := r.PathValue("id")
-	if _, err := s.requireTeamManager(r, ts, teamID); err != nil {
+	if err := s.requireTeamSSOEditor(r, ts, teamID); err != nil {
 		writeAuthzErr(w, err)
 		return
 	}
-	// A pointer, because a missing or null days must not read as 0, which is never.
-	var body struct {
-		Days *int `json:"days"`
-	}
-	err := json.NewDecoder(io.LimitReader(r.Body, maxBody)).Decode(&body)
-	if err != nil || body.Days == nil {
-		writeError(w, http.StatusBadRequest, errSSOMachineDays)
+	days, err := decodeSSOMachineDays(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
 		return
 	}
 	conn, err := st.SSOConnectionByTeam(r.Context(), teamID)
@@ -298,7 +337,7 @@ func (s *Server) putSSOMachineSignIn(w http.ResponseWriter, r *http.Request) {
 		writeSentinelErr(w, err)
 		return
 	}
-	err = st.SetSSOSignInLimit(r.Context(), teamID, *body.Days)
+	err = st.SetSSOSignInLimit(r.Context(), teamID, days)
 	if errors.Is(err, auth.ErrSSOSignInLimit) {
 		writeError(w, http.StatusBadRequest, errSSOMachineDays)
 		return
@@ -307,15 +346,15 @@ func (s *Server) putSSOMachineSignIn(w http.ResponseWriter, r *http.Request) {
 		writeSentinelErr(w, err)
 		return
 	}
-	if *body.Days != conn.SignInLimitDays {
+	if days != conn.SignInLimitDays {
 		s.recordAudit(r, teamID, auditActionSSOMachineLimit, store.AuditOutcomeSuccess, "team", teamID,
-			map[string]int{"old": conn.SignInLimitDays, "new": *body.Days})
+			map[string]int{"old": conn.SignInLimitDays, "new": days})
 	}
 	s.getSSOConnection(w, r)
 }
 
 // errSSOSignOutFailed is the 503 when enforcement went on but the sessions it should have ended did not.
-var errSSOSignOutFailed = errors.New("Single sign-on is now required, but we couldn't sign your team's other sessions out. Turn it on again to retry.")
+var errSSOSignOutFailed = errors.New("Single sign-on is now required, but we couldn't sign everyone else out. Turn it on again to retry.")
 
 // deleteSSOConnection drops a team's own connection, which puts its members back on passwords.
 func (s *Server) deleteSSOConnection(w http.ResponseWriter, r *http.Request) {
@@ -326,7 +365,7 @@ func (s *Server) deleteSSOConnection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	teamID := r.PathValue("id")
-	if _, err := s.requireTeamManager(r, ts, teamID); err != nil {
+	if err := s.requireTeamSSOEditor(r, ts, teamID); err != nil {
 		writeAuthzErr(w, err)
 		return
 	}

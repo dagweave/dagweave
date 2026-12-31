@@ -503,6 +503,7 @@ func (s *Server) browserMux() *http.ServeMux {
 			mux.HandleFunc("GET /api/admin/teams", s.requireSuperadmin(s.adminFindTeams))
 			mux.HandleFunc("GET /api/admin/teams/{id}", s.requireSuperadmin(s.adminGetTeam))
 			mux.HandleFunc("DELETE /api/admin/teams/{id}/sso", s.requireSuperadmin(s.deleteTeamSSOOverride))
+			mux.HandleFunc("DELETE /api/admin/organisations/{id}/sso", s.requireSuperadmin(s.deleteOrganisationSSOOverride))
 		}
 		// The only thing that ends a dispatched run nothing will ever report on again.
 		if s.Runs != nil {
@@ -562,6 +563,14 @@ func (s *Server) browserMux() *http.ServeMux {
 			mux.HandleFunc("DELETE /api/organisation", s.requireAuth(s.requireNotImpersonating(s.leaveOrganisation)))
 			mux.HandleFunc("POST /api/organisation/invites", s.requireAuth(s.requireNotImpersonating(s.inviteTeam)))
 			mux.HandleFunc("POST /api/organisation/accept", s.requireAuth(s.requireNotImpersonating(s.acceptOrganisation)))
+			if s.ssoRoutesOn() {
+				mux.HandleFunc("GET /api/organisation/sso", s.requireAuth(s.getOrganisationSSO))
+				mux.HandleFunc("PUT /api/organisation/sso", s.requireAuth(s.requireNotImpersonating(s.putOrganisationSSO)))
+				mux.HandleFunc("PUT /api/organisation/sso/enforced", s.requireAuth(s.requireNotImpersonating(s.putOrganisationSSOEnforced)))
+				mux.HandleFunc("PUT /api/organisation/sso/machine-sign-in", s.requireAuth(s.requireNotImpersonating(s.putOrganisationSSOMachineSignIn)))
+				mux.HandleFunc("DELETE /api/organisation/sso", s.requireAuth(s.requireNotImpersonating(s.deleteOrganisationSSO)))
+				mux.HandleFunc("GET /api/organisation/sso/verify", s.requireAuth(s.requireNotImpersonating(s.startOrganisationSSOVerify)))
+			}
 		}
 		mux.HandleFunc("GET /api/teams/{id}/notifications", s.requireAuth(s.getNotificationSettings))
 		mux.HandleFunc("PUT /api/teams/{id}/notifications", s.requireAuth(s.requireNotImpersonating(s.updateNotificationSettings)))
