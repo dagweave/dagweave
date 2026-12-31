@@ -140,6 +140,73 @@ test("a Sign-in load that lands after typing does not wipe the typed domain", as
   await expect(leaveAsk(page)).toBeVisible();
 });
 
+// The test server has only a Google client, and the provider select shows with more than one, so the
+// connection is mocked. `saved` is what the server holds; a test changes it to stand for another tab.
+async function mockSSO(page: Page, domain: string, provider: string) {
+  const none = { domain: "", adminSubject: "", verified: false, enforced: false, machineSignInDays: 7 };
+  const providers = [
+    { id: "google", name: "Google" },
+    { id: "oidc", name: "Okta" },
+  ];
+  const saved = { ...none, domain, provider, providers };
+  await page.route(/\/api\/teams\/[^/]+\/sso$/, async (route) => {
+    const method = route.request().method();
+    if (method === "PUT") Object.assign(saved, route.request().postDataJSON());
+    if (method === "DELETE") Object.assign(saved, none);
+    await route.fulfill({ json: saved });
+  });
+  return saved;
+}
+
+const providerSelect = (page: Page) => page.getByLabel("Sign-in provider");
+const domainField = (page: Page) => page.getByLabel(/Workspace domain|Email domain|GitHub organisation/);
+const refocus = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+
+test("a window focus reload keeps the picked sign-in provider", async ({ context, page }) => {
+  await asNewOwner(context, page, "Kept Provider Co");
+  const saved = await mockSSO(page, "one.example", "google");
+  await openTeamPane(page, "Sign-in");
+  await expect(domainField(page)).toHaveValue("one.example");
+  await providerSelect(page).selectOption("oidc");
+  // The untouched domain follows the second answer, which shows that the reload was applied.
+  saved.domain = "two.example";
+  await refocus(page);
+  await expect(domainField(page)).toHaveValue("two.example");
+  await expect(providerSelect(page)).toHaveValue("oidc");
+
+  // Nothing was typed, so leaving does not ask, and the pick is gone on the way back.
+  await list(page).getByRole("link", { name: "Notifications", exact: true }).click();
+  await list(page).getByRole("link", { name: "Sign-in", exact: true }).click();
+  await expect(providerSelect(page)).toHaveValue("google");
+});
+
+test("a window focus reload follows the saved sign-in provider when none was picked", async ({ context, page }) => {
+  await asNewOwner(context, page, "Followed Provider Co");
+  const saved = await mockSSO(page, "one.example", "google");
+  await openTeamPane(page, "Sign-in");
+  await expect(domainField(page)).toHaveValue("one.example");
+  saved.provider = "oidc";
+  await refocus(page);
+  await expect(providerSelect(page)).toHaveValue("oidc");
+});
+
+test("saving or removing a sign-in connection leaves no provider pick behind", async ({ context, page }) => {
+  await asNewOwner(context, page, "Reset Provider Co");
+  const saved = await mockSSO(page, "", "google");
+  await openTeamPane(page, "Sign-in");
+  await domainField(page).fill("one.example");
+  await page.getByRole("button", { name: "Save domain" }).click();
+  await expect(page.getByRole("button", { name: "Remove", exact: false }).first()).toBeVisible();
+  saved.provider = "oidc";
+  await refocus(page);
+  await expect(providerSelect(page)).toHaveValue("oidc");
+
+  await page.locator("button.team-danger", { hasText: "Remove" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(domainField(page)).toHaveValue("");
+  await expect(providerSelect(page)).toHaveValue("google");
+});
+
 test("the notification rate line stops talking about failed runs once that alert is off", async ({ context, page }) => {
   await withMail(page);
   await asNewOwner(context, page, "Notify Rate Co");
