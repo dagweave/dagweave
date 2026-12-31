@@ -16,15 +16,17 @@ func (p *Postgres) RecordSchedule(s InstalledSchedule) error {
 	}
 	_, err := p.pool.Exec(context.Background(),
 		`INSERT INTO installed_schedules
-		     (owner_id, argo_instance_id, namespace, name, connector_id, workflow_id, schedules, runs_per_month, installed_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
+		     (owner_id, argo_instance_id, namespace, name, connector_id, workflow_id, schedules, runs_per_month, timezone, suspended, installed_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now())
 		 ON CONFLICT (owner_id, argo_instance_id, namespace, name) DO UPDATE
 		 SET connector_id = EXCLUDED.connector_id,
 		     workflow_id = EXCLUDED.workflow_id,
 		     schedules = EXCLUDED.schedules,
 		     runs_per_month = EXCLUDED.runs_per_month,
+		     timezone = EXCLUDED.timezone,
+		     suspended = EXCLUDED.suspended,
 		     installed_at = now()`,
-		s.OwnerID, s.ArgoInstanceID, s.Namespace, s.Name, s.ConnectorID, s.WorkflowID, s.Schedules, s.RunsPerMonth)
+		s.OwnerID, s.ArgoInstanceID, s.Namespace, s.Name, s.ConnectorID, s.WorkflowID, s.Schedules, s.RunsPerMonth, s.Timezone, s.Suspended)
 	return err
 }
 
@@ -32,7 +34,7 @@ func (p *Postgres) RecordSchedule(s InstalledSchedule) error {
 // on the same key the Memory store sorts by.
 func (p *Postgres) ListSchedules(ownerID string) ([]InstalledSchedule, error) {
 	rows, err := p.pool.Query(context.Background(),
-		`SELECT owner_id, argo_instance_id, namespace, name, connector_id, workflow_id, schedules, runs_per_month, installed_at
+		`SELECT owner_id, argo_instance_id, namespace, name, connector_id, workflow_id, schedules, runs_per_month, timezone, suspended, installed_at
 		 FROM installed_schedules WHERE owner_id = $1
 		 ORDER BY argo_instance_id, namespace, name`, ownerID)
 	if err != nil {
@@ -43,7 +45,7 @@ func (p *Postgres) ListSchedules(ownerID string) ([]InstalledSchedule, error) {
 	for rows.Next() {
 		var s InstalledSchedule
 		if err := rows.Scan(&s.OwnerID, &s.ArgoInstanceID, &s.Namespace, &s.Name,
-			&s.ConnectorID, &s.WorkflowID, &s.Schedules, &s.RunsPerMonth, &s.InstalledAt); err != nil {
+			&s.ConnectorID, &s.WorkflowID, &s.Schedules, &s.RunsPerMonth, &s.Timezone, &s.Suspended, &s.InstalledAt); err != nil {
 			return nil, err
 		}
 		out = append(out, s)

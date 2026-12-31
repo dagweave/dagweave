@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { api } from "./api";
-import type { CronConfig } from "./types";
+import { cleanCron } from "./graph";
+import type { CronConfig, ScheduleDeployment } from "./types";
 
 // A daily schedule reads as a time; anything else is quoted as written.
 function scheduleWords(spec: string): string {
@@ -21,17 +22,25 @@ export function StartsLine({
   workflowId: string;
   isCron: boolean;
   cron: CronConfig;
-  // The schedules each deployment was installed with; empty when there is none.
-  deployed: string[][];
+  // Where the schedule is deployed, and as what; null when that could not be read.
+  deployed: ScheduleDeployment[] | null;
 }) {
   const [triggered, setTriggered] = useState(false);
   const [next, setNext] = useState("");
-  const specs = cron.schedules?.length ? cron.schedules : cron.schedule?.trim() ? [cron.schedule] : [];
+  // Read as it is saved, so a stray space is not a change.
+  const saved = cleanCron(cron) ?? {};
+  const specs = saved.schedules ?? (saved.schedule ? [saved.schedule] : []);
   const key = specs.join("\n");
-  const tz = cron.timezone?.trim() || "UTC";
-  // A changed schedule does nothing until it is deployed again.
-  const current = deployed.every((d) => d.join("\n") === key);
-  const live = isCron && deployed.length > 0 && current && !cron.suspend;
+  const tz = saved.timezone || "UTC";
+  const off = !!saved.suspend;
+  // A changed schedule does nothing until it is deployed again. A null field is unknown, so it matches nothing.
+  const current = !!deployed?.every(
+    (d) =>
+      d.suspended === off &&
+      // Off is off, whatever else changed.
+      (off || ((d.schedules ?? []).join("\n") === key && d.timezone !== null && (d.timezone || "UTC") === tz)),
+  );
+  const live = isCron && !!deployed?.length && current && !off;
 
   useEffect(() => {
     setTriggered(false);
@@ -72,8 +81,10 @@ export function StartsLine({
 
   let text: string;
   if (!isCron) text = triggered ? "Runs when a trigger fires or someone starts it" : "Runs when someone starts it";
-  else if (cron.suspend) text = "Schedule is turned off";
-  else if (deployed.length === 0 && specs.length === 0) text = "Schedule not deployed";
+  else if (!deployed) text = "Couldn't check where this schedule is deployed";
+  else if (off) text = current ? "Schedule is turned off" : "Schedule is turned off once deployed again";
+  else if (specs.length === 0)
+    text = deployed.length === 0 ? "Schedule not deployed" : current ? "No schedule set" : "No schedule once deployed again";
   else {
     const when = specs.length === 1 ? scheduleWords(specs[0]) : `Runs on ${specs.length} schedules`;
     const pending = deployed.length === 0 ? " once deployed" : current ? "" : " once deployed again";

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openHeaderItem } from "./support/header";
 
 async function open(page: Page, path = "/") {
   await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
@@ -28,20 +29,69 @@ test("a scheduled workflow says when it runs and has Run beside Deploy schedule"
   );
 });
 
-test("a schedule changed since it was deployed is not said to run yet", async ({ page }) => {
-  const id = await create(page, { kind: "CronWorkflow", cron: { schedule: "0 5 * * *" } });
-  let schedules = ["0 2 * * *"];
+// What the server says is deployed: 05:00 UTC and running, but for what a test changes.
+const deployedAs = (extra: Record<string, unknown> = {}) => ({
+  connectorId: "c1",
+  namespace: "argo",
+  name: "nightly",
+  schedules: ["0 5 * * *"],
+  runsPerMonth: 30,
+  timezone: "",
+  suspended: false,
+  installedAt: new Date().toISOString(),
+  ...extra,
+});
+const next5 = /^Runs at 05:00 every day \(UTC\)\. Next: .*05:00$/;
+
+for (const [what, cron, deployed, says] of [
+  ["the same schedule", {}, [{}], next5],
+  ["UTC by name", { timezone: "UTC" }, [{}], next5],
+  ["a stray space", { schedule: " 0 5 * * * ", timezone: " " }, [{}], next5],
+  ["a blank row beside the schedule", { schedules: [" "] }, [{}], next5],
+  ["another time", {}, [{ schedules: ["0 2 * * *"] }], "Runs at 05:00 every day (UTC) once deployed again."],
+  ["another timezone", { timezone: "Europe/Paris" }, [{}], "Runs at 05:00 every day (Europe/Paris) once deployed again."],
+  ["a timezone taken away", {}, [{ timezone: "Europe/Paris" }], "Runs at 05:00 every day (UTC) once deployed again."],
+  ["resumed since", {}, [{ suspended: true }], "Runs at 05:00 every day (UTC) once deployed again."],
+  ["suspended since", { suspend: true }, [{}], "Schedule is turned off once deployed again"],
+  ["suspended in both", { suspend: true }, [{ suspended: true }], "Schedule is turned off"],
+  ["one of two clusters behind", {}, [{}, { timezone: "Asia/Tokyo" }], "Runs at 05:00 every day (UTC) once deployed again."],
+  ["a timezone nobody recorded", {}, [{ timezone: null }], "Runs at 05:00 every day (UTC) once deployed again."],
+  ["a suspend nobody recorded", {}, [{ suspended: null }], "Runs at 05:00 every day (UTC) once deployed again."],
+  ["turned off, and nobody recorded what is deployed", { suspend: true }, [{ suspended: null }], "Schedule is turned off once deployed again"],
+  ["a schedule cleared since", { schedule: "" }, [{}], "No schedule once deployed again"],
+  ["no schedule in either", { schedule: "" }, [{ schedules: null }], "No schedule set"],
+  ["no schedule, not deployed", { schedule: "" }, [], "Schedule not deployed"],
+  ["turned off, not deployed", { suspend: true }, [], "Schedule is turned off"],
+] as [string, Record<string, unknown>, Record<string, unknown>[], string | RegExp][]) {
+  test(`what starts a schedule is told by what is deployed: ${what}`, async ({ page }) => {
+    await page.route("**/api/workflows/*/deploy-schedule", (route) =>
+      route.fulfill({ json: { schedules: deployed.map(deployedAs) } }),
+    );
+    const id = await create(page, { kind: "CronWorkflow", cron: { schedule: "0 5 * * *", ...cron } });
+    await open(page, `/workflows/${id}`);
+    await expect(page.locator(".starts-line")).toHaveText(says);
+  });
+}
+
+test("a schedule is read again after settings, and not guessed when the read fails", async ({ page }) => {
+  let suspended = false;
+  let down = false;
   await page.route("**/api/workflows/*/deploy-schedule", (route) =>
-    route.fulfill({
-      json: { schedules: [{ connectorId: "c1", namespace: "argo", name: "nightly", schedules, runsPerMonth: 30, installedAt: new Date().toISOString() }] },
-    }),
+    down ? route.fulfill({ status: 500, json: { error: "down" } }) : route.fulfill({ json: { schedules: [deployedAs({ suspended })] } }),
   );
+  const id = await create(page, { kind: "CronWorkflow", cron: { schedule: "0 5 * * *" } });
   await open(page, `/workflows/${id}`);
   const line = page.locator(".starts-line");
+  await expect(line).toHaveText(next5);
+  await openHeaderItem(page, "Resources");
+  await expect(page).toHaveURL(/\/settings/);
+  await page.waitForLoadState("networkidle");
+  suspended = true;
+  await page.goBack();
   await expect(line).toHaveText("Runs at 05:00 every day (UTC) once deployed again.");
-  schedules = ["0 5 * * *"];
+  down = true;
   await page.reload();
-  await expect(line).toHaveText(/^Runs at 05:00 every day \(UTC\)\. Next: .*05:00$/);
+  await expect(line).toHaveText("Couldn't check where this schedule is deployed");
 });
 
 test("the phone view says what starts the workflow", async ({ page }) => {

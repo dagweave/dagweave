@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"sort"
 	"strings"
@@ -250,6 +251,12 @@ func (s *Server) sendResourceCommand(r *http.Request, ref clusterResourceRef, pa
 		return errResourceUnanswered
 	case !ack.GetOk():
 		return &clusterRefused{fmt.Errorf("The cluster refused the change: %s", ack.GetError())}
+	}
+	if ref.Kind == kindCronWorkflow && s.Schedules != nil {
+		// The cluster has changed by now, so a record that would not save is no reason to say it hasn't.
+		if err := s.followLiveCron(owner, ref, cmd.GetApplyCronWorkflow().GetManifestYaml()); err != nil {
+			log.Printf("api: keep the deployed schedule %s in step with the cluster: %v", ref.Name, err)
+		}
 	}
 	return nil
 }

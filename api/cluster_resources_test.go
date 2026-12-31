@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -34,7 +35,7 @@ func newResourceFixture(t *testing.T, owner string, authzr any) *resourceFixture
 	}
 	servesArgoNamespace(t, mem, connID, "argo-a", "argo")
 	d := NewDispatcher()
-	s := &Server{Store: mem, Connectors: mem, Runs: mem, Dispatcher: d, Audit: mem}
+	s := &Server{Store: mem, Connectors: mem, Runs: mem, Schedules: mem, Dispatcher: d, Audit: mem}
 	if a, ok := authzr.(allowOnly); ok {
 		s.Authz = a
 	}
@@ -182,6 +183,72 @@ func TestLiveResourceDeleteSendsDeleteAndAudits(t *testing.T) {
 	}
 	if f.audit(t, auditActionClusterResourceDelete) != 1 {
 		t.Fatal("delete was not audited")
+	}
+}
+
+// Suspending, editing or deleting a CronWorkflow dagweave deployed changes the record of the
+// deployment with it. A schedule of the same name deployed elsewhere is left alone.
+func TestLiveCronChangeReachesTheDeployedSchedule(t *testing.T) {
+	f := newResourceFixture(t, "", allowing(authz.ActionConnectorRead, authz.ActionConnectorWrite, authz.ActionConnectorDelete))
+	off, tz := false, ""
+	for _, at := range []struct{ inst, ns, name, conn string }{
+		{"argo-a", "argo", "nightly", f.connID}, {"", "argo", "nightly", f.connID},
+		{"argo-b", "argo", "nightly", "other"}, {"argo-a", "staging", "nightly", f.connID}, {"argo-a", "argo", "weekly", f.connID},
+	} {
+		if err := f.mem.RecordSchedule(store.InstalledSchedule{ArgoInstanceID: at.inst, Namespace: at.ns, Name: at.name, ConnectorID: at.conn,
+			WorkflowID: "wf-1", Schedules: []string{"0 5 * * *"}, RunsPerMonth: 30, Timezone: &tz, Suspended: &off}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The two records of the changed object, then the others.
+	rows := func() (here, others []string) {
+		all, err := f.mem.ListSchedules("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, sc := range all {
+			got := fmt.Sprintf("%s %v %q %v %d", sc.WorkflowID, sc.Schedules, *sc.Timezone, *sc.Suspended, sc.RunsPerMonth)
+			if sc.ConnectorID == f.connID && sc.Namespace == "argo" && sc.Name == "nightly" {
+				here = append(here, got)
+			} else {
+				others = append(others, got)
+			}
+		}
+		return here, others
+	}
+	check := func(what string, code, n int, want string) {
+		t.Helper()
+		<-f.sent
+		here, others := rows()
+		if code != http.StatusNoContent || len(here) != n || (n > 0 && (here[0] != want || here[1] != want)) {
+			t.Fatalf("after %s (%d) the records are %q, want %d of %q", what, code, here, n, want)
+		}
+		for _, o := range others {
+			if o != `wf-1 [0 5 * * *] "" false 30` {
+				t.Fatalf("%s changed another schedule: %q", what, o)
+			}
+		}
+		if len(others) != 3 {
+			t.Fatalf("%s left %d other schedules, want 3", what, len(others))
+		}
+	}
+	ref := f.ref("CronWorkflow", "nightly")
+	code, _ := f.do(t, http.MethodPost, "/api/cluster/resources/suspend", clusterResourceSuspendRequest{clusterResourceRef: ref, Suspend: true})
+	check("a suspend", code, 2, `wf-1 [0 2 * * *] "" true 30`)
+	edited := "apiVersion: argoproj.io/v1alpha1\nkind: CronWorkflow\nmetadata:\n  name: nightly\nspec:\n  schedules: [\"0 * * * *\"]\n  timezone: Europe/Paris\n"
+	code, _ = f.do(t, http.MethodPut, "/api/cluster/resources", clusterResourceUpdateRequest{clusterResourceRef: ref, YAML: edited})
+	check("an edit", code, 2, `wf-1 [0 * * * *] "Europe/Paris" false 720`)
+	code, _ = f.do(t, http.MethodDelete, "/api/cluster/resources", ref)
+	check("a delete", code, 0, "")
+
+	// With no Argo instance on the record, only the connector tells whose object it is.
+	if err := f.mem.RecordSchedule(store.InstalledSchedule{Namespace: "argo", Name: "nightly", ConnectorID: "other",
+		WorkflowID: "wf-1", Schedules: []string{"0 5 * * *"}, RunsPerMonth: 30, Timezone: &tz, Suspended: &off}); err != nil {
+		t.Fatal(err)
+	}
+	f.do(t, http.MethodDelete, "/api/cluster/resources", ref)
+	if _, others := rows(); len(others) != 4 {
+		t.Fatalf("a delete on one connector left %d schedules of the others, want 4", len(others))
 	}
 }
 

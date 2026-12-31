@@ -824,7 +824,7 @@ var mcpToolset = []mcpTool{
 	},
 	{
 		name:     "dagweave_list_schedule_deployments",
-		desc:     "List where a CronWorkflow's schedule is deployed: each cluster, namespace, cron expressions and projected runs a month.",
+		desc:     "List where a CronWorkflow's schedule is deployed: each cluster, namespace, cron expressions, timezone, whether it is suspended, and projected runs a month.",
 		route:    "/api/v1/workflows/{id}/deploy-schedule",
 		pathArgs: []mcpPathArg{argWorkflowID},
 	},

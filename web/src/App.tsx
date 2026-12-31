@@ -3067,8 +3067,8 @@ export function FlowEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showTestPanel]);
 
-  // Where this CronWorkflow is deployed, so the CTA can say so and take it back.
-  const [deployments, setDeployments] = useState<ScheduleDeployment[]>([]);
+  // Where this CronWorkflow is deployed, so the CTA can say so and take it back. Null when that could not be read.
+  const [deployments, setDeployments] = useState<ScheduleDeployment[] | null>([]);
   const refreshDeployments = useCallback(() => {
     if (!workflowId || kind !== "CronWorkflow") {
       setDeployments([]);
@@ -3077,9 +3077,10 @@ export function FlowEditor({
     api
       .listScheduleDeployments(workflowId)
       .then(setDeployments)
-      .catch(() => setDeployments([]));
+      .catch(() => setDeployments(null));
   }, [workflowId, kind]);
-  useEffect(refreshDeployments, [refreshDeployments]);
+  // Live objects in settings can change a deployed schedule, so read again on the way back.
+  useEffect(refreshDeployments, [refreshDeployments, showSettings]);
 
   // The Deploy-schedule CTA (CronWorkflow docs only): apply the saved CronWorkflow
   // to a connector-served cluster so Argo's cron controller schedules it. Mirrors
@@ -3124,7 +3125,7 @@ export function FlowEditor({
   const removeSchedule = useCallback(() => {
     setConfirming({
       title: "Remove this schedule?",
-      body: `Dagweave deletes the CronWorkflow from ${deploymentsLabel(deployments)}. It stops starting runs. Runs already going carry on.`,
+      body: `Dagweave deletes the CronWorkflow from ${deploymentsLabel(deployments ?? [])}. It stops starting runs. Runs already going carry on.`,
       action: "Remove schedule",
       run: async () => {
         try {
@@ -3345,7 +3346,7 @@ export function FlowEditor({
   });
   // What starts the saved workflow, said on the laptop's bar and on the phone view.
   const startsLine = workflowId && !workflowMissing ? (
-    <StartsLine workflowId={workflowId} isCron={kind === "CronWorkflow"} cron={cron} deployed={deployments.map((d) => d.schedules)} />
+    <StartsLine workflowId={workflowId} isCron={kind === "CronWorkflow"} cron={cron} deployed={deployments} />
   ) : null;
   // A machine's runs are unmetered, so no limit stops one; the rest still does.
   const machineRunBlockedReason = runDisabledReason({
@@ -3547,7 +3548,7 @@ export function FlowEditor({
         onTest={() => setShowTestPanel(true)}
         onDeploySchedule={() => void startDeploySchedule()}
         placing={placing}
-        deployedTo={deployments.length > 0 ? deploymentsLabel(deployments) : null}
+        deployedTo={deployments?.length ? deploymentsLabel(deployments) : null}
         onRemoveSchedule={removeSchedule}
         isCron={kind === "CronWorkflow"}
         canPublish={!!workflowId}

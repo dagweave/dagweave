@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -22,6 +23,34 @@ func TestCronChildOf(t *testing.T) {
 			t.Errorf("cronChildOf(%q, %q) = %v, want %v", tc.name, tc.cron, got, tc.want)
 		}
 	}
+}
+
+// runScheduleAsApplied holds both stores to keeping the timezone and suspend flag of the
+// latest install, and to telling "not known" from "UTC and running".
+func runScheduleAsApplied(t *testing.T, s ScheduleStore) {
+	t.Helper()
+	owner, _ := newID()
+	paris, utc, on, off := "Europe/Paris", "", true, false
+	for _, want := range []struct {
+		tz        *string
+		suspended *bool
+	}{{nil, nil}, {&paris, &on}, {&utc, &off}} {
+		if err := s.RecordSchedule(InstalledSchedule{OwnerID: owner, Namespace: "argo", Name: "nightly",
+			Schedules: []string{"0 3 * * *"}, Timezone: want.tz, Suspended: want.suspended}); err != nil {
+			t.Fatalf("RecordSchedule: %v", err)
+		}
+		rows, err := s.ListSchedules(owner)
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("ListSchedules = %+v (err %v), want one row", rows, err)
+		}
+		if !reflect.DeepEqual(rows[0].Timezone, want.tz) || !reflect.DeepEqual(rows[0].Suspended, want.suspended) {
+			t.Fatalf("read back timezone %v suspended %v, want %v %v", rows[0].Timezone, rows[0].Suspended, want.tz, want.suspended)
+		}
+	}
+}
+
+func TestMemoryScheduleAsApplied(t *testing.T) {
+	runScheduleAsApplied(t, NewMemory())
 }
 
 type scheduleRunStore interface {

@@ -976,7 +976,7 @@ func (s *Server) dispatchCronDeploy(owner, workflowID, connectorID, namespace, a
 	schedule := store.InstalledSchedule{
 		OwnerID: owner, ArgoInstanceID: argoInstanceID, Namespace: namespace,
 		Name: doc.Metadata.Name, ConnectorID: connectorID, WorkflowID: workflowID,
-		Schedules: doc.Spec.Schedules,
+		Schedules: doc.Spec.Schedules, Timezone: &doc.Spec.Timezone, Suspended: &doc.Spec.Suspend,
 	}
 	schedule.RunsPerMonth, err = projectedRunsPerMonth(doc.Spec.Schedules, time.Now())
 	if err != nil {
@@ -1025,6 +1025,8 @@ type cronDoc struct {
 	} `json:"metadata"`
 	Spec struct {
 		Schedules []string `json:"schedules"`
+		Timezone  string   `json:"timezone"`
+		Suspend   bool     `json:"suspend"`
 	} `json:"spec"`
 }
 

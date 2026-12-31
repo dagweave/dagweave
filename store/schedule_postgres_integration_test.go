@@ -83,3 +83,7 @@ func TestPostgresInstalledScheduleIntegration(t *testing.T) {
 func TestPostgresScheduledRunLink(t *testing.T) {
 	runScheduledRunLink(t, startPostgres(t))
 }
+
+func TestPostgresScheduleAsApplied(t *testing.T) {
+	runScheduleAsApplied(t, startPostgres(t))
+}

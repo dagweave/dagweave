@@ -1154,6 +1154,9 @@ export type ScheduleDeployment = {
   name: string;
   schedules: string[];
   runsPerMonth: number;
+  // As deployed. An empty timezone is UTC; null is not known, from before these were recorded.
+  timezone: string | null;
+  suspended: boolean | null;
   installedAt: string;
   outcome?: "removed" | "queued" | "unreachable";
 };
