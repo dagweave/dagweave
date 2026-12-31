@@ -16,6 +16,13 @@ import {
 // Fit View is the only recovery on a big graph. It has to leave every card inside the part of the
 // pane the overlays leave free, at both window sizes, and it must not undo a user's own pan or zoom.
 
+// The draft is saved just after it opens, which adds the line saying what starts it and shrinks the pane.
+async function openSavedGrid(page: Page, n: number) {
+  await openGrid(page, n);
+  await expect(page.locator(".starts-line")).toBeVisible();
+  await settled(page);
+}
+
 const close = (a: number, b: number, tol: number) => expect(Math.abs(a - b)).toBeLessThanOrEqual(tol);
 
 async function sameViewport(page: Page, want: { x: number; y: number; scale: number }) {
@@ -70,7 +77,7 @@ for (const size of VIEWPORTS) {
 
   test(`Fit View after a pan and zoom returns the load result at ${tag}`, async ({ page }) => {
     await page.setViewportSize(size);
-    await openGrid(page, 48);
+    await openSavedGrid(page, 48);
     const loaded = await viewportState(page);
     await panAndZoom(page);
     expect((await viewportState(page)).scale).not.toBeCloseTo(loaded.scale, 3);
@@ -82,7 +89,7 @@ for (const size of VIEWPORTS) {
 
 test("Fit View by keyboard returns the load result", async ({ page }) => {
   await page.setViewportSize(VIEWPORTS[0]);
-  await openGrid(page, 48);
+  await openSavedGrid(page, 48);
   const loaded = await viewportState(page);
   await panAndZoom(page);
   const fit = page.getByRole("button", { name: "Fit View" });
@@ -95,7 +102,7 @@ test("Fit View by keyboard returns the load result", async ({ page }) => {
 for (const n of [48, 1]) {
   test(`the fit of ${n} nodes is the same in both themes`, async ({ page }) => {
     await page.setViewportSize(VIEWPORTS[1]);
-    await openGrid(page, n);
+    await openSavedGrid(page, n);
     const light = await viewportState(page);
     await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
     await clickFit(page);
@@ -107,7 +114,7 @@ for (const n of [48, 1]) {
 test("with reduced motion the fit lands within one frame", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize(VIEWPORTS[0]);
-  await openGrid(page, 48);
+  await openSavedGrid(page, 48);
   const loaded = await viewportState(page);
   await panAndZoom(page);
   await clickFit(page);

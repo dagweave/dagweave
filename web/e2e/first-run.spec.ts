@@ -436,7 +436,7 @@ test("a cluster that comes online is announced, Back returns to the workflow and
   expect(cluster.polls).toBe(settled);
 
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(new RegExp(`/workflows/${id}$`));
   await expect(page.locator(".name-input")).toHaveValue(name);
   await expect(run(page)).toBeEnabled();
   await expect(run(page)).toBeFocused();
