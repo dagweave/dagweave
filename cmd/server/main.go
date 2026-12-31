@@ -505,6 +505,8 @@ func main() {
 			// The trail is read even with AUDIT_ENABLED off, since it may hold rows from when it was on.
 			trail, _ := st.(store.AuditStore)
 			srv.MoveTemplateShares(context.Background(), trail)
+			// In the background, since it reads who holds every shared thing in every team.
+			go srv.CleanUpShares(context.Background())
 		}
 		// Optional "Sign in with GitHub". Needs the OAuth app credentials and the
 		// callback URL registered on that app.

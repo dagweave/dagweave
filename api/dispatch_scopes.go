@@ -177,13 +177,14 @@ func (s *Server) triggerHoldsScope(triggerID, owner, scopeID string) bool {
 // carries the target's standing authorization and not any one person's. Only an
 // explicit dispatcher tuple holds namespace:dispatch, so listing them answers it.
 func (s *Server) scopeHasDispatcher(ctx context.Context, sc store.DispatchScope) (bool, error) {
-	_, held, err := s.standingDispatcher(ctx, sc, "")
+	_, held, err := s.standingDispatcher(ctx, sc, "", authz.Object{})
 	return held, err
 }
 
 // standingDispatcher is the object of the first grant that reaches the scope. Without,
-// when set, is a user to look past, as if they had already left the team.
-func (s *Server) standingDispatcher(ctx context.Context, sc store.DispatchScope, without string) (authz.Object, bool, error) {
+// when set, is a user to look past, as if they had already left the team. Only, when set
+// too, is the one object where their own grant is looked past, so one on the other counts.
+func (s *Server) standingDispatcher(ctx context.Context, sc store.DispatchScope, without string, only authz.Object) (authz.Object, bool, error) {
 	for _, obj := range []authz.Object{
 		{Type: "namespace", ID: sc.ID},
 		{Type: "connector", ID: sc.ConnectorID},
@@ -192,8 +193,9 @@ func (s *Server) standingDispatcher(ctx context.Context, sc store.DispatchScope,
 		if err != nil {
 			return authz.Object{}, false, err
 		}
+		looksPast := without != "" && (only == authz.Object{} || only == obj)
 		for _, g := range grants {
-			if g.Relation != authz.RelationDispatcher || (without != "" && g.UserID == without) {
+			if g.Relation != authz.RelationDispatcher || (looksPast && g.UserID == without) {
 				continue
 			}
 			if g.TeamID == "" {

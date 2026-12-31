@@ -403,9 +403,22 @@ func (s *Server) revokeMachines(r *http.Request, teamID, userID string) error {
 	return nil
 }
 
-// revokeFor is revokeMachines on behalf of r, in the shape a group sync calls.
+// revokeFor deletes somebody's shares and machines on behalf of r, in the shape a group sync calls.
 func (s *Server) revokeFor(r *http.Request) func(teamID, userID string) error {
-	return func(teamID, userID string) error { return s.revokeMachines(r, teamID, userID) }
+	return func(teamID, userID string) error {
+		kept, err := s.releaseSynced(r, teamID, userID)
+		if err != nil {
+			return err
+		}
+		if err := s.revokeMachines(r, teamID, userID); err != nil {
+			return err
+		}
+		// Last, so a failure above and the retry after it don't write these twice.
+		for _, h := range kept {
+			s.auditSynced(r, teamID, auditActionScopeKeep, h, reasonNeededByTrigger)
+		}
+		return nil
+	}
 }
 
 // setMemberRole changes userID's role in teamID. When the new role can't run

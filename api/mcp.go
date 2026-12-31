@@ -1163,6 +1163,26 @@ var mcpToolset = []mcpTool{
 		required: []string{mcpIdempotencyArg},
 	},
 	{
+		name: "dagweave_list_waiting_permissions",
+		desc: "List the run permissions waiting to be handed over: each belongs to someone who left the team, " +
+			"with the schedules and webhooks that stop without it. Owners and admins only.",
+		route:    "/api/v1/teams/{id}/waiting-permissions",
+		pathArgs: []mcpPathArg{argTeamID},
+	},
+	{
+		name:     "dagweave_hand_over_waiting_permission",
+		desc:     "Give a waiting run permission to a member or a group, and take it from the person who left. Ask who should get it. Give userId or groupId.",
+		method:   http.MethodPost,
+		route:    "/api/v1/teams/{id}/waiting-permissions/hand-over",
+		pathArgs: []mcpPathArg{argTeamID},
+		args: []mcpArg{
+			{"scopeId", "string", "The scopeId from dagweave_list_waiting_permissions."},
+			{"fromUserId", "string", "The userId from dagweave_list_waiting_permissions."},
+			argGrantUser, argGrantGroup, argIdempotency,
+		},
+		required: []string{"scopeId", "fromUserId", mcpIdempotencyArg},
+	},
+	{
 		name:     "dagweave_get_notifications",
 		desc:     "Read who a team alerts when a run fails, a run waits for approval or a connector goes offline, by email and Slack.",
 		route:    "/api/v1/teams/{id}/notifications",

@@ -67,6 +67,7 @@ var v1Reads = map[string]auditRead{
 	"GET /api/v1/teams":                               {"team.list", "", ""},
 	"GET /api/v1/teams/{id}/members":                  {"team.members.list", "team", "id"},
 	"GET /api/v1/teams/{id}/members/{userId}/removal": {"team.member.removal.read", "user", "userId"},
+	"GET /api/v1/teams/{id}/waiting-permissions":      {"team.waiting_permissions.read", "team", "id"},
 	"GET /api/v1/teams/{id}/notifications":            {"team.notifications.read", "team", "id"},
 	"GET /api/v1/teams/{id}/invites":                  {"team.invites.list", "team", "id"},
 	"GET /api/v1/teams/{id}/groups":                   {"team.groups.list", "team", "id"},

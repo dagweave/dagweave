@@ -42,6 +42,8 @@ func TestV1TeamSettings(t *testing.T) {
 		{team + "/members", "/api/teams/" + uid + "/members", "dagweave_list_members", map[string]any{"teamId": uid}, false},
 		{team + "/members/" + me + "/removal", "/api/teams/" + uid + "/members/" + me + "/removal", "dagweave_get_member_removal",
 			map[string]any{"teamId": uid, "userId": me}, false},
+		{team + "/waiting-permissions", "/api/teams/" + uid + "/waiting-permissions", "dagweave_list_waiting_permissions",
+			map[string]any{"teamId": uid}, false},
 		{team + "/invites", "/api/teams/" + uid + "/invites", "dagweave_list_invites", map[string]any{"teamId": uid}, false},
 		{team + "/notifications", "/api/teams/" + uid + "/notifications", "dagweave_get_notifications", map[string]any{"teamId": uid}, false},
 	})

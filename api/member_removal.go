@@ -274,23 +274,18 @@ func (s *Server) removalBlocks(ctx context.Context, teamID string, plan removalP
 	}
 	var out []blockingShare
 	for _, sc := range scopes {
-		var needs []blockedTrigger
-		for _, t := range triggers {
-			if t.Enabled && t.DispatchScopeID == sc.ID {
-				needs = append(needs, blockedTrigger{ID: t.ID, Type: t.Type, WorkflowID: t.WorkflowID, WorkflowName: t.WorkflowID, scope: sc})
-			}
-		}
+		needs := enabledOn(triggers, sc)
 		if len(needs) == 0 {
 			continue
 		}
-		held, ok, err := s.standingDispatcher(ctx, sc, "")
+		held, ok, err := s.standingDispatcher(ctx, sc, "", authz.Object{})
 		if err != nil {
 			return nil, err
 		}
 		if !ok {
 			continue
 		}
-		if _, ok, err = s.standingDispatcher(ctx, sc, plan.userID); err != nil {
+		if _, ok, err = s.standingDispatcher(ctx, sc, plan.userID, authz.Object{}); err != nil {
 			return nil, err
 		} else if ok {
 			continue
@@ -313,6 +308,17 @@ func (s *Server) removalBlocks(ctx context.Context, teamID string, plan removalP
 		out = append(out, blockingShare{memberShare: share, Triggers: needs})
 	}
 	return out, nil
+}
+
+// enabledOn is the enabled triggers that run in sc.
+func enabledOn(triggers []store.Trigger, sc store.DispatchScope) []blockedTrigger {
+	var out []blockedTrigger
+	for _, t := range triggers {
+		if t.Enabled && t.DispatchScopeID == sc.ID {
+			out = append(out, blockedTrigger{ID: t.ID, Type: t.Type, WorkflowID: t.WorkflowID, WorkflowName: t.WorkflowID, scope: sc})
+		}
+	}
+	return out
 }
 
 func (p removalPlan) object(objType, label string) (sharedObject, bool) {
@@ -356,13 +362,9 @@ func (s *Server) checkHandOver(ctx context.Context, teamID string, plan removalP
 		}
 		onTeam := plan.hasMember(to.UserID)
 		if to.IsGroup() {
-			gs, ok := s.groupStore()
-			if ok {
-				g, err := gs.GetGroup(ctx, to.GroupID)
-				if err != nil && !errors.Is(err, auth.ErrGroupNotFound) {
-					return nil, err
-				}
-				onTeam = err == nil && g.TeamID == teamID
+			var err error
+			if onTeam, err = s.groupOnTeam(ctx, teamID, to.GroupID); err != nil {
+				return nil, err
 			}
 		}
 		if !onTeam {
@@ -384,6 +386,18 @@ func (s *Server) checkHandOver(ctx context.Context, teamID string, plan removalP
 		}
 	}
 	return out, nil
+}
+
+func (s *Server) groupOnTeam(ctx context.Context, teamID, groupID string) (bool, error) {
+	gs, ok := s.groupStore()
+	if !ok {
+		return false, nil
+	}
+	g, err := gs.GetGroup(ctx, groupID)
+	if errors.Is(err, auth.ErrGroupNotFound) {
+		return false, nil
+	}
+	return err == nil && g.TeamID == teamID, err
 }
 
 // releaseMember hands over what is asked and deletes the rest of what userID holds in
