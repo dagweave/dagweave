@@ -62,6 +62,11 @@ type ssoProviderView struct {
 	Issuer string `json:"issuer,omitempty"`
 }
 
+// ssoRoutesOn says whether this server has a provider a team can connect, which mounts the web and v1 SSO routes.
+func (s *Server) ssoRoutesOn() bool {
+	return s.Auth != nil && (s.Auth.Google != nil || s.githubOrgOn() || s.Auth.oidcFromEnv() || s.Auth.oidc() != nil || s.Auth.InstanceOIDC != nil || s.Auth.samlWanted())
+}
+
 func (s *Server) ssoProviders() []ssoProviderView {
 	var out []ssoProviderView
 	if s.Auth.Google != nil {

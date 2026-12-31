@@ -1281,8 +1281,8 @@ var mcpToolset = []mcpTool{
 		route:    "/api/v1/teams/{id}/sso",
 		pathArgs: []mcpPathArg{argTeamID},
 		args: []mcpArg{
-			{"provider", "string", "google or oidc. Empty means google."},
-			{"domain", "string", "The email domain your team signs in from."},
+			{"provider", "string", "google, oidc, saml or github. Empty means google."},
+			{"domain", "string", "The email domain your team signs in from, or for github the GitHub organisation's name."},
 			{"adminSubject", "string", "A Workspace admin's address for the group sync. Empty keeps the one stored."},
 			argIdempotency,
 		},
