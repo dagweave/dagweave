@@ -1,5 +1,5 @@
 // Removing a member end to end: what was shared with them by name goes for good, and
-// a schedule or webhook only they kept permitted is handed over first.
+// a trigger only they kept permitted is handed over first.
 package api
 
 import (

@@ -5,7 +5,7 @@ import { api } from "./api";
 import { DependentTriggers, runPlace, shareTaker, TakerOptions, type Taker } from "./ShareTaker";
 import type { WaitingPermission } from "./types";
 
-// Run permissions kept after a group sync removed their holder, because schedules or webhooks still
+// Run permissions kept after a group sync removed their holder, because triggers still
 // run with them. Shows nothing when there are none.
 export function WaitingPermissions({
   teamId,
@@ -53,7 +53,7 @@ export function WaitingPermissions({
         <>
           <h4>Choose who takes over ({waiting.length})</h4>
           <p className="modal-hint">
-            These people left the team, and schedules or webhooks still run with their permission. Hand it over to
+            These people left the team, and triggers still run with their permission. Hand it over to
             someone else, or pause or delete what uses it.
           </p>
         </>
@@ -82,7 +82,7 @@ export function WaitingPermissions({
                 {w.triggers.length > 0 ? (
                   <DependentTriggers triggers={w.triggers} />
                 ) : (
-                  <span className="team-card-meta">No schedule or webhook needs it any more.</span>
+                  <span className="team-card-meta">No trigger needs it any more.</span>
                 )}
                 <div className="waiting-actions">
                   <select

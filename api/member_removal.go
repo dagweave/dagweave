@@ -19,7 +19,7 @@ import (
 
 // Removing somebody from a team deletes everything shared with them by name there, so
 // adding them again later starts from nothing. Their run permission may be all that lets
-// a schedule or webhook run. That one has to be handed to somebody else first.
+// a trigger run. That one has to be handed to somebody else first.
 //
 // What a group or a role gives stays with the group or role. Everything here goes by the
 // team it is told, never the caller's active one, and takes no request, because a

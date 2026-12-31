@@ -1142,7 +1142,7 @@ var mcpToolset = []mcpTool{
 	{
 		name: "dagweave_get_member_removal",
 		desc: "What removing someone from a team would delete: everything shared with them by name there, for good. " +
-			"blocking lists the run permissions that have to be handed over first, each with the schedules and webhooks that need it. " +
+			"blocking lists the run permissions that have to be handed over first, each with the triggers that need it. " +
 			"tokens names their API tokens for the team. Owners and admins only.",
 		route:    "/api/v1/teams/{id}/members/{userId}/removal",
 		pathArgs: []mcpPathArg{argTeamID, argMemberID},
@@ -1150,7 +1150,7 @@ var mcpToolset = []mcpTool{
 	{
 		name: "dagweave_remove_member",
 		desc: "Remove someone from a team. This deletes everything shared with them by name there, for good. The last owner can't be removed. " +
-			"It's refused, with nothing changed, while an enabled schedule or webhook can only run because of their permission. " +
+			"It's refused, with nothing changed, while an enabled trigger can only run because of their permission. " +
 			"The refusal lists those permissions under blocking. Ask who should take each one over, then call again with handOver.",
 		method:   http.MethodDelete,
 		route:    "/api/v1/teams/{id}/members/{userId}",
@@ -1165,7 +1165,7 @@ var mcpToolset = []mcpTool{
 	{
 		name: "dagweave_list_waiting_permissions",
 		desc: "List the run permissions waiting to be handed over: each belongs to someone who left the team, " +
-			"with the schedules and webhooks that stop without it. Owners and admins only.",
+			"and names its cluster, Argo instance and namespace, with the triggers that stop without it. Owners and admins only.",
 		route:    "/api/v1/teams/{id}/waiting-permissions",
 		pathArgs: []mcpPathArg{argTeamID},
 	},

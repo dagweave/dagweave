@@ -25,7 +25,7 @@ import (
 const waitingPath = "/api/teams/acme/waiting-permissions"
 
 type waitingRow struct {
-	ScopeID, UserID, Email, ClusterName, Namespace string
+	ScopeID, UserID, Email, ClusterName, ArgoInstanceID, Namespace string
 
 	Triggers []struct{ ID, Type, WorkflowID, WorkflowName string }
 }
@@ -276,6 +276,36 @@ func (c inOrder) Revoke(ctx context.Context, obj authz.Object, rel string, sub a
 		c.t.Errorf("deleted with %v held: %v", held, err)
 	}
 	return c.Checker.Revoke(ctx, obj, rel, sub)
+}
+
+// Two permissions that differ only by Argo instance have to read differently.
+func TestWaitingPermissionsTellInstancesApart(t *testing.T) {
+	ctx := context.Background()
+	f := memoryRemovalFixture(t)
+	second, err := f.ws.EnsureDispatchScope(store.DispatchScope{OwnerID: "acme", ConnectorID: f.conn, ArgoInstanceID: "inst-2", Namespace: "prod"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sc := range []store.DispatchScope{f.scope, second} {
+		if err := f.s.Authz.Grant(ctx, dispatchGrantObject(sc), authz.RelationDispatcher, authz.Subject{UserID: "bob"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.enforce(t)
+	f.leave(t, "bob")
+
+	list := f.waiting(t)
+	var instances []string
+	for _, p := range list {
+		if p.ClusterName != list[0].ClusterName || p.Namespace != "prod" {
+			t.Fatalf("waiting = %+v", list)
+		}
+		instances = append(instances, p.ArgoInstanceID)
+	}
+	slices.Sort(instances)
+	if !slices.Equal(instances, []string{"inst-1", "inst-2"}) {
+		t.Fatalf("instances = %q in %+v", instances, list)
+	}
 }
 
 func TestWaitingPermissionHandOver(t *testing.T) {

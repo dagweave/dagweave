@@ -83,7 +83,7 @@ const (
 	// Who may send a run where, and whether the team checks at all.
 	auditActionScopeGrant  = "scope.grant"
 	auditActionScopeRevoke = "scope.revoke"
-	// Its holder left the team, and a schedule or webhook still needs it.
+	// Its holder left the team, and a trigger still needs it.
 	auditActionScopeKeep   = "scope.keep"
 	auditActionScopeMode   = "scope.mode"
 	auditActionScopeDelete = "scope.delete"

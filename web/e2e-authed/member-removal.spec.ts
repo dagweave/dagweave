@@ -268,6 +268,25 @@ test("a permission left behind waits on People until an admin hands it over", as
   await expect(notice).toHaveCount(0);
 });
 
+test("waiting permissions on two Argo instances can be told apart", async ({ context, page }) => {
+  const w = await world(context, page, "instances");
+  const entry = { userId: "u-gone", email: "gone@example.com", clusterName: "prod", namespace: "argo" };
+  const waiting = [
+    { ...entry, scopeId: "s-one", argoInstanceId: "inst-1",
+      triggers: [{ id: "t1", type: "cron", workflowId: w.workflowId, workflowName: "nightly-report" }] },
+    { ...entry, scopeId: "s-two", argoInstanceId: "inst-2", triggers: [] },
+  ];
+  await page.route("**/api/teams/*/waiting-permissions", (r) => r.fulfill({ json: waiting }));
+  await openPane(page, "People");
+  const notice = page.getByRole("region", { name: "Permissions waiting for a new holder" });
+  await expect(notice.locator(".removal-name")).toHaveText(["prod / inst-1 / argo", "prod / inst-2 / argo"]);
+  for (const instance of ["inst-1", "inst-2"]) {
+    await expect(notice.getByLabel(`Hand over permission to run in prod / ${instance} / argo from gone@example.com to`))
+      .toHaveCount(1);
+  }
+  await expect(notice.getByRole("listitem").filter({ hasText: "inst-2" })).toContainText("No trigger needs it any more.");
+});
+
 test("Dispatch scoping says when a holder has left", async ({ context, page }) => {
   const w = await world(context, page, "left");
   const scopes = await call<{ id: string }[]>(context.request, "get", "/api/dispatch-scopes");
@@ -294,7 +313,7 @@ test("the trail says why a permission was kept, handed over or deleted", async (
   const share = { objectName: "nightly-report", relation: "editor" };
   const rows = [
     ["scope.keep", { ...at, granteeEmail: "gone@example.com", reason: "needed_by_trigger" },
-      "Kept dispatch to prod / argo for gone@example.com after they left, because a schedule or webhook needs it"],
+      "Kept dispatch to prod / argo for gone@example.com after they left, because a trigger needs it"],
     ["scope.grant", { ...at, granteeGroupName: "ops", fromUserId: "u1", fromEmail: "", reason: "waiting_permission_handed_over" },
       "Let ops dispatch to prod / argo, handed over from someone who left"],
     ["scope.revoke", { ...at, namespace: undefined, granteeEmail: "gone@example.com", reason: "waiting_permission_handed_over" },
