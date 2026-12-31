@@ -6,10 +6,13 @@ import { DISPATCH_ROLE_LABEL } from "./auditSentence";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { LogStorageCard } from "./LogStorageCard";
 import { OrganisationPane } from "./OrganisationPane";
+import { RemoveMemberDialog } from "./RemoveMemberDialog";
+import { takersFrom } from "./ShareTaker";
 import { whoseTeam } from "./TeamMenu";
 import { usePane } from "./useDialog";
 import { routePath } from "./route";
 import { useLeaveGuard } from "./settingsGuard";
+import { WaitingPermissions } from "./WaitingPermissions";
 import type {
   NotificationSummary,
   Connector,
@@ -29,6 +32,7 @@ import type {
   TeamInvite,
   TeamMember,
   TeamRole,
+  WaitingPermission,
 } from "./types";
 
 type Props = {
@@ -241,6 +245,14 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
   const selectedRef = useRef(selectedId);
   selectedRef.current = selectedId;
 
+  const [removing, setRemoving] = useState<TeamMember | null>(null);
+  // The address just removed, until something else happens on the pane.
+  const [removed, setRemoved] = useState("");
+  const removedLine = useRef<HTMLParagraphElement>(null);
+  // Null until read: a grant's holder may have left then, and revoking it could stop a schedule.
+  const [waiting, setWaiting] = useState<WaitingPermission[] | null>(null);
+  const [waitingError, setWaitingError] = useState("");
+
   // Groups. Built here, with or without an identity provider behind them.
   const [groups, setGroups] = useState<Group[]>([]);
   const [openGroupId, setOpenGroupId] = useState("");
@@ -332,6 +344,21 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
       setMembers([]);
       setMembersError(e instanceof Error ? e.message : String(e));
     }
+  }, []);
+
+  const loadWaiting = useCallback(async (teamId: string) => {
+    let list: WaitingPermission[] | null = null;
+    let failed = "";
+    try {
+      list = await api.listWaitingPermissions(teamId);
+    } catch (e) {
+      // A 404 is a deployment without teams or run permissions.
+      if (e instanceof ApiError && e.status === 404) list = [];
+      else failed = e instanceof Error ? e.message : String(e);
+    }
+    if (selectedRef.current !== teamId) return;
+    setWaiting(list);
+    setWaitingError(failed);
   }, []);
 
   const loadInvites = useCallback(async (teamId: string) => {
@@ -482,6 +509,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
     setSentInvite(null);
     setCopiedId("");
     setAdded(null);
+    setRemoved("");
     setRoleChanged(null);
     setRenaming(false);
     setRenameError(null);
@@ -503,6 +531,17 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
         });
     }
   }, [selectedId, canManage, loadInvites, loadNotifications]);
+
+  useEffect(() => {
+    setWaiting(null);
+    setWaitingError("");
+    if (selectedId && canManage) void loadWaiting(selectedId);
+  }, [selectedId, canManage, loadWaiting]);
+
+  // The Remove button that opened the dialog went with its row.
+  useEffect(() => {
+    if (removed) removedLine.current?.focus();
+  }, [removed]);
 
   useEffect(() => {
     setAlertsMuted(null);
@@ -688,22 +727,22 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
     void saveRole(m, role, m.role);
   }
 
-  function removeMember(m: TeamMember) {
-    if (!selectedId) return;
-    setConfirming({
-      title: `Remove ${m.email}?`,
-      body: "They lose access to this team's workflows right away. They also leave this team's groups.",
-      action: "Remove",
-      run: async () => {
-        setMembersError(null);
-        try {
-          await api.removeMember(selectedId, m.userId);
-          await loadMembers(selectedId);
-        } catch (e) {
-          setMembersError(e instanceof Error ? e.message : String(e));
-        }
-      },
-    });
+  // A removal and a hand-over both change who may run where.
+  function permissionsChanged() {
+    void loadWaiting(selectedId);
+    if (canManageActive) void loadScoping(selectedId);
+  }
+
+  function memberRemoved(m: TeamMember) {
+    setRemoving(null);
+    setAdded(null);
+    setRoleChanged(null);
+    setRemoved(m.email);
+    setMembers((ms) => ms.filter((x) => x.userId !== m.userId));
+    void loadMembers(selectedId);
+    void loadGroups(selectedId);
+    setOpenGroupId("");
+    permissionsChanged();
   }
 
   async function openGroup(g: Group) {
@@ -1019,8 +1058,31 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
     if (g.groupId) {
       return `${groups.find((x) => x.id === g.groupId)?.name ?? g.groupId} (group)`;
     }
-    return members.find((m) => m.userId === g.userId)?.email ?? (g.userId ?? "");
+    const email = members.find((m) => m.userId === g.userId)?.email;
+    if (email) return email;
+    // With no roster to check against, nobody can be said to have left.
+    if (members.length === 0) return g.userId ?? "";
+    const left = waiting?.find((w) => w.userId === g.userId)?.email;
+    return left ? `${left} (left the team)` : "Someone who left the team";
   }
+
+  // The grant of someone who left stays while a schedule or webhook runs with it, so revoking it
+  // here would stop that. Until the waiting list is read, that is not known.
+  function heldForTrigger(sc: DispatchScope, g: Grant): boolean {
+    if (!g.userId || members.length === 0 || members.some((m) => m.userId === g.userId)) return false;
+    return !waiting || waiting.some((w) => w.scopeId === sc.id && w.userId === g.userId && w.triggers.length > 0);
+  }
+
+  const waitingNotice = canManage && (
+    <WaitingPermissions
+      key={selectedId}
+      teamId={selectedId}
+      waiting={waiting ?? []}
+      loadError={waitingError}
+      takers={takersFrom(members, groups)}
+      onChanged={permissionsChanged}
+    />
+  );
 
   function connectorLabel(id: string): string {
     return connectors.find((c) => c.id === id)?.name ?? id;
@@ -1034,6 +1096,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
     setInviteError(null);
     setMembersError(null);
     setAdded(null);
+    setRemoved("");
     setSentInvite(null);
     setCopiedId("");
     try {
@@ -1417,6 +1480,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                       {invites.length > 0 && ` · ${invites.length} invited`}
                     </span>
                   </div>
+                  {waitingNotice}
                   <p className="modal-lead">
                     Who is on this team, and what each person can do. To give one person
                     access to a single workflow, cluster or template, use its Share
@@ -1473,6 +1537,11 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                   {added && (
                     <p className="modal-success" role="status">
                       <strong>{added.email}</strong> is on the team now, as {roleName(added.role)}.
+                    </p>
+                  )}
+                  {removed && (
+                    <p className="modal-success" role="status" tabIndex={-1} ref={removedLine}>
+                      <strong>{removed}</strong> was removed.
                     </p>
                   )}
                   {roleChanged && (
@@ -1557,7 +1626,10 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                             {canManage && !isLastOwner(m) && (
                               <button
                                 className="team-danger"
-                                onClick={() => removeMember(m)}
+                                onClick={() => {
+                                  setRemoved("");
+                                  setRemoving(m);
+                                }}
                               >
                                 Remove
                               </button>
@@ -1879,6 +1951,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                       </span>
                     )}
                   </div>
+                  {waitingNotice}
                   <p className="modal-lead">
                     Choose which namespaces each person, group or team role can
                     dispatch to, or grant a whole cluster. While the box below is
@@ -2061,23 +2134,25 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                                   >
                                     {granteeLabel(g)}
                                     {isViewer(g.userId) && <span>{VIEWER_GRANT_NOTE}</span>}
-                                    <button
-                                      className="team-grant-x"
-                                      aria-label={`Revoke ${granteeLabel(g)} from ${scopePlace(sc)}`}
-                                      title={`Revoke ${granteeLabel(g)} from ${scopePlace(sc)}`}
-                                      disabled={scopeBusy}
-                                      onClick={() =>
-                                        void runScopeAction(async () => {
-                                          await api.revokeDispatchScope(sc.id, g);
-                                          // The last grant takes its row with it. The server keeps a row something else still uses.
-                                          if (sc.grants.length === 1 && !sc.ephemeral) {
-                                            await api.deleteDispatchScope(sc.id).catch(() => {});
-                                          }
-                                        })
-                                      }
-                                    >
-                                      ✕
-                                    </button>
+                                    {!heldForTrigger(sc, g) && (
+                                      <button
+                                        className="team-grant-x"
+                                        aria-label={`Revoke ${granteeLabel(g)} from ${scopePlace(sc)}`}
+                                        title={`Revoke ${granteeLabel(g)} from ${scopePlace(sc)}`}
+                                        disabled={scopeBusy}
+                                        onClick={() =>
+                                          void runScopeAction(async () => {
+                                            await api.revokeDispatchScope(sc.id, g);
+                                            // The last grant takes its row with it. The server keeps a row something else still uses.
+                                            if (sc.grants.length === 1 && !sc.ephemeral) {
+                                              await api.deleteDispatchScope(sc.id).catch(() => {});
+                                            }
+                                          })
+                                        }
+                                      >
+                                        ✕
+                                      </button>
+                                    )}
                                   </span>
                                 ))}
                               </div>
@@ -3063,6 +3138,19 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
           </div>
         )}
       </div>
+
+      {removing && (
+        <RemoveMemberDialog
+          teamId={selectedId}
+          member={removing}
+          onClose={() => {
+            setRemoving(null);
+            // A refused removal may have shown that the roster is out of date.
+            void loadMembers(selectedId);
+          }}
+          onRemoved={() => memberRemoved(removing)}
+        />
+      )}
 
       {confirming && (
         <ConfirmDialog

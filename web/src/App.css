@@ -6284,6 +6284,93 @@ button.audit-when {
   min-height: 3em;
   overflow-y: auto;
 }
+/* Wide enough for a place and a picker, once there is something to hand over. */
+.removal-dialog {
+  width: 560px;
+}
+.removal-dialog .confirm-details {
+  min-height: 10em;
+}
+.confirm-go[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+/* Stays mounted while empty, so a screen reader hears it change. */
+.removal-status:empty {
+  margin-top: calc(-1 * var(--sp-4));
+}
+.removal-dialog .confirm-details,
+.removal-dialog section,
+.waiting-permissions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.removal-dialog .confirm-details {
+  gap: var(--sp-6);
+}
+.removal-dialog h4,
+.waiting-permissions h4 {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+.removal-dialog section ul,
+.waiting-permissions ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.removal-tokens li {
+  overflow-wrap: anywhere;
+}
+.waiting-permissions {
+  flex: none;
+  border: 1px solid var(--warn);
+  border-radius: var(--r-lg);
+  padding: var(--sp-4);
+}
+.removal-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  padding: var(--sp-3) var(--sp-4);
+}
+.removal-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.removal-triggers a {
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+.removal-row select {
+  width: 100%;
+  min-width: 0;
+}
+/* No revoke button to fill the end of the chip. */
+.team-grant:not(:has(button)) {
+  padding-right: 9px;
+}
+.waiting-actions {
+  display: flex;
+  gap: var(--sp-2);
+}
+.waiting-actions button {
+  flex: none;
+}
+@media (max-width: 720px) {
+  .removal-row select,
+  .waiting-actions button,
+  .removal-dialog .confirm-actions button {
+    min-height: 44px;
+  }
+}
 .confirm-dialog:focus {
   outline: none;
 }

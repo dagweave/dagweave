@@ -1586,6 +1586,44 @@ export type Grant = {
   relation: GrantRelation;
 };
 
+// Who takes over a share: one of the two.
+export type ShareTaker = { userId: string } | { groupId: string };
+
+// Something shared with a member by name. "dispatcher" is a run permission.
+export type MemberShare = {
+  objectType: "workflow" | "template" | "connector" | "namespace";
+  objectId: string;
+  name: string;
+  relation: GrantRelation | "dispatcher";
+  // Set on a run permission. No namespace means the whole cluster.
+  clusterName?: string;
+  namespace?: string;
+};
+
+// An enabled trigger that only one person's run permission lets run.
+export type DependentTrigger = { id: string; type: Trigger["type"]; workflowId: string; workflowName: string };
+
+// What removing a member deletes. blocking has to be handed over first.
+export type MemberRemoval = {
+  shares: MemberShare[];
+  blocking: (MemberShare & { triggers: DependentTrigger[] })[];
+  tokens: { id: string; name: string }[];
+};
+
+export type HandOver = Pick<MemberShare, "objectType" | "objectId" | "relation"> & ShareTaker;
+
+// A run permission whose holder left, waiting for an admin to hand it over.
+export type WaitingPermission = {
+  scopeId: string;
+  userId: string;
+  // "" once the account is gone.
+  email: string;
+  clusterName: string;
+  // "" for the whole cluster.
+  namespace: string;
+  triggers: DependentTrigger[];
+};
+
 // The roles the sync can rank. Owner is out because no sync demotes one.
 export type SSORole = Exclude<TeamRole, "owner">;
 

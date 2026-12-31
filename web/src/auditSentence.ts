@@ -35,6 +35,18 @@ export function detailsOf(e: AuditEvent): Record<string, unknown> {
   return d;
 }
 
+// Why a share changed hands or was deleted without anybody editing it.
+const SHARE_REASON: Record<string, string> = {
+  member_removed: ", because they were removed from the team",
+  not_a_member: ", because they had already left the team",
+  waiting_permission_handed_over: ", because it was handed over to someone else",
+};
+
+function handedOver(d: unknown): string {
+  const from = str(d, "fromEmail") || (str(d, "fromUserId") && "someone who left");
+  return from ? `, handed over from ${from}` : "";
+}
+
 function isRecord(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === "object" && !Array.isArray(v);
 }
@@ -82,8 +94,8 @@ export function auditSentence(e: AuditEvent): string {
       const rel = str(d, "relation");
       if (!grantee || !object || !rel) return "";
       return e.action === "grant.create"
-        ? `Shared ${object} with ${grantee} as ${level(rel)}${denied}`
-        : `Stopped sharing ${object} with ${grantee}${denied}`;
+        ? `Shared ${object} with ${grantee} as ${level(rel)}${handedOver(d)}${denied}`
+        : `Stopped sharing ${object} with ${grantee}${SHARE_REASON[str(d, "reason")] ?? ""}${denied}`;
     }
     case "scope.grant":
     case "scope.revoke": {
@@ -99,8 +111,13 @@ export function auditSentence(e: AuditEvent): string {
           : `Revoked dispatch to ${cluster} / ${ns} from ${label}${denied}`;
       }
       return e.action === "scope.grant"
-        ? `Let ${grantee} dispatch to ${cluster} / ${ns}${denied}`
-        : `Stopped ${grantee} dispatching to ${cluster} / ${ns}${denied}`;
+        ? `Let ${grantee} dispatch to ${cluster} / ${ns}${handedOver(d)}${denied}`
+        : `Stopped ${grantee} dispatching to ${cluster} / ${ns}${SHARE_REASON[str(d, "reason")] ?? ""}${denied}`;
+    }
+    case "scope.keep": {
+      const cluster = str(d, "clusterName");
+      if (!grantee || !cluster) return "";
+      return `Kept dispatch to ${cluster} / ${str(d, "namespace") || "the whole cluster"} for ${grantee} after they left, because a schedule or webhook needs it${denied}`;
     }
     case "connector.delete":
       return str(d, "name") ? `Removed cluster ${str(d, "name")}${denied}` : "";

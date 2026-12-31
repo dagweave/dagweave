@@ -31,9 +31,11 @@ import type {
   GrantRelation,
   Group,
   GroupEntry,
+  HandOver,
   InviteMail,
   IR,
   MarketplaceListing,
+  MemberRemoval,
   NodeLogRange,
   NodeLogResult,
   NodeType,
@@ -47,6 +49,7 @@ import type {
   ResourceQty,
   RightsizeResult,
   ScheduleDeployment,
+  ShareTaker,
   RunDetail,
   RunDiff,
   RunInputUpload,
@@ -67,6 +70,7 @@ import type {
   TemplateEntry,
   TemplateBody,
   Trigger,
+  WaitingPermission,
   WorkflowsHealth,
   Analysis,
   WorkflowSummary,
@@ -1974,22 +1978,34 @@ export const api = {
     );
   },
 
-  // 204 No Content on success, so there is no body to parse. A 409 (removing the last
-  // owner) throws Error(serverMessage).
-  async removeMember(teamId: string, userId: string): Promise<void> {
-    const res = await fetch(
-      `${BASE}/api/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(userId)}`,
-      {
-        method: "DELETE",
-        credentials: "include",
-        headers: { [CSRF_HEADER]: CSRF_VALUE },
-      },
+  // What removing this member deletes, and what has to be handed over first.
+  getMemberRemoval(teamId: string, userId: string): Promise<MemberRemoval> {
+    return req<MemberRemoval>(
+      `/api/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(userId)}/removal`,
     );
-    if (res.status === 401) {
-      onUnauthorized?.();
-      throw new AuthError();
-    }
-    if (!res.ok) throw new Error(await errorMessage(res));
+  },
+
+  // A 409 is the last owner, or a run permission that still has to be handed over.
+  removeMember(teamId: string, userId: string, handOver: HandOver[]): Promise<void> {
+    return req<void>(
+      `/api/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(userId)}`,
+      { method: "DELETE", body: JSON.stringify({ handOver }) },
+    );
+  },
+
+  // Run permissions kept for schedules and webhooks after their holder left.
+  listWaitingPermissions(teamId: string): Promise<WaitingPermission[]> {
+    return req<WaitingPermission[]>(`/api/teams/${encodeURIComponent(teamId)}/waiting-permissions`);
+  },
+
+  handOverWaitingPermission(
+    teamId: string,
+    body: { scopeId: string; fromUserId: string } & ShareTaker,
+  ): Promise<void> {
+    return req<void>(`/api/teams/${encodeURIComponent(teamId)}/waiting-permissions/hand-over`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
   },
 
   // --- Invites -----------------------------------------------------------
