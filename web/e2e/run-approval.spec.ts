@@ -247,6 +247,23 @@ test.describe("the run page", () => {
     await expect.poll(() => m.terminates).toBe(1);
   });
 
+  test("Approve is off with the reason when the connector is too old, and on when it is not", async ({ page }) => {
+    const { m } = await mock(page);
+    const reason = "This connector is too old to retry or resume runs. Update the connector to turn them on.";
+    let controlsUnavailable: string | undefined = reason;
+    await page.route("**/api/runs/" + RUN_ID, (route) => route.fulfill({ json: { ...runBody(m), controlsUnavailable } }));
+    await page.goto("/runs/" + RUN_ID);
+    const approve = page.getByRole("button", { name: "Approve approve-prod" });
+    await expect(approve).toBeDisabled();
+    await expect(approve).toHaveAttribute("title", reason);
+    await expect(page.getByRole("button", { name: "Reject" })).toBeEnabled();
+
+    controlsUnavailable = undefined;
+    await page.reload();
+    await expect(approve).toBeEnabled();
+    await expect(approve).not.toHaveAttribute("title");
+  });
+
   test("a Suspend step is never asked for a log, selected or not, and says why", async ({ page }) => {
     const { m } = await mock(page);
     await page.goto("/runs/" + RUN_ID);
