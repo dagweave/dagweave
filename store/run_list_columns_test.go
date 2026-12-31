@@ -156,7 +156,7 @@ func runRunListColumns(t *testing.T, s RunStore) {
 }
 
 // runFieldSame compares two Run fields, letting a timestamp round-trip through
-// Postgres in another location.
+// Postgres in another location and JSONB come back respaced and reordered.
 func runFieldSame(got, want reflect.Value) bool {
 	switch x := got.Interface().(type) {
 	case time.Time:
@@ -167,6 +167,11 @@ func runFieldSame(got, want reflect.Value) bool {
 			return x == y
 		}
 		return x.Equal(*y)
+	case json.RawMessage:
+		var a, b any
+		if json.Unmarshal(x, &a) == nil && json.Unmarshal(want.Interface().(json.RawMessage), &b) == nil {
+			return reflect.DeepEqual(a, b)
+		}
 	}
 	return reflect.DeepEqual(got.Interface(), want.Interface())
 }
