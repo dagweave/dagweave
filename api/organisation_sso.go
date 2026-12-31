@@ -46,6 +46,7 @@ func (s *Server) organisationSSOAdmin(w http.ResponseWriter, r *http.Request) (t
 	team, err := ts.GetTeam(r.Context(), s.ownerID(r))
 	if err != nil {
 		writeSentinelErr(w, err)
+		//failopen:allow organisationSSOAdmin open=false 0326-the-error-that-became-an-answer.md -- the refusal is already written, so false stops the handler
 		return "", "", false
 	}
 	if team.OrganisationID == nil {
@@ -54,6 +55,7 @@ func (s *Server) organisationSSOAdmin(w http.ResponseWriter, r *http.Request) (t
 	}
 	if err := s.requireOrganisationAdmin(r, *team.OrganisationID); err != nil {
 		writeAuthzErr(w, err)
+		//failopen:allow organisationSSOAdmin open=false 0326-the-error-that-became-an-answer.md -- the refusal is already written, so false stops the handler
 		return "", "", false
 	}
 	return team.ID, *team.OrganisationID, true
