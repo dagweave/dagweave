@@ -36,8 +36,9 @@ type memberShare struct {
 	Name     string `json:"name"`
 	Relation string `json:"relation"`
 	// Set on a run permission. No namespace means the whole cluster.
-	ClusterName string `json:"clusterName,omitempty"`
-	Namespace   string `json:"namespace,omitempty"`
+	ClusterName    string `json:"clusterName,omitempty"`
+	ArgoInstanceID string `json:"argoInstanceId,omitempty"`
+	Namespace      string `json:"namespace,omitempty"`
 
 	obj authz.Object
 }
@@ -83,13 +84,14 @@ type handOver struct {
 type sharedObject struct {
 	obj                      authz.Object
 	name, cluster, namespace string
+	argoInstanceID           string
 	grants                   []authz.Grantee
 }
 
 func (o sharedObject) share(relation string) memberShare {
 	m := memberShare{ObjectType: o.obj.Type, ObjectID: o.obj.Label(), Name: o.name, Relation: relation, obj: o.obj}
 	if relation == authz.RelationDispatcher {
-		m.ClusterName, m.Namespace = o.cluster, o.namespace
+		m.ClusterName, m.ArgoInstanceID, m.Namespace = o.cluster, o.argoInstanceID, o.namespace
 	}
 	return m
 }
@@ -116,6 +118,9 @@ func (e *removalRefused) Error() string {
 		where := fmt.Sprintf("on cluster %q", p.ClusterName)
 		if p.Namespace != "" {
 			where = fmt.Sprintf("in namespace %q %s", p.Namespace, where)
+		}
+		if p.ArgoInstanceID != "" {
+			where += fmt.Sprintf(" (Argo instance %q)", p.ArgoInstanceID)
 		}
 		triggers := make([]string, 0, len(p.Triggers))
 		for _, t := range p.Triggers {
@@ -146,7 +151,7 @@ func (s *Server) teamObjects(ctx context.Context, teamID string) ([]sharedObject
 	var out []sharedObject
 	add := func(objs []sharedObject) {
 		slices.SortFunc(objs, func(a, b sharedObject) int {
-			return cmp.Or(cmp.Compare(a.name, b.name), cmp.Compare(a.obj.ID, b.obj.ID))
+			return cmp.Or(cmp.Compare(a.name, b.name), cmp.Compare(a.argoInstanceID, b.argoInstanceID), cmp.Compare(a.obj.ID, b.obj.ID))
 		})
 		out = append(out, objs...)
 	}
@@ -196,7 +201,7 @@ func (s *Server) teamObjects(ctx context.Context, teamID string) ([]sharedObject
 			// One naming the connector itself holds its grants there.
 			if obj := dispatchGrantObject(sc); obj.Type == "namespace" {
 				cluster := clusters[sc.ConnectorID]
-				namespaces = append(namespaces, sharedObject{obj: obj, name: cmp.Or(sc.Namespace, cluster), cluster: cluster, namespace: sc.Namespace})
+				namespaces = append(namespaces, sharedObject{obj: obj, name: cmp.Or(sc.Namespace, cluster), cluster: cluster, namespace: sc.Namespace, argoInstanceID: sc.ArgoInstanceID})
 			}
 		}
 	}

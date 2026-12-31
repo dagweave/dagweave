@@ -1597,6 +1597,7 @@ export type MemberShare = {
   relation: GrantRelation | "dispatcher";
   // Set on a run permission. No namespace means the whole cluster.
   clusterName?: string;
+  argoInstanceId?: string;
   namespace?: string;
 };
 
