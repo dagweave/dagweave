@@ -1496,10 +1496,12 @@ export type OrganisationState = {
     name: string;
     admin: boolean;
     teams: OrganisationTeam[];
+    // Every team in it signs in through the organisation's single sign-on.
+    ssoRequired: boolean;
     // Only an admin is sent the teams invited and not yet joined.
     invited?: OrganisationTeam[];
   } | null;
-  invitations: OrganisationTeam[];
+  invitations: (OrganisationTeam & { ssoRequired: boolean })[];
 };
 
 // A team's notification settings (GET/PUT /api/teams/{id}/notifications).
@@ -1522,6 +1524,8 @@ export type SSOConnection = {
   testGroups?: string[];
   // The providers this server has a client for.
   providers?: SSOProvider[];
+  // Only on a team's: the organisation whose required connection is used in place of this one.
+  managedBy?: { id: string; name: string };
 };
 
 export type SSOProvider = { id: string; name: string; issuer?: string };
@@ -1637,6 +1641,8 @@ export type Group = {
   // Both omitted on a group kept by hand.
   idpGroupId?: string;
   ssoRole?: SSORole;
+  // A mapping that does not count for the connection in force.
+  unused?: boolean;
 };
 
 // "off" is every team until somebody turns the dispatch check on.

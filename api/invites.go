@@ -414,16 +414,14 @@ func (s *Server) joinFromInvite(w http.ResponseWriter, r *http.Request, is auth.
 		return
 	}
 	// An enforced team signs in through its SSO provider alone, so a password here would be a door it closed.
-	if st, ok := s.ssoStore(); ok {
-		conn, err := st.SSOConnectionByTeam(r.Context(), inv.TeamID)
-		if failedToAsk(err, auth.ErrSSONotConfigured) {
-			writeError(w, http.StatusServiceUnavailable, signInUnavailable("joining from an invite: reading the team's sign-in rule", err))
-			return
-		}
-		if err == nil && conn.Enforced {
-			writeError(w, http.StatusForbidden, s.ssoEnforcedError(conn))
-			return
-		}
+	conn, err := s.connectionInForce(r.Context(), inv.TeamID)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, signInUnavailable("joining from an invite: reading the team's sign-in rule", err))
+		return
+	}
+	if conn.Enforced {
+		writeError(w, http.StatusForbidden, s.ssoEnforcedError(conn))
+		return
 	}
 	pwHash, err := auth.Hash(password)
 	if err != nil {

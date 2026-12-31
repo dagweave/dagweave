@@ -42,6 +42,10 @@ async function mock(page: Page, theme: "light" | "dark" = "light") {
   await page.route(/\/api\/triggers$/, (route) =>
     route.request().method() === "GET" ? route.fulfill({ json: TRIGGERS }) : route.fallback(),
   );
+  // Workflows other specs saved would each add an undeployed line above the table and push the rows down.
+  await page.route(/\/api\/workflows\/[^/]+\/deploy-schedule$/, (route) =>
+    route.fulfill({ json: { schedules: [{ connectorId: "prod-eu-west", namespace: "data-platform" }] } }),
+  );
 }
 
 async function sideways(page: Page): Promise<string> {

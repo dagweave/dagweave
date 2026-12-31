@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -63,8 +64,16 @@ type organisationView struct {
 	Name  string        `json:"name"`
 	Admin bool          `json:"admin"`
 	Teams []orgTeamView `json:"teams"`
+	// SSORequired says every team in it signs in through the organisation's single sign-on.
+	SSORequired bool `json:"ssoRequired"`
 	// Only an admin is told which teams have been invited and not joined.
 	Invited []orgTeamView `json:"invited,omitempty"`
+}
+
+// orgInvitationView is an organisation that invited the team. SSORequired tells its owner what accepting asks of the team.
+type orgInvitationView struct {
+	orgTeamView
+	SSORequired bool `json:"ssoRequired"`
 }
 
 func orgTeamViews(ts []auth.Team) []orgTeamView {
@@ -92,10 +101,10 @@ func (s *Server) getOrganisation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := struct {
-		TeamID       string            `json:"teamId"`
-		Organisation *organisationView `json:"organisation"`
-		Invitations  []orgTeamView     `json:"invitations"`
-	}{TeamID: teamID, Invitations: []orgTeamView{}}
+		TeamID       string              `json:"teamId"`
+		Organisation *organisationView   `json:"organisation"`
+		Invitations  []orgInvitationView `json:"invitations"`
+	}{TeamID: teamID, Invitations: []orgInvitationView{}}
 	if team.OrganisationID != nil {
 		view, err := s.organisationView(r, orgs, *team.OrganisationID, u.ID)
 		if err != nil {
@@ -110,7 +119,12 @@ func (s *Server) getOrganisation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, o := range invitations {
-		out.Invitations = append(out.Invitations, orgTeamView{ID: o.ID, Name: o.Name})
+		required, err := s.organisationRequiresSSO(r.Context(), o.ID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		out.Invitations = append(out.Invitations, orgInvitationView{orgTeamView{ID: o.ID, Name: o.Name}, required})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -128,7 +142,11 @@ func (s *Server) organisationView(r *http.Request, orgs auth.OrganisationStore, 
 	if err != nil {
 		return nil, err
 	}
-	view := &organisationView{ID: org.ID, Name: org.Name, Admin: admin, Teams: orgTeamViews(teams)}
+	required, err := s.organisationRequiresSSO(r.Context(), orgID)
+	if err != nil {
+		return nil, err
+	}
+	view := &organisationView{ID: org.ID, Name: org.Name, Admin: admin, Teams: orgTeamViews(teams), SSORequired: required}
 	if admin {
 		invited, err := orgs.InvitedTeams(r.Context(), orgID)
 		if err != nil {
@@ -254,11 +272,19 @@ func (s *Server) acceptOrganisation(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, auth.ErrTeamInOrganisation):
 		writeError(w, http.StatusConflict, errors.New("this team is already in an organisation. Take it out of that one first"))
 		return
+	case errors.Is(err, auth.ErrSSOSetForOrganisation):
+		writeSentinelErr(w, err)
+		return
 	case err != nil:
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	s.recordAudit(r, teamID, auditActionOrganisationJoin, store.AuditOutcomeSuccess, "organisation", body.OrganisationID, nil)
+	if err := s.signOutJoiningTeam(r, teamID); err != nil {
+		log.Printf("503: team %s joining organisation %s: signing its people out: %v", teamID, body.OrganisationID, err)
+		writeError(w, http.StatusServiceUnavailable, errJoinSignOutFailed)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

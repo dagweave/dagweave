@@ -668,11 +668,11 @@ type failingReads struct {
 
 var errReadDown = errors.New("the database is down")
 
-func (s failingReads) SSOConnectionByTeam(ctx context.Context, teamID string) (auth.SSOConnection, error) {
+func (s failingReads) SSOConnectionInForce(ctx context.Context, teamID string) (auth.SSOConnection, error) {
 	if s.fail == "connection" {
 		return auth.SSOConnection{}, errReadDown
 	}
-	return s.MemoryStore.SSOConnectionByTeam(ctx, teamID)
+	return s.MemoryStore.SSOConnectionInForce(ctx, teamID)
 }
 
 func (s failingReads) GetMembership(ctx context.Context, teamID, userID string) (auth.TeamMember, error) {

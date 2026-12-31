@@ -53,6 +53,7 @@ type MemoryStore struct {
 	invites      map[string]TeamInvite    // invite id -> team invite
 	inviteGroups map[string]time.Time     // inviteGroupKey(invite,group) -> when it was put there
 	ssoConns     map[string]SSOConnection // team id -> its Google connection
+	orgSSO       map[string]SSOConnection // organisation id -> its connection
 	instanceOIDC *InstanceOIDC            // the in-app OIDC client, nil until saved
 	// MFA: the TOTP factor and step-up state (MFAStore).
 	totp        map[string]*mfaTOTP          // userID -> confirmed/pending secret
@@ -103,6 +104,7 @@ func NewMemoryStore() *MemoryStore {
 		invites:      map[string]TeamInvite{},
 		inviteGroups: map[string]time.Time{},
 		ssoConns:     map[string]SSOConnection{},
+		orgSSO:       map[string]SSOConnection{},
 		totp:         map[string]*mfaTOTP{},
 		recovery:     map[string]*mfaRecovery{},
 		mfaTokens:    map[string]MFAToken{},

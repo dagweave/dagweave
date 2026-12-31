@@ -316,13 +316,17 @@ function TeamDetail({
   function removeSSO() {
     setConfirming({
       title: `Remove Google sign-in from ${team.name}?`,
-      body: `${team.sso?.domain} stops being theirs and everyone on the team signs in with a password or GitHub again. It's in their audit log.`,
+      body: managed
+        ? `${team.sso?.domain} stops being this team's. ${org?.name}'s sign-on stays required. It's in their audit log.`
+        : `${team.sso?.domain} stops being theirs and everyone on the team signs in with a password or GitHub again. It's in their audit log.`,
       action: "Remove SSO",
       run: () =>
         act(async () => {
           await api.adminRemoveSSO(team.id);
           onChanged({ ...team, sso: undefined });
-          return `${team.name} signs in with passwords again. Let them know.`;
+          return managed
+            ? `${team.name}'s own sign-in is removed.`
+            : `${team.name} signs in with passwords again. Let them know.`;
         }),
     });
   }
@@ -338,6 +342,25 @@ function TeamDetail({
           const res = await api.adminEndRun(team.id, id);
           setRunId("");
           return `Run ${res.runId} is ${res.phase.toLowerCase()} now.`;
+        }),
+    });
+  }
+
+  const org = team.organisation;
+  // While this is set the team's own connection is kept and not used.
+  const managed = !!org?.sso?.enforced;
+
+  function removeOrganisationSSO() {
+    if (!org?.sso) return;
+    setConfirming({
+      title: `Remove single sign-on from the organisation ${org.name}?`,
+      body: `${org.sso.domain} stops being theirs, and every team in ${org.name} goes back to its own sign-in. It's in their audit logs.`,
+      action: "Remove SSO",
+      run: () =>
+        act(async () => {
+          await api.adminRemoveOrganisationSSO(org.id);
+          onChanged({ ...team, organisation: { id: org.id, name: org.name } });
+          return `${org.name} has no single sign-on of its own now. Let them know.`;
         }),
     });
   }
@@ -376,10 +399,21 @@ function TeamDetail({
 
       {team.sso && (
         <p className="modal-hint">
-          Signs in with Google for {team.sso.domain}
-          {team.sso.enforced ? ", and nothing else works" : ""}.{" "}
+          {managed
+            ? `Its own sign-in for ${team.sso.domain} is set aside while ${org?.name} requires its own.`
+            : `Signs in with Google for ${team.sso.domain}${team.sso.enforced ? ", and nothing else works" : ""}.`}{" "}
           <button type="button" className="danger" disabled={busy} onClick={removeSSO}>
             Remove SSO
+          </button>
+        </p>
+      )}
+
+      {org?.sso && (
+        <p className="modal-hint">
+          Its organisation {org.name} has single sign-on for {org.sso.domain}
+          {org.sso.enforced ? ", required of every team in it" : ", not required"}.{" "}
+          <button type="button" className="danger" disabled={busy} onClick={removeOrganisationSSO}>
+            Remove organisation SSO
           </button>
         </p>
       )}

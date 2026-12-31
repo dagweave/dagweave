@@ -34,53 +34,61 @@ type claimGroups []string
 
 func (c claimGroups) GroupsFor(context.Context, string, string) ([]string, error) { return c, nil }
 
-// oidcConnectionFor is the enforced, verified OIDC or SAML connection an address's domain belongs to, if any.
-func (s *Server) oidcConnectionFor(ctx context.Context, email string) (auth.SSOConnection, bool, error) {
+// oidcConnectionsFor is every verified, enforced connection in force for an address's domain that signs in through
+// provider, which is OIDC or SAML. Another provider's groups say nothing about its mappings.
+func (s *Server) oidcConnectionsFor(ctx context.Context, provider, email string) ([]auth.SSOConnection, error) {
 	st, ok := s.ssoStore()
 	at := strings.LastIndex(email, "@")
-	if !ok || at < 0 {
-		return auth.SSOConnection{}, false, nil
+	if !ok || at < 0 || !carriesGroups(provider) {
+		return nil, nil
 	}
-	c, err := st.SSOConnectionByDomain(ctx, email[at+1:])
-	if errors.Is(err, auth.ErrSSONotConfigured) {
-		return auth.SSOConnection{}, false, nil
-	}
+	inForce, err := st.SSOConnectionsInForceByDomain(ctx, email[at+1:])
 	if err != nil {
-		return auth.SSOConnection{}, false, err
+		return nil, err
 	}
-	return c, carriesGroups(c.Provider) && c.VerifiedAt != nil && c.Enforced, nil
+	var out []auth.SSOConnection
+	for _, c := range inForce {
+		if c.Provider == provider && c.VerifiedAt != nil && c.Enforced {
+			out = append(out, c)
+		}
+	}
+	return out, nil
 }
 
-// ssoAdmits reports whether an OIDC or SAML sign-in carries a group the address's team has mapped.
+// ssoAdmits reports whether an OIDC or SAML sign-in carries a group that a team the address's domain signs in to has mapped.
 func (s *Server) ssoAdmits(ctx context.Context, provider, email string, groups []string) (bool, error) {
-	if !carriesGroups(provider) || email == "" || len(groups) == 0 {
+	if len(groups) == 0 {
 		return false, nil
 	}
-	conn, ok, err := s.oidcConnectionFor(ctx, email)
-	// Only the team's own provider speaks for its groups; the other one is refused at enforcement anyway.
-	if err != nil || !ok || conn.Provider != provider {
+	conns, err := s.oidcConnectionsFor(ctx, provider, email)
+	if err != nil {
 		return false, err
 	}
-	return s.mappedGroupHit(ctx, conn.TeamID, groups)
+	return s.mappedGroupHit(ctx, conns, groups)
 }
 
-// mappedGroupHit reports whether any of groups is one the team has mapped to a dagweave group.
-func (s *Server) mappedGroupHit(ctx context.Context, teamID string, groups []string) (bool, error) {
-	sync, ok := s.Auth.Store.(auth.SyncStore)
+// mappedGroupHit reports whether any of groups is mapped, for one of conns, by a team it signs people in to.
+func (s *Server) mappedGroupHit(ctx context.Context, conns []auth.SSOConnection, groups []string) (bool, error) {
+	st, ok := s.Auth.Store.(auth.MappedGroupStore)
 	if !ok {
 		return false, nil
 	}
-	mapped, err := sync.ListGroups(ctx, teamID)
-	if err != nil {
-		return false, err
-	}
-	for _, g := range mapped {
-		if g.Source != auth.GroupSourceIDP || g.IDPGroupID == "" {
-			continue
+	for _, c := range conns {
+		teamIDs, err := s.ssoTeams(ctx, c)
+		if err != nil {
+			return false, err
 		}
-		for _, name := range groups {
-			if strings.ToLower(strings.TrimSpace(name)) == g.IDPGroupID {
-				return true, nil
+		for _, teamID := range teamIDs {
+			mapped, err := auth.MappedGroups(ctx, st, c, teamID)
+			if err != nil {
+				return false, err
+			}
+			for _, g := range mapped {
+				for _, name := range groups {
+					if strings.ToLower(strings.TrimSpace(name)) == g.IDPGroupID {
+						return true, nil
+					}
+				}
 			}
 		}
 	}
@@ -91,7 +99,7 @@ func (s *Server) mappedGroupHit(ctx context.Context, teamID string, groups []str
 // for a team whose enforced OIDC connection owns the roster, which is the only
 // case the recheck reads it.
 func (s *Server) keepRefreshToken(ctx context.Context, sessionHash, email, refreshToken string) {
-	if _, ok, err := s.oidcConnectionFor(ctx, email); err != nil || !ok {
+	if conns, err := s.oidcConnectionsFor(ctx, auth.ProviderOIDC, email); err != nil || len(conns) == 0 {
 		return
 	}
 	s.storeRefreshToken(ctx, sessionHash, refreshToken)
@@ -126,25 +134,15 @@ func (s *Server) refreshOIDCGroups(ctx context.Context, sessionHash, refreshToke
 	return c.Groups, nil
 }
 
-// syncOIDCGroups reconciles the signer-in's team and groups against the claim. A
-// failure is logged and the sign-in goes ahead, as the Google sync does, so a
-// store blip does not lock a company out.
-func (s *Server) syncOIDCGroups(r *http.Request, u auth.User, groups []string) {
-	ctx := r.Context()
-	conn, ok, err := s.oidcConnectionFor(ctx, u.Email)
+// syncOIDCGroups reconciles the signer-in's teams and groups against the claim. A
+// failure is logged and the sign-in goes ahead, as the Google sync does.
+func (s *Server) syncOIDCGroups(r *http.Request, provider string, u auth.User, groups []string) {
+	conns, err := s.oidcConnectionsFor(r.Context(), provider, u.Email)
 	if err != nil {
-		log.Printf("sso: oidc group sync for %s: reading the connection: %v", u.ID, err)
+		log.Printf("sso: %s group sync for %s: reading the connections: %v", provider, u.ID, err)
 		return
 	}
-	sync, isSync := s.Auth.Store.(auth.SyncStore)
-	if !ok || !isSync {
-		return
-	}
-	res, err := auth.SyncMembership(ctx, roleSyncStore{sync, s}, claimGroups(groups), conn.TeamID, u.ID, conn.HDDomain, u.Email, s.revokeFor(r))
-	if err != nil {
-		log.Printf("sso: oidc group sync for %s in %s: %v", u.ID, conn.TeamID, err)
-	}
-	if res.Removed {
-		s.auditSyncRemoval(r, conn.TeamID, u.ID)
+	for _, c := range conns {
+		s.syncSSOTeams(r, u, c, claimGroups(groups), c.HDDomain)
 	}
 }

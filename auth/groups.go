@@ -14,7 +14,8 @@ import (
 
 // GroupStore persists groups and their membership.
 type GroupStore interface {
-	// CreateGroup inserts a group. ErrGroupExists if (team, name) is taken.
+	// CreateGroup inserts a group. ErrGroupExists if (team, name) is taken, or if the
+	// team already maps that directory group for the same connection.
 	CreateGroup(ctx context.Context, g Group) error
 	// GetGroup returns a group by id, or ErrGroupNotFound.
 	GetGroup(ctx context.Context, id string) (Group, error)
@@ -43,7 +44,11 @@ func (m *MemoryStore) CreateGroup(_ context.Context, g Group) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, existing := range m.groups {
-		if existing.TeamID == g.TeamID && existing.Name == g.Name {
+		if existing.TeamID != g.TeamID {
+			continue
+		}
+		sameMapping := g.IDPGroupID != "" && existing.IDPGroupID == g.IDPGroupID && existing.OrganisationID == g.OrganisationID
+		if existing.Name == g.Name || sameMapping {
 			return ErrGroupExists
 		}
 	}

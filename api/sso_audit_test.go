@@ -20,14 +20,14 @@ var groupSyncPaths = []struct {
 		f.recheck(t, f.session(t, u, ""), &countingDirectory{groups: groups})
 	}},
 	{"oidc", auth.ProviderOIDC, func(_ *testing.T, f syncedTeam, u auth.User, groups []string) {
-		f.s.syncOIDCGroups(httptest.NewRequest(http.MethodGet, "/api/auth/callback", nil), u, groups)
+		f.s.syncOIDCGroups(httptest.NewRequest(http.MethodGet, "/api/auth/callback", nil), auth.ProviderOIDC, u, groups)
 	}},
 	{"github", auth.ProviderGitHub, func(t *testing.T, f syncedTeam, u auth.User, groups []string) {
 		c, err := f.as.SSOConnectionByTeam(context.Background(), "acme")
 		if err != nil {
 			t.Fatalf("connection: %v", err)
 		}
-		f.s.syncGitHubOrgTeams(httptest.NewRequest(http.MethodGet, "/api/auth/callback", nil), u, c, groups)
+		f.s.syncSSOTeams(httptest.NewRequest(http.MethodGet, "/api/auth/callback", nil), u, c, claimGroups(groups), c.HDDomain)
 	}},
 }
 

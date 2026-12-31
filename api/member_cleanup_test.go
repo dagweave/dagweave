@@ -149,13 +149,13 @@ func TestGroupSyncRemovalCleansUpShares(t *testing.T) {
 		sync           func(t *testing.T, f *removalFixture)
 	}{
 		{"recheck", auth.ProviderGoogle, func(t *testing.T, f *removalFixture) { f.recheck(t)() }},
-		{"oidc", auth.ProviderOIDC, func(_ *testing.T, f *removalFixture) { f.s.syncOIDCGroups(signIn(), bob, nil) }},
+		{"oidc", auth.ProviderOIDC, func(_ *testing.T, f *removalFixture) { f.s.syncOIDCGroups(signIn(), auth.ProviderOIDC, bob, nil) }},
 		{"github", auth.ProviderGitHub, func(t *testing.T, f *removalFixture) {
 			c, err := f.as.(*auth.MemoryStore).SSOConnectionByTeam(context.Background(), "acme")
 			if err != nil {
 				t.Fatal(err)
 			}
-			f.s.syncGitHubOrgTeams(signIn(), bob, c, nil)
+			f.s.syncSSOTeams(signIn(), bob, c, claimGroups(nil), c.HDDomain)
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

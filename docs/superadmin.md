@@ -45,6 +45,13 @@ Every search writes `admin.teams.view` to the audit trail. An opened team lists 
 members. From there you can impersonate a member, remove the team's SSO override, or
 end one of its runs by hand.
 
+A team in an organisation can be locked out by the organisation's single sign-on
+instead of its own. `GET /api/admin/teams/{id}` names the team's organisation, with the
+domain of its connection and whether it is required. `DELETE
+/api/admin/organisations/{id}/sso` removes that connection, and each team goes back to
+its own. It writes `admin.sso.override` to the audit trail of every team in the
+organisation, with the organisation as the target.
+
 Impersonation needs a fresh MFA code or a passkey. While it lasts, a banner sits
 across the top of the app. `requireNotImpersonating` blocks the routes that should
 never be reachable while you wear somebody else's account.

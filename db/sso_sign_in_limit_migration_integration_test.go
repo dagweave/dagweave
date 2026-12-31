@@ -30,34 +30,8 @@ func TestMigrationStartsSignInClocks(t *testing.T) {
 	}
 	defer pool.Close()
 
-	// Stop just short of 0111, recording each file as Migrate would, so the connection below predates it.
-	if _, err := pool.Exec(ctx, `CREATE TABLE public.schema_migrations (
-		version BIGINT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now(), checksum TEXT NOT NULL)`); err != nil {
-		t.Fatal(err)
-	}
-	files, err := filepath.Glob("migrations/*.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range files {
-		version, err := strconv.Atoi(strings.SplitN(filepath.Base(f), "_", 2)[0])
-		if err != nil {
-			t.Fatal(err)
-		}
-		if version >= 111 {
-			continue
-		}
-		runFile(t, url, f)
-		body, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		sum := sha256.Sum256(body)
-		if _, err := pool.Exec(ctx, `INSERT INTO public.schema_migrations (version, checksum) VALUES ($1, $2)`,
-			version, hex.EncodeToString(sum[:])); err != nil {
-			t.Fatal(err)
-		}
-	}
+	// So that the connection below predates it.
+	migrateShortOf(t, pool, url, 111)
 	if _, err := pool.Exec(ctx,
 		`INSERT INTO sso_connections (team_id, hd_domain) SELECT id, 'acme.co.uk' FROM teams LIMIT 1`); err != nil {
 		t.Fatalf("add a connection before the upgrade: %v", err)
@@ -99,6 +73,39 @@ func TestMigrationStartsSignInClocks(t *testing.T) {
 	for _, days := range []int{-1, 31} {
 		if _, err := pool.Exec(ctx, `UPDATE sso_connections SET sign_in_limit_days = $1`, days); err == nil {
 			t.Errorf("the column accepted %d", days)
+		}
+	}
+}
+
+// migrateShortOf runs the migrations below version, recording each file as Migrate would, so that Migrate continues from there.
+func migrateShortOf(t *testing.T, pool *pgxpool.Pool, url string, version int) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `CREATE TABLE public.schema_migrations (
+		version BIGINT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now(), checksum TEXT NOT NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	files, err := filepath.Glob("migrations/*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		v, err := strconv.Atoi(strings.SplitN(filepath.Base(f), "_", 2)[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v >= version {
+			continue
+		}
+		runFile(t, url, f)
+		body, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(body)
+		if _, err := pool.Exec(ctx, `INSERT INTO public.schema_migrations (version, checksum) VALUES ($1, $2)`,
+			v, hex.EncodeToString(sum[:])); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

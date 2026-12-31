@@ -46,15 +46,8 @@ func (s *Server) machineRefusal(ctx context.Context, c store.Connector) (refusal
 	case err != nil:
 		return nil, err
 	}
-	st, ok := s.ssoStore()
-	if !ok {
-		return nil, nil
-	}
-	// This team's own connection: another team the person is on has no say over this machine.
-	conn, err := st.SSOConnectionByTeam(ctx, c.OwnerID)
-	if errors.Is(err, auth.ErrSSONotConfigured) {
-		return nil, nil
-	}
+	// The connection in force for this team: another team the person is on has no say over this machine.
+	conn, err := s.connectionInForce(ctx, c.OwnerID)
 	if err != nil {
 		return nil, err
 	}
@@ -68,14 +61,9 @@ func (s *Server) machineRefusal(ctx context.Context, c store.Connector) (refusal
 	if err != nil {
 		return nil, err
 	}
-	bound := inSSODomain(u.Email, conn)
-	if !bound {
-		if bound, err = s.githubTeamBinds(ctx, u, conn); err != nil {
-			return nil, err
-		}
-	}
-	if !bound {
-		return nil, nil
+	bound, err := s.ssoBinds(ctx, u, conn)
+	if err != nil || !bound {
+		return nil, err
 	}
 	return errLocalSignInTooOld, nil
 }

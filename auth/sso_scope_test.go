@@ -43,8 +43,8 @@ func runSSOScope(t *testing.T, st ssoScopeStore) {
 	})
 
 	t.Run("the lookup ignores case", func(t *testing.T) {
-		got, err := st.SSOConnectionByDomain(ctx, "  "+upper(domain)+" ")
-		if err != nil || got.TeamID != acme {
+		got, err := st.SSOConnectionsInForceByDomain(ctx, "  "+upper(domain)+" ")
+		if err != nil || len(got) != 1 || got[0].TeamID != acme {
 			t.Fatalf("a domain typed in another case found %+v, %v; the login screen would send them nowhere", got, err)
 		}
 	})

@@ -33,6 +33,14 @@ type adminTeam struct {
 	Members  []adminTeamMember `json:"members"`
 	// Set when the team has a Google sign-in connection, which is what Remove SSO drops.
 	SSO *adminTeamSSO `json:"sso,omitempty"`
+	// Set when the team is in an organisation, whose own connection stands in for the team's while it is required.
+	Organisation *adminTeamOrganisation `json:"organisation,omitempty"`
+}
+
+type adminTeamOrganisation struct {
+	ID   string        `json:"id"`
+	Name string        `json:"name"`
+	SSO  *adminTeamSSO `json:"sso,omitempty"`
 }
 
 type adminTeamSSO struct {
@@ -156,6 +164,22 @@ func (s *Server) adminTeamByID(ctx context.Context, ts auth.TeamStore, id string
 		}
 		if err == nil {
 			out.SSO = &adminTeamSSO{Domain: conn.HDDomain, Enforced: conn.Enforced}
+		}
+	}
+	if orgs, ok := s.orgStore(); ok && t.OrganisationID != nil {
+		org, err := orgs.GetOrganisation(ctx, *t.OrganisationID)
+		if err != nil {
+			return adminTeam{}, err
+		}
+		out.Organisation = &adminTeamOrganisation{ID: org.ID, Name: org.Name}
+		if st, ok := s.ssoStore(); ok {
+			conn, err := st.SSOConnectionByOrganisation(ctx, org.ID)
+			if failedToAsk(err, auth.ErrSSONotConfigured) {
+				return adminTeam{}, err
+			}
+			if err == nil {
+				out.Organisation.SSO = &adminTeamSSO{Domain: conn.HDDomain, Enforced: conn.Enforced}
+			}
 		}
 	}
 	return out, nil

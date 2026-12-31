@@ -68,7 +68,7 @@ func TestScanGroupParsesTheSSORoleColumn(t *testing.T) {
 		{"member", authz.RoleNone},
 	} {
 		g, err := scanGroup(fakeRow{"g1", "acme", "Platform", GroupSourceIDP,
-			"platform@acme.co.uk", tc.stored, time.Now()})
+			"platform@acme.co.uk", tc.stored, time.Now(), ""})
 		if err != nil {
 			t.Fatalf("scanGroup(sso_role=%q): %v", tc.stored, err)
 		}
