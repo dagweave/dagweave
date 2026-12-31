@@ -120,6 +120,7 @@ async function openRemoval(page: Page, first: { removal: Reply; groups?: Reply; 
 
 test("a removal sends what was handed over, to people and to groups", async ({ page }) => {
   const { ask, remove, sent } = await openRemoval(page, { removal: { json: REMOVAL } });
+  await expect(ask.locator(".removal-required")).toContainText("These triggers run with this person's permission.");
   await expect(ask.locator(".removal-required .removal-triggers li")).toHaveText([
     "Webhook for deploy-site",
     "S3 trigger for nightly-etl",
@@ -258,6 +259,7 @@ test("a waiting list that can't be read says so, and a refused hand-over keeps t
   await expect(notice.getByRole("alert")).toContainText("store is down");
   list = { json: [entry] };
   await notice.getByRole("button", { name: "Try again" }).click();
+  await expect(notice).toContainText("triggers still run with their permission");
   await expect(notice).toContainText("prod / the whole cluster");
   await expect(notice).toContainText("Someone whose account is gone left the team");
   await notice.getByRole("combobox").selectOption({ label: "ada@example.com" });
