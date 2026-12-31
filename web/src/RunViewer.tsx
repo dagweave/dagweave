@@ -995,7 +995,8 @@ export function RunViewer({
               onClick={viewOnly ? undefined : askApprove}
               aria-disabled={viewOnly ? true : undefined}
               aria-describedby={lockedBy}
-              disabled={approving}
+              disabled={approving || !!run?.controlsUnavailable}
+              title={run?.controlsUnavailable}
               aria-label={approving ? undefined : approveWhat}
             >
               {approving ? (
