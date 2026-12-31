@@ -74,6 +74,56 @@ func TestCreateAndListTeams(t *testing.T) {
 	}
 }
 
+func TestListTeamsSaysWhoseTeamItIs(t *testing.T) {
+	s, as := teamServer()
+	owner := mkTeamUser(t, as, "owner@test")
+	member := mkTeamUser(t, as, "member@test")
+	outsider := mkTeamUser(t, as, "outsider@test")
+	if _, err := as.BackfillPersonalTeams(context.Background()); err != nil {
+		t.Fatalf("backfill: %v", err)
+	}
+	tid := createTeamAs(t, s, owner, "Acme")
+	add := func(u auth.User, role authz.Role) {
+		if err := as.AddMember(context.Background(), auth.TeamMember{TeamID: tid, UserID: u.ID, Role: role}); err != nil {
+			t.Fatalf("add member: %v", err)
+		}
+	}
+	add(member, auth.RoleEditor)
+
+	list := func(u auth.User) map[string]map[string]any {
+		w := httptest.NewRecorder()
+		s.listTeams(w, reqAsUser(http.MethodGet, "", u))
+		var out struct {
+			Teams []map[string]any `json:"teams"`
+		}
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		byID := map[string]map[string]any{}
+		for _, tv := range out.Teams {
+			byID[tv["id"].(string)] = tv
+		}
+		return byID
+	}
+
+	got := list(member)
+	if got[tid]["ownerEmail"] != "owner@test" {
+		t.Errorf("member's view of the team = %v, want the owner's address", got[tid])
+	}
+	if got[member.ID]["yours"] != true || got[member.ID]["ownerEmail"] != nil {
+		t.Errorf("own personal team = %v, want yours and no owner address", got[member.ID])
+	}
+	if list(owner)[tid]["ownerEmail"] != nil {
+		t.Errorf("an owner is not told who the owner is: %v", list(owner)[tid])
+	}
+	if _, ok := list(outsider)[tid]; ok {
+		t.Errorf("a team the caller is not in is listed")
+	}
+
+	add(outsider, auth.RoleOwner)
+	if got := list(member)[tid]; got["ownerEmail"] != nil {
+		t.Errorf("with two owners no one address is named: %v", got)
+	}
+}
+
 func TestAddMemberGatingAndFlow(t *testing.T) {
 	s, as := teamServer()
 	owner := mkTeamUser(t, as, "owner@test")

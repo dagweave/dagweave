@@ -52,12 +52,12 @@ function pickItem(page: Page, label: string) {
       await page.locator(".node-config").getByRole("button", { name: "Add step" }).click();
       await page.locator(".tb-test").click();
       const target = page.locator(".trp-target");
-      await expect(target).toContainText("No cluster connected yet");
+      await expect(target).toContainText("Connect a cluster to run this");
       await expect(target.getByRole("button", { name: "Connect a cluster" })).toBeVisible();
       await expect(target.getByRole("button", { name: "Change" })).toHaveCount(0);
     });
 
-    test("a blank argument does not block the container step, and the step takes the name typed", async ({ page }) => {
+    test("a blank argument is named and holds the container step until it is removed, and the step takes the name typed", async ({ page }) => {
       await boot(page);
       await page.goto("/");
       await page.locator(".canvas-empty").getByRole("button", { name: "Add a step" }).click();
@@ -67,6 +67,9 @@ function pickItem(page: Page, label: string) {
       await dialog.locator("#root_image").fill("alpine:3.20");
       await dialog.locator("#root_args__add").click();
       await expect(dialog).not.toContainText("must be text");
+      await expect(dialog).toContainText("Fill in or remove the empty row");
+      await expect(dialog.getByRole("button", { name: "Add step" })).toBeDisabled();
+      await dialog.locator("#root_args_0__remove").click();
       await expect(dialog.getByRole("button", { name: "Add step" })).toBeEnabled();
       await dialog.getByLabel("Step name").fill("fetch-data");
       await dialog.getByRole("button", { name: "Add step" }).click();
@@ -201,5 +204,33 @@ test.describe("on a phone", () => {
       expect(m.x + m.width).toBeLessThanOrEqual(PHONE.width);
     }
     expect(await sideways(page)).toBeLessThanOrEqual(0);
+  });
+});
+
+test.describe("a refused run on a phone", () => {
+  test.use({ viewport: PHONE });
+
+  test("says nothing about the next workflow opened", async ({ page }) => {
+    const make = async (name: string) =>
+      (
+        (await (
+          await page.request.post("/api/workflows", {
+            data: { name, nodes: [{ id: "n1", typeId: "run-container", config: {} }], edges: [] },
+          })
+        ).json()) as { id: string }
+      ).id;
+    const first = await make("refused-one");
+    const second = await make("refused-two");
+    await boot(page);
+    await page.goto(`/workflows/${first}`);
+    const view = page.locator(".phone-wf");
+    await view.getByRole("button", { name: "Run", exact: true }).click();
+    await expect(view.getByRole("alert")).toBeVisible();
+    await page.evaluate((to) => {
+      window.history.pushState(null, "", to);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    }, `/workflows/${second}`);
+    await expect(view.getByRole("heading", { name: "refused-two" })).toBeVisible();
+    await expect(view.getByRole("alert")).toHaveCount(0);
   });
 });

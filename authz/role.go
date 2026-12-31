@@ -5,7 +5,10 @@
 // is the Go side.
 package authz
 
-import "errors"
+import (
+	"errors"
+	"slices"
+)
 
 var ErrUndefinedRole = errors.New("a stored role names none of owner, admin, editor or viewer, so it holds nothing and is refused rather than read as no role")
 
@@ -17,6 +20,7 @@ var ErrUndefinedRole = errors.New("a stored role names none of owner, admin, edi
 // capability, so each of them denies.
 type Role uint8
 
+// Lowest first: CoversDispatchGrant compares them.
 const (
 	RoleNone Role = iota
 	RoleViewer
@@ -52,6 +56,26 @@ func ParseRole(s string) (Role, bool) {
 		}
 	}
 	return RoleNone, false
+}
+
+// DispatchRoles are the roles a dispatch grant may name. A grant to one also covers
+// every role above it, as roles are ranked everywhere else: a grant to Editor covers
+// Admin and Owner. Viewer is out because that role cannot run anything.
+var DispatchRoles = []Role{RoleEditor, RoleAdmin, RoleOwner}
+
+// ParseDispatchRole is ParseRole for a dispatch grant. ok is false for a viewer too.
+func ParseDispatchRole(s string) (Role, bool) {
+	r, ok := ParseRole(s)
+	if !ok || !slices.Contains(DispatchRoles, r) {
+		return RoleNone, false
+	}
+	return r, true
+}
+
+// CoversDispatchGrant reports whether holding r satisfies a dispatch grant made to the
+// role granted. A grant naming anything outside DispatchRoles covers nobody.
+func (r Role) CoversDispatchGrant(granted Role) bool {
+	return slices.Contains(DispatchRoles, granted) && r >= granted
 }
 
 // String is the storage and wire spelling, and "" for RoleNone.

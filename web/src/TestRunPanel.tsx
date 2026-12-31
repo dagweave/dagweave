@@ -294,7 +294,7 @@ export function TestRunPanel({
             Runs on <strong>{target}</strong>, the same place Run uses.{" "}
           </>
         ) : onConnect ? (
-          "No cluster connected yet. "
+          "Connect a cluster to run this. "
         ) : (
           "No cluster is online. Run test will ask you to connect one. "
         )}
@@ -316,7 +316,7 @@ export function TestRunPanel({
         <button
           className="primary trp-run"
           onClick={() => void run()}
-          disabled={!jsonValid || dispatching}
+          disabled={!jsonValid || dispatching || (!target && !!onConnect)}
           title={
             jsonValid
               ? target

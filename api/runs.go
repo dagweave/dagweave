@@ -12,6 +12,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -982,7 +983,7 @@ func (s *Server) dispatchCronDeploy(owner, workflowID, connectorID, namespace, a
 	schedule := store.InstalledSchedule{
 		OwnerID: owner, ArgoInstanceID: argoInstanceID, Namespace: namespace,
 		Name: doc.Metadata.Name, ConnectorID: connectorID, WorkflowID: workflowID,
-		Schedules: doc.Spec.Schedules,
+		Schedules: doc.Spec.Schedules, Timezone: &doc.Spec.Timezone, Suspended: &doc.Spec.Suspend,
 	}
 	schedule.RunsPerMonth, err = projectedRunsPerMonth(doc.Spec.Schedules, time.Now())
 	if err != nil {
@@ -1031,6 +1032,8 @@ type cronDoc struct {
 	} `json:"metadata"`
 	Spec struct {
 		Schedules []string `json:"schedules"`
+		Timezone  string   `json:"timezone"`
+		Suspend   bool     `json:"suspend"`
 	} `json:"spec"`
 }
 
@@ -2245,16 +2248,20 @@ type runSummary struct {
 	Source       string `json:"source,omitempty"`
 	ActorID      string `json:"actorId,omitempty"`
 	// Who that is, so the list can say so instead of a fragment of the id.
-	ActorEmail       string `json:"actorEmail,omitempty"`
+	ActorEmail string `json:"actorEmail,omitempty"`
+	// ActorToken is the name of the API token the run was started with.
+	ActorToken       string `json:"actorToken,omitempty"`
 	Phase            string `json:"phase"`
 	Message          string `json:"message"`
 	RootCauseNode    string `json:"rootCauseNode,omitempty"`
 	RootCauseMessage string `json:"rootCauseMessage,omitempty"`
 	// AwaitingStep names the Suspend steps a live run waits at for an approval; empty when there are none.
-	AwaitingStep string     `json:"awaitingStep,omitempty"`
-	StartedAt    *time.Time `json:"startedAt"`
-	FinishedAt   *time.Time `json:"finishedAt"`
-	CreatedAt    time.Time  `json:"createdAt"`
+	AwaitingStep string `json:"awaitingStep,omitempty"`
+	// Rejection is set when the run ended because somebody rejected it.
+	Rejection  *store.RunDecision `json:"rejection,omitempty"`
+	StartedAt  *time.Time         `json:"startedAt"`
+	FinishedAt *time.Time         `json:"finishedAt"`
+	CreatedAt  time.Time          `json:"createdAt"`
 
 	// Adopted says dagweave did not start this run, and source is empty beside it
 	// because what fired it happened on a cluster we were only watching. The two
@@ -2275,7 +2282,12 @@ type runSummary struct {
 
 // toRunSummary maps a stored run to its list row, given a resolved workflow name.
 func toRunSummary(run store.Run, workflowName string) runSummary {
+	var token string
+	if p := decodePrincipal(run); p.Kind == principalAPIToken {
+		token = p.Name
+	}
 	return runSummary{
+		ActorToken:       token,
 		ID:               run.ID,
 		WorkflowID:       run.WorkflowID,
 		WorkflowName:     workflowName,
@@ -2287,7 +2299,8 @@ func toRunSummary(run store.Run, workflowName string) runSummary {
 		Message:          run.Message,
 		RootCauseNode:    run.RootCauseNode,
 		RootCauseMessage: run.RootCauseMessage,
-		AwaitingStep:     run.AwaitingStep,
+		AwaitingStep:     run.Waiting(),
+		Rejection:        run.Rejection(),
 		StartedAt:        run.StartedAt,
 		FinishedAt:       run.FinishedAt,
 		CreatedAt:        run.CreatedAt,
@@ -2401,10 +2414,10 @@ func (s *Server) workflowNames(owner string) map[string]string {
 }
 
 // runFilterOf reads the Runs screen's filters off a list request: ?phase= (a
-// store.RunFilter phase), ?connectorId= and ?since= (RFC3339). A malformed since is
+// store.RunFilter phase), ?connectorId=, ?workflowId= and ?since= (RFC3339). A malformed since is
 // an error rather than an ignored filter, for the reason listWorkflowRuns gives.
 func runFilterOf(q url.Values) (store.RunFilter, error) {
-	f := store.RunFilter{Phase: q.Get("phase"), ConnectorID: q.Get("connectorId"), Namespace: q.Get("namespace"), NamePrefix: q.Get("namePrefix")}
+	f := store.RunFilter{Phase: q.Get("phase"), ConnectorID: q.Get("connectorId"), WorkflowID: q.Get("workflowId"), Namespace: q.Get("namespace"), NamePrefix: q.Get("namePrefix")}
 	if v := q.Get("since"); v != "" {
 		since, err := time.Parse(time.RFC3339, v)
 		if err != nil {
@@ -2690,36 +2703,19 @@ func atoiOr(s string, def int) int {
 	return n
 }
 
-// runApproval is one resume that let a run past the steps that waited for an approval.
-type runApproval struct {
-	By    string    `json:"by"`
-	At    time.Time `json:"at"`
-	Steps string    `json:"steps"`
-}
-
-// runApprovals reads who approved a run from the audit trail, which keeps every successful
-// resume with its actor. Only a resume that found steps waiting counts: a second approval
-// with nothing waiting is recorded in the trail but is not an approval.
-func (s *Server) runApprovals(r *http.Request, run store.Run) []runApproval {
-	if s.Audit == nil {
-		return nil
-	}
-	events, err := s.Audit.ListAudit(store.AuditFilter{OwnerID: s.ownerID(r), ObjectType: "run", ObjectID: run.ID,
-		Action: auditActionRunResume, Outcome: store.AuditOutcomeSuccess})
-	if err != nil {
-		return nil
-	}
-	var out []runApproval
-	for _, e := range events {
-		var d struct {
-			Steps string `json:"steps"`
+// approvalsOf is the decisions that let the run past a step.
+func approvalsOf(run store.Run) []store.RunDecision {
+	var out []store.RunDecision
+	ds := run.DecisionList()
+	for i, d := range ds {
+		// An unacknowledged approval that was answered again is not what let the run past.
+		again := d.Unconfirmed && slices.ContainsFunc(ds[i+1:], func(l store.RunDecision) bool {
+			return l.Steps == d.Steps && slices.Equal(l.Nodes, d.Nodes)
+		})
+		if d.Kind == store.RunApproved && !again {
+			out = append(out, d)
 		}
-		if json.Unmarshal(e.Details, &d) != nil || d.Steps == "" {
-			continue
-		}
-		out = append(out, runApproval{By: e.ActorEmail, At: e.OccurredAt, Steps: d.Steps})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].At.Before(out[j].At) })
 	return out
 }
 
@@ -2739,6 +2735,8 @@ type runDetail struct {
 	// Trigger is the trigger that fired the run, absent when it has been deleted or
 	// the caller may not read triggers.
 	Trigger *triggerView `json:"trigger,omitempty"`
+	// TriggerDeleted says TriggerID names a trigger that no longer exists.
+	TriggerDeleted bool `json:"triggerDeleted,omitempty"`
 	// Source is how the run was fired (manual/cron/webhook/api/test). The viewer
 	// badges a "test" run so a test is never mistaken for a real production run.
 	Source string `json:"source,omitempty"`
@@ -2749,11 +2747,20 @@ type runDetail struct {
 	Progress   string `json:"progress"`
 	// AwaitingStep names the Suspend steps the run waits at for an approval, empty when there are none.
 	AwaitingStep string `json:"awaitingStep,omitempty"`
-	// Approvals is who let the run past a step, from the audit trail, oldest first.
-	Approvals []runApproval `json:"approvals,omitempty"`
-	Nodes     []runNode     `json:"nodes"`
-	Artifacts []runArtifact `json:"artifacts"`
-	Logs      []runLog      `json:"logs"`
+	// AfterApproval names the steps that wait on those, read from the submitted manifest; absent when unknown.
+	AfterApproval []string `json:"afterApproval,omitempty"`
+	// AfterApprovalSteps is the same steps with their image and first command line, both left out for a
+	// caller who may not read the workflow.
+	AfterApprovalSteps []compiler.Step `json:"afterApprovalSteps,omitempty"`
+	// WorkflowDescription is the workflow's own description while the run waits, left out for the same caller.
+	WorkflowDescription string `json:"workflowDescription,omitempty"`
+	// Approvals is who let the run past a step, oldest first.
+	Approvals []store.RunDecision `json:"approvals,omitempty"`
+	// Rejection is who rejected the run and at which step, when that is how it ended.
+	Rejection *store.RunDecision `json:"rejection,omitempty"`
+	Nodes     []runNode          `json:"nodes"`
+	Artifacts []runArtifact      `json:"artifacts"`
+	Logs      []runLog           `json:"logs"`
 	// CreatedAt is the only clock a run that has not started yet has. The list
 	// endpoint has always carried it; this one did not, so the viewer could not
 	// say how long a PENDING run had been waiting and showed nothing at all.
@@ -2890,7 +2897,8 @@ func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {
 		Phase:         run.Phase,
 		Message:       run.Message,
 		Progress:      run.Progress,
-		AwaitingStep:  run.AwaitingStep,
+		AwaitingStep:  run.Waiting(),
+		AfterApproval: stepsAfterApproval(run),
 		Nodes:         []runNode{},
 		Artifacts:     []runArtifact{},
 		Logs:          []runLog{},
@@ -2937,9 +2945,16 @@ func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {
 			(s.Authz == nil || canQuietly(r, s.Authz, authz.ActionTriggerRead, tobj)) {
 			v := s.triggerView(r, t)
 			detail.Trigger = &v
+		} else if errors.Is(err, store.ErrNotFound) {
+			detail.TriggerDeleted = true
 		}
 	}
 	detail.CanRun = s.newRunCan(r).workflow(run.WorkflowObject())
+	readable := run.Waiting() != "" && s.mayReadWorkflowOf(r, run)
+	detail.AfterApprovalSteps = afterApprovalSteps(run, detail.AfterApproval, readable)
+	if readable {
+		detail.WorkflowDescription = compiler.Description(run.Manifest)
+	}
 	detail.Local = localView(r, run, machine)
 	detail.ControlsUnavailable = s.runControlsReason(run.ConnectorID)
 	if !run.Adopted {
@@ -2955,7 +2970,45 @@ func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	detail.Params = runParamsView(run.Params)
-	detail.Approvals = s.runApprovals(r, run)
+	detail.Approvals = approvalsOf(run)
+	detail.Rejection = run.Rejection()
 	s.attachRecommendations(r, run, detail.Nodes)
 	writeJSON(w, http.StatusOK, detail)
+}
+
+func stepsAfterApproval(run store.Run) []string {
+	if run.Waiting() == "" {
+		return nil
+	}
+	return compiler.StepsAfter(run.Manifest, strings.Split(run.AwaitingStep, ", "))
+}
+
+func (s *Server) mayReadWorkflowOf(r *http.Request, run store.Run) bool {
+	tok, byToken := apiTokenFromRequest(r)
+	return (!byToken || tok.HasScope(scopeWorkflowsRead)) &&
+		(s.Authz == nil || canQuietly(r, s.Authz, authz.ActionWorkflowRead, run.WorkflowObject()))
+}
+
+func afterApprovalSteps(run store.Run, names []string, readable bool) []compiler.Step {
+	if len(names) == 0 {
+		return nil
+	}
+	if readable {
+		params, shown := map[string]string{}, runParamsView(run.Params)
+		_ = json.Unmarshal(run.Params, &params)
+		for name := range params {
+			v, ok := shown[name]
+			if !ok {
+				// Held back, so the command keeps the reference and not the default this run overrode.
+				v = "{{workflow.parameters." + name + "}}"
+			}
+			params[name] = v
+		}
+		return compiler.StepDetails(run.Manifest, names, params)
+	}
+	out := make([]compiler.Step, len(names))
+	for i, name := range names {
+		out[i] = compiler.Step{Name: name}
+	}
+	return out
 }

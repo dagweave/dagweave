@@ -68,7 +68,7 @@ func TestV1CancelRunCancelsAQueuedRun(t *testing.T) {
 	if n := len(f.runsFor(t, uid)); n != 0 {
 		t.Fatalf("runs after cancel = %d, want 0", n)
 	}
-	if events := f.auditFor(t, uid, auditActionRunCancel); len(events) != 1 || events[0].ActorTokenID != tok.ID {
+	if events := f.succeededFor(t, uid, auditActionRunCancel); len(events) != 1 || events[0].ActorTokenID != tok.ID {
 		t.Fatalf("run.cancel events = %+v, want one naming the token", events)
 	}
 
@@ -191,7 +191,7 @@ func TestV1TriggerLifecycle(t *testing.T) {
 		t.Fatalf("triggers after delete = %d", len(list))
 	}
 	for _, action := range []string{auditActionTriggerCreate, auditActionTriggerUpdate, auditActionTriggerDelete} {
-		if events := f.auditFor(t, uid, action); len(events) != 1 || events[0].ActorTokenID != tok.ID {
+		if events := f.succeededFor(t, uid, action); len(events) != 1 || events[0].ActorTokenID != tok.ID {
 			t.Errorf("%s events = %+v, want one naming the token", action, events)
 		}
 	}

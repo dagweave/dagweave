@@ -1,7 +1,8 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import type { RunNode } from "./types";
 import { elapsedSpan } from "./runOverlay";
+import { runOrder } from "./runTimeline";
 import { phaseWord } from "./runWords";
 import { awaitsApproval, groupSteps, isFailedNode, stepTitle, type StepEntry } from "./stepGroups";
 
@@ -27,7 +28,7 @@ export function StepList({ nodes, selectedId, onSelect, onRetry, retryLockedBy }
   const [open, setOpen] = useState<string[]>([]);
   // A group the reader shut by hand stays shut, even while it holds the step being read.
   const [shut, setShut] = useState<string[]>([]);
-  const groups = groupSteps(nodes);
+  const groups = groupSteps(runOrder(nodes));
   const failedFirst = (a: StepEntry, b: StepEntry) => {
     const bad = (e: StepEntry) => (e.kind === "step" ? failedNode(e.node) : e.nodes.some(failedNode));
     return Number(bad(b)) - Number(bad(a));
@@ -48,6 +49,15 @@ export function StepList({ nodes, selectedId, onSelect, onRetry, retryLockedBy }
     }
   }
   const ids = flat;
+  // On a phone the list is a short scroll area: bring the chosen step's Retry button into it, not just the row.
+  const list = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const box = list.current;
+    const item = box?.querySelector('[aria-current="step"]')?.closest("li");
+    if (!box || !item) return;
+    const under = item.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom;
+    if (under > 0) box.scrollTop += under;
+  }, [selectedId, nodes.length]);
   const [focused, setFocused] = useState<string | null | undefined>(undefined);
   // The tab stop is the row last moved to, else the one being read.
   const stop = focused !== undefined && ids.includes(focused) ? focused : selectedId;
@@ -87,7 +97,7 @@ export function StepList({ nodes, selectedId, onSelect, onRetry, retryLockedBy }
   );
 
   return (
-    <nav className="rp-steps" aria-label="Steps">
+    <nav className="rp-steps" aria-label="Steps" ref={list}>
       <div className="rp-steps-head">
         <h2>Steps</h2>
         <label className="rp-order">
@@ -112,7 +122,7 @@ export function StepList({ nodes, selectedId, onSelect, onRetry, retryLockedBy }
                   n.id,
                   <>
                     <span className={"rp-dot phase-" + n.phase} aria-hidden="true" />
-                    <span className="rp-step-name">{label ?? name}</span>
+                    <span className="rp-step-name" title={name}>{label ?? name}</span>
                     <span className="rp-step-phase">{awaitsApproval(n) ? "Waiting for approval" : phaseWord(n.phase)}</span>
                     {took && <span className="rp-step-took">{took}</span>}
                   </>,
@@ -126,7 +136,7 @@ export function StepList({ nodes, selectedId, onSelect, onRetry, retryLockedBy }
                       if (!retryLockedBy) onRetry(n.id);
                     }}
                   >
-                    Retry from {label ?? name}
+                    Retry from {stepTitle(nodes, n)}
                   </button>
                 )}
               </li>
@@ -163,7 +173,7 @@ export function StepList({ nodes, selectedId, onSelect, onRetry, retryLockedBy }
                 {expanded && (
                   <ul className="rp-group-list">
                     {childrenOf(e).map((n) =>
-                      stepItem(n, true, e.what === "attempts" ? stepTitle(e.nodes, n) : undefined),
+                      stepItem(n, true, e.what === "attempts" ? "attempt " + (e.nodes.indexOf(n) + 1) : undefined),
                     )}
                   </ul>
                 )}

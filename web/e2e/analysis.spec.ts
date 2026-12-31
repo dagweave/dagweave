@@ -188,6 +188,9 @@ test("reaches the page from the menu and returns to the editor", async ({ page }
   await page.goto("/runs");
   await page.getByTestId("runs-analysis-link").click();
   await expect(page).toHaveURL(/\/analysis$/);
+  await expect(page.getByRole("heading", { name: "Analysis" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run", exact: true })).toHaveCount(0);
+  await expect(page.locator(".name-input")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Back to editor" })).toHaveCount(0);
   await page.goto("/");
   await expect(page.locator(".name-input")).toBeVisible();

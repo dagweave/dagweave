@@ -320,6 +320,24 @@ func TestWorkflowsRunSeriesOwnerScoped(t *testing.T) {
 	}
 }
 
+// A rejected run is in the strip's total and is not one of its failures, as in WorkflowsHealth.
+func TestWorkflowsRunSeriesLeavesRejectionsOutOfFailures(t *testing.T) {
+	m := NewMemory()
+	now := time.Now()
+	id, _ := m.CreateRun(Run{OwnerID: "alice", WorkflowID: "wf-1", Phase: "FAILED", CreatedAt: now.Add(-time.Hour)})
+	if err := m.AddRunDecision(id, "alice", RunDecision{Kind: RunRejected, Steps: "gate", At: now}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := m.WorkflowsRunSeries("alice", now.Add(-24*time.Hour), time.Hour, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, _ := seriesByID(rows, "wf-1")
+	if total, failed, _ := seriesTotals(s.Buckets); total != 1 || failed != 0 {
+		t.Fatalf("strip holds %d runs and %d failures, want 1 and 0", total, failed)
+	}
+}
+
 // TestWorkflowsRunSeriesWindowBoundary pins the edges the strip is drawn from: a
 // run exactly on the window start belongs to the first bucket, one a nanosecond
 // earlier is outside the window, a run on a bucket's own start belongs to that

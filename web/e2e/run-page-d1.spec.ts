@@ -143,7 +143,7 @@ test("a failed run explains Retry and Re-run, and the drawer warns and describes
   );
   await openRun(page, { params: { region: "eu" } });
   const rp = page.locator(".rp");
-  await expect(rp.locator(".run-retry-hint")).toContainText("Retry failed steps runs only the failed steps again with the same inputs.");
+  await expect(rp.locator(".run-retry-hint")).toContainText("Retry failed steps runs only the failed steps again, with the same inputs");
   await rp.getByRole("button", { name: "Re-run", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Re-run" });
   await expect(drawer).toContainText("This run failed with these inputs.");
@@ -187,6 +187,12 @@ test.describe("who started a run", () => {
     const line = page.locator(".run-started-by");
     await expect(line).toContainText('Started by API token "helm install"');
     await expect(line).not.toContainText("(team token)");
+    await openRun(
+      page,
+      { source: "manual", actorEmail: "dana@example.com", triggeredBy: { kind: "api-token", name: "ci" } },
+      "?tab=overview",
+    );
+    await expect(line).toContainText('Started by dana@example.com with API token "ci"');
   });
 
   test("a scheduled run names its schedule", async ({ page }) => {

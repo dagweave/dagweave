@@ -533,8 +533,7 @@ func (s *Server) requireAPIToken(rt v1Route, next http.HandlerFunc) http.Handler
 
 		if !id.token.HasScope(rt.scope) {
 			// A refusal this early never reaches authorize(), which is where every other attempt is recorded.
-			s.recordAudit(r.WithContext(id.ctx), id.owner, auditActionAPITokenScope, store.AuditOutcomeDenied,
-				"api_token", id.token.ID, map[string]string{"reason": "scope_missing", "scope": rt.scope, "path": r.URL.Path})
+			s.auditScopeRefusal(r.WithContext(id.ctx), id.owner, endpoint, rt.scope)
 			writeError(w, http.StatusForbidden, errScopeMissing(id.token, rt.scope))
 			return
 		}

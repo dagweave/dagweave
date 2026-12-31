@@ -18,15 +18,24 @@ import (
 	"strings"
 )
 
-// Subject is who a tuple is about: one user, or one group standing in for its members.
+// Subject is who a tuple is about: one user, one group standing in for its members, or
+// one team role standing in for everyone who holds it.
 type Subject struct {
 	UserID string
 	// Set instead of UserID for a group grant. Can() never sees one; see GroupMemberships.
 	GroupID string
+	// Set together, instead of UserID, for a role grant: whoever holds Role or a higher
+	// role in TeamID at the time of the check. The team is part of the subject so that
+	// one team's grant names nobody in another. Only dispatcher takes one; see DispatchRoles.
+	TeamID string
+	Role   Role
 }
 
 // IsGroup reports whether the subject is a group rather than a user.
 func (s Subject) IsGroup() bool { return s.GroupID != "" }
+
+// IsRole reports whether the subject is a team role rather than a user.
+func (s Subject) IsRole() bool { return s.Role != RoleNone }
 
 // Object is the resource an action targets. Type is the object kind
 // ("workflow", "connector", ...) and ID its store id. A collection-scoped
@@ -176,14 +185,18 @@ type Checker interface {
 
 // Grantee is one explicit grant on an object: who holds it, under which relation.
 type Grantee struct {
-	// Exactly one of UserID/GroupID is set, matching the tuple's subject.
+	// Exactly one of UserID, GroupID and TeamID with Role is set, matching the tuple's subject.
 	UserID   string
 	GroupID  string
+	TeamID   string
+	Role     Role
 	Relation string
 }
 
 // Subject projects a Grantee back onto the Subject that Grant/Revoke take.
-func (g Grantee) Subject() Subject { return Subject{UserID: g.UserID, GroupID: g.GroupID} }
+func (g Grantee) Subject() Subject {
+	return Subject{UserID: g.UserID, GroupID: g.GroupID, TeamID: g.TeamID, Role: g.Role}
+}
 
 // GroupMemberships resolves which of a team's groups a user belongs to, so a grant made to a group reaches its members.
 type GroupMemberships interface {
@@ -218,7 +231,7 @@ type ObjectRelation struct {
 // assignments the embedded checker consults before falling back to coarse roles.
 // Its backing table is relation_tuples, which lives in the
 // auth pool; auth.MemoryStore and auth.PostgresStore both implement it. A
-// subject is a user or a group, and the kind is stored with the id.
+// subject is a user, a group or a team role, and the kind is stored with the id.
 type TupleStore interface {
 	// Has reports whether the tuple (obj, relation, user:sub) exists.
 	Has(ctx context.Context, obj Object, relation string, sub Subject) (bool, error)
@@ -247,7 +260,7 @@ const (
 	capDelete
 	capMemberManage
 	capBillingManage
-	// No coarse role holds this one, so only an explicit grant ever does.
+	// No coarse role holds this one, so only an explicit grant ever does. The grant may name a role.
 	capDispatch
 	// Whoever manages members holds this, matching the model's rollup from can_manage_members.
 	capApprove

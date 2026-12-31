@@ -1,5 +1,5 @@
 // How a run's phase and its starter read to a person. Argo's own phase stays on hover.
-import type { RunPhase } from "./types";
+import type { RunDecision, RunPhase } from "./types";
 
 const PHASE_WORD: Record<RunPhase, string> = {
   QUEUED: "Queued",
@@ -23,7 +23,8 @@ const PHASE_NOTE: Record<RunPhase, string> = {
 };
 
 export function phaseWord(phase: RunPhase): string {
-  return PHASE_WORD[phase] ?? phase;
+  // A step Argo skipped or left out is reported with no phase.
+  return phase ? (PHASE_WORD[phase] ?? phase) : "Skipped";
 }
 
 export function phaseTitle(phase: RunPhase): string {
@@ -69,6 +70,11 @@ export function actorWords(actor: string): string {
   return actor.endsWith(TOKEN_SUFFIX) ? `API token "${actor.slice(0, -TOKEN_SUFFIX.length)}"` : actor;
 }
 
+// The token a person's run was started with. A run of a team token is already named after it.
+export function withToken(actor: string | undefined, token: string | undefined): string {
+  return token && !actor?.endsWith(TOKEN_SUFFIX) ? ` with API token "${token}"` : "";
+}
+
 export function startedBy(source: string | undefined, actorEmail: string | undefined, me: Viewer): string {
   const mine = !!actorEmail && me.status === "authed" && actorEmail.toLowerCase() === me.email.toLowerCase();
   if (source === "test") {
@@ -81,6 +87,13 @@ export function startedBy(source: string | undefined, actorEmail: string | undef
     return me.status === "authed" ? "Started manually" : "Started by you";
   }
   return STARTED_BY[source] ?? `Started by ${source}`;
+}
+
+// "Approved by you", or "Rejected by dana@example.com"; with no recorded name, the word alone.
+export function decidedBy(word: "Approved" | "Rejected", d: RunDecision, me: Viewer): string {
+  if (!d.by) return word;
+  const mine = me.status === "authed" && d.by.toLowerCase() === me.email.toLowerCase();
+  return `${word} by ${mine ? "you" : actorWords(d.by)}`;
 }
 
 // A date and time such as "22 Sep, 14:03 BST" in the viewer's own locale and time zone.
@@ -97,4 +110,9 @@ export function fmtAt(iso: string | undefined, seconds = false): string {
     ...(seconds ? { second: "2-digit" } : {}),
     timeZoneName: "short",
   });
+}
+
+// What stands in for the name of a workflow that has none to show: it was deleted, or the run was a test of one not kept.
+export function noNameWords(source?: string): string {
+  return source === "test" ? "Unsaved workflow" : "Deleted workflow";
 }

@@ -67,6 +67,7 @@ func TestV1TeamWrappersMatchTheUI(t *testing.T) {
 		{http.MethodDelete, "/api/v1/grants/workflow/wf-x", `{"userId":"u2","relation":"viewer"}`, "/api/workflow/wf-x/grants/u2?relation=viewer"},
 		{http.MethodDelete, "/api/v1/grants/workflow/wf-x", `{"groupId":"g2","relation":"viewer"}`, "/api/workflow/wf-x/grants/groups/g2?relation=viewer"},
 		{http.MethodDelete, "/api/v1/dispatch-scopes/sc-x/grants", `{"userId":"u2"}`, "/api/dispatch-scopes/sc-x/grants/u2"},
+		{http.MethodDelete, "/api/v1/dispatch-scopes/sc-x/grants", `{"role":"editor"}`, "/api/dispatch-scopes/sc-x/grants/roles/editor"},
 		{http.MethodPost, "/api/v1/sa-specs/sp-x/approve", `{"note":"ok"}`, "/api/sa-specs/sp-x/approve"},
 	}
 	for i, c := range cases {

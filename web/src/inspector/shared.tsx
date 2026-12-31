@@ -62,6 +62,8 @@ export type Props = {
   revealSettings: number;
   // Deselects the step so the panel shows workflow settings.
   onOpenWorkflowSettings?: () => void;
+  // Opens the alerts pane. Unset without sign-in, where there is no pane and no alert is sent.
+  onOpenNotifications?: () => void;
   // Workflow-level state (shown when nothing is selected).
   settings: WorkflowSettings;
   onSettingsChange: (settings: WorkflowSettings) => void;
@@ -189,3 +191,6 @@ export const WIDTH_KEY = "dagweave:inspector:width:v1";
 export const COLLAPSED_KEY = "dagweave:inspector:collapsed:v1";
 export const MIN_WIDTH = 280;
 export const MAX_WIDTH = 720;
+
+// Where Argo keeps a workflow's description.
+export const DESCRIPTION_ANNOTATION = "workflows.argoproj.io/description";

@@ -129,9 +129,9 @@ test("a pending invite can be sent again, and a second invite to that address is
   pane = await openTeamPane(page, "People");
   const row = pane.locator(".team-person.pending", { hasText: colleague });
   await expect(row.getByRole("button", { name: "Copy link" })).toHaveCount(0);
-  await row.getByRole("button", { name: "Resend" }).click();
+  await row.getByRole("button", { name: "New link" }).click();
   await expect(pane.getByLabel("Invite link")).toHaveValue(/\/invite\?token=./);
-  expect(await pane.getByLabel("Invite link").inputValue(), "Resend handed back the old link").not.toBe(first);
+  expect(await pane.getByLabel("Invite link").inputValue(), "New link handed back the old link").not.toBe(first);
   await expect(row.getByRole("button", { name: "Copy link" })).toBeVisible();
 
   await pane.getByPlaceholder("Email address").fill(colleague);

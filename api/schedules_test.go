@@ -61,6 +61,50 @@ func removeScheduleAs(s *Server, wf, body string) *httptest.ResponseRecorder {
 	return w
 }
 
+// A deployment is listed with the timezone and suspend flag it was applied with, whatever the
+// canvas says since, and with neither when it was recorded before they were kept.
+func TestADeployedScheduleKeepsItsTimezoneAndSuspend(t *testing.T) {
+	s, st, _, conn := scheduleServer(t)
+	save := func(wf, cron string) []byte {
+		return fmt.Appendf(nil, `{"workflowId":%q,"name":"nightly","kind":"CronWorkflow","cron":%s,"nodes":[],"edges":[]}`, wf, cron)
+	}
+	wf, err := st.Create(save("", `{"schedule":"0 5 * * *","timezone":"Europe/Paris","suspend":true}`), "nightly", "", "u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	deploy := func() {
+		t.Helper()
+		if err := s.dispatchCronDeploy("u1", wf, conn, "argo", "", "", nil); err != nil {
+			t.Fatalf("deploy: %v", err)
+		}
+	}
+	listed := func(want string) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		r := reqAs(http.MethodGet, "", "u1")
+		r.SetPathValue("id", wf)
+		s.listWorkflowSchedules(w, r)
+		if !strings.Contains(w.Body.String(), want) {
+			t.Fatalf("listed %s, want %s", w.Body, want)
+		}
+	}
+	deploy()
+	listed(`"timezone":"Europe/Paris","suspended":true`)
+	if err := st.Update(wf, "u1", save(wf, `{"schedule":"0 5 * * *"}`), "nightly", ""); err != nil {
+		t.Fatal(err)
+	}
+	listed(`"timezone":"Europe/Paris","suspended":true`)
+	deploy()
+	listed(`"timezone":"","suspended":false`)
+
+	rows, _ := st.ListSchedules("u1")
+	rows[0].Timezone, rows[0].Suspended = nil, nil
+	if err := st.RecordSchedule(rows[0]); err != nil {
+		t.Fatal(err)
+	}
+	listed(`"timezone":null,"suspended":null`)
+}
+
 // The Argo CRD requires at least one schedule, so a CronWorkflow with none is
 // refused before anything is recorded or sent.
 func TestDeployingACronWorkflowWithNoScheduleIsRefused(t *testing.T) {

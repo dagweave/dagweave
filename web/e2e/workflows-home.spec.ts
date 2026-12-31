@@ -39,15 +39,15 @@ test("opening a workflow leaves the page for the editor, and Back returns to the
   await expect(page.getByRole("link", { name: new RegExp(`^${name}`) })).toBeVisible();
 });
 
-test("with audit off, Edited by says Not recorded and the Edited column still shows the time", async ({ page }) => {
+test("with audit off, there is no Edited by column and the Edited column still shows the time", async ({ page }) => {
   const name = `home-by-${Date.now()}`;
   await page.request.post("/api/workflows", { data: { name, kind: "WorkflowTemplate", nodes: [], edges: [] } });
   await open(page);
   await page.goto("/workflows");
   const row = page.locator(".ws-item").filter({ hasText: name });
-  await expect(row.locator(".ws-item-by")).toContainText("Not recorded");
+  await expect(row.locator(".ws-item-by")).toHaveCount(0);
   await expect(row.locator(".ws-item-at")).toContainText("just now");
-  await expect(page.locator(".ws-cols")).toContainText("Edited by");
+  await expect(page.locator(".ws-cols")).not.toContainText("Edited by");
 });
 
 test("the list sorts by recently edited first and the search box is labelled", async ({ page }) => {
@@ -140,7 +140,7 @@ test("at 390px the page does not scroll sideways, the filters fold away, rows do
   const rows = await page.locator(".ws-item").evaluateAll((els) =>
     els.map((el) => {
       const row = el.getBoundingClientRect();
-      const kids = [".ws-item-name", ".ws-item-meta", ".ws-item-by", ".ws-item-at", ".ws-kebab"].map((q) => {
+      const kids = [".ws-item-name", ".ws-item-meta", ".ws-item-at", ".ws-kebab"].map((q) => {
         const r = el.querySelector(q)!.getBoundingClientRect();
         return { q, l: r.left, t: r.top, r: r.right, b: r.bottom };
       });

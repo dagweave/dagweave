@@ -9,12 +9,10 @@ import (
 // This file backs authz.TupleStore with the relation_tuples table: the ReBAC
 // store the embedded checker reads for explicit grants and role assignments.
 // MemoryStore and PostgresStore both implement it, mirroring the Memory/Postgres
-// twin pattern the rest of the auth store follows. The subject type is always
-// subjectTypeUser and subject_relation is always the empty direct-user value, so
-// callers pass only an authz.Subject.
+// twin pattern the rest of the auth store follows. subjectColumns picks the three
+// subject columns, so callers pass only an authz.Subject.
 
-// subjectTypeUser is the only subject type written here; the six-column tuple PK
-// keeps subject_type/subject_relation for a future OpenFGA port.
+// subjectTypeUser names one user; its subject_relation is always empty.
 const subjectTypeUser = "user"
 
 // subjectTypeGroup names a group userset; its subject_relation is always memberRelation.
@@ -23,18 +21,29 @@ const (
 	memberRelation   = "member"
 )
 
+// subjectTypeTeam names a team role; its subject_relation is the role's name.
+const subjectTypeTeam = "team"
+
 // subjectColumns projects a Subject onto the three tuple subject columns.
 func subjectColumns(sub authz.Subject) (subjectType, subjectID, subjectRelation string) {
 	if sub.IsGroup() {
 		return subjectTypeGroup, sub.GroupID, memberRelation
 	}
+	if sub.IsRole() {
+		return subjectTypeTeam, sub.TeamID, sub.Role.String()
+	}
 	return subjectTypeUser, sub.UserID, ""
 }
 
 // granteeFor is the inverse of subjectColumns, for reads.
-func granteeFor(subjectType, subjectID, relation string) authz.Grantee {
-	if subjectType == subjectTypeGroup {
+func granteeFor(subjectType, subjectID, subjectRelation, relation string) authz.Grantee {
+	switch subjectType {
+	case subjectTypeGroup:
 		return authz.Grantee{GroupID: subjectID, Relation: relation}
+	case subjectTypeTeam:
+		// A name nobody defined parses to RoleNone, which no check honours.
+		role, _ := authz.ParseRole(subjectRelation)
+		return authz.Grantee{TeamID: subjectID, Role: role, Relation: relation}
 	}
 	return authz.Grantee{UserID: subjectID, Relation: relation}
 }
@@ -46,16 +55,18 @@ type tupleKey struct {
 	relation    string
 	subjectType string
 	subjectID   string
+	subjectRel  string
 }
 
 func keyFor(obj authz.Object, relation string, sub authz.Subject) tupleKey {
-	subjectType, subjectID, _ := subjectColumns(sub)
+	subjectType, subjectID, subjectRel := subjectColumns(sub)
 	return tupleKey{
 		objectType:  obj.Type,
 		objectID:    obj.ID,
 		relation:    relation,
 		subjectType: subjectType,
 		subjectID:   subjectID,
+		subjectRel:  subjectRel,
 	}
 }
 
@@ -84,10 +95,10 @@ func (m *MemoryStore) Delete(_ context.Context, obj authz.Object, relation strin
 func (m *MemoryStore) ListForSubject(_ context.Context, sub authz.Subject, objType string) ([]authz.ObjectRelation, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	subjectType, subjectID, _ := subjectColumns(sub)
+	subjectType, subjectID, subjectRel := subjectColumns(sub)
 	out := []authz.ObjectRelation{}
 	for k := range m.tuples {
-		if k.subjectType == subjectType && k.subjectID == subjectID && k.objectType == objType {
+		if k.subjectType == subjectType && k.subjectID == subjectID && k.subjectRel == subjectRel && k.objectType == objType {
 			out = append(out, authz.ObjectRelation{ObjectID: k.objectID, Relation: k.relation})
 		}
 	}
@@ -100,7 +111,7 @@ func (m *MemoryStore) ListForObject(_ context.Context, obj authz.Object) ([]auth
 	out := []authz.Grantee{}
 	for k := range m.tuples {
 		if k.objectType == obj.Type && k.objectID == obj.ID {
-			out = append(out, granteeFor(k.subjectType, k.subjectID, k.relation))
+			out = append(out, granteeFor(k.subjectType, k.subjectID, k.subjectRel, k.relation))
 		}
 	}
 	return out, nil

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { usePane } from "./useDialog";
+import { ASK_TO_DELETE } from "./useCan";
 import type { LiveResource, LiveResourceKind, ClusterResourceRef, ClusterResourcesResponse, Connector, NodeType } from "./types";
 
 type Props = {
@@ -226,7 +227,13 @@ export function ResourcesModal({ connectors }: Props) {
                               {r.suspended ? "Resume" : "Suspend"}
                             </button>
                           )}
-                          <button className="link-button" disabled={busy} onClick={() => remove(r)}>
+                          <button
+                            className="link-button"
+                            disabled={busy}
+                            aria-disabled={listing.canDelete === false ? true : undefined}
+                            aria-describedby={listing.canDelete === false ? "resources-delete-why" : undefined}
+                            onClick={() => listing.canDelete !== false && remove(r)}
+                          >
                             Delete
                           </button>
                         </div>
@@ -235,6 +242,11 @@ export function ResourcesModal({ connectors }: Props) {
                   </section>
                 );
               })
+            )}
+            {listing?.canDelete === false && listing.items.length > 0 && (
+              <p className="modal-hint" id="resources-delete-why">
+                {ASK_TO_DELETE}
+              </p>
             )}
             {listing?.truncated && <p className="modal-hint">The list was cut short. Some objects are not shown.</p>}
 

@@ -52,7 +52,7 @@ type TeamStore interface {
 	// SetAlertMute sets whether one member is left out of the team's alert emails.
 	// ErrMemberNotFound if absent.
 	SetAlertMute(ctx context.Context, teamID, userID string, muted bool) error
-	// RemoveMember drops a membership. ErrMemberNotFound if absent.
+	// RemoveMember drops a membership and the user's places in the team's groups. ErrMemberNotFound if absent.
 	RemoveMember(ctx context.Context, teamID, userID string) error
 	// ListTeamsForUser returns every team the user is a member of, newest first.
 	ListTeamsForUser(ctx context.Context, userID string) ([]Team, error)
@@ -122,6 +122,7 @@ func (m *MemoryStore) SetNotificationSettings(_ context.Context, teamID string, 
 		return ErrTeamNotFound
 	}
 	t.NotifyOnFailure = s.NotifyOnFailure
+	t.NotifyOnApproval = s.NotifyOnApproval
 	t.NotifyEmail = strPtrOrNil(s.NotifyEmail)
 	t.SlackWebhookURL = strPtrOrNil(s.SlackWebhookURL)
 	t.MuteConnectorOffline = s.MuteConnectorOffline
@@ -156,7 +157,7 @@ func (m *MemoryStore) SetSAAutoApprove(_ context.Context, teamID string, on bool
 // notificationSettingsOf projects a Team's nullable alert columns onto the flat
 // NotificationSettings view ("" for an unset override).
 func notificationSettingsOf(t Team) NotificationSettings {
-	s := NotificationSettings{NotifyOnFailure: t.NotifyOnFailure, MuteConnectorOffline: t.MuteConnectorOffline}
+	s := NotificationSettings{NotifyOnFailure: t.NotifyOnFailure, NotifyOnApproval: t.NotifyOnApproval, MuteConnectorOffline: t.MuteConnectorOffline}
 	if t.NotifyEmail != nil {
 		s.NotifyEmail = *t.NotifyEmail
 	}
@@ -244,6 +245,11 @@ func (m *MemoryStore) RemoveMember(_ context.Context, teamID, userID string) err
 		return ErrMemberNotFound
 	}
 	delete(m.members, k)
+	for gk, gm := range m.groupMembers {
+		if gm.UserID == userID && m.groups[gm.GroupID].TeamID == teamID {
+			delete(m.groupMembers, gk)
+		}
+	}
 	return nil
 }
 

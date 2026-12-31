@@ -1,7 +1,8 @@
 "use client";
 
+import { noNameWords } from "./runWords";
 import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import { routePath } from "./route";
 import type { AuditEvent, RunSummary } from "./types";
 import {
@@ -11,7 +12,8 @@ import {
   type PromptRequest,
 } from "./ConfirmDialog";
 import { ShareModal } from "./ShareModal";
-import { useCan, VIEW_ONLY_NOTE } from "./useCan";
+import { ASK_TO_DELETE, useCan, VIEW_ONLY_NOTE } from "./useCan";
+import type { Viewer } from "./runWords";
 import { ViewOnlyNote } from "./ViewOnlyNote";
 import type { WorkflowSummary } from "./types";
 import { unreadNotice } from "./unreadNotice";
@@ -19,6 +21,8 @@ import { useNarrow } from "./useNarrow";
 import { useSiblingTeams, type TeamsState } from "./TeamMenu";
 
 type Props = {
+  // Who is looking, so their own edits read "you".
+  me: Viewer;
   // The caller's teams, so an empty team with a sibling can say so.
   teams?: TeamsState;
   workflows: WorkflowSummary[];
@@ -187,7 +191,7 @@ function FailedLately({ onOpen, onRun }: { onOpen: () => void; onRun: (id: strin
                 onRun(r.id);
               }}
             >
-              <span className="ws-failed-wf">{r.workflowName || r.workflowId}</span>
+              <span className="ws-failed-wf">{r.workflowName || noNameWords(r.source)}</span>
               {(r.rootCauseNode || r.rootCauseMessage) && (
                 <span className="ws-failed-cause">
                   {r.rootCauseNode && <strong>{r.rootCauseNode}: </strong>}
@@ -206,16 +210,26 @@ const FAILED_LIMIT = 50;
 // One workflow's edits, newest first: who, and when to the second. It is the audit trail narrowed to the workflow.
 function History({ id, name, onBack }: { id: string; name: string; onBack: () => void }) {
   const [events, setEvents] = useState<AuditEvent[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     setEvents(null);
-    setFailed(false);
+    setFailed(null);
     api
       .getAudit({ objectType: "workflow", objectId: id, reads: "hide", limit: 500 })
       .then((e) => live && setEvents(e))
-      .catch(() => live && setFailed(true));
+      .catch((e) => {
+        if (!live) return;
+        const status = e instanceof ApiError ? e.status : 0;
+        setFailed(
+          status === 404
+            ? "The audit log is off on this server, so there is no history."
+            : status === 403
+              ? "Only an admin or owner can read workflow history."
+              : "We couldn't read this workflow's history. Try again.",
+        );
+      });
     return () => {
       live = false;
     };
@@ -232,7 +246,7 @@ function History({ id, name, onBack }: { id: string; name: string; onBack: () =>
       {failed ? (
         <div className="ws-empty">
           <p className="modal-error" data-testid="history-unread">
-            We couldn&apos;t read this workflow&apos;s history. The audit log may be off on this server, or you may not be allowed to read it.
+            {failed}
           </p>
           <button onClick={() => setAttempt((n) => n + 1)}>Try again</button>
         </div>
@@ -329,6 +343,7 @@ const UNREAD_NOTICE = unreadNotice(
 );
 
 export function WorkflowsPage({
+  me,
   workflows,
   loaded,
   unread,
@@ -679,7 +694,7 @@ export function WorkflowsPage({
                 <>
                 <div className="ws-cols" aria-hidden="true">
                   <span className="ws-col-name">Name</span>
-                  <span className="ws-col-by">Edited by</span>
+                  {editors !== "off" && <span className="ws-col-by">Edited by</span>}
                   <span className="ws-col-at">Edited</span>
                 </div>
                 <ul className="ws-list">
@@ -807,10 +822,16 @@ export function WorkflowsPage({
                             </div>
                           )}
 
-                          <span className="ws-cell ws-item-by" title={editors instanceof Map ? editors.get(w.id) : undefined}>
-                            <span className="sr-only">Edited by </span>
-                            {editors === null ? "" : (editors instanceof Map && editors.get(w.id)) || "Not recorded"}
-                          </span>
+                          {editors !== "off" && (
+                            <span className="ws-cell ws-item-by" title={editors?.get(w.id)}>
+                              <span className="sr-only">Edited by </span>
+                              {editors === null
+                                ? ""
+                                : me.status === "authed" && editors.get(w.id)?.toLowerCase() === me.email.toLowerCase()
+                                  ? "you"
+                                  : editors.get(w.id) || "Not recorded"}
+                            </span>
+                          )}
                           <span
                             className="ws-cell ws-item-at"
                             title={w.updatedAt ? fullTime(w.updatedAt) : undefined}
@@ -960,12 +981,15 @@ export function WorkflowsPage({
                                     Share
                                   </button>
                                   )}
-                                  {canDelete && <div className="ws-menu-sep" />}
-                                  {canDelete && (
+                                  {(canDelete || canWrite) && <div className="ws-menu-sep" />}
+                                  {(canDelete || canWrite) && (
                                   <button
                                     role="menuitem"
                                     className="danger"
+                                    aria-disabled={canDelete ? undefined : true}
+                                    aria-describedby={canDelete ? undefined : `delete-why-${w.id}`}
                                     onClick={() => {
+                                      if (!canDelete) return;
                                       setMenuFor(null);
                                       setConfirming({
                                         title: `Delete ${w.name || w.id}?`,
@@ -977,6 +1001,11 @@ export function WorkflowsPage({
                                   >
                                     Delete
                                   </button>
+                                  )}
+                                  {!canDelete && canWrite && (
+                                    <p className="menu-why" id={`delete-why-${w.id}`}>
+                                      {ASK_TO_DELETE}
+                                    </p>
                                   )}
                                 </div>
                               </>

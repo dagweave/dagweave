@@ -88,7 +88,7 @@ func (s *Server) getNodeLogs(w http.ResponseWriter, r *http.Request) {
 	} else {
 		res, err = s.logSource().Fetch(r.Context(), run, nodeID, opts)
 		if err == nil {
-			s.markNotHosted(run.OwnerID, &res)
+			s.markNotHosted(run, nodeID, &res)
 			s.markAdoptedNotShipped(run, m, &res)
 		}
 	}
@@ -163,8 +163,14 @@ const notHostedLogsMessage = "This cluster doesn't send step logs to your Dagwea
 // can get to knowing the logs went elsewhere. It is per team, not per cluster: a
 // team with one hosted cluster and one that keeps its logs gets no flag on either,
 // which is the quiet way to be wrong. A ledger that cannot answer flags nothing.
-func (s *Server) markNotHosted(teamID string, res *LogResult) {
+func (s *Server) markNotHosted(run store.Run, nodeID string, res *LogResult) {
+	teamID := run.OwnerID
 	if res.Kind != LogResultCollecting && res.Kind != LogResultNone {
+		return
+	}
+	// A step that has not finished, or ran no pod, has sent nothing yet or never will.
+	if n, ok := runNodeByID(run, nodeID); ok && (!(n.Phase == "SUCCEEDED" || n.Phase == "FAILED" || n.Phase == "ERROR") ||
+		n.Type == "Suspend" || (n.HasPod != nil && !*n.HasPod)) {
 		return
 	}
 	if _, hosted := s.logSource().(*LokiLogSource); !hosted {

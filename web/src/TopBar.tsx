@@ -31,11 +31,15 @@ export type SaveState = "idle" | "saving" | "saved" | "error" | "blocked";
 // rest live under the caret so nothing is lost.
 type ActionKey = "git" | "run" | "deploy";
 
+const RUN_ONCE = "Run it once now. The schedule is not changed.";
+
 type EditorBarProps = {
   name: string;
   onNameChange: (name: string) => void;
   // Someone who may look but not change this workflow: no rename, no edit actions in the menu.
   viewOnly?: boolean;
+  // May run the open workflow, which a view-only reader with a Can run share may.
+  mayRun?: boolean;
   // Autosave replaces the old Save button; this drives the "Saving… / Saved"
   // text beside the name.
   saveState: SaveState;
@@ -52,6 +56,8 @@ type EditorBarProps = {
   onGetYaml: () => void;
   onSyncToGit: () => void;
   onRun: () => void;
+  // The line under the bar saying what starts the workflow.
+  startsLine?: ReactNode;
   // The screen shows a not-found card: no workflow to run or test, so neither is offered.
   hideRun?: boolean;
   // The caller's own machines running Dagweave Local. One that isn't listening
@@ -88,8 +94,10 @@ type EditorBarProps = {
   onWorkflowSettingsClick: () => void;
   // Opens the same runs view, cut to the workflow on the canvas.
   onWorkflowRunsClick: () => void;
+  onWorkflowTriggersClick: () => void;
   // Who changed this workflow, and when.
-  onWorkflowHistoryClick: () => void;
+  // Absent for someone who may not read the audit log, which History is.
+  onWorkflowHistoryClick?: () => void;
   // A canvas that has never autosaved has no id, so there are no runs to ask for.
   hasSavedWorkflow: boolean;
 
@@ -115,6 +123,7 @@ export function EditorBar({
   name,
   onNameChange,
   viewOnly,
+  mayRun,
   saveState,
   onRetrySave,
   onCloseWorkflow,
@@ -124,6 +133,7 @@ export function EditorBar({
   onGetYaml,
   onSyncToGit,
   onRun,
+  startsLine,
   hideRun,
   machines,
   onRunOnMachine,
@@ -140,6 +150,7 @@ export function EditorBar({
   runInvalidReason,
   onWorkflowSettingsClick,
   onWorkflowRunsClick,
+  onWorkflowTriggersClick,
   onWorkflowHistoryClick,
   hasSavedWorkflow,
   status,
@@ -272,7 +283,7 @@ export function EditorBar({
   };
   // Run is the app's core verb, so it is the one visible primary action. A CronWorkflow
   // canvas has no one-shot run: its verb is Deploy schedule, which becomes primary while
-  // Run once moves into the actions menu. With no connector enrolled either button opens
+  // Run, one run now, sits beside it. With no connector enrolled either button opens
   // the "connect your cluster" just-in-time nudge.
   const primary: ActionKey = isCron ? "deploy" : "run";
 
@@ -367,9 +378,16 @@ export function EditorBar({
             <button role="menuitem" onClick={() => run(onWorkflowRunsClick)} disabled={!hasSavedWorkflow}>
               Runs for this workflow
             </button>
-            <button role="menuitem" onClick={() => run(onWorkflowHistoryClick)} disabled={!hasSavedWorkflow}>
-              History
-            </button>
+            {hasSavedWorkflow && (
+              <button role="menuitem" onClick={() => run(onWorkflowTriggersClick)}>
+                Triggers for this workflow
+              </button>
+            )}
+            {onWorkflowHistoryClick && (
+              <button role="menuitem" onClick={() => run(onWorkflowHistoryClick)} disabled={!hasSavedWorkflow}>
+                History
+              </button>
+            )}
             {!hasSavedWorkflow && <p className="tb-dropdown-why">{UNSAVED_RUNS}</p>}
             {!viewOnly && (
               <button role="menuitem" onClick={() => run(onPublishTemplate)}>
@@ -409,16 +427,6 @@ export function EditorBar({
                   <p className="tb-dropdown-why">Run dagweave listen on a machine to bring it online.</p>
                 )
               ))}
-            {isCron && (
-              <>
-                <button role="menuitem" onClick={() => run(action.run.fire)} disabled={action.run.disabled}>
-                  Run once
-                </button>
-                {action.run.disabled && action.run.reason && (
-                  <p className="tb-dropdown-why">{action.run.reason}</p>
-                )}
-              </>
-            )}
             {!viewOnly && (
               <button
                 role="menuitem"
@@ -466,6 +474,18 @@ export function EditorBar({
         YAML
       </button>
 
+      {/* One run now, beside Deploy schedule. */}
+      {isCron && !hideRun && (
+        <button
+          className="tb-test tb-run"
+          title={gated ? undefined : RUN_ONCE}
+          aria-description={RUN_ONCE}
+          {...gateProps(onRun)}
+        >
+          Run
+        </button>
+      )}
+
       {!hideRun && (
         <button
           className={
@@ -504,7 +524,8 @@ export function EditorBar({
         </>
       )}
     </div>
-    {viewOnly && <ViewOnlyNote viewOnly />}
+    {viewOnly && <ViewOnlyNote viewOnly canRun={mayRun} />}
+    {startsLine}
     </>
   );
 }
@@ -737,12 +758,12 @@ export function TopBar({
             className="tb-approval-pill"
             href={routePath({ page: "runs", phase: "approval" })}
             onClick={appLink(() => onApprovalRunsClick?.())}
-            aria-label={runsApprovalCount === 1 ? "1 run needs approval" : runsApprovalCount + " runs need approval"}
+            aria-label={runsApprovalCount + " waiting for approval"}
             title="Show the runs that need approval"
           >
             <span className="tb-approval-full">{runsApprovalCount > 99 ? "99+" : runsApprovalCount} need approval</span>
             <span className="tb-approval-compact" aria-hidden="true">
-              {runsApprovalCount > 9 ? "9+" : runsApprovalCount}
+              {runsApprovalCount > 9 ? "9+" : runsApprovalCount} waiting
             </span>
           </a>
         )}
@@ -802,6 +823,7 @@ export function TopBar({
           aria-label={noCluster ? "Connect a cluster" : "Cluster " + (runWhere ?? "Choose a cluster") + (active ? ", " + active.status : "")}
           aria-haspopup={noCluster ? undefined : "menu"}
           aria-expanded={noCluster ? undefined : open === "cluster"}
+          data-none={noCluster || undefined}
           onClick={() => (noCluster ? run(onConnectCluster) : setOpen(open === "cluster" ? null : "cluster"))}
         >
           <span className="tb-dot" data-health={health} aria-hidden="true" />

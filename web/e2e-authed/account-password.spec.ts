@@ -31,6 +31,10 @@ test("a signed-in person changes their password, and their other sessions end", 
   const panel = page.getByRole("region", { name: "Security" });
   const newPassword = `${PASSWORD}-new`;
 
+  // The rule is on screen before anything is typed, and read out with the field.
+  await expect(panel.getByText("At least 8 characters.")).toBeVisible();
+  await expect(panel.getByLabel("New password")).toHaveAccessibleDescription("At least 8 characters.");
+
   await panel.getByLabel("Current password").fill("not-my-password");
   await panel.getByLabel("New password").fill(newPassword);
   await panel.getByRole("button", { name: "Change password" }).click();

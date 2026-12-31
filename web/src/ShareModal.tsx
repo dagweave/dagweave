@@ -71,6 +71,7 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
   const { can } = useCan();
   const [grants, setGrants] = useState<Grant[]>([]);
   const [members, setMembers] = useState<TeamMember[]>([]);
+  const [self, setSelf] = useState("");
   const [groups, setGroups] = useState<Group[]>([]);
   const [error, setError] = useState<string | null>(null);
   // The instance has no grants route: sharing needs teams, which an admin turns on.
@@ -109,7 +110,11 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
     try {
       const { activeTeamId } = await api.listTeams();
       if (!activeTeamId) return;
-      setMembers(await api.listMembers(activeTeamId));
+      // Nobody shares with themselves. A failed "who am I" leaves the list whole.
+      const me = await api.me().catch(() => null);
+      const all = await api.listMembers(activeTeamId);
+      setMembers(all);
+      setSelf(me?.status === "authed" ? me.user.email.toLowerCase() : "");
       try {
         setGroups(await api.listGroups(activeTeamId));
       } catch (e) {
@@ -297,7 +302,7 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
             onChange={(e) => setAddSubject(e.target.value)}
           >
             <option value="">Select a teammate or group…</option>
-            {members.map((m) => (
+            {members.filter((m) => m.email.toLowerCase() !== self).map((m) => (
               <option key={m.userId} value={`user:${m.userId}`}>
                 {m.email}
               </option>

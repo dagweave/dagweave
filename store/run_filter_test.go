@@ -1,6 +1,7 @@
 package store
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -55,6 +56,55 @@ func runListFilter(t *testing.T, s RunStore) {
 	}
 	if rows, _ := s.ListAdoptedRuns(owner, "", []string{prod, stage}, 0, 0, RunFilter{Phase: "failed", ConnectorID: stage}); len(rows) != 1 {
 		t.Fatalf("the adopted list filtered away its one failed run on that cluster: %+v", rows)
+	}
+
+	rejecter, _ := newID()
+	ids := map[string]string{}
+	for _, name := range []string{"rejected", "failed", "approved"} {
+		id, err := s.CreateRun(Run{OwnerID: rejecter, ConnectorID: prod, WorkflowID: "wf", Phase: "FAILED", CreatedAt: now})
+		if err != nil {
+			t.Fatalf("CreateRun: %v", err)
+		}
+		ids[name] = id
+	}
+	for name, kind := range map[string]string{"rejected": RunRejected, "approved": "approved"} {
+		if err := s.(RunDecisionStore).AddRunDecision(ids[name], rejecter, RunDecision{Kind: kind, Steps: "gate"}); err != nil {
+			t.Fatalf("AddRunDecision: %v", err)
+		}
+	}
+	for phase, want := range map[string]int{"rejected": 1, "Rejected": 1, "failed": 2} {
+		rows, err := s.ListRunsPaged(rejecter, "", 0, 0, false, RunFilter{Phase: phase})
+		if err != nil {
+			t.Fatalf("%s: %v", phase, err)
+		}
+		if len(rows) != want {
+			t.Errorf("%s: %d runs, want %d", phase, len(rows), want)
+		}
+		if strings.EqualFold(phase, "rejected") && len(rows) == 1 && rows[0].ID != ids["rejected"] {
+			t.Errorf("%s: run %s, want the rejected one", phase, rows[0].ID)
+		}
+	}
+
+	team, _ := newID()
+	other, _ := newID()
+	add := func(o, wf string, age time.Duration) {
+		t.Helper()
+		if _, err := s.CreateRun(Run{OwnerID: o, ConnectorID: prod, WorkflowID: wf, Phase: "SUCCEEDED", CreatedAt: now.Add(-age)}); err != nil {
+			t.Fatalf("CreateRun: %v", err)
+		}
+	}
+	add(team, "wf-a", time.Hour)
+	add(team, "wf-a", 2*time.Hour)
+	for range 3 {
+		add(team, "wf-b", time.Minute)
+	}
+	add(other, "wf-a", time.Second)
+	rows, err := s.ListRunsPaged(team, "", 3, 0, false, RunFilter{WorkflowID: "wf-a"})
+	if err != nil {
+		t.Fatalf("workflow: %v", err)
+	}
+	if len(rows) != 2 || rows[0].WorkflowID != "wf-a" || rows[1].WorkflowID != "wf-a" {
+		t.Errorf("workflow: %+v, want the team's two wf-a runs", rows)
 	}
 }
 

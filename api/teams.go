@@ -15,6 +15,7 @@ import (
 
 	"github.com/dagweave/dagweave/auth"
 	"github.com/dagweave/dagweave/authz"
+	"github.com/dagweave/dagweave/mailer"
 	"github.com/dagweave/dagweave/store"
 )
 
@@ -69,10 +70,36 @@ type teamView struct {
 	Name     string `json:"name"`
 	Role     string `json:"role"`
 	Personal bool   `json:"personal"`
+	// Yours marks the caller's own personal team, as against one they were added to.
+	Yours bool `json:"yours,omitempty"`
+	// OwnerEmail names whose team it is, to a caller who does not own it and only when there is one owner.
+	OwnerEmail string `json:"ownerEmail,omitempty"`
 	// Can is what this role may do, off the same table the checkers read.
 	Can canView `json:"can"`
 	// The organisation the team is in, which the publish dialog offers to list to.
 	Organisation *orgTeamView `json:"organisation,omitempty"`
+}
+
+// soleOwnerEmail is the address of a team's one owner, or "" with none or several.
+func (s *Server) soleOwnerEmail(ctx context.Context, ts auth.TeamStore, teamID string) (string, error) {
+	members, err := ts.ListMembers(ctx, teamID)
+	if err != nil {
+		return "", err
+	}
+	owners := []string{}
+	for _, m := range members {
+		if m.Role == auth.RoleOwner {
+			owners = append(owners, m.UserID)
+		}
+	}
+	if len(owners) != 1 {
+		return "", nil
+	}
+	u, err := s.Auth.Store.UserByID(ctx, owners[0])
+	if err != nil && !errors.Is(err, auth.ErrUserNotFound) {
+		return "", err
+	}
+	return u.Email, nil
 }
 
 // memberView is a team member with the human-readable email resolved. In a group's
@@ -130,6 +157,14 @@ func (s *Server) listTeams(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		view := teamView{ID: t.ID, Name: t.Name, Role: m.Role.String(), Personal: t.Personal, Can: canFor(m.Role)}
+		view.Yours = t.Personal && t.ID == u.ID
+		if m.Role != authz.RoleNone && m.Role != auth.RoleOwner {
+			view.OwnerEmail, err = s.soleOwnerEmail(r.Context(), ts, t.ID)
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, err)
+				return
+			}
+		}
 		if orgStore, ok := s.orgStore(); ok && t.OrganisationID != nil {
 			id := *t.OrganisationID
 			if _, seen := orgs[id]; !seen {
@@ -377,7 +412,7 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	s.recordAudit(r, teamID, auditActionTeamMemberAdd, store.AuditOutcomeSuccess, "user", target.ID, map[string]string{"role": role.String()})
+	s.recordAudit(r, teamID, auditActionTeamMemberAdd, store.AuditOutcomeSuccess, "user", target.ID, map[string]string{"role": role.String(), "email": target.Email})
 	writeJSON(w, http.StatusOK, memberView{UserID: target.ID, Email: target.Email, Role: role.String()})
 }
 
@@ -462,7 +497,8 @@ func (s *Server) removeMember(w http.ResponseWriter, r *http.Request) {
 		writeSentinelErr(w, err)
 		return
 	}
-	s.recordAudit(r, teamID, auditActionTeamMemberRemove, store.AuditOutcomeSuccess, "user", target, nil)
+	s.recordAudit(r, teamID, auditActionTeamMemberRemove, store.AuditOutcomeSuccess, "user", target,
+		map[string]string{"email": s.actorEmail(r.Context(), target)})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -471,6 +507,7 @@ func (s *Server) removeMember(w http.ResponseWriter, r *http.Request) {
 // is every client written before it existed) cannot silence the alert by accident.
 type notificationSettingsView struct {
 	NotifyOnFailure      bool   `json:"notifyOnFailure"`
+	NotifyOnApproval     bool   `json:"notifyOnApproval"`
 	NotifyEmail          string `json:"notifyEmail"`
 	SlackWebhookURL      string `json:"slackWebhookUrl"`
 	MuteConnectorOffline bool   `json:"muteConnectorOffline"`
@@ -494,14 +531,53 @@ func (s *Server) getNotificationSettings(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, struct {
 		notificationSettingsView
 		OwnerEmails []string `json:"ownerEmails"`
+		EmailSetUp  bool     `json:"emailSetUp"`
 	}{
 		notificationSettingsView: notificationSettingsView{
 			NotifyOnFailure:      cfg.NotifyOnFailure,
+			NotifyOnApproval:     cfg.NotifyOnApproval,
 			NotifyEmail:          cfg.NotifyEmail,
 			SlackWebhookURL:      cfg.SlackWebhookURL,
 			MuteConnectorOffline: cfg.MuteConnectorOffline,
 		},
 		OwnerEmails: teamOwnerEmails(r.Context(), ts, s.Auth.Store, teamID),
+		EmailSetUp:  s.Auth.Mailer != nil && mailer.Delivers(s.Auth.Mailer),
+	})
+}
+
+// getNotificationSummary tells any member which alerts are on and by which way.
+// It carries no webhook, address or count: the settings stay the managers'.
+func (s *Server) getNotificationSummary(w http.ResponseWriter, r *http.Request) {
+	ts, _ := s.teamStore()
+	u, _ := userFromContext(r.Context())
+	teamID := r.PathValue("id")
+	_, err := ts.GetMembership(r.Context(), teamID, u.ID)
+	if errors.Is(err, auth.ErrMemberNotFound) {
+		writeError(w, http.StatusNotFound, errors.New("team not found"))
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	cfg, err := ts.GetNotificationSettings(r.Context(), teamID)
+	if err != nil {
+		writeSentinelErr(w, err)
+		return
+	}
+	emailSetUp := s.Auth.Mailer != nil && mailer.Delivers(s.Auth.Mailer)
+	writeJSON(w, http.StatusOK, struct {
+		NotifyOnFailure          bool `json:"notifyOnFailure"`
+		NotifyOnApproval         bool `json:"notifyOnApproval"`
+		NotifyOnConnectorOffline bool `json:"notifyOnConnectorOffline"`
+		Email                    bool `json:"email"`
+		Slack                    bool `json:"slack"`
+	}{
+		NotifyOnFailure:          cfg.NotifyOnFailure,
+		NotifyOnApproval:         cfg.NotifyOnApproval,
+		NotifyOnConnectorOffline: !cfg.MuteConnectorOffline,
+		Email:                    emailSetUp && (cfg.NotifyEmail != "" || len(teamOwnerEmails(r.Context(), ts, s.Auth.Store, teamID)) > 0),
+		Slack:                    cfg.SlackWebhookURL != "",
 	})
 }
 
@@ -521,6 +597,7 @@ func (s *Server) updateNotificationSettings(w http.ResponseWriter, r *http.Reque
 	}
 	if err := ts.SetNotificationSettings(r.Context(), teamID, auth.NotificationSettings{
 		NotifyOnFailure:      body.NotifyOnFailure,
+		NotifyOnApproval:     body.NotifyOnApproval,
 		NotifyEmail:          strings.TrimSpace(body.NotifyEmail),
 		SlackWebhookURL:      strings.TrimSpace(body.SlackWebhookURL),
 		MuteConnectorOffline: body.MuteConnectorOffline,

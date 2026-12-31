@@ -15,7 +15,7 @@ async function addedTo(context: BrowserContext, teamName: string, role = "editor
   await addMember(context.request, teamId, member, role);
   await signOut(context.request);
   await signIn(context.request, member);
-  return { member, teamId };
+  return { member, owner, teamId };
 }
 
 async function open(page: Page, path = "/workflows") {
@@ -33,7 +33,7 @@ test("a direct add lands in that team, and the chip switches teams and back", as
 
   await chip(page, team).click();
   await expect(page.getByRole("menuitemradio", { name: new RegExp(team) })).toHaveAttribute("aria-checked", "true");
-  await page.getByRole("menuitemradio", { name: /Personal/ }).click();
+  await page.getByRole("menuitemradio", { name: /Your personal team/ }).click();
   await page.waitForURL("**/workflows");
   await expect(page.getByText(`You are also in ${team}`)).toBeVisible();
   await page.getByRole("button", { name: `Switch to ${team}` }).click();
@@ -55,9 +55,36 @@ test("at 390px there is no chip, and the avatar menu names the team and switches
   await page.getByRole("button", { name: "Account menu" }).click();
   await expect(page.getByText(`Team: ${team}`)).toBeVisible();
   await expect(page.getByRole("menuitemradio", { name: new RegExp(team) })).toHaveAttribute("aria-checked", "true");
-  await page.getByRole("menuitemradio", { name: /Personal/ }).click();
+  await page.getByRole("menuitemradio", { name: /Your personal team/ }).click();
   await page.waitForURL("**/workflows");
   await expect(page.getByRole("button", { name: `Switch to ${team}` })).toBeVisible();
+});
+
+test("the team menu and Settings say whose team each one is", async ({ context, page }) => {
+  const team = "Demo " + Date.now();
+  const { owner } = await addedTo(context, team);
+  await open(page);
+  await chip(page, team).click();
+  await expect(page.getByRole("menuitemradio", { name: new RegExp(team) })).toContainText(`Editor, owner ${owner}`);
+  await expect(page.getByRole("menuitemradio", { name: /Your personal team/ })).toHaveCount(1);
+  await page.getByRole("menuitem", { name: "Team settings" }).click();
+  await page
+    .getByRole("navigation", { name: "Settings" })
+    .getByRole("link", { name: "Team", exact: true })
+    .click();
+  const rail = page.locator(".team-rail");
+  await expect(rail.getByRole("button", { name: new RegExp(team) })).toContainText(`Editor, owner ${owner}`);
+  await expect(rail.getByRole("button", { name: /Your personal team/ })).toHaveCount(1);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  await page.getByRole("button", { name: "Account menu" }).click();
+  const item = page.getByRole("menuitemradio", { name: new RegExp(team) });
+  await expect(item).toContainText(owner);
+  // The address stays inside the menu rather than running off a phone.
+  const box = (await item.getByText(owner).boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
 });
 
 test("switching from a run page ends on the workflows list", async ({ context, page }) => {
@@ -65,7 +92,7 @@ test("switching from a run page ends on the workflows list", async ({ context, p
   await addedTo(context, team);
   await open(page, "/runs/not-a-real-run");
   await chip(page, team).click();
-  await page.getByRole("menuitemradio", { name: /Personal/ }).click();
+  await page.getByRole("menuitemradio", { name: /Your personal team/ }).click();
   await page.waitForURL("**/workflows");
 });
 
@@ -93,7 +120,7 @@ test("a refused switch shows the reason and stays on the team", async ({ context
     route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: "You're not a member of that team." }) }),
   );
   await chip(page, team).click();
-  await page.getByRole("menuitemradio", { name: /Personal/ }).click();
+  await page.getByRole("menuitemradio", { name: /Your personal team/ }).click();
   await expect(page.getByText("Couldn't switch team: You're not a member of that team.")).toBeVisible();
   await expect(chip(page, team)).toBeVisible();
 });

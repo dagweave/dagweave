@@ -108,6 +108,8 @@ test("a scope's namespace is picked from the cluster, and an empty scope can be 
   const card = pane.locator(".team-card", { hasText: "prod / default / argo" });
   await expect(card).toContainText(email);
   await expect(card.getByRole("button", { name: "Remove" })).toHaveCount(0);
+  // Revoking the last grant removes the scope too; losing that one request leaves it empty.
+  await page.route(/\/api\/dispatch-scopes\/[^/]+$/, (route) => route.abort(), { times: 1 });
   await card.getByTitle(`Revoke ${email}`).click();
   await card.getByRole("button", { name: "Remove" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();

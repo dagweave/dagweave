@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import { fmtDuration } from "./runOverlay";
 import { timeAgo } from "./timeAgo";
+import { pickerLabels } from "./ExecutionsModal";
 import type { Analysis, AnalysisCell, AnalysisStep, AnalysisTemplate } from "./types";
 
 type Props = {
@@ -302,7 +303,7 @@ export function AnalysisPage({ onOpenRun }: Props) {
                     >
                       {data.templates.map((t) => (
                         <option key={t.workflowId} value={t.workflowId}>
-                          {t.workflowName}
+                          {pickerLabels(data.templates.map((w) => [w.workflowId, w.workflowName] as const)).get(t.workflowId)}
                         </option>
                       ))}
                     </select>

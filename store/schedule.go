@@ -32,7 +32,11 @@ type InstalledSchedule struct {
 	WorkflowID   string
 	Schedules    []string
 	RunsPerMonth int
-	InstalledAt  time.Time
+	// Timezone and Suspended are as applied, an empty timezone meaning UTC. Nil on a
+	// row from before they were recorded, where they are unknown.
+	Timezone    *string
+	Suspended   *bool
+	InstalledAt time.Time
 }
 
 // ScheduleStore records the standing schedules dagweave has installed. Owner-scoped

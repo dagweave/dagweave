@@ -1,6 +1,6 @@
 "use client";
 
-import type { RJSFSchema, UiSchema } from "@rjsf/utils";
+import type { RJSFSchema, UiSchema, WidgetProps } from "@rjsf/utils";
 import { type Verdict } from "../clusterCapability";
 import { unusedClaimNote } from "../resourceClaimUse";
 import { type SectionSpec } from "../sectionTemplate";
@@ -47,6 +47,23 @@ export function buildUiSchema(schema: RJSFSchema | null): UiSchema {
     }
   }
   return ui;
+}
+
+// An input's name is plain text. The base input ties its note to the field, which the expression box does not.
+function PlainText(props: WidgetProps) {
+  const Input = props.registry.templates.BaseInputTemplate;
+  return <Input {...props} />;
+}
+
+// The names a step takes its inputs by: numbered when there are several, each saying when nothing feeds it.
+export function inputNameUi(names: unknown, connected: Record<string, string> | undefined) {
+  const count = Array.isArray(names) ? names.length : 0;
+  return (name: unknown, index: number): UiSchema => ({
+    "ui:widget": PlainText,
+    "ui:title": count > 1 ? `Input name ${index + 1}` : "Input name",
+    "ui:placeholder": "e.g. rows",
+    ...(typeof name === "string" && connected?.[name] ? {} : { "ui:help": "Not connected yet" }),
+  });
 }
 
 // A node's config schema has no grouping metadata today, so put every top-level

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { stepDisplayName } from "./graph";
 
 // What a phone gets in place of the editor: the workflow's steps in run order, and the three
@@ -60,7 +60,15 @@ export function PhoneWorkflowView({
   runBlockedReason,
   onRun,
   onRuns,
+  runError,
+  queued,
+  onDismissQueued,
+  onQueuedRuns,
+  startsLine,
+  description,
 }: {
+  startsLine: ReactNode;
+  description?: string;
   name: string;
   steps: PhoneStep[];
   hasWorkflow: boolean;
@@ -69,6 +77,10 @@ export function PhoneWorkflowView({
   runBlockedReason: string | null;
   onRun: () => void;
   onRuns: () => void;
+  runError: string | null;
+  queued: boolean;
+  onDismissQueued: () => void;
+  onQueuedRuns: () => void;
 }) {
   const [copied, setCopied] = useState(false);
   const copyLink = async () => {
@@ -82,10 +94,18 @@ export function PhoneWorkflowView({
   return (
     <div className="editor-narrow phone-wf">
       <h1 className="phone-wf-name">{name || "Untitled workflow"}</h1>
+      {description && <p className="phone-wf-note phone-wf-desc">{description}</p>}
+      {startsLine}
       <p className="phone-wf-note">Editing needs a bigger screen. You can look at the workflow and run it here.</p>
       <div className="phone-wf-actions">
         {!runHidden && (
-          <button type="button" className="primary" disabled={!canRun} onClick={onRun}>
+          <button
+            type="button"
+            className="primary"
+            aria-disabled={canRun ? undefined : true}
+            aria-describedby={!canRun && runBlockedReason ? "phone-wf-blocked" : undefined}
+            onClick={canRun ? onRun : undefined}
+          >
             Run
           </button>
         )}
@@ -98,10 +118,30 @@ export function PhoneWorkflowView({
           </button>
         )}
       </div>
-      {!runHidden && !canRun && runBlockedReason && <p className="phone-wf-note">{runBlockedReason}</p>}
-      <p className="phone-wf-copied" role="status">
-        {copied ? "Link copied" : ""}
-      </p>
+      {!runHidden && !canRun && runBlockedReason && (
+        <p className="phone-wf-note" id="phone-wf-blocked">
+          {runBlockedReason}
+        </p>
+      )}
+      {runError && (
+        <p className="modal-error" role="alert">
+          {runError}
+        </p>
+      )}
+      <div role="status">
+        {queued && (
+          <p className="phone-wf-note">
+            Queued. It will start when a slot is free.{" "}
+            <button type="button" className="link-button" onClick={onQueuedRuns}>
+              See Runs
+            </button>{" "}
+            <button type="button" className="link-button" onClick={onDismissQueued}>
+              Dismiss
+            </button>
+          </p>
+        )}
+        <p className="phone-wf-copied">{copied ? "Link copied" : ""}</p>
+      </div>
       {steps.length === 0 ? (
         <p className="phone-wf-empty">This workflow has no steps yet. Open it on a bigger screen to add some.</p>
       ) : (

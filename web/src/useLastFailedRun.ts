@@ -18,7 +18,7 @@ export function useLastFailedRun(workflowId: string | null | undefined): { id: s
           if (!live) return;
           const last = runs[0];
           const at = last?.finishedAt ?? last?.startedAt ?? last?.createdAt;
-          setFound(last && at && (last.phase === "FAILED" || last.phase === "ERROR") ? { id: last.id, at } : null);
+          setFound(last && at && !last.rejection && (last.phase === "FAILED" || last.phase === "ERROR") ? { id: last.id, at } : null);
         })
         .catch(() => {});
     void load();

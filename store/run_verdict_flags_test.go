@@ -1,6 +1,9 @@
 package store
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 // TestRunVerdictFlagsSeparateTheEndFromTheAnswer is the Memory half; the Postgres
 // half is in run_verdict_flags_postgres_integration_test.go.
@@ -110,6 +113,48 @@ func runVerdictFlagsSeparateTheEndFromTheAnswer(t *testing.T, s RunStore) {
 			}
 			if got.JustTerminal && got.JustOverturned {
 				t.Fatal("one patch both ended a run and overturned one, so the namespace release now rides an overturn too")
+			}
+		})
+	}
+
+	// Nobody was alerted to a rejection, so retrying the run withdraws nothing, whichever of the
+	// retry and the report comes first. A real failure after the retry is withdrawn as usual.
+	for name, late := range map[string]bool{"retry recorded first": false, "report first": true} {
+		t.Run("a rejected run is retried, "+name, func(t *testing.T) {
+			cmd, now := "cmd-rejected-"+name, time.Now().UTC().Truncate(time.Second)
+			id, err := s.CreateRun(Run{OwnerID: "alice", ConnectorID: "conn-1", WorkflowID: "wf-1", CommandID: cmd, Phase: "RUNNING"})
+			if err != nil {
+				t.Fatalf("CreateRun: %v", err)
+			}
+			decide := func(kind string, at time.Time) {
+				t.Helper()
+				if err := s.(RunDecisionStore).AddRunDecision(id, "alice", RunDecision{Kind: kind, Steps: "gate", At: at}); err != nil {
+					t.Fatalf("AddRunDecision: %v", err)
+				}
+			}
+			report := func(phase string, finished *time.Time) Run {
+				t.Helper()
+				got, err := s.UpdateRunStatus(RunStatusUpdate{OwnerID: "alice", ConnectorID: "conn-1", CommandID: cmd, Phase: phase, FinishedAt: finished})
+				if err != nil {
+					t.Fatalf("UpdateRunStatus: %v", err)
+				}
+				return got
+			}
+			ended, failedAgain := now.Add(time.Minute), now.Add(time.Hour)
+			decide(RunRejected, now)
+			report("FAILED", &ended)
+			if !late {
+				decide(RunRetried, now.Add(2*time.Minute))
+			}
+			if report("RUNNING", nil).JustUnfailed {
+				t.Error("JustUnfailed after a rejection; the team is told a failure it never heard of did not happen")
+			}
+			if late {
+				decide(RunRetried, now.Add(2*time.Minute))
+			}
+			report("FAILED", &failedAgain)
+			if !report("RUNNING", nil).JustUnfailed {
+				t.Error("a real failure after the retry was not withdrawn")
 			}
 		})
 	}

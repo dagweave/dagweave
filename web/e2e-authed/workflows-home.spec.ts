@@ -57,7 +57,7 @@ test("Edited by names who changed the workflow, and History lists each edit with
   await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
   await page.goto("/workflows");
   const row = page.locator(".ws-item").filter({ hasText: name });
-  await expect(row.locator(".ws-item-by")).toContainText(email);
+  await expect(row.locator(".ws-item-by")).toContainText("you");
   await row.getByRole("button", { name: `Actions for ${name}` }).click();
   await page.getByRole("menuitem", { name: "History", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: `History of ${name}` })).toBeVisible();

@@ -109,3 +109,17 @@ test("Push to Git on an unsaved canvas is aria-disabled with its reason", async 
   await expect(item).not.toHaveAttribute("disabled", /.*/);
   await expect(page.locator(".tb-dropdown-why").filter({ hasText: "Push to Git needs" })).toBeVisible();
 });
+
+test("a rejected last run is not offered as a failed one", async ({ page }) => {
+  const id = await createOverApi(page, `rejected-${Date.now()}`);
+  await page.route(/\/api\/workflows\/[^/]+\/runs(\?.*)?$/, (route) =>
+    route.fulfill({
+      json: [{ id: "run-x", phase: "FAILED", startedAt: new Date().toISOString(), rejection: { kind: "rejected" } }],
+    }),
+  );
+  const answered = page.waitForResponse(/\/runs(\?.*)?$/);
+  await page.goto(`/workflows/${id}`);
+  await answered;
+  await page.waitForTimeout(500);
+  await expect(page.getByRole("button", { name: /^Last run failed/ })).toHaveCount(0);
+});

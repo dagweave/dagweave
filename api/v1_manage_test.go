@@ -129,9 +129,9 @@ func TestV1DeleteNeedsAScopeOfItsOwn(t *testing.T) {
 	if !f.has(uid, id) {
 		t.Fatal("a token without workflows:delete deleted the workflow")
 	}
-	events := f.auditFor(t, uid, auditActionAPITokenScope)
+	events := f.auditFor(t, uid, auditActionWorkflowDelete)
 	if len(events) != 1 || events[0].Outcome != store.AuditOutcomeDenied {
-		t.Fatalf("apitoken.scope events = %+v, want one denial", events)
+		t.Fatalf("refusal events = %+v, want one denial", events)
 	}
 	if !strings.Contains(string(events[0].Details), scopeWorkflowsDelete) {
 		t.Fatalf("the refusal does not name the scope it wanted: %s", events[0].Details)
@@ -254,10 +254,10 @@ func TestV1SetLabelsNeedsTheWorkflowsWriteScope(t *testing.T) {
 	if got := f.labelsOf(t, uid, id); len(got) != 1 || got[0] != "prod" {
 		t.Fatalf("labels = %v, want the refused write to have changed nothing", got)
 	}
-	events := f.auditFor(t, uid, auditActionAPITokenScope)
+	events := f.deniedFor(t, uid, auditActionWorkflowLabels)
 	if len(events) != 1 || events[0].Outcome != store.AuditOutcomeDenied ||
 		!strings.Contains(string(events[0].Details), scopeWorkflowsWrite) {
-		t.Fatalf("apitoken.scope events = %+v, want one denial naming %s", events, scopeWorkflowsWrite)
+		t.Fatalf("refusal events = %+v, want one denial naming %s", events, scopeWorkflowsWrite)
 	}
 }
 
@@ -433,9 +433,9 @@ func TestV1RerunNeedsTheRunsWriteScope(t *testing.T) {
 	if runs := f.runsFor(t, uid); len(runs) != 1 {
 		t.Fatalf("a refused rerun dispatched: %d runs", len(runs))
 	}
-	events := f.auditFor(t, uid, auditActionAPITokenScope)
+	events := f.deniedFor(t, uid, auditActionWorkflowRun)
 	if len(events) != 2 {
-		t.Fatalf("apitoken.scope events = %d, want one per refused call", len(events))
+		t.Fatalf("refusal events = %d, want one per refused call", len(events))
 	}
 	for _, e := range events {
 		if e.Outcome != store.AuditOutcomeDenied || !strings.Contains(string(e.Details), scopeRunsWrite) {

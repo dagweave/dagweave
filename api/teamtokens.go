@@ -234,6 +234,7 @@ func (s *Server) revokeTeamToken(w http.ResponseWriter, r *http.Request) {
 	}
 	tokens, _ := s.apiTokenStore()
 	id := r.PathValue("id")
+	before, beforeErr := tokens.APITokenByID(r.Context(), id)
 	if err := tokens.RevokeTeamToken(r.Context(), id, owner, time.Now()); err != nil {
 		if errors.Is(err, auth.ErrAPITokenNotFound) {
 			s.auditTokenRefusal(r, auditActionAPITokenRevoke, store.AuditOutcomeDenied, id, "not_owned")
@@ -244,8 +245,11 @@ func (s *Server) revokeTeamToken(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	s.recordAudit(r, owner, auditActionAPITokenRevoke, store.AuditOutcomeSuccess, "api_token", id,
-		map[string]string{"kind": auth.APITokenKindTeam})
+	details := map[string]string{"kind": auth.APITokenKindTeam}
+	if beforeErr == nil {
+		details["name"] = before.Name
+	}
+	s.recordAudit(r, owner, auditActionAPITokenRevoke, store.AuditOutcomeSuccess, "api_token", id, details)
 	w.WriteHeader(http.StatusNoContent)
 }
 

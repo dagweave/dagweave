@@ -149,8 +149,10 @@ type Team struct {
 	// to the team owner's email); SlackWebhookURL, when set, also posts to a Slack
 	// incoming webhook. All live on the team.
 	NotifyOnFailure bool
-	NotifyEmail     *string
-	SlackWebhookURL *string
+	// NotifyOnApproval alerts when a run starts waiting for an approval.
+	NotifyOnApproval bool
+	NotifyEmail      *string
+	SlackWebhookURL  *string
 
 	// True silences the connector-offline alert on both channels. It is the mute and
 	// not the subscription because a switch that defaults to on has to survive the Go
@@ -181,6 +183,7 @@ const (
 // the field out of a PUT does not silently switch the alert off.
 type NotificationSettings struct {
 	NotifyOnFailure      bool
+	NotifyOnApproval     bool
 	NotifyEmail          string
 	SlackWebhookURL      string
 	MuteConnectorOffline bool

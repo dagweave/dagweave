@@ -36,8 +36,9 @@ var clientPathWaivers = map[string]string{
 	"/api/" + clientPathProbe + "/" + clientPathProbe + "/grants/groups/" + clientPathProbe: "an objType path, see /api/<objType>/<id>/grants",
 	"/api/sa-specs/" + clientPathProbe + "/" + clientPathProbe: "the last segment is one of submit, approve, reject, " +
 		"revoke and fork, which the mount registers as five literal patterns",
-	"/api/dispatch-scopes/" + clientPathProbe + "/grants": "the revokeDispatchScope base, spliced into the user and " +
-		"group revoke paths below it and never requested on its own",
+	"/api/dispatch-scopes/" + clientPathProbe + "/grants": "the revokeDispatchScope base, spliced into the user, " +
+		"group and role revoke paths below it and never requested on its own",
+	"/api/v1": "the base address the API tokens page shows to a person, never requested",
 }
 
 var clientProbeMethods = []string{"GET", "POST", "PUT", "PATCH", "DELETE"}

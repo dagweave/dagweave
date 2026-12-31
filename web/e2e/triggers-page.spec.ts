@@ -367,6 +367,12 @@ test("with the secret copied, nothing asks on the way out", async ({ page }) => 
   await expect(asked(page)).toHaveCount(0);
 });
 
+// The New trigger form shows only when a workflow is saved, and a fresh server has none.
+async function savedWorkflow(page: Page): Promise<string> {
+  const res = await page.request.post("/api/workflows", { data: { name: `trig-${Date.now()}`, nodes: [], edges: [] } });
+  return ((await res.json()) as { id: string }).id;
+}
+
 test("an Argo instance serving two namespaces is suggested once", async ({ page }) => {
   await mock(page);
   await page.route("**/api/connectors", (route) =>
@@ -385,9 +391,87 @@ test("an Argo instance serving two namespaces is suggested once", async ({ page 
       ],
     }),
   );
+  await savedWorkflow(page);
   await page.goto("/triggers");
   await page.locator(".ws-head").getByRole("button", { name: "New trigger" }).click();
   await panel(page).getByLabel("Cluster").selectOption("conn-a");
   await expect(page.locator("#trigger-argo-instances option")).toHaveCount(1);
   await expect(page.locator("#trigger-argo-instances option")).toHaveAttribute("value", "shared");
+});
+
+test("workflows that share a name are told apart by their short id in the picker", async ({ page }) => {
+  await mock(page);
+  await page.route(/\/api\/triggers$/, (route) =>
+    route.fulfill({
+      json: [
+        { ...TRIGGERS[0], id: "a", workflowId: "wf-aaa111", workflowName: "twin" },
+        { ...TRIGGERS[0], id: "b", workflowId: "wf-bbb222", workflowName: "twin" },
+        { ...TRIGGERS[1], id: "c", workflowId: "wf-ccc333", workflowName: "single" },
+      ],
+    }),
+  );
+  await page.goto("/triggers");
+  await expect(page.getByLabel("Workflow").locator("option")).toHaveText([
+    "All workflows",
+    "single",
+    "twin #aaa111",
+    "twin #bbb222",
+  ]);
+});
+
+const ONLINE = [{ id: "conn-a", name: "in-cluster", status: "online", servedInstances: [{ argoInstanceId: "default", namespace: "argo", healthy: true }] }];
+
+test("a namespace the cluster does not serve is refused under the Namespace field", async ({ page }) => {
+  const refusal = "in-cluster does not serve the namespace r3-hook. It serves argo.";
+  await mock(page);
+  await page.route("**/api/connectors", (route) => route.fulfill({ json: ONLINE }));
+  await page.route(/\/api\/triggers$/, (route) =>
+    route.request().method() === "POST" ? route.fulfill({ status: 400, json: { error: refusal } }) : route.fallback(),
+  );
+  await savedWorkflow(page);
+  await page.goto("/triggers");
+  await page.locator(".ws-head").getByRole("button", { name: "New trigger" }).click();
+  const namespace = panel(page).getByRole("textbox", { name: "Namespace" });
+  await panel(page).locator("select").first().selectOption({ index: 1 });
+  await namespace.fill("r3-hook");
+  await panel(page).getByRole("button", { name: "Create trigger" }).click();
+  await expect(namespace).toHaveAccessibleDescription(refusal);
+  await expect(namespace).toHaveAttribute("aria-invalid", "true");
+  await expect(panel(page).getByText(refusal)).toHaveCount(1);
+  await namespace.fill("argo");
+  await expect(panel(page).getByText(refusal)).toHaveCount(0);
+});
+
+test("New trigger from one workflow's triggers starts with that workflow chosen", async ({ page }) => {
+  await mock(page);
+  await page.route("**/api/connectors", (route) => route.fulfill({ json: ONLINE }));
+  const id = await savedWorkflow(page);
+  await page.goto(`/triggers?workflow=${id}`);
+  await page.locator(".ws-head").getByRole("button", { name: "New trigger" }).click();
+  await expect(panel(page).locator("select").first()).toHaveValue(id);
+});
+
+test("an undeployed schedule is named only under its own workflow's filter", async ({ page }) => {
+  await mock(page);
+  await page.route(/\/api\/triggers$/, (route) =>
+    route.request().method() === "GET" ? route.fulfill({ json: [] }) : route.fallback(),
+  );
+  await page.route(/\/api\/workflows$/, (route) =>
+    route.fulfill({
+      json: [
+        { id: "cron-one", name: "cron-one", kind: "CronWorkflow" },
+        { id: "cron-two", name: "cron-two", kind: "CronWorkflow" },
+        { id: "plain", name: "plain", kind: "Workflow" },
+      ],
+    }),
+  );
+  await page.route(/\/api\/workflows\/[^/]+\/deploy-schedule$/, (route) => route.fulfill({ json: { schedules: [] } }));
+  await page.goto("/triggers");
+  await expect(page.getByTestId("trig-undeployed")).toHaveCount(2);
+  await page.goto("/triggers?workflow=cron-one");
+  await expect(page.getByTestId("trig-undeployed")).toHaveText([/cron-one/]);
+  await expect(page.getByText("No triggers yet")).toHaveCount(0);
+  await page.goto("/triggers?workflow=plain");
+  await expect(page.getByText("No triggers yet")).toBeVisible();
+  await expect(page.getByTestId("trig-undeployed")).toHaveCount(0);
 });

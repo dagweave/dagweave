@@ -152,3 +152,43 @@ test("a data source is added on a cluster and removed again", async ({ page }) =
   await expect(row).toHaveCount(0);
   expect(deleted).toBe("/api/sources/src-1");
 });
+
+test("the install command comes with what it installs and may do", async ({ page }) => {
+  const modal = await openClusters(page, 390);
+  await page.route("**/api/connectors", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({
+          json: {
+            id: "new-1",
+            name: "staging",
+            helmCommand:
+              "helm install staging oci://ghcr.io/dagweave/charts/connector --set connectorConfig.dagweaveEndpoint=https://dagweave.example.com",
+          },
+        })
+      : route.fallback(),
+  );
+  await modal.getByRole("button", { name: "Add cluster" }).click();
+  await modal.getByLabel("Name the new cluster").fill("staging");
+  await modal.getByRole("button", { name: "Add cluster" }).click();
+
+  const what = modal.locator("details", { hasText: "What this installs" });
+  await expect(what.getByRole("listitem").first()).toBeHidden();
+  await what.getByText("What this installs").click();
+  await expect(what).toContainText("needs no open port");
+  await expect(what).toContainText("Create, change and delete Argo workflows, templates and schedules");
+  await expect(what).toContainText("mount any secret");
+  await expect(what).toContainText("on every node");
+});
+
+test("with no cluster connected, the page says what one is before the commands", async ({ page }) => {
+  await page.route("**/api/connectors", (route) =>
+    route.request().method() === "GET" ? route.fulfill({ json: [] }) : route.fallback(),
+  );
+  await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
+  await page.goto("/settings/clusters");
+  const modal = page.locator(".modal.mid");
+  const what = modal.getByTestId("cluster-what");
+  for (const word of ["Kubernetes", "Argo Workflows", "helm"]) await expect(what).toContainText(word);
+  const first = (await what.boundingBox())!;
+  expect(first.y).toBeLessThan((await modal.getByTestId("your-machines").boundingBox())!.y);
+});

@@ -113,19 +113,21 @@ for (const viewport of [
     test("the Runs list tags the run, counts it in its tab and names the step", async ({ page }) => {
       await mock(page);
       await page.goto("/runs");
-      const tab = page.getByRole("button", { name: /Needs approval/ });
+      const tab = page.locator(".exec-tab").filter({ hasText: "Needs approval" });
       await expect(tab).toContainText("1");
       const row = page.getByRole("row").filter({ hasText: "release-with-approval" });
       await expect(row.locator(".phase-tag-APPROVAL")).toBeVisible();
       await expect(row).toContainText("approve-prod");
-      await expect(row.getByRole("link", { name: "Review" })).toBeVisible();
+      const review = row.getByRole("link", { name: "Review" });
+      await expect(review).toBeVisible();
+      if (viewport.width === 390) expect((await review.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       await expect(row).not.toContainText("Running");
     });
 
     test("the header pill opens the Needs approval tab, and has no horizontal overflow", async ({ page }) => {
       await mock(page, { approvals: 12, failed: 34 });
       await page.goto("/");
-      const pill = page.getByRole("link", { name: "12 runs need approval" });
+      const pill = page.getByRole("link", { name: "12 waiting for approval" });
       await expect(pill).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       await pill.click();
@@ -336,4 +338,153 @@ test.describe("a timed pause", () => {
     await expect(timelineRow(page, "approve-prod")).toContainText("Waiting for approval");
     await expect(timelineRow(page, "cool-off")).not.toContainText("Waiting for approval");
   });
+});
+
+test.describe("what approving starts, and telling waiting runs apart", () => {
+  async function open(page: Page) {
+    const { m } = await mock(page);
+    await page.route("**/api/runs/" + RUN_ID, (route) =>
+      route.fulfill({
+        json: {
+          ...runBody(m),
+          actorEmail: "dana@example.com",
+          params: { env: "prod", tag: "v42", region: "eu", dry: "no" },
+          afterApproval: ["deploy"],
+          afterApprovalSteps: [{ name: "deploy", image: "alpine:3.20", command: "./ship.sh --to prod" }],
+        },
+      }),
+    );
+    await page.goto("/runs/" + RUN_ID);
+  }
+
+  test("the banner and the Approve dialog name the step, its image and its command", async ({ page }) => {
+    await open(page);
+    const line = "deploy · alpine:3.20 · ./ship.sh --to prod";
+    const strip = page.locator(".rp-strip");
+    await expect(strip).toContainText("After approval, these steps run:");
+    await expect(strip.getByRole("listitem")).toHaveText([line]);
+    await page.getByRole("button", { name: "Approve approve-prod" }).click();
+    await expect(page.getByRole("alertdialog").getByRole("listitem")).toHaveText([line]);
+  });
+
+  test("the banner says who started the run, when, and with what", async ({ page }) => {
+    await open(page);
+    const strip = page.locator(".rp-strip");
+    await expect(strip).toContainText(/Started by dana@example\.com at \d/);
+    await expect(strip).toContainText("env=prod");
+    await expect(strip).toContainText("region=eu");
+    await expect(strip).not.toContainText("dry=no");
+    await strip.getByRole("link", { name: "and 1 more" }).click();
+    await expect(page).toHaveURL(/tab=parameters/);
+  });
+
+  test("rejecting does not promise an end at once or a Failed run", async ({ page }) => {
+    await open(page);
+    await page.getByRole("button", { name: "Reject" }).click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toContainText("ends as soon as the cluster has stopped its steps");
+    await dialog.getByRole("button", { name: "Reject", exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Rejected at approve-prod. The run ends as soon as the cluster has stopped its steps." })).toBeVisible();
+    await expect(page.getByText("show as Failed")).toHaveCount(0);
+  });
+});
+
+test.describe("a decision somebody else can beat", () => {
+  test("Approve sends the step it showed, and a rejection that came first is said and shown", async ({ page }) => {
+    const { m } = await mock(page);
+    let rejected = false;
+    let sent: unknown;
+    await page.route("**/api/runs/" + RUN_ID, (route) =>
+      route.fulfill({
+        json: rejected
+          ? { ...runBody(m), awaitingStep: "", rejection: { by: "marco@example.com", at: new Date().toISOString(), steps: "approve-prod" } }
+          : runBody(m),
+      }),
+    );
+    await page.route("**/api/runs/" + RUN_ID + "/resume", (route) => {
+      sent = route.request().postDataJSON();
+      rejected = true;
+      return route.fulfill({ status: 409, json: { error: "marco@example.com already rejected this run at approve-prod." } });
+    });
+    await page.goto("/runs/" + RUN_ID);
+    await page.getByRole("button", { name: "Approve approve-prod" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Approve", exact: true }).click();
+    const said = page.getByRole("alert").filter({ hasText: "marco@example.com already rejected this run at approve-prod." });
+    await expect(said).toBeVisible();
+    await expect(said).toBeFocused();
+    expect(sent).toEqual({ steps: "approve-prod" });
+    await expect(page.locator(".phase-badge")).toHaveText("Rejected");
+    await expect(page.getByRole("button", { name: /^Approve/ })).toHaveCount(0);
+    await expect(page.getByText("The run is going on.")).toHaveCount(0);
+  });
+
+  test("a rejected run says so at once, while the cluster still runs it", async ({ page }) => {
+    const { m } = await mock(page);
+    let sent: unknown;
+    await page.route("**/api/runs/" + RUN_ID + "/terminate", (route) => {
+      sent = route.request().postDataJSON();
+      return route.fulfill({ status: 204, body: "" });
+    });
+    await page.goto("/runs/" + RUN_ID);
+    await page.getByRole("button", { name: "Reject" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Reject", exact: true }).click();
+    await expect(page.locator(".phase-badge")).toHaveText("Rejected");
+    expect(sent).toEqual({ steps: "approve-prod" });
+    await expect(page.locator("#rp-strip-text")).toContainText("at approve-prod. The run ends as soon as the cluster has stopped its steps.");
+    await expect(page.locator(".rp-strip")).toBeFocused();
+    await expect(page.getByRole("button", { name: /^(Approve|Reject)/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Stop run" })).toBeEnabled();
+    expect(m.approved).toBe(false);
+  });
+
+  test("the Runs list calls a rejected run Rejected before it has ended", async ({ page }) => {
+    await mock(page);
+    const at = new Date().toISOString();
+    await page.route(
+      (url) => url.pathname === "/api/runs",
+      (route) =>
+        route.fulfill({
+          json: [{ id: RUN_ID, workflowId: "wf1", workflowName: "release-with-approval", connectorId: "c1", phase: "RUNNING", awaitingStep: "approve-prod", startedAt: at, createdAt: at, rejection: { by: "marco@example.com", at, steps: "approve-prod" } }],
+        }),
+    );
+    await page.goto("/runs");
+    const row = page.getByRole("row").filter({ hasText: "release-with-approval" });
+    await expect(row.locator(".phase-tag")).toHaveText("Rejected");
+    await expect(row.getByRole("link", { name: "Review" })).toHaveCount(0);
+  });
+});
+
+test("the banner and the dialog show the workflow's description, and the dialog's buttons stay on a low screen", async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  const { m } = await mock(page);
+  const about = "Ships the build to production. " + "It replaces every pod of the shop. ".repeat(12);
+  await page.route("**/api/runs/" + RUN_ID, (route) =>
+    route.fulfill({
+      json: {
+        ...runBody(m),
+        workflowDescription: about,
+        afterApproval: ["deploy"],
+        afterApprovalSteps: [{ name: "deploy", image: "alpine:3.20", command: "./ship.sh prod" }],
+      },
+    }),
+  );
+  await page.goto("/runs/" + RUN_ID);
+  await expect(page.locator(".rp-strip .rp-about")).toContainText("Ships the build to production.");
+  await page.getByRole("button", { name: "Approve approve-prod" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("It replaces every pod of the shop.");
+  await expect(dialog).toContainText("./ship.sh prod");
+  await expect(dialog.getByRole("button", { name: "Approve", exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole("heading")).toBeInViewport({ ratio: 1 });
+});
+
+test("a finished run says on its strip who approved it", async ({ page }) => {
+  const { m } = await mock(page);
+  m.approved = true;
+  await page.route("**/api/runs/" + RUN_ID, (route) =>
+    route.fulfill({ json: { ...runBody(m), phase: "SUCCEEDED", finishedAt: new Date().toISOString() } }),
+  );
+  await page.goto("/runs/" + RUN_ID);
+  await expect(page.locator(".rp-strip-approved")).toContainText(/^Approved by dana@example\.com at approve-prod, \d/);
+  await expect(page.locator(".rp-strip-approved")).toBeInViewport({ ratio: 1 });
 });

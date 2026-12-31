@@ -44,6 +44,7 @@ export function SettingsPage({
   user,
   onPane,
   onBack,
+  hasOpenWorkflow,
   renderTeam,
   renderPane,
 }: {
@@ -51,6 +52,7 @@ export function SettingsPage({
   user: AuthUser | null;
   onPane: (pane: string, replace?: boolean) => void;
   onBack: () => void;
+  hasOpenWorkflow: boolean;
   // The team panes are one component, which tells the page which of them this team offers.
   renderTeam: (pane: string | undefined, onSections: (s: TeamSection[], teamsRead: boolean) => void) => ReactNode;
   // go moves to another pane, asking first when this one holds unsaved input.
@@ -185,7 +187,7 @@ export function SettingsPage({
             </div>
           ))}
           <button type="button" className="settings-back" onClick={onBack}>
-            Back to the editor
+            {hasOpenWorkflow ? "Back to the editor" : "Back to Workflows"}
           </button>
         </nav>
         <main className="settings-main">

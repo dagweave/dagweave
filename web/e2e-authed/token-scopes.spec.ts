@@ -1,10 +1,12 @@
 // A token already pasted into every client gets new scopes in place, and the list
 // names each scope the way the picker does, with the raw name on hover.
+import { execFileSync } from "node:child_process";
 import { test, expect, type Page } from "@playwright/test";
 import { openHeaderItem } from "../e2e/support/header";
 import {
   AUTHED_API_ORIGIN,
   asNewOwner,
+  call,
   freshEmail,
   openEditor,
   signIn,
@@ -92,4 +94,49 @@ test("an owner narrows a team token's scopes", async ({ page, context }) => {
 
   await expect(row).toContainText("Start and stop runs");
   await expect(row).not.toContainText("Read runs");
+});
+
+test("the token page's two calls can be pasted as they are", async ({ page, context }) => {
+  const email = freshEmail("example");
+  await signUp(context.request, email);
+  await signIn(context.request, email);
+  const { id } = await call<{ id: string }>(context.request, "post", "/api/workflows", {
+    name: "nightly",
+    nodes: [],
+    edges: [],
+  });
+  await openEditor(page);
+  await openTokens(page);
+  await page.getByPlaceholder("What is this token for?").fill("starter");
+  await page.getByRole("checkbox", { name: "Start and stop runs", exact: true }).check();
+  await page.getByRole("button", { name: "Create token" }).click();
+  const secret = page.locator(".token-plaintext");
+  await expect(secret).toBeVisible({ timeout: 15_000 });
+  const token = ((await secret.textContent()) ?? "").trim();
+
+  const start = (await page.getByLabel("Start a run", { exact: true }).textContent()) ?? "";
+  const read = (await page.getByLabel("Read its result", { exact: true }).textContent()) ?? "";
+  await expect(page.getByRole("button", { name: "Copy Start a run" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy Read its result" })).toBeVisible();
+  const where = page.locator(".token-example");
+  await expect(where).toContainText("/workflows/<id>");
+  await expect(where).toContainText("/workflows/WORKFLOW_ID/clusters");
+
+  // Pasted into a shell with the placeholders filled in. No cluster is enrolled here, so the
+  // start gets as far as looking for one and the read finds no such run.
+  const paste = (command: string) =>
+    execFileSync("bash", ["-c", `${command.replace("curl ", "curl -sS -w '\\n%{http_code}' ")}`], {
+      env: { ...process.env, DAGWEAVE_TOKEN: token },
+    }).toString();
+  const started = paste(
+    start.replace("WORKFLOW_ID", id).replace("CONNECTOR_ID", "no-such-cluster").replace("NAMESPACE", "argo"),
+  );
+  // The API's own answer, so the address, the scope and the body were right.
+  expect(started).toMatch(/^\{"error":".* not found"\}\s+404$/);
+  expect(paste(read.replace("RUN_ID", "no-such-run"))).toMatch(/\n404$/);
+  expect(
+    paste(
+      `curl -H "Authorization: Bearer $DAGWEAVE_TOKEN" ${AUTHED_API_ORIGIN}/api/v1/workflows/${id}/clusters`,
+    ),
+  ).toMatch(/\n200$/);
 });

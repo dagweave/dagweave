@@ -154,15 +154,55 @@ test("a run names its workflow, cluster, trigger and parameters, and opens the w
 });
 
 // The connector-offline email and every "go and check the cluster" hint link here.
-test("/settings/clusters opens Clusters, not Team settings, and Back to the editor leaves it", async ({ page }) => {
+test("/settings/clusters opens Clusters, not Team settings, and with nothing open Back goes to Workflows", async ({ page }) => {
   await stubRuns(page);
   await page.goto("/settings/clusters");
   const pane = page.getByRole("region", { name: "Clusters" });
   await expect(pane.getByRole("heading", { name: "Clusters", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Back to the editor" }).click();
+  await page.getByRole("button", { name: "Back to Workflows" }).click();
   await expect(pane).toHaveCount(0);
-  expect(path(page)).toBe("/");
+  expect(path(page)).toBe("/workflows");
 
   await openHeaderItem(page, "Clusters");
   expect(path(page)).toBe("/settings/clusters");
+});
+
+async function makeWorkflow(page: Page, name: string) {
+  const res = await page.request.post("/api/workflows", {
+    data: { name, nodes: [{ id: "n1", typeId: "run-container", config: { image: "alpine:3.20" }, position: { x: 0, y: 0 } }], edges: [] },
+  });
+  expect(res.ok()).toBe(true);
+  return ((await res.json()) as { id: string }).id;
+}
+
+test("an opened workflow keeps its own address, from the list, by address and by reload", async ({ page }) => {
+  await stubRuns(page);
+  const name = `address-${Date.now()}`;
+  const id = await makeWorkflow(page, name);
+  const field = page.locator(".name-input");
+  await page.goto("/workflows");
+  await page.getByText(name, { exact: true }).click();
+  await expect(field).toHaveValue(name);
+  await expect.poll(() => path(page)).toBe(`/workflows/${id}`);
+
+  await page.goBack();
+  await expect.poll(() => path(page)).toBe("/workflows");
+  await page.goForward();
+  await expect.poll(() => path(page)).toBe(`/workflows/${id}`);
+
+  await page.reload();
+  await expect(field).toHaveValue(name);
+  await expect.poll(() => path(page)).toBe(`/workflows/${id}`);
+
+  await openHeaderItem(page, "Triggers");
+  await expect.poll(() => path(page)).toBe("/triggers");
+  await page.goBack();
+  await expect(field).toHaveValue(name);
+  await expect.poll(() => path(page)).toBe(`/workflows/${id}`);
+});
+
+test("an id that does not open does not stay in the address bar", async ({ page }) => {
+  await stubRuns(page);
+  await page.goto("/workflows/no-such-workflow");
+  await expect.poll(() => path(page)).toBe("/");
 });

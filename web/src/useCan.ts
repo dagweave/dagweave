@@ -37,4 +37,13 @@ export function useCan(): { status: "loading" | "ready" | "failed"; ready: boole
   return { status, ready: status === "ready", can: state ?? everything };
 }
 
+export const VIEW_ONLY_RUN_NOTE =
+  "You can run this workflow but not change it. Ask an admin of this team for the Editor role to change it.";
+
+export const VIEW_ONLY_SOME_NOTE =
+  "You can run some workflows but not change them. Ask an admin of this team for the Editor role to change them.";
+
+// Said beside a Delete the reader is not offered. An admin, an owner or a Can edit share on the one object holds it.
+export const ASK_TO_DELETE = "Ask an admin or owner to delete this.";
+
 export const VIEW_ONLY_NOTE = "View only. Ask an admin of this team for the Editor role to run or change things.";

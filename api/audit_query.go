@@ -35,6 +35,9 @@ type auditEventView struct {
 	Outcome         string          `json:"outcome"`
 	Details         json.RawMessage `json:"details,omitempty"`
 	Read            bool            `json:"read,omitempty"`
+	// Resolved as the trail is read, from the reader's own team only.
+	ObjectName    string `json:"objectName,omitempty"`
+	ObjectDeleted bool   `json:"objectDeleted,omitempty"`
 }
 
 // auditSelfOwner is the second owner a trail read reaches: the session's own user
@@ -90,7 +93,8 @@ func (s *Server) auditOwners(r *http.Request) store.AuditFilter {
 // listAudit serves the caller's team audit trail, newest first. It is
 // team-scoped by ownerID (a caller only ever sees their own team's events),
 // filterable by ?action=, ?actor= (user id, email, token id or token name), ?outcome=,
-// ?objectType=, ?objectId=, ?reads=hide|only, an
+// ?objectType=, ?objectId=, ?object= (any part of
+// the name or id of what was acted on), ?reads=hide|only, an
 // ?from=/?to= RFC3339 occurrence window, and a ?before= RFC3339 cursor for
 // pagination, bounded by ?limit=, and exported as CSV with ?format=csv (JSON
 // otherwise). The CSV is every matching row, not one page: ?limit= and ?before= do not apply. The route only mounts when auditing is on.
@@ -110,6 +114,14 @@ func (s *Server) listAudit(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeError(w, http.StatusBadRequest, errors.New("reads must be hide or only"))
 		return
+	}
+	if f.Object = r.URL.Query().Get("object"); f.Object != "" {
+		ids, err := s.auditObjectsNamed(r, f.Object)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		f.ObjectIDs = ids
 	}
 	if b := r.URL.Query().Get("before"); b != "" {
 		t, err := time.Parse(time.RFC3339, b)
@@ -143,7 +155,7 @@ func (s *Server) listAudit(w http.ResponseWriter, r *http.Request) {
 
 	if r.URL.Query().Get("format") == "csv" {
 		f.Before, f.Limit = time.Time{}, 0
-		if err := s.writeAuditCSV(w, f); err != nil {
+		if err := s.writeAuditCSV(w, r, f); err != nil {
 			writeError(w, http.StatusInternalServerError, err)
 			return
 		}
@@ -159,6 +171,7 @@ func (s *Server) listAudit(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	names := s.auditNames(r, events)
 	views := make([]auditEventView, len(events))
 	for i, e := range events {
 		views[i] = auditEventView{
@@ -175,6 +188,8 @@ func (s *Server) listAudit(w http.ResponseWriter, r *http.Request) {
 			Outcome:         e.Outcome,
 			Details:         e.Details,
 			Read:            e.Read,
+			ObjectName:      names[i].name,
+			ObjectDeleted:   names[i].gone,
 		}
 	}
 	writeJSON(w, http.StatusOK, views)
@@ -212,7 +227,7 @@ func csvText(s string) string {
 // column as raw JSON, so the export is not poorer than the API. A read that fails
 // before the first row returns the error; one that fails later aborts the response,
 // so a cut-short file never downloads as though it were the whole trail.
-func (s *Server) writeAuditCSV(w http.ResponseWriter, f store.AuditFilter) error {
+func (s *Server) writeAuditCSV(w http.ResponseWriter, r *http.Request, f store.AuditFilter) error {
 	f.Limit = auditExportPage
 	events, err := s.Audit.ListAudit(f)
 	if err != nil {
@@ -222,11 +237,12 @@ func (s *Server) writeAuditCSV(w http.ResponseWriter, f store.AuditFilter) error
 	w.Header().Set("Content-Disposition", `attachment; filename="audit.csv"`)
 	cw := csv.NewWriter(w)
 	_ = cw.Write([]string{"occurred_at", "actor_email", "actor_credential", "actor_token_id", "actor_token_name",
-		"actor_ip", "action", "object_type", "object_id", "outcome", "details", "read"})
+		"actor_ip", "action", "object_type", "object_id", "outcome", "details", "read", "object_name"})
 	written := map[string]bool{}
 	for {
 		fresh := 0
-		for _, e := range events {
+		names := s.auditNames(r, events)
+		for i, e := range events {
 			if written[e.ID] {
 				continue
 			}
@@ -235,7 +251,7 @@ func (s *Server) writeAuditCSV(w http.ResponseWriter, f store.AuditFilter) error
 				e.OccurredAt.UTC().Format(time.RFC3339),
 				csvText(e.ActorEmail), csvText(e.ActorCredential), csvText(e.ActorTokenID), csvText(e.ActorTokenName),
 				csvText(e.ActorIP), csvText(e.Action), csvText(e.ObjectType), csvText(e.ObjectID), csvText(e.Outcome), csvText(string(e.Details)),
-				strconv.FormatBool(e.Read),
+				strconv.FormatBool(e.Read), csvText(names[i].name),
 			})
 		}
 		if len(events) < f.Limit {

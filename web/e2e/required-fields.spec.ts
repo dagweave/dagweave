@@ -215,4 +215,8 @@ test("requiredFieldMessage names the offending step + field, null when clean", (
   ]);
   expect(multi).toContain('Add repository url to the "checkout" step');
   expect(multi).toContain("and fill 1 more required field.");
+  const unfed = { nodeId: "n1", label: "join", field: "params", unfed: true };
+  expect(requiredFieldMessage([{ ...unfed, fieldTitle: "a" }, { ...unfed, fieldTitle: "b" }])).toBe(
+    'Connect a to the "join" step, and connect or fill 1 more required field.',
+  );
 });

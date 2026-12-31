@@ -50,6 +50,8 @@ type Run struct {
 	// whenever a report lands, so the run list can say which runs need an approval without
 	// decoding nodes JSON per row.
 	AwaitingStep string
+	// Decisions is the JSON list of RunDecision: who approved or rejected the run.
+	Decisions json.RawMessage
 
 	// Params carries the runtime parameters (name->value) this run was dispatched
 	// with, merged into the submitted Workflow's spec.arguments.parameters. It is
@@ -132,6 +134,10 @@ type Run struct {
 	// backend is always false.
 	JustFailed bool
 
+	// JustAwaiting names the Suspend steps this patch was the first to find waiting for an
+	// approval. Each step of a run is named once ever. Transient like JustFailed.
+	JustAwaiting []string
+
 	// JustTerminal is the same signal widened to every terminal phase, succeeded
 	// included, and it is what a per-run namespace is deleted on. JustFailed cannot
 	// serve: a run that succeeds has to have its namespace taken away just as much
@@ -150,7 +156,8 @@ type Run struct {
 
 	// JustUnfailed is the inverse of JustFailed: this patch moved the run off a
 	// terminal FAILED/ERROR onto a phase that is not one. Somebody was emailed and
-	// Slacked that this run failed, and nothing else in dagweave goes back to them.
+	// Slacked that this run failed, and nothing else in dagweave goes back to them. False
+	// when the failure was a rejection, which alerted nobody.
 	// Transient exactly like JustFailed.
 	JustUnfailed bool
 
@@ -385,6 +392,8 @@ type RunFilter struct {
 	Phase string
 	// ConnectorID keeps only the runs one cluster or machine served.
 	ConnectorID string
+	// WorkflowID keeps only one workflow's runs.
+	WorkflowID string
 	// Since drops runs created before it. The zero time drops nothing.
 	Since time.Time
 	// Namespace keeps only runs on that Argo namespace.
@@ -398,6 +407,7 @@ type RunFilter struct {
 func (f RunFilter) matches(r Run) bool {
 	return phaseFilterMatches(r, f.Phase) &&
 		(f.ConnectorID == "" || r.ConnectorID == f.ConnectorID) &&
+		(f.WorkflowID == "" || r.WorkflowID == f.WorkflowID) &&
 		(f.Namespace == "" || r.ArgoNamespace == f.Namespace) &&
 		strings.HasPrefix(r.ArgoName, f.NamePrefix) &&
 		(f.Archived == "" || (f.Archived == "only") == r.Archived) &&
@@ -447,6 +457,8 @@ type RunStore interface {
 	// answer grows forever. The user-facing global Executions list must use
 	// ListRunsPaged instead.
 	ListRuns(ownerID string) ([]Run, error)
+	// RunWorkflowIDs is run id -> workflow id for those of ids that owner has, in one read.
+	RunWorkflowIDs(ownerID string, ids []string) (map[string]string, error)
 	// ListRunLocations returns the distinct (instance, namespace, phase, adopted)
 	// combinations across the owner's runs, ordered bytewise on those four by the
 	// store rather than by the database. It is the question the template GC was
@@ -861,20 +873,24 @@ func endsWithoutSaying(prevPhase, newPhase, patchMessage string) bool {
 // errored run too, and "running" matches PENDING as well as RUNNING, the two the
 // Running count adds up; any other non-empty filter is an exact case-insensitive
 // phase match. "approval" matches a run that waits at a Suspend step for an approval,
-// which is still RUNNING, so it is also in "running". An empty filter matches every run.
+// which is still RUNNING, so it is also in "running". "rejected" matches a run someone
+// rejected, which "failed" leaves out. An empty filter matches every run.
 func phaseFilterMatches(r Run, filter string) bool {
 	runPhase := r.Phase
 	if filter == "" {
 		return true
 	}
 	if strings.EqualFold(filter, "failed") {
-		return isTerminalFailure(runPhase)
+		return isTerminalFailure(runPhase) && r.Rejection() == nil
+	}
+	if strings.EqualFold(filter, "rejected") {
+		return r.Rejection() != nil
 	}
 	if strings.EqualFold(filter, "running") {
 		return strings.EqualFold(runPhase, "RUNNING") || strings.EqualFold(runPhase, "PENDING")
 	}
 	if strings.EqualFold(filter, "approval") {
-		return r.AwaitingStep != ""
+		return r.Waiting() != ""
 	}
 	return strings.EqualFold(runPhase, filter)
 }
@@ -885,8 +901,22 @@ func phaseFilterMatches(r Run, filter string) bool {
 // waiting. A suspend with a duration only waits on its timer; a connector too old to
 // send one leaves it reading as an approval.
 func awaitingFromNodes(phase string, nodes json.RawMessage) string {
+	var names []string
+	for _, step := range awaitingSteps(phase, nodes) {
+		names = append(names, step.name)
+	}
+	return strings.Join(names, ", ")
+}
+
+type awaitingStep struct {
+	id, name  string
+	startedAt time.Time
+}
+
+// awaitingSteps is awaitingFromNodes with each step's node id beside its name.
+func awaitingSteps(phase string, nodes json.RawMessage) []awaitingStep {
 	if len(nodes) == 0 || !(strings.EqualFold(phase, "RUNNING") || strings.EqualFold(phase, "PENDING")) {
-		return ""
+		return nil
 	}
 	var ns []struct {
 		ID    string `json:"id"`
@@ -894,18 +924,19 @@ func awaitingFromNodes(phase string, nodes json.RawMessage) string {
 		Phase string `json:"phase"`
 		Type  string `json:"type"`
 		// Not parsed: it can be a parameter, and any text means a timer.
-		SuspendDuration string `json:"suspendDuration"`
+		SuspendDuration string    `json:"suspendDuration"`
+		StartedAt       time.Time `json:"startedAt"`
 	}
 	if json.Unmarshal(nodes, &ns) != nil {
-		return ""
+		return nil
 	}
-	var names []string
+	var steps []awaitingStep
 	for _, n := range ns {
 		if n.Type == "Suspend" && n.SuspendDuration == "" && strings.EqualFold(n.Phase, "RUNNING") {
-			names = append(names, nodeLabel(n.Name, n.ID))
+			steps = append(steps, awaitingStep{n.ID, nodeLabel(n.Name, n.ID), n.StartedAt})
 		}
 	}
-	return strings.Join(names, ", ")
+	return steps
 }
 
 // rootCauseFromNodes returns the name and message of the first failed node in a
@@ -1306,7 +1337,7 @@ func (m *Memory) WorkflowsRunSeries(ownerID string, since time.Time, bucket time
 		}
 		buckets[i].Total++
 		switch {
-		case isTerminalFailure(r.Phase):
+		case isTerminalFailure(r.Phase) && r.Rejection() == nil:
 			buckets[i].Failed++
 		case !isTerminalPhase(r.Phase):
 			buckets[i].Running++
@@ -1387,6 +1418,7 @@ func computeWorkflowHealth(workflowID string, rows []Run, mid time.Time) Workflo
 		terminal := true
 		sec, timed := runSeconds(r)
 		switch {
+		case r.Rejection() != nil && isTerminalFailure(r.Phase):
 		case strings.EqualFold(r.Phase, "SUCCEEDED"):
 			h.Succeeded++
 			if timed {
@@ -1404,12 +1436,12 @@ func computeWorkflowHealth(workflowID string, rows []Run, mid time.Time) Workflo
 			}
 		default:
 			h.Running++
-			if r.AwaitingStep != "" {
+			if r.Waiting() != "" {
 				h.NeedsApproval++
 			}
 			terminal = false
 		}
-		if terminal {
+		if terminal && r.Rejection() == nil {
 			switch {
 			case r.CreatedAt.Before(mid):
 				h.PriorTerminal++
@@ -1458,6 +1490,7 @@ func computeRunMetrics(rows []Run) RunMetrics {
 	for _, r := range rows {
 		sec, timed := runSeconds(r)
 		switch {
+		case r.Rejection() != nil:
 		case strings.EqualFold(r.Phase, "SUCCEEDED"):
 			m.Succeeded++
 			if timed {
@@ -1482,7 +1515,7 @@ func computeRunMetrics(rows []Run) RunMetrics {
 			daily[day] = b
 		}
 		b.Count++
-		if isTerminalFailure(r.Phase) {
+		if isTerminalFailure(r.Phase) && r.Rejection() == nil {
 			b.Failures++
 		}
 
@@ -1787,6 +1820,19 @@ func (m *Memory) UpdateRunStatus(u RunStatusUpdate) (Run, error) {
 	return r, nil
 }
 
+// RunWorkflowIDs is run id -> workflow id for those of ids that owner has.
+func (m *Memory) RunWorkflowIDs(ownerID string, ids []string) (map[string]string, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := map[string]string{}
+	for _, id := range ids {
+		if r, ok := m.runs[id]; ok && r.OwnerID == ownerID {
+			out[id] = r.WorkflowID
+		}
+	}
+	return out, nil
+}
+
 // patchRunLocked applies u to the one run it matches, reporting whether it found one. Callers hold m.mu.
 func (m *Memory) patchRunLocked(u RunStatusUpdate) (Run, bool) {
 	for id, r := range m.runs {
@@ -1795,7 +1841,7 @@ func (m *Memory) patchRunLocked(u RunStatusUpdate) (Run, bool) {
 		}
 		// Capture the pre-patch phase so we can detect the first transition into a
 		// terminal failure below (and fire a notification exactly once).
-		prevPhase, prevUID := r.Phase, r.ArgoUID
+		prevPhase, prevUID, prevRejected := r.Phase, r.ArgoUID, r.failedByRejection()
 		if strings.EqualFold(prevPhase, PhaseSuperseded) {
 			u.Phase, u.Message, u.FinishedAt = "", "", nil
 		}
@@ -1844,7 +1890,8 @@ func (m *Memory) patchRunLocked(u RunStatusUpdate) (Run, bool) {
 		if u.Outputs != nil {
 			r.Outputs = u.Outputs
 		}
-		if u.StartedAt != nil {
+		// A retry reports its own start: the run keeps its first.
+		if u.StartedAt != nil && (r.StartedAt == nil || u.StartedAt.Before(*r.StartedAt)) {
 			r.StartedAt = u.StartedAt
 		}
 		if u.FinishedAt != nil {
@@ -1857,6 +1904,16 @@ func (m *Memory) patchRunLocked(u RunStatusUpdate) (Run, bool) {
 		}
 		r.AwaitingStep = awaitingFromNodes(r.Phase, r.Nodes)
 		m.runs[id] = r
+		var justAwaiting []string
+		for _, step := range awaitingSteps(r.Phase, r.Nodes) {
+			if key := id + "\x00" + step.id; !m.approvalAlerted[key] {
+				if m.approvalAlerted == nil {
+					m.approvalAlerted = map[string]bool{}
+				}
+				m.approvalAlerted[key] = true
+				justAwaiting = append(justAwaiting, step.name)
+			}
+		}
 		// The watcher can report a Workflow before the submit that made it does, adopting a run we dispatched; the dispatch claiming the uid settles which row is true.
 		if u.CommandID != "" && prevUID == "" && r.ArgoUID != "" {
 			for twinID, twin := range m.runs {
@@ -1867,10 +1924,11 @@ func (m *Memory) patchRunLocked(u RunStatusUpdate) (Run, bool) {
 		}
 		// JustFailed is transient: set it on the returned copy after storing, so the
 		// map keeps it false. True only on the first terminal-failure transition.
+		r.JustAwaiting = justAwaiting
 		r.JustFailed = isTerminalFailure(r.Phase) && !isTerminalFailure(prevPhase)
 		r.JustTerminal = isTerminalPhase(r.Phase) && !isTerminalPhase(prevPhase)
 		r.JustOverturned = overturnedMessage(prevPhase, u.Phase) != ""
-		r.JustUnfailed = isTerminalFailure(prevPhase) && !isTerminalFailure(r.Phase)
+		r.JustUnfailed = isTerminalFailure(prevPhase) && !isTerminalFailure(r.Phase) && !prevRejected
 		return r, true
 	}
 	return Run{}, false

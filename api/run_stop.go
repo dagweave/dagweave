@@ -1,11 +1,15 @@
 package api
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"strings"
+	"time"
 
 	"sigs.k8s.io/yaml"
 
@@ -95,7 +99,21 @@ func (s *Server) controlRun(w http.ResponseWriter, r *http.Request, c runControl
 			return
 		}
 	}
+	// Terminating a run that waits for an approval is how it is rejected.
+	var claim store.RunDecision
+	if c.audit == auditActionRunTerminate {
+		if claim, err = s.claimRunDecision(w, r, run, store.RunRejected); err != nil {
+			writeClaimErr(w, err)
+			return
+		}
+	}
 	status, err := s.sendSpecPatch(run, c)
+	// A gateway timeout may still have landed, so only an outright failure takes the decision back.
+	if err != nil && status != http.StatusGatewayTimeout {
+		s.dropRunDecision(r, run, claim)
+	} else if status == http.StatusGatewayTimeout {
+		s.unconfirmRunDecision(r, run, claim)
+	}
 	// An ack that never came may still have landed, so it counts as asked.
 	if c.marksStopping && (err == nil || status == http.StatusGatewayTimeout) {
 		if rs, ok := s.Runs.(store.RunStopStore); ok {
@@ -112,9 +130,140 @@ func (s *Server) controlRun(w http.ResponseWriter, r *http.Request, c runControl
 		}
 		return
 	}
-	s.recordAudit(r, s.ownerID(r), c.audit, store.AuditOutcomeSuccess, "run", run.ID,
-		map[string]string{"workflowId": run.WorkflowID})
+	details := map[string]string{"workflowId": run.WorkflowID}
+	if claim.Steps != "" {
+		details["steps"] = claim.Steps
+	}
+	s.recordAudit(r, s.ownerID(r), c.audit, store.AuditOutcomeSuccess, "run", run.ID, details)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// lateDecision is why a decision from a caller shown steps (empty when it sent none) is
+// refused, nil when it is not. me is the caller's email.
+func lateDecision(run store.Run, steps string, approve bool, me string) error {
+	ds := run.DecisionList()
+	var last *store.RunDecision
+	if n := len(ds); n > 0 && ds[n-1].Kind != store.RunRetried {
+		last = &ds[n-1]
+	}
+	if rej := run.Rejection(); approve && rej != nil {
+		return alreadyDecided(*rej, me)
+	}
+	// A terminate that names no steps is a plain stop, which is never too late.
+	if steps == "" && !approve {
+		return nil
+	}
+	if steps != "" && run.AwaitingStep != steps {
+		if run.Waiting() != "" {
+			return errors.New("The steps waiting for approval have changed. Check them and decide again.")
+		}
+		if last != nil && last.Steps == steps {
+			return alreadyDecided(*last, me)
+		}
+		return fmt.Errorf("This run is no longer waiting at %s.", steps)
+	}
+	if last != nil && !last.Unconfirmed && run.Covers(*last) {
+		return alreadyDecided(*last, me)
+	}
+	return nil
+}
+
+func alreadyDecided(d store.RunDecision, me string) error {
+	who := d.By
+	if who != "" && who == me {
+		who = "You"
+	}
+	switch {
+	case d.Kind == store.RunRejected && who == "":
+		return fmt.Errorf("This run was already rejected at %s.", d.Steps)
+	case d.Kind == store.RunRejected:
+		return fmt.Errorf("%s already rejected this run at %s.", who, d.Steps)
+	case who == "":
+		return fmt.Errorf("%s was already approved.", d.Steps)
+	}
+	return fmt.Errorf("%s already approved %s.", who, d.Steps)
+}
+
+type lateError struct{ error }
+
+var errBadDecisionBody = errors.New(`The body is not valid JSON. Send {"steps": "..."} or nothing.`)
+
+func writeClaimErr(w http.ResponseWriter, err error) {
+	var late lateError
+	switch {
+	case errors.As(err, &late):
+		writeError(w, http.StatusConflict, late.error)
+	case errors.Is(err, errBadDecisionBody):
+		writeError(w, http.StatusBadRequest, err)
+	default:
+		writeSentinelErr(w, err)
+	}
+}
+
+// decider is who a decision is recorded as. As in the audit trail, an impersonated action is the admin's.
+func decider(r *http.Request) string {
+	if imp, ok := impersonationFromContext(r.Context()); ok {
+		return imp.realAdminEmail
+	}
+	u, _ := userFromContext(r.Context())
+	return u.Email
+}
+
+// claimRunDecision refuses a late approval or rejection, and otherwise records it before the
+// command is sent, so the other answer arriving meanwhile is refused. The body is optional.
+func (s *Server) claimRunDecision(w http.ResponseWriter, r *http.Request, run store.Run, kind string) (store.RunDecision, error) {
+	var in struct {
+		Steps string `json:"steps"`
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err != nil || (len(bytes.TrimSpace(body)) > 0 && json.Unmarshal(body, &in) != nil) {
+		return store.RunDecision{}, errBadDecisionBody
+	}
+	ds, ok := s.Runs.(store.RunDecisionStore)
+	if !ok {
+		return store.RunDecision{}, nil
+	}
+	me := decider(r)
+	return ds.ClaimRunDecision(run.ID, s.ownerID(r), func(now store.Run) (store.RunDecision, error) {
+		if err := lateDecision(now, in.Steps, kind == store.RunApproved, me); err != nil {
+			return store.RunDecision{}, lateError{err}
+		}
+		return store.RunDecision{Kind: kind, By: me, At: time.Now().UTC(), Steps: now.AwaitingStep, Nodes: now.AwaitingNodes()}, nil
+	})
+}
+
+func (s *Server) dropRunDecision(r *http.Request, run store.Run, d store.RunDecision) {
+	ds, ok := s.Runs.(store.RunDecisionStore)
+	if !ok || d.Steps == "" {
+		return
+	}
+	if err := ds.DropRunDecision(run.ID, s.ownerID(r), d); err != nil {
+		log.Printf("run %s: take back that it was %s: %v", run.ID, d.Kind, err)
+	}
+}
+
+// unconfirmRunDecision keeps a decision the cluster never acknowledged, without letting it block another.
+func (s *Server) unconfirmRunDecision(r *http.Request, run store.Run, d store.RunDecision) {
+	ds, ok := s.Runs.(store.RunDecisionStore)
+	if !ok || d.Steps == "" {
+		return
+	}
+	if err := ds.UnconfirmRunDecision(run.ID, s.ownerID(r), d); err != nil {
+		log.Printf("run %s: mark that it was %s unconfirmed: %v", run.ID, d.Kind, err)
+	}
+}
+
+// addRunDecision records who decided something about the steps, and nothing when there are none.
+func (s *Server) addRunDecision(r *http.Request, run store.Run, kind, steps string) {
+	ds, ok := s.Runs.(store.RunDecisionStore)
+	if !ok || steps == "" {
+		return
+	}
+	d := store.RunDecision{Kind: kind, At: time.Now().UTC(), Steps: steps}
+	d.By = decider(r)
+	if err := ds.AddRunDecision(run.ID, s.ownerID(r), d); err != nil {
+		log.Printf("run %s: record it was %s: %v", run.ID, kind, err)
+	}
 }
 
 // refusal is a refusal runToControl has worked out the answer to, and how to write it.

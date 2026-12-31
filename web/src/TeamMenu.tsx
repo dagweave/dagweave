@@ -50,6 +50,12 @@ function useSwitch(reload: () => void) {
   return { busy, error, pick };
 }
 
+export function whoseTeam(t: Team): string {
+  if (t.yours) return "Your personal team";
+  const role = t.role.charAt(0).toUpperCase() + t.role.slice(1);
+  return t.ownerEmail ? `${role}, owner ${t.ownerEmail}` : role;
+}
+
 function Radios({
   teams,
   activeTeamId,
@@ -71,7 +77,7 @@ function Radios({
           onClick={() => (t.id === activeTeamId ? undefined : void switcher.pick(t.id))}
         >
           <span className="tb-team-name">{t.name}</span>
-          <small className="tb-team-sub">{t.personal ? "Personal" : t.role}</small>
+          <small className="tb-team-sub">{whoseTeam(t)}</small>
         </button>
       ))}
       {switcher.busy && (

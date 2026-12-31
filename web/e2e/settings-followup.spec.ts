@@ -314,3 +314,14 @@ test("the avatar menu has no Analysis, and the Runs page links to it", async ({ 
   await page.getByTestId("runs-analysis-link").click();
   await expect(page).toHaveURL(/\/analysis$/);
 });
+
+test("on a phone the Settings strip shows no half title beside the open tab", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await stubClusters(page);
+  await page.goto("/settings/clusters");
+  const title = page.getByRole("heading", { name: "Settings", exact: true });
+  await expect(title).toBeAttached();
+  const box = (await title.boundingBox())!;
+  // Hidden from sight, still there for a screen reader.
+  expect(box.width).toBeLessThanOrEqual(1);
+});

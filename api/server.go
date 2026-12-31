@@ -562,6 +562,7 @@ func (s *Server) browserMux() *http.ServeMux {
 		}
 		mux.HandleFunc("GET /api/teams/{id}/notifications", s.requireAuth(s.getNotificationSettings))
 		mux.HandleFunc("PUT /api/teams/{id}/notifications", s.requireAuth(s.requireNotImpersonating(s.updateNotificationSettings)))
+		mux.HandleFunc("GET /api/teams/{id}/notifications/summary", s.requireAuth(s.getNotificationSummary))
 		// The caller's own mute, for every role: neither route takes a user id.
 		mux.HandleFunc("GET /api/teams/{id}/notifications/mute", s.requireAuth(s.getAlertMute))
 		mux.HandleFunc("PUT /api/teams/{id}/notifications/mute", s.requireAuth(s.requireNotImpersonating(s.putAlertMute)))
@@ -625,6 +626,7 @@ func (s *Server) browserMux() *http.ServeMux {
 		mux.HandleFunc("POST /api/dispatch-scopes/grants", s.requireAuth(s.requireNotImpersonating(s.grantDispatchScope)))
 		mux.HandleFunc("DELETE /api/dispatch-scopes/{scopeId}/grants/{userId}", s.requireAuth(s.requireNotImpersonating(s.revokeDispatchScope)))
 		mux.HandleFunc("DELETE /api/dispatch-scopes/{scopeId}/grants/groups/{groupId}", s.requireAuth(s.requireNotImpersonating(s.revokeDispatchScope)))
+		mux.HandleFunc("DELETE /api/dispatch-scopes/{scopeId}/grants/roles/{role}", s.requireAuth(s.requireNotImpersonating(s.revokeDispatchScope)))
 		mux.HandleFunc("DELETE /api/dispatch-scopes/{scopeId}", s.requireAuth(s.requireNotImpersonating(s.deleteDispatchScope)))
 		mux.HandleFunc("GET /api/dispatch-scoping", s.requireAuth(s.getDispatchScoping))
 		mux.HandleFunc("PUT /api/dispatch-scoping", s.requireAuth(s.requireNotImpersonating(s.setDispatchScoping)))
@@ -2006,7 +2008,7 @@ func (s *Server) updateWorkflow(w http.ResponseWriter, r *http.Request) {
 			writeSentinelErr(w, err)
 			return
 		}
-		s.recordAudit(r, s.ownerID(r), auditActionWorkflowUpdate, store.AuditOutcomeSuccess, "workflow", r.PathValue("id"), map[string]string{"name": nameOf(current)})
+		s.recordAudit(r, s.ownerID(r), auditActionWorkflowUpdate, store.AuditOutcomeSuccess, "workflow", r.PathValue("id"), workflowChangeDetails(current, body, nameOf(current)))
 		setWorkflowETag(w, s.Store, r.PathValue("id"), s.ownerID(r))
 		w.WriteHeader(http.StatusOK)
 		return
@@ -2040,7 +2042,7 @@ func (s *Server) updateWorkflow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordTemplateRefs(r.PathValue("id"), s.ownerID(r), body)
-	s.recordAudit(r, s.ownerID(r), auditActionWorkflowUpdate, store.AuditOutcomeSuccess, "workflow", r.PathValue("id"), map[string]string{"name": nameOf(body)})
+	s.recordAudit(r, s.ownerID(r), auditActionWorkflowUpdate, store.AuditOutcomeSuccess, "workflow", r.PathValue("id"), workflowChangeDetails(current, body, nameOf(body)))
 	setWorkflowETag(w, s.Store, r.PathValue("id"), s.ownerID(r))
 	w.WriteHeader(http.StatusOK)
 }
@@ -2095,12 +2097,26 @@ func (s *Server) duplicateWorkflow(w http.ResponseWriter, r *http.Request) {
 		writeSentinelErr(w, err)
 		return
 	}
-	id, err := s.createOwnedWorkflow(r, owner, ir, nameOf(ir)+" copy")
+	// The name the list shows, which for a workflow with only a generateName is not the document's.
+	name := nameOf(ir)
+	for _, row := range s.Store.List(owner) {
+		if row.ID == r.PathValue("id") {
+			name = row.Name
+		}
+	}
+	name = strings.TrimSpace(name + " copy")
+	// In the document too: every save names the row from it, so a copy saved unchanged would lose " copy".
+	ir, err = withName(ir, name)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	id, err := s.createOwnedWorkflow(r, owner, ir, name)
 	if err != nil {
 		writeCreateErr(w, err)
 		return
 	}
-	s.recordAudit(r, owner, auditActionWorkflowCreate, store.AuditOutcomeSuccess, "workflow", id, map[string]string{"name": nameOf(ir) + " copy"})
+	s.recordAudit(r, owner, auditActionWorkflowCreate, store.AuditOutcomeSuccess, "workflow", id, map[string]string{"name": name})
 	writeJSON(w, http.StatusOK, map[string]string{"id": id})
 }
 

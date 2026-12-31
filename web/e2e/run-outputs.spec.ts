@@ -33,7 +33,7 @@ test("lists the workflow's outputs and each step's", async ({ page }) => {
   await expect(dialog.getByRole("heading", { name: "Outputs", exact: true })).toBeVisible();
   const rows = dialog.locator(".run-outputs-table tbody tr");
   await expect(rows).toHaveCount(4);
-  await expect(rows.nth(0)).toContainText("Workflow");
+  await expect(rows.nth(0)).toContainText("Whole run");
   await expect(rows.nth(0)).toContainText("https://pr-123.example.com");
   await expect(rows.nth(1)).toContainText("hidden, it looked like a secret");
   await expect(rows.nth(2)).toContainText("(cut short)");

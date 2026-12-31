@@ -5,6 +5,7 @@ package auth
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -150,4 +151,56 @@ func TestMemoryGroupStoreCRUD(t *testing.T) {
 
 func TestMemoryTupleSubjectKinds(t *testing.T) {
 	tupleSubjectKinds(t, NewMemoryStore())
+}
+
+// Two roles of one team, and the same role of two teams, are separate rows that read back
+// as what was written. Taking one away leaves the others.
+func tupleRoleSubjects(t *testing.T, tuples authz.TupleStore) {
+	t.Helper()
+	ctx := context.Background()
+	obj := authz.Object{Type: "namespace", ID: "ns-" + t.Name()}
+	editors := authz.Subject{TeamID: "t1", Role: authz.RoleEditor}
+	owners := authz.Subject{TeamID: "t1", Role: authz.RoleOwner}
+	elsewhere := authz.Subject{TeamID: "t2", Role: authz.RoleEditor}
+	has := func(sub authz.Subject) bool {
+		t.Helper()
+		ok, err := tuples.Has(ctx, obj, "dispatcher", sub)
+		if err != nil {
+			t.Fatalf("Has %+v: %v", sub, err)
+		}
+		return ok
+	}
+	// Twice, because granting what is already granted is not an error.
+	for range 2 {
+		if err := tuples.Put(ctx, obj, "dispatcher", editors); err != nil {
+			t.Fatalf("Put editors: %v", err)
+		}
+	}
+	if !has(editors) || has(owners) || has(elsewhere) || has(authz.Subject{UserID: "t1"}) {
+		t.Fatalf("one team's editor row answers for somebody else")
+	}
+	if err := tuples.Put(ctx, obj, "dispatcher", owners); err != nil {
+		t.Fatalf("Put owners: %v", err)
+	}
+	grants, err := tuples.ListForObject(ctx, obj)
+	want := authz.Grantee{TeamID: "t1", Role: authz.RoleEditor, Relation: "dispatcher"}
+	if err != nil || len(grants) != 2 || !slices.Contains(grants, want) {
+		t.Fatalf("ListForObject = %+v, %v; want both roles, one of them %+v", grants, err, want)
+	}
+	if pairs, err := tuples.ListForSubject(ctx, editors, "namespace"); err != nil || len(pairs) != 1 {
+		t.Fatalf("ListForSubject(editors) = %+v, %v; want its own row only", pairs, err)
+	}
+	if err := tuples.Delete(ctx, obj, "dispatcher", editors); err != nil {
+		t.Fatalf("Delete editors: %v", err)
+	}
+	if has(editors) || !has(owners) {
+		t.Fatal("revoking the editor row did not take that row alone")
+	}
+	if err := tuples.Delete(ctx, obj, "dispatcher", owners); err != nil {
+		t.Fatalf("Delete owners: %v", err)
+	}
+}
+
+func TestMemoryTupleRoleSubjects(t *testing.T) {
+	tupleRoleSubjects(t, NewMemoryStore())
 }

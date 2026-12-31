@@ -272,11 +272,8 @@ func TestGroupGrantOnWorkflowReachesMembers(t *testing.T) {
 	}
 
 	// bob is a team editor already, so prove the grant on a user who is not.
-	if err := as.RemoveMember(ctx, "acme", "bob"); err != nil {
-		t.Fatalf("RemoveMember: %v", err)
-	}
-	if err := as.AddMember(ctx, auth.TeamMember{TeamID: "acme", UserID: "bob", Role: auth.RoleViewer}); err != nil {
-		t.Fatalf("AddMember: %v", err)
+	if err := as.UpdateMemberRole(ctx, "acme", "bob", auth.RoleViewer); err != nil {
+		t.Fatalf("UpdateMemberRole: %v", err)
 	}
 	obj := ownedWorkflowObj(t, mem, wfID, "acme")
 	r := reqAsTeam(http.MethodGet, "", "bob", "acme")

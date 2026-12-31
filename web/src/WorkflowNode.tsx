@@ -24,6 +24,9 @@ import { NodeIcon, nodeCategory } from "./nodeIcons";
 import { useCanvasActions } from "./canvasActions";
 import { useNodeRunOverlay, useRunBlock } from "./runOverlay";
 
+const REPO_IN = "Repository files, optional. Connect a checkout step here.";
+const REPO_OUT = "Repository files, optional. Connect a step that needs them.";
+
 // A raw passthrough node carries a verbatim Argo template. Pull a readable
 // identity from it (its name, and which template kind it is) so the canvas
 // shows something meaningful instead of a generic "raw-template" box.
@@ -315,7 +318,8 @@ function WorkflowNodeCard({ id, data, selected }: NodeProps<RFNode>) {
                   position={Position.Left}
                   id={handleId("in", p.name)}
                   className={`handle ${p.type}`}
-                  title={`${p.name}: ${p.type} (input)`}
+                  title={p.name === "repo" ? REPO_IN : `${p.name}: ${p.type} (input)`}
+                  aria-label={p.name === "repo" ? REPO_IN : undefined}
                 />
                 <span className="wf-port-label">{p.name}</span>
               </div>
@@ -335,7 +339,8 @@ function WorkflowNodeCard({ id, data, selected }: NodeProps<RFNode>) {
                   position={Position.Right}
                   id={handleId("out", p.name)}
                   className={`handle ${p.type}`}
-                  title={`${p.name}: ${p.type} (output)`}
+                  title={p.name === "repo" ? REPO_OUT : `${p.name}: ${p.type} (output)`}
+                  aria-label={p.name === "repo" ? REPO_OUT : undefined}
                 />
               </div>
             ))}

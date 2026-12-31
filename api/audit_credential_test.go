@@ -141,9 +141,9 @@ func TestTheScopeRefusalNamesTheToken(t *testing.T) {
 	if w := f.get("/api/v1/workflows", tok.Token); w.Code != http.StatusForbidden {
 		t.Fatalf("GET workflows = %d, want 403 on a token without the scope", w.Code)
 	}
-	events := f.auditFor(t, uid, auditActionAPITokenScope)
+	events := f.auditFor(t, uid, auditActionWorkflowList)
 	if len(events) != 1 {
-		t.Fatalf("apitoken.scope events = %d, want one", len(events))
+		t.Fatalf("refusal events = %d, want one", len(events))
 	}
 	if events[0].ActorCredential != store.AuditCredentialToken || events[0].ActorTokenName != "reader" {
 		t.Fatalf("the refusal says %q / %q, want the token and its name", events[0].ActorCredential, events[0].ActorTokenName)

@@ -217,15 +217,39 @@ func TestV1SaveNeedsTheWorkflowsWriteScope(t *testing.T) {
 		t.Fatal("the refused update changed the stored workflow")
 	}
 
-	events := f.auditFor(t, uid, auditActionAPITokenScope)
+	events := append(f.auditFor(t, uid, auditActionWorkflowUpdate), f.deniedFor(t, uid, auditActionWorkflowCreate)...)
 	if len(events) != 2 {
-		t.Fatalf("apitoken.scope events = %d, want one per refused call", len(events))
+		t.Fatalf("refusal events = %d, want one per refused call", len(events))
 	}
 	for _, e := range events {
 		if e.Outcome != store.AuditOutcomeDenied || !strings.Contains(string(e.Details), scopeWorkflowsWrite) {
 			t.Fatalf("scope refusal recorded as %+v, want a denial naming %s", e, scopeWorkflowsWrite)
 		}
 	}
+}
+
+// deniedFor is auditFor narrowed to the refusals.
+func (f *v1Fixture) deniedFor(t *testing.T, owner, action string) []store.AuditEvent {
+	t.Helper()
+	var out []store.AuditEvent
+	for _, e := range f.auditFor(t, owner, action) {
+		if e.Outcome == store.AuditOutcomeDenied {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// succeededFor is auditFor narrowed to what went through.
+func (f *v1Fixture) succeededFor(t *testing.T, owner, action string) []store.AuditEvent {
+	t.Helper()
+	var out []store.AuditEvent
+	for _, e := range f.auditFor(t, owner, action) {
+		if e.Outcome == store.AuditOutcomeSuccess {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // Writing is not a way in: a token that can author cannot read a single workflow.

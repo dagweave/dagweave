@@ -23,7 +23,7 @@ export function RunOutputs({ outputs }: { outputs?: Outputs }) {
         <tbody>
           {rows.map(({ step, p }, i) => (
             <tr key={`${step ?? ""}-${p.name}-${i}`}>
-              {perStep && <td>{step ?? "Workflow"}</td>}
+              {perStep && <td>{step ?? "Whole run"}</td>}
               <td className="run-mono">{p.name}</td>
               <td className="run-mono">
                 {p.redacted ? (

@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { api } from "../api";
+import { openLink } from "../ExecutionsModal";
 import { stepOf } from "../pastRunValues";
+import { routePath } from "../route";
 import { timeAgo } from "../timeAgo";
 import type { RunPhase } from "../types";
 
@@ -61,9 +63,14 @@ export function LastRunOfStep({
           <span className={`insp-lastrun-phase phase-${found.phase.toLowerCase()}`}>{WORDS[found.phase]}</span>
           {found.at && <> {timeAgo(found.at)}</>}{" "}
           {onOpenRun && (
-            <button type="button" className="link-button" onClick={() => onOpenRun(found.runId, names[0])}>
+            // A link and not a button: a viewer's panel sits in a disabled fieldset, which switches buttons off.
+            <a
+              className="link-button"
+              href={routePath({ page: "run", runId: found.runId, step: names[0] })}
+              onClick={(e) => openLink(e, () => onOpenRun(found.runId, names[0]))}
+            >
               Open run
-            </button>
+            </a>
           )}
         </p>
       )}

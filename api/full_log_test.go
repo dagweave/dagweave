@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -186,6 +187,49 @@ func TestDownloadStreamsThroughTheRouteWrappers(t *testing.T) {
 			}
 			if got := strings.Count(string(body), "\n"); got != n {
 				t.Fatalf("downloaded %d lines, want %d", got, n)
+			}
+		})
+	}
+}
+
+// A step that is run again keeps its node id, so both attempts share one log. The place
+// where the second one starts is marked, in the tail and in the download alike.
+func TestALogOfAStepRunAgainSaysWhereTheNewAttemptStarts(t *testing.T) {
+	first, again := time.Now().Add(-10*time.Minute).Truncate(time.Second), time.Now().Add(-5*time.Minute).Truncate(time.Second)
+	mark := "--- This step was run again at " + again.UTC().Format("2006-01-02 15:04:05") + " UTC. The lines above are from an earlier attempt. ---"
+	at := func(base time.Time, lines ...string) (out [][2]string) {
+		for i, l := range lines {
+			out = append(out, [2]string{strconv.FormatInt(base.UnixNano()+int64(i), 10), l})
+		}
+		return out
+	}
+	for _, tc := range []struct {
+		name  string
+		lines [][2]string
+		want  string
+	}{
+		{"both attempts printed", append(at(first, "a", "b"), at(again, "c")...), "a\nb\n" + mark + "\nc"},
+		{"the new attempt has printed nothing yet", at(first, "a", "b"), "a\nb\n" + mark},
+		{"a step that ran once", at(again, "c", "d"), "c\nd"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"result": []any{map[string]any{"values": tc.lines}}}})
+			}))
+			defer srv.Close()
+			nodes, _ := json.Marshal([]map[string]any{{"id": "n1", "phase": "FAILED", "startedAt": again}})
+			run := store.Run{OwnerID: "team-a", WorkflowID: "wf-1", StartedAt: &first, Nodes: nodes}
+			src := NewLokiLogSource(srv.URL)
+			tail, err := src.Fetch(context.Background(), run, "n1", LogFetchOptions{Tail: 100})
+			if err != nil || tail.Content != tc.want {
+				t.Errorf("tail = %q (%v), want %q", tail.Content, err, tc.want)
+			}
+			var whole []string
+			if _, err := src.StreamFull(context.Background(), run, "n1", LogFetchOptions{}, func(l []string) error {
+				whole = append(whole, l...)
+				return nil
+			}); err != nil || strings.Join(whole, "\n") != tc.want {
+				t.Errorf("download = %q (%v), want %q", whole, err, tc.want)
 			}
 		})
 	}

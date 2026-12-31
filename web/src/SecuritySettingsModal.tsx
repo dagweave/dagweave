@@ -307,10 +307,14 @@ export function SecuritySettingsModal({ mfa, instanceAdmin, onOpenSetup, onChang
                 type="password"
                 autoComplete="new-password"
                 minLength={8}
+                aria-describedby="new-password-rule"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
               />
             </label>
+            <p className="modal-hint" id="new-password-rule">
+              At least 8 characters.
+            </p>
             {pwError && <p className="modal-error">{pwError}</p>}
             {pwChanged && (
               <p className="modal-hint" role="status">

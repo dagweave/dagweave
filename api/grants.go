@@ -51,13 +51,15 @@ var errGrantRelation = errors.New("that relation is not one this object type def
 // grantView is one explicit grant in the API: who holds it and their relation.
 type grantView struct {
 	// Exactly one is set, so a user grant serialises as it did before groups.
-	UserID   string `json:"userId,omitempty"`
-	GroupID  string `json:"groupId,omitempty"`
+	UserID  string `json:"userId,omitempty"`
+	GroupID string `json:"groupId,omitempty"`
+	// Only a dispatch grant has one. It covers that role and every role above it.
+	Role     string `json:"role,omitempty"`
 	Relation string `json:"relation"`
 }
 
 func grantViewOf(sub authz.Subject, relation string) grantView {
-	return grantView{UserID: sub.UserID, GroupID: sub.GroupID, Relation: relation}
+	return grantView{UserID: sub.UserID, GroupID: sub.GroupID, Role: sub.Role.String(), Relation: relation}
 }
 
 // A request names a user or a group, never both and never neither.
@@ -65,12 +67,15 @@ func oneSubject(sub authz.Subject) bool {
 	return (sub.UserID == "") != (sub.GroupID == "")
 }
 
-// grantAuditDetails names the grantee by kind, so a reviewer can tell a group grant from a personal one.
+// grantAuditDetails names the grantee by kind, so a reviewer can tell a group or role grant from a personal one.
 func grantAuditDetails(sub authz.Subject, relation, reason string) map[string]string {
 	d := map[string]string{"relation": relation}
-	if sub.IsGroup() {
+	switch {
+	case sub.IsGroup():
 		d["granteeGroupId"] = sub.GroupID
-	} else {
+	case sub.IsRole():
+		d["granteeRole"] = sub.Role.String()
+	default:
 		d["granteeUserId"] = sub.UserID
 	}
 	if reason != "" {
@@ -112,6 +117,8 @@ func (s *Server) granteeName(ctx context.Context, d map[string]string, sub authz
 				d["granteeGroupName"] = g.Name
 			}
 		}
+	} else if sub.IsRole() {
+		// granteeRole already says it.
 	} else if email := s.actorEmail(ctx, sub.UserID); email != "" {
 		d["granteeEmail"] = email
 	}

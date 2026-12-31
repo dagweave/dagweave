@@ -26,9 +26,9 @@ const CLICK = { timeout: 8000 };
 async function menu(page: Page, _button: string, item: string) {
   await openHeaderItem(page, item, CLICK);
   await page.waitForTimeout(700);
-  // Settings is a page, so the next item is reached from the editor again.
-  const backToEditor = page.getByRole("button", { name: "Back to the editor" });
-  if (await backToEditor.isVisible().catch(() => false)) await backToEditor.click({ timeout: 3000 });
+  // Settings is a page, so the next item is reached from the page Back opens.
+  const back = page.getByRole("button", { name: /^Back to / });
+  if (await back.isVisible().catch(() => false)) await back.click({ timeout: 3000 });
   // Triggers is a page too, and Back returns to the editor it was opened from.
   if (new URL(page.url()).pathname === "/triggers") await page.goBack();
   // Not every modal closes on Escape, and a leftover backdrop eats the next

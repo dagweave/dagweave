@@ -377,8 +377,10 @@ type Memory struct {
 	// stopRequested is the run ids a stop or terminate was accepted for, guarded by mu.
 	stopRequested map[string]bool
 
-	mu   sync.RWMutex
-	data map[string]record
+	mu sync.RWMutex
+	// Run id and node id of every approval step already seen waiting.
+	approvalAlerted map[string]bool
+	data            map[string]record
 
 	// templates holds registry rows keyed by (owner, name); refs is the reverse
 	// index keyed by workflowID -> set of wft names, with refOwners recording the

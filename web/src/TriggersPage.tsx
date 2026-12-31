@@ -4,7 +4,10 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { copyText } from "./yamlActions";
-import { useCan } from "./useCan";
+import { ASK_TO_DELETE, useCan } from "./useCan";
+import { useNarrow } from "./useNarrow";
+import { routePath } from "./route";
+import { pickerLabels } from "./ExecutionsModal";
 import { ViewOnlyNote } from "./ViewOnlyNote";
 import { SchedulePreview } from "./SchedulePreview";
 import {
@@ -20,11 +23,12 @@ import type {
   GitRepo,
   Trigger,
   TriggerType,
+  WorkflowSummary,
 } from "./types";
 
 type Props = {
   // The saved workflows a trigger can fire, for the filter and the new-trigger form.
-  workflows: { id: string; name: string }[];
+  workflows: WorkflowSummary[];
   // The workflow the list is filtered to (the URL's ?workflow=); absent shows every workflow's triggers.
   workflowFilter?: string;
   onFilter: (workflowId: string | undefined) => void;
@@ -109,6 +113,8 @@ export function TriggersPage({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Confirmation | null>(null);
+  // The server's refusal of a namespace belongs under that field.
+  const namespaceError = error?.includes("does not serve the namespace") ? error : null;
 
   // Optional runtime parameters for a manual fire. paramsFor
   // is the trigger id whose editor is open (null = closed); paramRows are its
@@ -141,6 +147,30 @@ export function TriggersPage({
     }
     return Object.keys(out).length ? out : undefined;
   }
+
+  const narrow = useNarrow();
+  // CronWorkflows deployed nowhere, so nothing will start them. Null until every one has answered; a
+  // read that fails names nothing.
+  const [undeployed, setUndeployed] = useState<WorkflowSummary[] | null>(null);
+  useEffect(() => {
+    if (!loaded) return;
+    let live = true;
+    const cron = workflows.filter(
+      (w) => w.kind === "CronWorkflow" && !triggers.some((t) => t.workflowId === w.id && t.type === "cron" && t.enabled),
+    );
+    void Promise.all(
+      cron.map((w) =>
+        api
+          .listScheduleDeployments(w.id)
+          .then((d) => (d.length === 0 ? w : null))
+          .catch(() => null),
+      ),
+    ).then((found) => live && setUndeployed(found.filter((w): w is WorkflowSummary => w !== null)));
+    return () => {
+      live = false;
+    };
+    // The workflows list is rebuilt on every render, so it is keyed by its ids.
+  }, [loaded, triggers, workflows.map((w) => w.id).join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Only online connectors can serve a run, same as RunModal.
   const online = useMemo(
@@ -225,7 +255,7 @@ export function TriggersPage({
     if (filter && !seen.has(filter)) {
       seen.set(filter, workflows.find((w) => w.id === filter)?.name ?? "This workflow");
     }
-    return [...seen].sort((a, b) => a[1].localeCompare(b[1]));
+    return [...pickerLabels([...seen])].sort((a, b) => a[1].localeCompare(b[1]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [triggers, workflows, filter]);
 
@@ -537,6 +567,7 @@ export function TriggersPage({
       ? [{ id: canvasWorkflowId, name: "The workflow on the canvas" }, ...workflows]
       : workflows;
   const pickable = choices.length > 0;
+  const choiceLabels = pickerLabels(choices.map((w) => [w.id, w.name] as const));
 
   return (
     <div className="ws-page" ref={pageRef}>
@@ -660,8 +691,19 @@ curl -X POST "$url" \\
 
         <div className={`trig-body${showForm ? " has-side" : ""}`}>
           <div className="trig-main">
+            {undeployed?.filter((w) => !filter || w.id === filter).map((w) => (
+              <p className="modal-hint" key={w.id} data-testid="trig-undeployed">
+                <a href={routePath({ page: "workflow", workflowId: w.id })}>{w.name || w.id}</a> has a schedule that is
+                not deployed, so it will not run.{" "}
+                {!(w.can?.write ?? can.write)
+                  ? "Ask an editor to deploy it."
+                  : narrow
+                    ? "Deploy it from a laptop."
+                    : "Open it and choose Deploy schedule."}
+              </p>
+            ))}
             {groups.length === 0 ? (
-              loaded && (
+              loaded && undeployed && !undeployed.some((w) => !filter || w.id === filter) && (
                 <p className="modal-hint">
                   No triggers yet. Add one to fire a workflow on a schedule, from a
                   webhook, or on demand.
@@ -682,6 +724,8 @@ curl -X POST "$url" \\
                 {groups.map((g) => (
                   <TriggerGroup key={g.id} name={g.name}>
                     {g.triggers.map((t) => {
+                      // A grant on the one workflow can let somebody fire it whose role does not.
+                      const mayRun = workflows.find((w) => w.id === t.workflowId)?.can?.run ?? can.run;
                       const target = connectorName(t.connectorId);
                       const spec = triggerSpec(t);
                       const policyRow =
@@ -731,11 +775,11 @@ curl -X POST "$url" \\
                             <button
                               className="primary"
                               onClick={() => {
-                                if (can.run) void fireNow(t.id);
+                                if (mayRun) void fireNow(t.id);
                               }}
-                              aria-disabled={can.run ? undefined : true}
-                              aria-describedby={can.run ? undefined : "trig-view-only"}
-                              title={can.run ? undefined : "View only. Ask an editor to fire triggers."}
+                              aria-disabled={mayRun ? undefined : true}
+                              aria-describedby={mayRun ? undefined : "trig-view-only"}
+                              title={mayRun ? undefined : "View only. Ask an editor to fire triggers."}
                               disabled={busy !== null}
                             >
                               Run now
@@ -831,7 +875,7 @@ curl -X POST "$url" \\
                     )}
                     {choices.map((w) => (
                       <option key={w.id} value={w.id}>
-                        {w.name}
+                        {choiceLabels.get(w.id)}
                       </option>
                     ))}
                   </select>
@@ -859,8 +903,19 @@ curl -X POST "$url" \\
                   Namespace
                   <input
                     value={namespace}
-                    onChange={(e) => setNamespace(e.target.value)}
+                    aria-label="Namespace"
+                    aria-invalid={namespaceError ? true : undefined}
+                    aria-describedby={namespaceError ? "trigger-namespace-error" : undefined}
+                    onChange={(e) => {
+                      setNamespace(e.target.value);
+                      if (namespaceError) setError(null);
+                    }}
                   />
+                  {namespaceError && (
+                    <span id="trigger-namespace-error" className="modal-error" role="alert">
+                      {namespaceError}
+                    </span>
+                  )}
                 </label>
 
                 <label>
@@ -1058,7 +1113,10 @@ curl -X POST "$url" \\
                     )}
                     <button
                       className="danger"
+                      aria-disabled={can.delete ? undefined : true}
+                      aria-describedby={can.delete ? undefined : "trig-delete-why"}
                       onClick={() =>
+                        can.delete &&
                         setConfirming({
                           title: `Delete this ${editing.type} trigger?`,
                           body: `Runs on ${connectorName(editing.connectorId)}${triggerSpec(editing) ? ` (${triggerSpec(editing)})` : ""}. It will stop firing this workflow.`,
@@ -1076,6 +1134,12 @@ curl -X POST "$url" \\
                       Delete
                     </button>
                   </div>
+                  {!can.delete && (
+                    <p className="modal-hint" id="trig-delete-why">
+                      {ASK_TO_DELETE}
+                      {editing.enabled && " You can disable it instead."}
+                    </p>
+                  )}
                       {paramsFor === editing.id && (
                         <div className="trigger-params">
                           <p className="modal-hint">
@@ -1117,7 +1181,7 @@ curl -X POST "$url" \\
 
                 </section>
               )}
-              {error && <p className="modal-error">{error}</p>}
+              {error && !namespaceError && <p className="modal-error">{error}</p>}
               <div className="modal-actions">
                 <button onClick={closePanel}>Cancel</button>
                 {editing ? (

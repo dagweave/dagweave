@@ -2,15 +2,19 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, type LogUsage } from "./api";
+import { DISPATCH_ROLE_LABEL } from "./auditSentence";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { LogStorageCard } from "./LogStorageCard";
 import { OrganisationPane } from "./OrganisationPane";
+import { whoseTeam } from "./TeamMenu";
 import { usePane } from "./useDialog";
 import { routePath } from "./route";
 import { useLeaveGuard } from "./settingsGuard";
 import type {
+  NotificationSummary,
   Connector,
   ConnectorMenu,
+  DispatchRole,
   DispatchScope,
   DispatchScopingMode,
   EphemeralNamespaceMode,
@@ -45,10 +49,24 @@ const ROLE_NOTE: Record<TeamRole, string> = {
   owner: "Everything an admin can do, plus making other owners.",
   admin: "Adds and removes people, changes team settings, deletes workflows and approves requests.",
   editor: "Builds, saves and runs workflows. Can't delete them or manage people.",
-  viewer: "Reads workflows and runs, including logs and artifacts. Can't change or run anything.",
+  viewer: "Reads every workflow, run and log in this team, including artifacts. Can't change or run anything.",
 };
 
+const VIEWER_GRANT_NOTE = "Viewer: can only start workflows shared with them as Can run.";
+
 const ROLE_RANK: Record<TeamRole, number> = { viewer: 0, editor: 1, admin: 2, owner: 3 };
+
+// Names only the ways in use, so "on" is never said of an alert nobody can receive.
+function memberAlertStatus(s: NotificationSummary): string {
+  if (!s.notifyOnFailure && !s.notifyOnApproval && !s.notifyOnConnectorOffline) {
+    return "This team's alerts are off. Ask an admin to turn them on.";
+  }
+  if (!s.email && !s.slack) {
+    return "Alerts are switched on, but nothing can receive them. Ask an admin.";
+  }
+  const alerts = andList([s.notifyOnFailure && "failed runs", s.notifyOnApproval && "runs waiting for approval", s.notifyOnConnectorOffline && "clusters going offline"]);
+  return `On for ${alerts}, by ${andList([s.email && "email", s.slack && "Slack"])}.`;
+}
 
 function roleName(r: TeamRole): string {
   return r.charAt(0).toUpperCase() + r.slice(1);
@@ -203,10 +221,14 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
 
   // Notifications (owner/admin only). Loaded per selected team; the connector alert is held as its mute.
   const [notifyOnFailure, setNotifyOnFailure] = useState(false);
+  const [notifyOnApproval, setNotifyOnApproval] = useState(false);
   const [muteConnectorOffline, setMuteConnectorOffline] = useState(false);
+  const [emailSetUp, setEmailSetUp] = useState(true);
   const [notifyEmail, setNotifyEmail] = useState("");
   const [slackWebhookUrl, setSlackWebhookUrl] = useState("");
   const [ownerEmails, setOwnerEmails] = useState<string[]>([]);
+  // What a member who cannot read the settings sees of them.
+  const [notifSummary, setNotifSummary] = useState<NotificationSummary | null>(null);
   const [notifSaving, setNotifSaving] = useState(false);
   const [notifError, setNotifError] = useState<string | null>(null);
   const [notifSaved, setNotifSaved] = useState(false);
@@ -362,11 +384,13 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
     try {
       const s = await api.getNotificationSettings(teamId);
       setNotifyOnFailure(s.notifyOnFailure);
+      setNotifyOnApproval(s.notifyOnApproval);
       setMuteConnectorOffline(s.muteConnectorOffline);
       setNotifyEmail(s.notifyEmail);
       setSlackWebhookUrl(s.slackWebhookUrl);
-      setNotifBase(notifKey(s.notifyOnFailure, s.muteConnectorOffline, s.notifyEmail, s.slackWebhookUrl));
+      setNotifBase(notifKey(s.notifyOnFailure, s.notifyOnApproval, s.muteConnectorOffline, s.notifyEmail, s.slackWebhookUrl));
       setOwnerEmails(s.ownerEmails ?? []);
+      setEmailSetUp(s.emailSetUp ?? true);
     } catch (e) {
       setNotifError(e instanceof Error ? e.message : String(e));
     }
@@ -467,6 +491,17 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
     } else {
       setInvites([]);
     }
+    setNotifSummary(null);
+    if (selectedId && !canManage) {
+      api
+        .getNotificationSummary(selectedId)
+        .then((s) => {
+          if (selectedRef.current === selectedId) setNotifSummary(s);
+        })
+        .catch((e) => {
+          if (selectedRef.current === selectedId) setNotifError(e instanceof Error ? e.message : String(e));
+        });
+    }
   }, [selectedId, canManage, loadInvites, loadNotifications]);
 
   useEffect(() => {
@@ -492,6 +527,10 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
       .then((cs) => setHasCluster(cs.some((c) => c.kind !== "local")))
       .catch(() => setHasCluster(null));
   }, [canManageActive, activeTeamId, loadScoping, loadIdentity]);
+
+  useEffect(() => {
+    if (connectors.length === 1) setScopeConnectorId(connectors[0].id);
+  }, [connectors, scopeConnectorId]);
 
   async function saveAlertMute(muted: boolean) {
     if (muteSaving) return;
@@ -529,12 +568,13 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
     try {
       await api.updateNotificationSettings(selectedId, {
         notifyOnFailure,
+        notifyOnApproval,
         muteConnectorOffline,
         notifyEmail: notifyEmail.trim(),
         slackWebhookUrl: slackWebhookUrl.trim(),
       });
       setNotifSaved(true);
-      setNotifBase(notifKey(notifyOnFailure, muteConnectorOffline, notifyEmail, slackWebhookUrl));
+      setNotifBase(notifKey(notifyOnFailure, notifyOnApproval, muteConnectorOffline, notifyEmail, slackWebhookUrl));
     } catch (e) {
       setNotifError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -652,7 +692,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
     if (!selectedId) return;
     setConfirming({
       title: `Remove ${m.email}?`,
-      body: "They lose access to this team's workflows right away.",
+      body: "They lose access to this team's workflows right away. They also leave this team's groups.",
       action: "Remove",
       run: async () => {
         setMembersError(null);
@@ -761,7 +801,11 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
         connectorId: scopeConnectorId,
         argoInstanceId: scopeInstanceId.trim(),
         namespace: scopeNamespace.trim(),
-        ...(kind === "group" ? { groupId: id } : { userId: id }),
+        ...(kind === "group"
+          ? { groupId: id }
+          : kind === "role"
+            ? { role: id as DispatchRole }
+            : { userId: id }),
       });
       // Both, since the namespace picker holds them as one choice.
       setScopeInstanceId("");
@@ -778,6 +822,10 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
         (!instanceId || si.argoInstanceId === instanceId) &&
         si.argoInstallScope === "cluster",
     );
+  }
+
+  function isViewer(userId: string | undefined): boolean {
+    return members.find((m) => m.userId === userId)?.role === "viewer";
   }
 
   async function createNamespace(mode: EphemeralNamespaceMode) {
@@ -947,6 +995,12 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
     return `${connectorLabel(sc.connectorId)} / ${sc.namespace || "(any namespace)"}`;
   }
 
+  // The card's heading, and what tells its revoke buttons from another card's.
+  function scopePlace(sc: DispatchScope): string {
+    const instance = sc.argoInstanceId ? ` / ${sc.argoInstanceId}` : "";
+    return `${connectorLabel(sc.connectorId)}${instance} / ${sc.namespace || "(any namespace)"}`;
+  }
+
   function memberLabel(userId: string): string {
     return members.find((m) => m.userId === userId)?.email ?? userId;
   }
@@ -959,10 +1013,11 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
     return members.find((m) => m.userId === sp.subjectId)?.email ?? (sp.subjectId ?? "");
   }
 
-  // Names the grantee the way the roster and the groups list already do.
+  // A group says it is one, so a group named like a role cannot pass for the role.
   function granteeLabel(g: Grant): string {
+    if (g.role) return DISPATCH_ROLE_LABEL[g.role];
     if (g.groupId) {
-      return groups.find((x) => x.id === g.groupId)?.name ?? g.groupId;
+      return `${groups.find((x) => x.id === g.groupId)?.name ?? g.groupId} (group)`;
     }
     return members.find((m) => m.userId === g.userId)?.email ?? (g.userId ?? "");
   }
@@ -1152,8 +1207,19 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
   if (activeTeam && (usage || usageError)) navSections.push({ id: "storage", label: "Log storage" });
   // A section can disappear under you when the selected team changes.
   const shown = navSections.some((s) => s.id === section) ? section : "people";
+  const allowHint = !scopeConnectorId
+    ? "Choose a cluster first."
+    : !scopeSubject
+      ? "Choose who first."
+      : !scopeNamespace.trim() && scopeInstanceId.trim()
+        ? "Type a namespace, or clear the Argo instance."
+        : "";
+  const viewerChosen = scopeSubject.startsWith("user:") && isViewer(scopeSubject.slice("user:".length));
+  const notifReachable =
+    !!slackWebhookUrl.trim() || (emailSetUp && (!!notifyEmail.trim() || ownerEmails.length > 0));
+  const notifAnyOn = notifyOnFailure || notifyOnApproval || !muteConnectorOffline;
   const notifDirty =
-    notifBase !== null && notifKey(notifyOnFailure, muteConnectorOffline, notifyEmail, slackWebhookUrl) !== notifBase;
+    notifBase !== null && notifKey(notifyOnFailure, notifyOnApproval, muteConnectorOffline, notifyEmail, slackWebhookUrl) !== notifBase;
   // Anything typed into a form here and not yet submitted is lost when the pane changes.
   const typedUnsaved = [personEmail, newName, newGroupName, mapIdpGroup, mapGroupName, scopeSubject, nsName, specName, specSubject].some(
     (v) => v.trim() !== "",
@@ -1233,7 +1299,10 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                     aria-current={t.id === selectedId ? "true" : undefined}
                     onClick={() => setSelectedId(t.id)}
                   >
-                    <span className="team-nav-label">{t.name}</span>
+                    <span className="team-nav-who">
+                      <span className="team-nav-label">{t.name}</span>
+                      <small className="team-nav-sub">{whoseTeam(t)}</small>
+                    </span>
                     {t.id === activeTeamId && (
                       <span className="team-nav-dot" title="Active team" />
                     )}
@@ -1523,10 +1592,10 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                               )}
                               {canManage && (
                                 <button
-                                  title="Email a new link. The one sent before stops working."
+                                  title={emailSetUp ? "Email a new link. The one sent before stops working." : "Make a new link. The one sent before stops working."}
                                   onClick={() => void resendInvite(inv)}
                                 >
-                                  Resend
+                                  {emailSetUp ? "Resend" : "New link"}
                                 </button>
                               )}
                               <button
@@ -1811,9 +1880,9 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                     )}
                   </div>
                   <p className="modal-lead">
-                    Choose which namespaces each person or group can dispatch to,
-                    or leave the namespace blank to grant a whole cluster. Anything
-                    not granted is refused and logged.
+                    Choose which namespaces each person, group or team role can
+                    dispatch to, or grant a whole cluster. While the box below is
+                    ticked, anything not granted is refused and logged.
                   </p>
 
                   {scoping.kind !== "ready" ? (
@@ -1836,6 +1905,11 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                     />
                     Refuse dispatches nobody has been granted
                   </label>
+                  {scopingMode !== "enforce" && (
+                    <p className="modal-hint">
+                      Not enforced: runs and triggers without a grant still start. Tick the box to refuse them.
+                    </p>
+                  )}
 
                   <form
                     className="team-form team-form-wrap"
@@ -1905,37 +1979,52 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                     <select
                       className="team-role-select"
                       aria-label="Who"
-                      aria-describedby="scope-who-hint"
+                      aria-describedby={viewerChosen ? "scope-viewer-note scope-who-hint" : "scope-who-hint"}
                       value={scopeSubject}
                       onChange={(e) => setScopeSubject(e.target.value)}
                     >
                       <option value="">Who…</option>
-                      {groups.map((g) => (
-                        <option key={g.id} value={`group:${g.id}`}>
-                          {g.name} (group)
-                        </option>
-                      ))}
-                      {members.map((m) => (
-                        <option key={m.userId} value={`user:${m.userId}`}>
-                          {m.email}
-                        </option>
-                      ))}
+                      <optgroup label="Roles">
+                        {ROLES.filter((r) => r !== "viewer").map((r) => (
+                          <option key={r} value={`role:${r}`}>
+                            {DISPATCH_ROLE_LABEL[r]}
+                          </option>
+                        ))}
+                      </optgroup>
+                      {groups.length > 0 && (
+                        <optgroup label="Groups">
+                          {groups.map((g) => (
+                            <option key={g.id} value={`group:${g.id}`}>
+                              {g.name} (group)
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      <optgroup label="People">
+                        {members.map((m) => (
+                          <option key={m.userId} value={`user:${m.userId}`}>
+                            {m.email}
+                          </option>
+                        ))}
+                      </optgroup>
                     </select>
                     <button
                       className="primary"
                       type="submit"
-                      disabled={
-                        scopeBusy ||
-                        !scopeConnectorId ||
-                        !scopeSubject ||
-                        (!scopeNamespace.trim() && !!scopeInstanceId.trim())
-                      }
+                      disabled={scopeBusy || !!allowHint}
+                      aria-describedby={allowHint ? "scope-allow-hint" : undefined}
                     >
                       {scopeBusy ? "Saving…" : "Allow"}
                     </button>
                   </form>
+                  {viewerChosen && (
+                    <p className="modal-hint" id="scope-viewer-note">{VIEWER_GRANT_NOTE}</p>
+                  )}
+                  {allowHint && (
+                    <p className="modal-hint" id="scope-allow-hint">{allowHint}</p>
+                  )}
                   <p className="modal-hint" id="scope-who-hint">
-                    To cover everyone with a role, put them in a group and pick the group. People you add to the group later are covered.
+                    A role grant covers that role and every role above it, including people who get the role later. Someone whose role drops below it is no longer covered. Viewers are never covered.
                   </p>
 
                   <div className="team-scroll">
@@ -1948,11 +2037,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                         {scopes.map((sc) => (
                           <li key={sc.id} className="team-card">
                             <div className="team-card-head">
-                              <span className="team-card-name">
-                                {connectorLabel(sc.connectorId)}
-                                {sc.argoInstanceId && ` / ${sc.argoInstanceId}`}
-                                {` / ${sc.namespace || "(any namespace)"}`}
-                              </span>
+                              <span className="team-card-name">{scopePlace(sc)}</span>
                             </div>
                             {sc.grants.length === 0 ? (
                               <span className="team-card-meta">
@@ -1971,18 +2056,24 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                               <div className="team-grants">
                                 {sc.grants.map((g) => (
                                   <span
-                                    key={`${g.userId ?? ""}${g.groupId ?? ""}`}
+                                    key={`${g.userId ?? ""}${g.groupId ?? ""}${g.role ?? ""}`}
                                     className="team-grant"
                                   >
                                     {granteeLabel(g)}
+                                    {isViewer(g.userId) && <span>{VIEWER_GRANT_NOTE}</span>}
                                     <button
                                       className="team-grant-x"
-                                      title={`Revoke ${granteeLabel(g)}`}
+                                      aria-label={`Revoke ${granteeLabel(g)} from ${scopePlace(sc)}`}
+                                      title={`Revoke ${granteeLabel(g)} from ${scopePlace(sc)}`}
                                       disabled={scopeBusy}
                                       onClick={() =>
-                                        void runScopeAction(() =>
-                                          api.revokeDispatchScope(sc.id, g),
-                                        )
+                                        void runScopeAction(async () => {
+                                          await api.revokeDispatchScope(sc.id, g);
+                                          // The last grant takes its row with it. The server keeps a row something else still uses.
+                                          if (sc.grants.length === 1 && !sc.ephemeral) {
+                                            await api.deleteDispatchScope(sc.id).catch(() => {});
+                                          }
+                                        })
                                       }
                                     >
                                       ✕
@@ -2793,14 +2884,21 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                   <div className="team-pane-head">
                     <h4 className="team-pane-title">Notifications</h4>
                   </div>
-                  <p className="modal-lead">
-                    {canManage
-                      ? "Choose who hears about failed runs and offline clusters."
-                      : "This team can send alerts about failed runs and offline clusters."}
-                  </p>
+                  {canManage && (
+                    <p className="modal-lead">
+                      Choose who hears about failed runs, runs waiting for approval and offline clusters.
+                    </p>
+                  )}
 
                   {notifError && <p className="modal-error">{notifError}</p>}
 
+                  {!canManage && notifSummary && (
+                    <p className="modal-hint" data-testid="notif-status">
+                      {memberAlertStatus(notifSummary)}
+                    </p>
+                  )}
+
+                  {emailSetUp && <>
                   <label className="notif-toggle">
                     <input
                       type="checkbox"
@@ -2814,6 +2912,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                   <p className="modal-hint" id="alert-mute-hint">
                     The rest of the team still gets them.
                   </p>
+                  </>}
 
                   {canManage && <form
                     className="notif-form"
@@ -2837,6 +2936,22 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                     <label className="notif-toggle">
                       <input
                         type="checkbox"
+                        aria-describedby="alert-approval-hint"
+                        checked={notifyOnApproval}
+                        onChange={(e) => {
+                          setNotifyOnApproval(e.target.checked);
+                          setNotifSaved(false);
+                        }}
+                      />
+                      Alert when a run waits for approval
+                    </label>
+                    <p className="modal-hint" id="alert-approval-hint">
+                      Sent to the same email and Slack as the other alerts, once for each step of a run.
+                    </p>
+
+                    <label className="notif-toggle">
+                      <input
+                        type="checkbox"
                         checked={!muteConnectorOffline}
                         onChange={(e) => {
                           setMuteConnectorOffline(!e.target.checked);
@@ -2855,14 +2970,21 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                         type="email"
                         value={notifyEmail}
                         placeholder="Blank sends it to the team's owners"
+                        readOnly={!emailSetUp}
+                        aria-disabled={!emailSetUp || undefined}
+                        aria-describedby="notif-recipients"
                         onChange={(e) => {
                           setNotifyEmail(e.target.value);
                           setNotifSaved(false);
                         }}
                       />
                     </label>
-                    <p className="modal-hint" data-testid="notif-recipients">
-                      {notifyEmail.trim()
+                    <p className="modal-hint" id="notif-recipients" data-testid="notif-recipients">
+                      {!emailSetUp
+                        ? slackWebhookUrl.trim()
+                          ? "Email is not set up on this server, so alerts go by Slack only."
+                          : "Email is not set up on this server and there is no Slack webhook, so nobody gets these alerts."
+                        : notifyEmail.trim()
                         ? `Alert email goes to ${notifyEmail.trim()}.`
                         : ownerEmails.length
                           ? `Alert email goes to the team's owners: ${ownerEmails.join(", ")}.`
@@ -2888,28 +3010,42 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                     </p>
 
                     <p className="modal-hint" data-testid="notif-status">
-                      {notifyOnFailure || !muteConnectorOffline
-                        ? `On for ${[notifyOnFailure && "failed runs", !muteConnectorOffline && "clusters going offline"].filter(Boolean).join(" and ")}.`
-                        : "Off. Nothing is sent."}
+                      {!notifAnyOn
+                        ? "Off. Nothing is sent."
+                        : notifReachable
+                          ? `On for ${andList([notifyOnFailure && "failed runs", notifyOnApproval && "runs waiting for approval", !muteConnectorOffline && "clusters going offline"])}.`
+                          : "Not sent: no email or Slack webhook can receive these alerts."}
                       {notifDirty ? " You have changes that are not saved yet." : ""}
                     </p>
-                    <p className="modal-hint" data-testid="notif-rate">
-                      {notifyOnFailure && !muteConnectorOffline
-                        ? "One message the first time a run fails, and one each time a cluster stops answering. Nothing is repeated while a cluster stays down."
-                        : notifyOnFailure
-                          ? "One message the first time a run fails."
-                          : !muteConnectorOffline
-                            ? "One message each time a cluster stops answering. Nothing is repeated while a cluster stays down."
-                            : "Nothing is sent."}
-                    </p>
-                    {notifyOnFailure && (
-                      <div className="notif-preview" data-testid="notif-preview">
-                        <p className="modal-hint">What a failed run sends:</p>
-                        <pre>
-                          {`Subject: dagweave run failed: nightly-etl\n\nYour dagweave run for "nightly-etl" failed.\n\nFailed step: load\nError: exit code 1\n\nView the run: <link to the run>`}
-                        </pre>
-                      </div>
-                    )}
+                    {(!notifAnyOn || notifReachable) && <>
+                      <p className="modal-hint" data-testid="notif-rate">
+                        {[
+                          notifyOnFailure && "One message the first time a run fails.",
+                          notifyOnApproval && "One message when a run starts waiting for approval.",
+                          !muteConnectorOffline &&
+                            "One message each time a cluster stops answering. Nothing is repeated while a cluster stays down.",
+                        ]
+                          .filter(Boolean)
+                          .join(" ") || "Nothing is sent."}
+                      </p>
+                      {notifyOnFailure && (
+                        <div className="notif-preview" data-testid="notif-preview">
+                          <p className="modal-hint">What a failed run sends:</p>
+                          <pre>
+                            {`Subject: dagweave run failed: nightly-etl\n\nYour dagweave run for "nightly-etl" failed.\n\nFailed step: load\nError: exit code 1\n\nView the run: <link to the run>`}
+                          </pre>
+                        </div>
+                      )}
+
+                      {notifyOnApproval && (
+                        <div className="notif-preview" data-testid="notif-preview-approval">
+                          <p className="modal-hint">What a waiting run sends:</p>
+                          <pre>
+                            {`Subject: dagweave run needs approval: release-with-approval\n\nrelease-with-approval is waiting for approval at approve-prod.\n\nView the run: <link to the run>`}
+                          </pre>
+                        </div>
+                      )}
+                    </>}
 
                     <div className="team-form-foot">
                       <button
@@ -2938,8 +3074,13 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
   );
 }
 
-function notifKey(onFailure: boolean, muteOffline: boolean, email: string, slack: string): string {
-  return JSON.stringify([onFailure, muteOffline, email.trim(), slack.trim()]);
+function andList(parts: (string | false)[]): string {
+  const on = parts.filter(Boolean);
+  return on.length > 1 ? `${on.slice(0, -1).join(", ")} and ${on[on.length - 1]}` : String(on[0]);
+}
+
+function notifKey(onFailure: boolean, onApproval: boolean, muteOffline: boolean, email: string, slack: string): string {
+  return JSON.stringify([onFailure, onApproval, muteOffline, email.trim(), slack.trim()]);
 }
 
 function SsoStepHead({ n, done, children }: { n: number; done: boolean; children: React.ReactNode }) {

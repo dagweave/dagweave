@@ -17,9 +17,10 @@ export function stepTitle(nodes: RunNode[], n: RunNode): string {
   return tries.length < 2 ? name : a[1] + ", attempt " + (tries.findIndex((m) => m.id === n.id) + 1) + " of " + tries.length;
 }
 
-// Steps that failed and were not retried to success: a step whose last attempt succeeded is not counted.
+// Steps that failed and were not retried to success: a step whose last attempt succeeded is not counted,
+// and a retried step counts once, by its attempts and not again by the parent over them.
 export function failedStepCount(nodes: RunNode[]): number {
-  return groupSteps(nodes).reduce(
+  return groupSteps(nodes.filter((n) => n.type !== "Retry")).reduce(
     (c, e) =>
       c +
       (e.kind === "step"

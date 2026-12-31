@@ -21,6 +21,10 @@ func TestPostgresTupleSubjectKinds(t *testing.T) {
 	tupleSubjectKinds(t, startPostgres(t))
 }
 
+func TestPostgresTupleRoleSubjects(t *testing.T) {
+	tupleRoleSubjects(t, startPostgres(t))
+}
+
 // A legacy row is ('user', <id>) with an empty subject_relation.
 func TestPostgresLegacyUserTupleStillReads(t *testing.T) {
 	st := startPostgres(t)

@@ -63,7 +63,7 @@ var runFields = []runField{
 	{"local_owner_user_id", func(r *Run) any { return &r.LocalOwnerUserID }, onList},
 	{"shared_at", func(r *Run) any { return &r.SharedAt }, onList},
 	{"trace_id", func(r *Run) any { return &r.TraceID }, onList},
-	{"triggered_by", func(r *Run) any { return &r.TriggeredBy }, offList},
+	{"triggered_by", func(r *Run) any { return &r.TriggeredBy }, onList},
 	{"annotations", func(r *Run) any { return &r.Annotations }, offList},
 	{"outputs", func(r *Run) any { return &r.Outputs }, offList},
 	{"git_source", func(r *Run) any { return &r.GitSource }, offList},
@@ -71,6 +71,7 @@ var runFields = []runField{
 	{"parent_run_id", func(r *Run) any { return &r.ParentRunID }, onList},
 	{"start_fingerprint", func(r *Run) any { return &r.StartFingerprint }, onList},
 	{"awaiting_step", func(r *Run) any { return &r.AwaitingStep }, onList},
+	{"decisions", func(r *Run) any { return &r.Decisions }, onList},
 }
 
 // The two columns that hold a list with one entry per run node, and the key each

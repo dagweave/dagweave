@@ -48,6 +48,11 @@ const stillFor = (page: Page) => page.waitForTimeout(2500);
 
 test("a viewer gets a read-only canvas, inspector and YAML, and nothing is saved", async ({ context, page }) => {
   const w = await world(context, page);
+  const run = { id: "run-1", workflowId: w.workflowId, phase: "FAILED", createdAt: new Date().toISOString() };
+  await page.route(`**/api/workflows/${w.workflowId}/runs?*`, (r) => r.fulfill({ json: [run] }));
+  await page.route("**/api/runs/run-1", (r) =>
+    r.fulfill({ json: { ...run, nodes: ["n0", "n1"].map((n) => ({ id: n, name: `wf.${n}`, phase: "FAILED", startedAt: run.createdAt })) } }),
+  );
   const sent = (await openAs(context, page, w, w.viewer), watchWrites(page));
 
   await expect(page.locator(".view-only-note")).toBeVisible();
@@ -86,6 +91,13 @@ test("a viewer gets a read-only canvas, inspector and YAML, and nothing is saved
   await expect(fields).toBeVisible();
   await expect(fields).toHaveAttribute("disabled", "");
   await expect(fields.locator("input, textarea, select").first()).toBeDisabled();
+
+  // Reading the step's last run is not an edit, so its link works.
+  const lastRun = page.getByTestId("step-last-run").getByRole("link", { name: "Open run" });
+  await lastRun.click();
+  await expect(page).toHaveURL(/\/runs\/run-1\b/);
+  await page.goBack();
+  await expect(first).toBeVisible({ timeout: 30_000 });
 
   // The YAML drawer reads, and the full editor does not take edits.
   await page.getByRole("button", { name: "YAML", exact: true }).click();

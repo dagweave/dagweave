@@ -132,10 +132,9 @@ a.tb-approval-pill {
     display: inline;
   }
   a.tb-approval-pill {
-    margin-left: 2px;
-    padding: 0 6px;
-    min-width: 22px;
-    justify-content: center;
+    flex-shrink: 0;
+    margin-left: 0;
+    padding: 0 4px;
   }
 }
 /* The badge is its own link, opening the failed runs, drawn where it always sat: inside Runs. */
@@ -1720,7 +1719,7 @@ a.tb-runs-badge {
 
 .config-form label {
   display: block;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-md);
   font-weight: 500;
   color: var(--text-muted);
   margin-bottom: var(--sp-2);
@@ -3210,6 +3209,20 @@ a.tb-runs-badge {
 }
 .ws-menu button.danger {
   color: var(--danger);
+}
+.ws-menu button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.ws-menu button[aria-disabled="true"]:hover {
+  background: transparent;
+}
+.menu-why {
+  max-width: 200px;
+  margin: 0;
+  padding: 0 10px 4px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
 }
 .ws-menu-sep {
   height: 1px;
@@ -5781,6 +5794,16 @@ button.audit-when {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.team-nav-who {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.team-nav-sub {
+  color: var(--text-faint);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
 .team-nav-count {
   flex: none;
   font-size: var(--fs-xs);
@@ -6254,6 +6277,12 @@ button.audit-when {
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
+  max-height: 100%;
+}
+/* What is being decided scrolls, so the buttons stay on a low screen. */
+.confirm-details {
+  min-height: 3em;
+  overflow-y: auto;
 }
 .confirm-dialog:focus {
   outline: none;
@@ -6387,6 +6416,18 @@ button.audit-when {
   .tb-where-name {
     display: none;
   }
+}
+/* With no cluster the words are the control, while the bar has room for them. */
+@media (min-width: 800px) {
+  .tb-where[data-none] .tb-where-name {
+    display: inline;
+  }
+}
+.starts-line {
+  margin: 0;
+  padding: var(--sp-1) var(--sp-4);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
 }
 .main-anchor {
   height: 0;
@@ -6707,7 +6748,8 @@ button.audit-when {
   color: var(--warn);
 }
 
-.token-plaintext {
+.token-plaintext,
+.token-curl {
   font-family: var(--font-mono);
   font-size: var(--fs-sm);
   padding: var(--sp-3) var(--sp-4);
@@ -6716,6 +6758,14 @@ button.audit-when {
   background: var(--bg);
   word-break: break-all;
   user-select: all;
+}
+
+/* One line that scrolls inside itself, so a phone does not widen around it. */
+.token-curl {
+  margin: 0 0 var(--sp-2);
+  overflow-x: auto;
+  white-space: pre;
+  word-break: normal;
 }
 
 .token-reveal-actions {
@@ -6766,6 +6816,16 @@ button.audit-when {
   font-size: var(--fs-sm);
   color: var(--text);
   cursor: pointer;
+}
+
+.token-scopes-note {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.token-scope-hint {
+  margin: 0;
+  color: var(--text-muted);
 }
 
 .token-scopes input[type="checkbox"] {
@@ -6846,6 +6906,13 @@ button.audit-when {
   text-decoration: underline;
   cursor: pointer;
   font: inherit;
+}
+
+.link-button[aria-disabled="true"],
+.row-acts .danger[aria-disabled="true"],
+.modal-actions button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* ---- Code (resulting YAML) view ---- */
@@ -7024,8 +7091,8 @@ button.audit-when {
 }
 
 .import-tabs button.active {
-  background: var(--accent);
-  color: var(--accent-fg, #fff);
+  background: var(--surface-3);
+  color: var(--text);
 }
 
 .import-bulk-controls {
@@ -9969,7 +10036,7 @@ button.workspace-meta {
     display: inline-block;
   }
   .exec-back,
-  .exec-fullscreen .exec-tabs {
+  .exec-fullscreen .exec-tabs:not(.exec-tabs-runs) {
     display: none;
   }
   .exec-stats button.exec-stat-approval {
@@ -10627,6 +10694,11 @@ button.workspace-meta {
   min-width: 0;
   white-space: nowrap;
 }
+.rp-crumb > :nth-child(3) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .rp-crumb a,
 .rp-crumb-link {
   color: var(--accent-text);
@@ -10693,6 +10765,59 @@ button[aria-disabled="true"] {
   display: inline-block;
   vertical-align: bottom;
   margin-left: 0.3em;
+}
+.rp-strip-info {
+  flex: 1;
+  min-width: 0;
+}
+.rp-strip-info .rp-strip-text {
+  display: block;
+}
+.rp-strip-by {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-4);
+}
+.rp-strip-param {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rp-after ul {
+  margin: var(--sp-1) 0;
+  padding-left: var(--sp-6);
+}
+.rp-after li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.confirm-dialog .rp-after li {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.rp-about {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.rp-strip .rp-about {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.rp-attempts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+.rp-strip[data-waiting],
+.rp-strip[data-approved] {
+  flex-shrink: 0;
+  height: auto;
+  padding-top: var(--sp-3);
+  padding-bottom: var(--sp-3);
 }
 .rp-strip[data-waiting] {
   background: color-mix(in srgb, var(--warn-text) 10%, var(--surface));
@@ -10795,6 +10920,7 @@ button[aria-disabled="true"] {
 }
 .rp-step {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-3);
   width: 100%;
@@ -10808,8 +10934,8 @@ button[aria-disabled="true"] {
   border-color: var(--accent);
 }
 .rp-step-name {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 12ch;
+  min-width: 12ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -10818,6 +10944,7 @@ button[aria-disabled="true"] {
 .rp-step-took {
   color: var(--text-muted);
   font-size: var(--fs-sm);
+  white-space: nowrap;
 }
 .rp-dot {
   width: 8px;
@@ -11208,8 +11335,15 @@ button[aria-disabled="true"] {
   margin: 0;
   font-size: var(--fs-sm);
 }
-/* Narrow screens: the whole page scrolls as one column, so the log pane keeps a readable height. */
-@media (max-width: 800px) {
+/* Narrow or low screens: the whole page scrolls as one column, so the log pane keeps a readable height. */
+@media (max-width: 800px), (max-height: 500px) {
+  .rp-head {
+    flex-wrap: wrap;
+  }
+  .rp-after li {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .rp {
     overflow-y: auto;
   }
@@ -11232,11 +11366,14 @@ button[aria-disabled="true"] {
   .rp-log {
     flex: none;
   }
+  /* The pane grows with the log, so one swipe moves the page and the header goes with it. */
   .rp-pane {
     flex: none;
-    height: 60vh;
-    height: 60dvh;
-    min-height: 320px;
+    min-height: 60vh;
+    min-height: 60dvh;
+  }
+  .rp-toast {
+    position: fixed;
   }
 }
 /* On a phone the header's actions wrap under the title instead of running off the right edge. */
@@ -11281,12 +11418,12 @@ button[aria-disabled="true"] {
     align-items: center;
     max-width: 100%;
   }
-  .rp-tools-row + .rp-tools-row {
-    flex-wrap: nowrap;
-    overflow-x: auto;
+  .rp-tools select {
+    min-height: 44px;
   }
-  .rp-tools-row + .rp-tools-row > * {
-    flex: none;
+  .rp-after li {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .rp-keys-btn {
     display: none;
@@ -11453,6 +11590,15 @@ button[aria-disabled="true"] {
   .settings-back {
     display: none;
   }
+  /* The strip opens scrolled to the current tab, which cut the title in half; it stays for a screen reader. */
+  .settings-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
   .settings-main {
     padding: var(--sp-4);
   }
@@ -11471,15 +11617,16 @@ button[aria-disabled="true"] {
   font-size: var(--fs-sm);
   white-space: nowrap;
 }
-.tb-team-item {
+.tb-dropdown .tb-team-item {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--sp-3);
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
 }
 .tb-team-sub {
+  max-width: 34ch;
   color: var(--text-muted);
-  text-transform: capitalize;
+  overflow-wrap: anywhere;
 }
 .tb-team-error {
   max-width: 28ch;
@@ -11499,4 +11646,72 @@ button[aria-disabled="true"] {
   .tb-dropdown button[role^="menuitem"] {
     min-height: 44px;
   }
+}
+
+/* Phone run page. The 44px button floor would centre a line number below the first line of its row. */
+@media (max-width: 640px) {
+  .rp-line .rp-ln {
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-end;
+  }
+  /* Below the top bar, which otherwise covers the sheet's title and Close. */
+  .rp-drawer {
+    top: var(--topbar-h);
+    padding-top: 0;
+  }
+  .rp-drawer-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    flex-shrink: 0;
+    padding: var(--sp-4) 0;
+    background: var(--panel, #fff);
+  }
+  .rp-retry {
+    max-width: calc(100% - var(--sp-5));
+    white-space: normal;
+  }
+}
+
+/* A bare number says nothing on a phone, so each header count carries its word. */
+@media (max-width: 640px) {
+  .tb-runs-badge-pill::after {
+    content: "\00a0 failed";
+  }
+  .tb-runs-group:has(.tb-runs-badge) .tb-runs {
+    padding-right: 84px;
+  }
+  /* Both counts at their widest leave no room for the logo, whose link Workflows repeats. */
+  .topbar:has(.tb-approval-pill) .brand {
+    display: none;
+  }
+  .topbar:has(.tb-approval-pill) .tb-nav .tb-tab {
+    padding-left: 3px;
+    padding-right: 3px;
+  }
+  .topbar:has(.tb-approval-pill) .tb-runs-group:has(.tb-runs-badge) .tb-runs {
+    padding-right: 74px;
+  }
+  .topbar:has(.tb-approval-pill) a.tb-runs-badge {
+    right: 0;
+  }
+}
+.rp-strip-after {
+  color: var(--text-muted);
+}
+
+.phone-wf-desc {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
+}
+
+.description-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
 }

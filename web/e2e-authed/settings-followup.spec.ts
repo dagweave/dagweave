@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { asNewOwner, call, openTeamPane } from "./authed";
+import { asNewOwner, call, openTeamPane, withMail } from "./authed";
 
 // L5 follow-up on a signed-in instance: invite links, Notifications, the leave guard, Audit and the
 // Share and People cross-links.
@@ -22,6 +22,7 @@ test("an invite link opens on the address the app is served from, not the API's"
 });
 
 test("a team starts with the run-failure alert on, and the pane shows status, rate and a preview", async ({ context, page }) => {
+  await withMail(page);
   await asNewOwner(context, page, "Notify Default Co");
   await page.goto("/settings/notifications");
   const failure = page.getByLabel("Alert when a run fails");
@@ -140,6 +141,7 @@ test("a Sign-in load that lands after typing does not wipe the typed domain", as
 });
 
 test("the notification rate line stops talking about failed runs once that alert is off", async ({ context, page }) => {
+  await withMail(page);
   await asNewOwner(context, page, "Notify Rate Co");
   await page.goto("/settings/notifications");
   await expect(page.getByTestId("notif-rate")).toContainText("run fails");

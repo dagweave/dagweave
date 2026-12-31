@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Form from "@rjsf/core";
 import type { IChangeEvent } from "@rjsf/core";
 import { validator } from "../rjsfValidator";
@@ -12,6 +12,7 @@ import { unusedNodeClaims } from "../resourceClaimUse";
 import { CodeEditor } from "../CodeEditor";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { ExpressionField } from "../ExpressionField";
+import { type DependsChoice, dependsChoice, dependsFor } from "../dependsChoice";
 import {
   argoArgs,
   mapFromParams,
@@ -21,7 +22,7 @@ import {
 } from "../StepArguments";
 import { Section } from "../sectionTemplate";
 import { type LoopType, widgets, configWidgets, fields, templates, ADVANCED_UI } from "./shared";
-import { ClusterNote, OrphanClaimNote } from "./configSchema";
+import { inputNameUi, ClusterNote, OrphanClaimNote } from "./configSchema";
 import {
   rawUncoveredCount,
   rawCoverage,
@@ -62,9 +63,68 @@ import {
 } from "./outputs";
 import { type InspectorEnv } from "./useInspectorEnv";
 
+function DependsSection({
+  depends,
+  wired,
+  onChange,
+  exprProps,
+}: {
+  depends: string;
+  wired: string[];
+  onChange: (v: string) => void;
+  exprProps: InspectorEnv["exprProps"];
+}) {
+  // Stays open once picked, so typing text that matches a choice does not close the box.
+  const [custom, setCustom] = useState(() => dependsChoice(depends) === "custom");
+  const choice = custom ? "custom" : dependsChoice(depends);
+  return (
+    <>
+      <label className="foreach-field-label" htmlFor="depends-choice">
+        Run this step after
+      </label>
+      <select
+        id="depends-choice"
+        className="foreach-select"
+        value={choice}
+        onChange={(e) => {
+          const next = e.target.value as DependsChoice;
+          setCustom(next === "custom");
+          if (next !== "custom") onChange(dependsFor(next, wired));
+        }}
+      >
+        <option value="success">Every connected step succeeded or was skipped</option>
+        <option value="failed">{wired.length > 1 ? "Any connected step failed" : "A connected step failed"}</option>
+        <option value="finished">Every connected step finished, whatever the result</option>
+        <option value="custom">Something else (write an expression)</option>
+      </select>
+      {choice === "custom" && (
+        <>
+          <ExpressionField
+            kind="depends"
+            label="Run this step after"
+            value={depends}
+            placeholder={wired.join(" && ")}
+            onChange={(v) => {
+              setCustom(true);
+              onChange(v);
+            }}
+            {...exprProps}
+          />
+          <p className="foreach-hint">
+            Leave it blank to wait until every connected step has succeeded or been skipped. Name a result to run on something else, for example{" "}
+            <code>{`${wired[0] ?? "fetch"}.Failed`}</code>.
+          </p>
+        </>
+      )}
+    </>
+  );
+}
+
 export function buildNodeSections(env: InspectorEnv): ReactNode[] {
   const { selectedNode, selectedType, selectedSchema, advancedSchema, onConfigChange, stepOutputs, onWhenChange, exprScope, onDependsChange, onNodeLoopChange, onNodeNameChange, onNodeAdvancedChange, onNodeRawChange, onNodeArgumentsChange, onOpenSubflow, onOpenWorkflowSettings, settings, dark, cluster, configUi, advancedCtx, jumpTo, forEach, withItems, withSequence, when, depends, exprProps, configFormCtx, loopType, loopActive, isRawNode, rawText, navItem, show, isWftRefNode } = env;
   const nodeSections: ReactNode[] = [];
+  // Only a step that runs before this one has an output to offer.
+  const earlier = stepOutputs.filter((o) => exprScope.steps.some((s) => s.name === o.stepName));
   if (selectedNode && isWftRefNode) {
     const ref = settings.workflowTemplateRef;
     nodeSections.push(
@@ -201,7 +261,11 @@ export function buildNodeSections(env: InspectorEnv): ReactNode[] {
             key={selectedNode.id}
             schema={selectedSchema}
             validator={validator}
-            uiSchema={configUi}
+            uiSchema={
+              !isCatalog && selectedSchema.properties?.params
+                ? { ...configUi, params: { items: inputNameUi(cfg.params, exprScope.ports) } }
+                : configUi
+            }
             widgets={configWidgets}
             templates={templates}
             formContext={configFormCtx}
@@ -271,7 +335,8 @@ export function buildNodeSections(env: InspectorEnv): ReactNode[] {
             {...exprProps}
           >
             <StepOutputPicker
-              outputs={stepOutputs}
+              outputs={earlier}
+              noneBefore={exprScope.steps.length === 0}
               onPick={(t) => onWhenChange(selectedNode.id, insertToken(when, t))}
             />
           </ExpressionField>
@@ -292,19 +357,13 @@ export function buildNodeSections(env: InspectorEnv): ReactNode[] {
           active={!!depends}
           anchorId={navItem("sec-depends", "Wait for")}
         >
-          <label className="foreach-field-label">Run this step after</label>
-          <ExpressionField
-            kind="depends"
-            label="Run this step after"
-            value={depends}
-            placeholder={exprScope.wired.join(" && ")}
+          <DependsSection
+            key={selectedNode.id}
+            depends={depends}
+            wired={exprScope.wired}
             onChange={(v) => onDependsChange(selectedNode.id, v)}
-            {...exprProps}
+            exprProps={exprProps}
           />
-          <p className="foreach-hint">
-            Leave it blank to wait until every connected step has succeeded or been skipped. Name a result to run on something else, for example{" "}
-            <code>{`${exprScope.wired[0] ?? "fetch"}.Failed`}</code>.
-          </p>
         </Section>,
       );
     }
@@ -358,7 +417,8 @@ export function buildNodeSections(env: InspectorEnv): ReactNode[] {
                 {...exprProps}
               >
                 <StepOutputPicker
-                  outputs={stepOutputs}
+                  outputs={earlier}
+                  noneBefore={exprScope.steps.length === 0}
                   onPick={(t) =>
                     onNodeLoopChange(selectedNode.id, {
                       forEach: { items: insertToken(forEach?.items, t) },

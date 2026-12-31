@@ -5,6 +5,7 @@ import { api } from "./api";
 import { placeRun, rankedTargets } from "./ClusterRankModal";
 import { ErrorState } from "./ErrorState";
 import { useDialog } from "./useDialog";
+import { useCan } from "./useCan";
 import { LaunchFieldList } from "./LaunchFieldList";
 import { launchDefaults, launchError, launchFields, launchValues, type LaunchField } from "./launchParams";
 import type { Connector, RunWorkflowRequest, Trigger, WorkflowSummary } from "./types";
@@ -28,6 +29,7 @@ type Picked = {
 // Start a saved workflow without the canvas: the phone's way to press Run.
 export function StartRun({ clusters, blockedReason, onStarted, onClose }: Props) {
   const dialog = useDialog(onClose);
+  const { can } = useCan();
   const [workflows, setWorkflows] = useState<WorkflowSummary[] | null>(null);
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<Picked | null>(null);
@@ -52,9 +54,10 @@ export function StartRun({ clusters, blockedReason, onStarted, onClose }: Props)
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const all = workflows ?? [];
+    // A run grant covers single workflows, so only those the server would start are offered.
+    const all = (workflows ?? []).filter((w) => w.can?.run ?? can.run);
     return q ? all.filter((w) => w.name.toLowerCase().includes(q)) : all;
-  }, [workflows, query]);
+  }, [workflows, query, can.run]);
 
   const pick = async (wf: WorkflowSummary) => {
     setBusy(true);
@@ -133,7 +136,8 @@ export function StartRun({ clusters, blockedReason, onStarted, onClose }: Props)
 
   const clusterName = (id: string) => clusters.find((c) => c.id === id)?.name ?? "a cluster";
   const errors = (f: LaunchField) => launchError(f, values[f.param.name] ?? "");
-  const missing = picked?.fields.some((f) => errors(f) !== null) ?? false;
+  const badField = picked?.fields.find((f) => errors(f) !== null);
+  const missing = badField !== undefined;
 
   return (
     <div className="modal-backdrop" {...dialog.backdrop}>
@@ -200,9 +204,21 @@ export function StartRun({ clusters, blockedReason, onStarted, onClose }: Props)
             ) : blockedReason ? (
               <p className="modal-hint">{blockedReason}.</p>
             ) : (
-              <button className="primary start-run-go" disabled={busy || missing} onClick={() => void run()}>
-                {busy ? "Starting…" : "Run"}
-              </button>
+              <>
+                {badField && (
+                  <p className="modal-hint" id="start-run-blocked">
+                    {(values[badField.param.name] ?? "").trim() === "" ? "Fill in" : "Fix"} {badField.param.name} first.
+                  </p>
+                )}
+                <button
+                  className="primary start-run-go"
+                  disabled={busy || missing}
+                  aria-describedby={badField && "start-run-blocked"}
+                  onClick={() => void run()}
+                >
+                  {busy ? "Starting…" : "Run"}
+                </button>
+              </>
             )}
             {picked.triggers.length > 0 && (
               <>

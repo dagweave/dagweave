@@ -79,6 +79,17 @@ test("the exit handler is picked from the workflow's templates and shows its YAM
   await expect(lifecycle.locator(".raw-detail pre")).toContainText("echo hooray!");
 });
 
+test("Lifecycle and a search for fail say how failures are heard of and what an exit handler is", async ({ page }) => {
+  await openBlank(page);
+  await openWorkflowAdvanced(page);
+  await page.locator("aside.inspector").getByPlaceholder(/search|filter/i).fill("fail");
+  const lifecycle = section(page, /^Lifecycle$/);
+  // This server has no sign-in, so it has no alerts pane to link to.
+  await expect(lifecycle.getByTestId("run-failed-how")).toContainText("no sign-in");
+  await expect(lifecycle.getByRole("link")).toHaveCount(0);
+  await expect(lifecycle.getByTestId("exit-handler-what")).toContainText("onExit");
+});
+
 test("the validity banner names the step and takes you to it", async ({ page }) => {
   await openBlank(page);
   await page.locator(".canvas-empty").getByRole("button", { name: "Add a trigger" }).click();
@@ -204,6 +215,7 @@ test.describe("fan-in at 1366x768", () => {
     await openClean(page);
     await importYaml(page, FAN_IN);
     await stepCard(page, "c").click();
+    await page.getByRole("combobox", { name: "Run this step after" }).selectOption({ label: "Something else (write an expression)" });
     const field = page.getByRole("textbox", { name: "Run this step after" });
     await field.fill("a && b");
     const connect = page.getByRole("button", { name: "Connect b" });
@@ -220,9 +232,11 @@ test.describe("fan-in at 1366x768", () => {
     await importYaml(page, FAN_IN);
     // Wire b into c, then ask b to wait for c: c already runs after b.
     await stepCard(page, "c").click();
+    await page.getByRole("combobox", { name: "Run this step after" }).selectOption({ label: "Something else (write an expression)" });
     await page.getByRole("textbox", { name: "Run this step after" }).fill("a && b");
     await page.getByRole("button", { name: "Connect b" }).click();
     await stepCard(page, "b").click();
+    await page.getByRole("combobox", { name: "Run this step after" }).selectOption({ label: "Something else (write an expression)" });
     const field = page.getByRole("textbox", { name: "Run this step after" });
     await field.fill("a && c");
     const edges = await page.locator(".react-flow__edge").count();

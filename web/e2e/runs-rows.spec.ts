@@ -73,7 +73,8 @@ async function open(page: Page, stub: Stub, url = "/runs") {
       if (u.pathname === "/api/runs") {
         state.asked.push(u.searchParams);
         if (stub.hold) await stub.hold;
-        return route.fulfill({ json: state.runs });
+        const wf = u.searchParams.get("workflowId");
+        return route.fulfill({ json: wf ? state.runs.filter((r) => r.workflowId === wf) : state.runs });
       }
       if (u.pathname === "/api/metrics/workflows") {
         return route.fulfill({

@@ -268,3 +268,27 @@ test("runs filtered to one machine say so, and can go back to every cluster", as
   await expect(page.locator(".exec-filter-chip")).toHaveCount(0);
   expect(new URL(page.url()).search).toBe("");
 });
+
+// The server narrows to the workflow, so its older runs are not lost behind a page of newer ones.
+test("a workflow's list asks the server for that workflow's runs", async ({ page }) => {
+  const newer = Array.from({ length: 25 }, (_, i) => run({ id: "n" + i, workflowId: "export", workflowName: "customer-export" }));
+  const mine = Array.from({ length: 7 }, (_, i) => run({ id: "m" + i }));
+  await page.route(
+    (url) => url.pathname === "/api/runs",
+    (route) => {
+      const wf = new URL(route.request().url()).searchParams.get("workflowId");
+      return route.fulfill({ json: wf === "etl" ? mine : newer });
+    },
+  );
+  await page.route(
+    (url) => url.pathname === "/api/metrics/workflows",
+    (route) => route.fulfill({ json: { since: SINCE, days: 30, bucketSeconds: 86400, workflows: [] } }),
+  );
+  await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
+  await page.goto("/runs?workflow=etl");
+  await expect(page.locator(".exec-list .exec-row-global")).toHaveCount(7);
+  await page.goto("/runs");
+  await expect(page.locator(".exec-list .exec-row-global")).toHaveCount(25);
+  await page.getByRole("searchbox", { name: "Search runs" }).fill("export");
+  await expect(page.getByText("Searched the newest 25 runs.")).toBeVisible();
+});

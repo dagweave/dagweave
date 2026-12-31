@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -106,6 +107,10 @@ type AuditFilter struct {
 	To          time.Time
 	Before      time.Time
 	Limit       int
+	// Object matches any part, in any case, of the object's id or of a name the row recorded;
+	// ObjectIDs are the objects whose present name matches it, which only the caller can tell.
+	Object    string
+	ObjectIDs []string
 	// OwnerAuthRowsHidden drops OwnerID's auth.* rows, because a personal team's id is also its account's id.
 	OwnerAuthRowsHidden bool
 	// Reads is AuditReadsHide, AuditReadsOnly or empty.
@@ -123,11 +128,37 @@ func (f AuditFilter) alsoOwner() string {
 	return f.AlsoOwnerID
 }
 
-// actorMatches reports whether s names this event's actor. The token halves are
-// in because the Actor column shows a token name, and a filter that cannot take
-// back what the column just showed is not a filter.
+// actorMatches reports whether s names this event's actor: an exact user or token
+// id, or any part of an email or token name in any case.
 func (e AuditEvent) actorMatches(s string) bool {
-	return e.ActorUserID == s || e.ActorEmail == s || e.ActorTokenID == s || e.ActorTokenName == s
+	part := strings.ToLower(s)
+	return e.ActorUserID == s || e.ActorTokenID == s ||
+		strings.Contains(strings.ToLower(e.ActorEmail), part) || strings.Contains(strings.ToLower(e.ActorTokenName), part)
+}
+
+// objectMatches reports whether this event acted on what f.Object names.
+func (e AuditEvent) objectMatches(f AuditFilter) bool {
+	part := strings.ToLower(f.Object)
+	has := func(s string) bool { return strings.Contains(strings.ToLower(s), part) }
+	if e.ObjectID != "" && (slices.Contains(f.ObjectIDs, e.ObjectID) || has(e.ObjectID)) {
+		return true
+	}
+	var d map[string]any
+	_ = json.Unmarshal(e.Details, &d)
+	// A forwarded or impersonated call puts the event's own details one or two levels down.
+	for depth := 0; d != nil && depth < 3; depth++ {
+		keys := []string{"name", "objectName"}
+		if e.ObjectType == "user" {
+			keys = append(keys, "email")
+		}
+		for _, k := range keys {
+			if v, ok := d[k].(string); ok && has(v) {
+				return true
+			}
+		}
+		d, _ = d["details"].(map[string]any)
+	}
+	return false
 }
 
 // authActionPrefix marks rows about an account rather than a team: sign-ins, signups, second factors and resets.
@@ -164,6 +195,8 @@ type AuditStore interface {
 	// capabilities rather than declared (see auditActionForRefusal). Only f's owner
 	// fields are read, so the dropdown offers every action the list can return.
 	ListAuditActions(f AuditFilter) ([]string, error)
+	// ListAuditObjects returns the ids the owner's trail points at, by object type.
+	ListAuditObjects(owner string) (map[string]map[string]bool, error)
 	// PruneAuditReads deletes read rows older than AuditReadRetention and returns
 	// how many went. Nothing else in the trail can be deleted.
 	PruneAuditReads(ctx context.Context) (int64, error)
@@ -208,6 +241,9 @@ func (m *Memory) ListAudit(f AuditFilter) ([]AuditEvent, error) {
 		if (f.ObjectType != "" && e.ObjectType != f.ObjectType) || (f.ObjectID != "" && e.ObjectID != f.ObjectID) {
 			continue
 		}
+		if f.Object != "" && !e.objectMatches(f) {
+			continue
+		}
 		if (f.Reads == AuditReadsHide && e.Read) || (f.Reads == AuditReadsOnly && !e.Read) {
 			continue
 		}
@@ -242,6 +278,22 @@ func (m *Memory) ListAuditActions(f AuditFilter) ([]string, error) {
 		out = append(out, e.Action)
 	}
 	sort.Strings(out)
+	return out, nil
+}
+
+func (m *Memory) ListAuditObjects(owner string) (map[string]map[string]bool, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := map[string]map[string]bool{}
+	for _, e := range m.audit {
+		if e.OwnerID != owner || e.ObjectID == "" {
+			continue
+		}
+		if out[e.ObjectType] == nil {
+			out[e.ObjectType] = map[string]bool{}
+		}
+		out[e.ObjectType][e.ObjectID] = true
+	}
 	return out, nil
 }
 

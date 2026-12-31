@@ -65,7 +65,7 @@ func TestV1StopRunNeedsRunsWriteAndAKey(t *testing.T) {
 	if w := f.post("/api/v1/runs/"+runID+"/stop", writer.Token, "k2", `{"strategy":"terminate"}`); w.Code != http.StatusBadRequest {
 		t.Fatalf("stop with an undeclared field = %d, want 400", w.Code)
 	}
-	if n := len(f.auditFor(t, uid, auditActionRunStop)); n != 0 {
+	if n := len(f.succeededFor(t, uid, auditActionRunStop)); n != 0 {
 		t.Fatalf("run.stop events = %d, want none", n)
 	}
 }
@@ -121,7 +121,7 @@ func TestV1TerminateAndSuspendRunThroughTheUIHandler(t *testing.T) {
 		if w := f.post("/api/v1/runs/"+runID+"/"+c.verb, tok.Token, "k2", ""); w.Code != http.StatusNoContent {
 			t.Fatalf("POST %s = %d, body %s", c.verb, w.Code, w.Body.String())
 		}
-		events := f.auditFor(t, uid, c.action)
+		events := f.succeededFor(t, uid, c.action)
 		if len(events) != 1 || events[0].ActorTokenID != tok.ID {
 			t.Fatalf("%s events = %+v, want one naming the token", c.action, events)
 		}
@@ -133,7 +133,7 @@ func TestV1TerminateAndSuspendRunThroughTheUIHandler(t *testing.T) {
 		if w.Code != http.StatusOK || strings.Contains(w.Body.String(), `"isError":true`) {
 			t.Fatalf("MCP %s = %d, body %s", c.verb, w.Code, w.Body.String())
 		}
-		if n := len(f.auditFor(t, uid, c.action)); n != 2 {
+		if n := len(f.succeededFor(t, uid, c.action)); n != 2 {
 			t.Fatalf("%s events after MCP = %d, want 2", c.action, n)
 		}
 	}

@@ -12,6 +12,7 @@ import (
 	connectorv1 "github.com/dagweave/connector/gen/dagweave/connector/v1"
 	"github.com/dagweave/dagweave/authz"
 	"github.com/dagweave/dagweave/store"
+	"sigs.k8s.io/yaml"
 )
 
 var (
@@ -28,14 +29,17 @@ const (
 
 // scheduleView is one place a workflow's CronWorkflow is deployed.
 type scheduleView struct {
-	ConnectorID    string    `json:"connectorId"`
-	ConnectorName  string    `json:"connectorName,omitempty"`
-	ArgoInstanceID string    `json:"argoInstanceId,omitempty"`
-	Namespace      string    `json:"namespace"`
-	Name           string    `json:"name"`
-	Schedules      []string  `json:"schedules"`
-	RunsPerMonth   int       `json:"runsPerMonth"`
-	InstalledAt    time.Time `json:"installedAt"`
+	ConnectorID    string   `json:"connectorId"`
+	ConnectorName  string   `json:"connectorName,omitempty"`
+	ArgoInstanceID string   `json:"argoInstanceId,omitempty"`
+	Namespace      string   `json:"namespace"`
+	Name           string   `json:"name"`
+	Schedules      []string `json:"schedules"`
+	RunsPerMonth   int      `json:"runsPerMonth"`
+	// Null on a schedule deployed before these were recorded.
+	Timezone    *string   `json:"timezone"`
+	Suspended   *bool     `json:"suspended"`
+	InstalledAt time.Time `json:"installedAt"`
 	// Outcome is set only on a removal: removed, queued for a connector that isn't
 	// connected, or unreachable because no connector reaches that cluster any more.
 	Outcome string `json:"outcome,omitempty"`
@@ -51,7 +55,8 @@ type scheduleRemoveRequest struct {
 func (s *Server) toScheduleView(owner string, sc store.InstalledSchedule) scheduleView {
 	v := scheduleView{
 		ConnectorID: sc.ConnectorID, ArgoInstanceID: sc.ArgoInstanceID, Namespace: sc.Namespace,
-		Name: sc.Name, Schedules: sc.Schedules, RunsPerMonth: sc.RunsPerMonth, InstalledAt: sc.InstalledAt,
+		Name: sc.Name, Schedules: sc.Schedules, RunsPerMonth: sc.RunsPerMonth,
+		Timezone: sc.Timezone, Suspended: sc.Suspended, InstalledAt: sc.InstalledAt,
 	}
 	if c, err := s.Connectors.GetConnector(sc.ConnectorID, owner); err == nil {
 		v.ConnectorName = c.Name
@@ -157,6 +162,53 @@ func (s *Server) removeSchedule(w http.ResponseWriter, r *http.Request) {
 		out = append(out, v)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"schedules": out})
+}
+
+// followLiveCron makes the record of a deployed schedule say what a change to the live
+// CronWorkflow left on the cluster: the applied manifest, or nothing when it was deleted.
+// One dagweave never deployed has no record and gets none.
+func (s *Server) followLiveCron(owner string, ref clusterResourceRef, applied []byte) error {
+	all, err := s.Schedules.ListSchedules(owner)
+	if err != nil {
+		return err
+	}
+	for _, sc := range all {
+		// A record with no Argo instance was deployed through the connector alone.
+		here := sc.ArgoInstanceID == ref.ArgoInstanceID || (sc.ArgoInstanceID == "" && sc.ConnectorID == ref.ConnectorID)
+		if !here || sc.Namespace != ref.Namespace || sc.Name != ref.Name {
+			continue
+		}
+		if applied == nil {
+			if err := s.Schedules.DeleteSchedule(owner, sc.ArgoInstanceID, sc.Namespace, sc.Name); err != nil && !errors.Is(err, store.ErrNotFound) {
+				return err
+			}
+			continue
+		}
+		var live struct {
+			Spec struct {
+				Schedule  string   `json:"schedule"`
+				Schedules []string `json:"schedules"`
+				Timezone  string   `json:"timezone"`
+				Suspend   bool     `json:"suspend"`
+			} `json:"spec"`
+		}
+		if err := yaml.Unmarshal(applied, &live); err != nil {
+			return err
+		}
+		// A person's own YAML can still use the singular field older Argo versions read.
+		sc.Schedules = append([]string{}, live.Spec.Schedules...)
+		if live.Spec.Schedule != "" {
+			sc.Schedules = []string{live.Spec.Schedule}
+		}
+		sc.Timezone, sc.Suspended = &live.Spec.Timezone, &live.Spec.Suspend
+		if n, err := projectedRunsPerMonth(sc.Schedules, time.Now()); err == nil {
+			sc.RunsPerMonth = n
+		}
+		if err := s.Schedules.RecordSchedule(sc); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // undeploySchedule sends one CronWorkflow delete and forgets the record once the

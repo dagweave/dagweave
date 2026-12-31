@@ -1527,7 +1527,8 @@ export function fromIR(
       position: n.position,
       data: {
         typeId: n.typeId,
-        label: catLabel ?? meta?.label ?? n.typeId,
+        // A saved label wins: it holds the name typed when the step was added.
+        label: n.label || (catLabel ?? meta?.label ?? n.typeId),
         ports: mergePorts(
           meta?.ports,
           // A raw template keeps its inputs and outputs on raw, in the same shape.

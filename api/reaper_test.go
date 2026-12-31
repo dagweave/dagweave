@@ -20,6 +20,7 @@ type recordingNotifier struct {
 	mu        sync.Mutex
 	runs      []store.Run
 	corrected []store.Run
+	awaiting  []store.Run
 }
 
 func (n *recordingNotifier) NotifyRunFailed(_ context.Context, run store.Run) {
@@ -31,6 +32,12 @@ func (n *recordingNotifier) NotifyRunFailed(_ context.Context, run store.Run) {
 func (n *recordingNotifier) NotifyRunCorrected(_ context.Context, run store.Run) {
 	n.mu.Lock()
 	n.corrected = append(n.corrected, run)
+	n.mu.Unlock()
+}
+
+func (n *recordingNotifier) NotifyRunAwaiting(_ context.Context, run store.Run) {
+	n.mu.Lock()
+	n.awaiting = append(n.awaiting, run)
 	n.mu.Unlock()
 }
 

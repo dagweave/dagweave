@@ -161,6 +161,18 @@ func TestPrincipalOfNamesTheCaller(t *testing.T) {
 		t.Fatalf("token stamp = %v", stamp)
 	}
 
+	runs := store.NewMemory()
+	if _, err := runs.CreateRun(run); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := runs.ListRunsPaged("team-1", "", 10, 0, false, store.RunFilter{})
+	if err != nil || len(listed) != 1 {
+		t.Fatalf("runs = %v, %v", listed, err)
+	}
+	if got := toRunSummary(listed[0], "").ActorToken; got != "deploy-bot" {
+		t.Errorf("the runs list names token %q, want deploy-bot", got)
+	}
+
 	impCtx := contextWithImpersonation(contextWithUser(context.Background(), user), impersonation{realAdminEmail: "admin@dagweave.com"})
 	if p := principalOf(req(impCtx)); p == nil || p.ImpersonatedBy != "admin@dagweave.com" {
 		t.Fatalf("impersonated principal = %+v", p)

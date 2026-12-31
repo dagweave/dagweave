@@ -9,6 +9,7 @@ import { TRIGGER_TYPES } from "./triggerMeta";
 
 type Props = {
   node: RFNode;
+  hasSteps: boolean;
   cron: CronConfig;
   onChangeTriggerKind: (nodeId: string, kind: TriggerKind) => void;
   onCronChange: (cron: CronConfig) => void;
@@ -25,6 +26,7 @@ type Props = {
 // Triggers manager and does not half-build the record here.
 export function TriggerPanel({
   node,
+  hasSteps,
   cron,
   onChangeTriggerKind,
   onCronChange,
@@ -160,9 +162,11 @@ export function TriggerPanel({
         )}
       </div>
 
-      <p className="trigger-panel-note trigger-panel-foot">
-        Add the first step with the <strong>+</strong> on the trigger.
-      </p>
+      {!hasSteps && (
+        <p className="trigger-panel-note trigger-panel-foot">
+          Add the first step with the <strong>+</strong> on the trigger.
+        </p>
+      )}
     </aside>
   );
 }
