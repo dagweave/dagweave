@@ -12,8 +12,8 @@ import (
 	"time"
 )
 
-// ErrSSONotConfigured is returned when a team has no connection.
-var ErrSSONotConfigured = errors.New("Single sign-on isn't set up for this team.")
+// ErrSSONotConfigured is returned when a team or organisation has no connection.
+var ErrSSONotConfigured = errors.New("Single sign-on isn't set up here.")
 
 // ErrSSODomainTaken is returned when another team or organisation already claims the domain.
 var ErrSSODomainTaken = errors.New("another team or organisation already signs in from that domain")
@@ -52,8 +52,6 @@ type SSOStore interface {
 	OrganisationSSOStore
 	// SSOConnectionByTeam returns a team's own connection, in force or not, or ErrSSONotConfigured.
 	SSOConnectionByTeam(ctx context.Context, teamID string) (SSOConnection, error)
-	// SSOConnectionByDomain finds the team that owns a domain, which is how an address finds its team with no session yet.
-	SSOConnectionByDomain(ctx context.Context, domain string) (SSOConnection, error)
 	// SaveSSOConnection creates or replaces one. A changed domain or provider clears VerifiedAt, since the old proof was about something else.
 	// ErrSSODomainTaken if another team holds the domain, or an organisation this team isn't in.
 	SaveSSOConnection(ctx context.Context, c SSOConnection) error
@@ -84,18 +82,6 @@ func (m *MemoryStore) SSOConnectionByTeam(_ context.Context, teamID string) (SSO
 		return SSOConnection{}, ErrSSONotConfigured
 	}
 	return c, nil
-}
-
-func (m *MemoryStore) SSOConnectionByDomain(_ context.Context, domain string) (SSOConnection, error) {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	want := NormalizeDomain(domain)
-	for _, c := range m.ssoConns {
-		if c.HDDomain == want {
-			return c, nil
-		}
-	}
-	return SSOConnection{}, ErrSSONotConfigured
 }
 
 func (m *MemoryStore) SaveSSOConnection(_ context.Context, c SSOConnection) error {

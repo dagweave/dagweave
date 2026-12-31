@@ -298,7 +298,9 @@ func TestOrganisationSSONeedsATestSignIn(t *testing.T) {
 	f := newOrgSSOFixture(t)
 	const enforce = "/api/organisation/sso/enforced"
 
-	f.want(t, http.StatusNotFound, f.alice, http.MethodPut, enforce, `{"enforced":true}`)
+	if got := f.want(t, http.StatusNotFound, f.alice, http.MethodPut, enforce, `{"enforced":true}`); strings.Contains(got, "team") {
+		t.Errorf("an organisation with no connection is told about a team: %s", got)
+	}
 	f.want(t, http.StatusNotFound, f.alice, http.MethodGet, "/api/organisation/sso/verify", "")
 	f.want(t, http.StatusOK, f.alice, http.MethodPut, "/api/organisation/sso", `{"domain":"acme.test"}`)
 	f.want(t, http.StatusConflict, f.alice, http.MethodPut, enforce, `{"enforced":true}`)

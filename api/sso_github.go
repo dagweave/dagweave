@@ -91,11 +91,3 @@ func errSSOOrgOff(org string) error {
 func errNotOrgMember(org string) error {
 	return fmt.Errorf("You aren't an active member of the %s GitHub organisation, so you can't sign in through it.", org)
 }
-
-// githubTeamBinds reports whether a GitHub connection has put u in one of its mapped teams, for putSSOEnforced.
-func (s *Server) githubTeamBinds(ctx context.Context, u auth.User, c auth.SSOConnection) (bool, error) {
-	if c.Provider != auth.ProviderGitHub {
-		return false, nil
-	}
-	return s.ssoBinds(ctx, u, c)
-}

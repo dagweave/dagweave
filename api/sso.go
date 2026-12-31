@@ -530,12 +530,6 @@ func (s *Server) ssoEnforcedFor(ctx context.Context, u auth.User) (auth.SSOConne
 	return auth.SSOConnection{}, false, nil
 }
 
-// inSSODomain reports whether an address is one the connection's domain proof covers.
-func inSSODomain(email string, c auth.SSOConnection) bool {
-	at := strings.LastIndex(email, "@")
-	return at >= 0 && c.HDDomain != "" && auth.NormalizeDomain(email[at+1:]) == c.HDDomain
-}
-
 // recordSSOSignIn restarts the single sign-on clock of a member on every team c signs
 // people in to. A failed write is logged and the sign-in goes ahead.
 func (s *Server) recordSSOSignIn(ctx context.Context, c auth.SSOConnection, userID string) {

@@ -124,10 +124,13 @@ func runSSOSignInLimit(t *testing.T, st interface {
 		t.Helper()
 		byTeam, err := st.SSOConnectionByTeam(ctx, "acme")
 		must("SSOConnectionByTeam", err)
-		byDomain, err := st.SSOConnectionByDomain(ctx, domain)
-		must("SSOConnectionByDomain", err)
-		if byTeam.SignInLimitDays != want || byDomain.SignInLimitDays != want {
-			t.Errorf("%s: limit = %d by team and %d by domain, want %d", when, byTeam.SignInLimitDays, byDomain.SignInLimitDays, want)
+		byDomain, err := st.SSOConnectionsInForceByDomain(ctx, domain)
+		must("SSOConnectionsInForceByDomain", err)
+		if len(byDomain) != 1 {
+			t.Fatalf("%s: %d connections in force for %s, want 1", when, len(byDomain), domain)
+		}
+		if byTeam.SignInLimitDays != want || byDomain[0].SignInLimitDays != want {
+			t.Errorf("%s: limit = %d by team and %d by domain, want %d", when, byTeam.SignInLimitDays, byDomain[0].SignInLimitDays, want)
 		}
 	}
 	save("acme.io")

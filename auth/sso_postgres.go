@@ -36,12 +36,6 @@ func (p *PostgresStore) SSOConnectionByTeam(ctx context.Context, teamID string) 
 		`SELECT `+ssoColumns+` FROM sso_connections WHERE team_id = $1`, teamID))
 }
 
-// Compared lowercased, the way the unique index stores it.
-func (p *PostgresStore) SSOConnectionByDomain(ctx context.Context, domain string) (SSOConnection, error) {
-	return p.scanSSO(p.pool.QueryRow(ctx,
-		`SELECT `+ssoColumns+` FROM sso_connections WHERE lower(hd_domain) = $1`, NormalizeDomain(domain)))
-}
-
 func (p *PostgresStore) SaveSSOConnection(ctx context.Context, c SSOConnection) error {
 	tx, err := p.pool.Begin(ctx)
 	if err != nil {
