@@ -3345,7 +3345,7 @@ export function FlowEditor({
   });
   // What starts the saved workflow, said on the laptop's bar and on the phone view.
   const startsLine = workflowId && !workflowMissing ? (
-    <StartsLine workflowId={workflowId} isCron={kind === "CronWorkflow"} cron={cron} deployed={deployments.length > 0} />
+    <StartsLine workflowId={workflowId} isCron={kind === "CronWorkflow"} cron={cron} deployed={deployments.map((d) => d.schedules)} />
   ) : null;
   // A machine's runs are unmetered, so no limit stops one; the rest still does.
   const machineRunBlockedReason = runDisabledReason({

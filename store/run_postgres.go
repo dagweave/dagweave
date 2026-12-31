@@ -856,12 +856,14 @@ func (p *Postgres) patchRun(u RunStatusUpdate) (Run, error) {
 	// leaves prevPhase empty; the UPDATE below then returns ErrNotFound.
 	var prevPhase, prevUID string
 	var prevNodes []byte
+	var prev Run
 	// Any other error would patch blind and lose the once-only edge, so the connector redelivers instead.
 	if err := p.pool.QueryRow(context.Background(),
-		`SELECT phase, argo_uid, nodes FROM runs WHERE `+matchCol+` = $1 AND owner_id = $2 AND connector_id = $3`,
-		matchVal, u.OwnerID, u.ConnectorID).Scan(&prevPhase, &prevUID, &prevNodes); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		`SELECT phase, argo_uid, nodes, finished_at, decisions FROM runs WHERE `+matchCol+` = $1 AND owner_id = $2 AND connector_id = $3`,
+		matchVal, u.OwnerID, u.ConnectorID).Scan(&prevPhase, &prevUID, &prevNodes, &prev.FinishedAt, &prev.Decisions); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return Run{}, err
 	}
+	prev.Phase = prevPhase
 	if strings.EqualFold(prevPhase, PhaseSuperseded) {
 		u.Phase, u.Message, u.FinishedAt = "", "", nil
 	}
@@ -955,7 +957,7 @@ func (p *Postgres) patchRun(u RunStatusUpdate) (Run, error) {
 	r.JustTerminal = isTerminalPhase(r.Phase) && !isTerminalPhase(prevPhase)
 	// The same $16 the UPDATE reads as its flag, so the row and the signal cannot disagree.
 	r.JustOverturned = overturn != ""
-	r.JustUnfailed = isTerminalFailure(prevPhase) && !isTerminalFailure(r.Phase)
+	r.JustUnfailed = isTerminalFailure(prevPhase) && !isTerminalFailure(r.Phase) && !prev.failedByRejection()
 	return r, nil
 }
 

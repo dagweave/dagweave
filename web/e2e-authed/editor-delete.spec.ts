@@ -49,6 +49,7 @@ test("an editor's Delete in the workflow menu is disabled with a reason, and His
   await expect(del).toHaveAttribute("aria-disabled", "true");
   const why = await del.getAttribute("aria-describedby");
   await expect(page.locator(`#${why}`)).not.toBeEmpty();
+  await expect(page.getByRole("menuitem", { name: "History" })).toHaveCount(0);
   await del.click({ force: true });
   await expect(page.getByRole("alertdialog").or(page.getByRole("dialog"))).toHaveCount(0);
 

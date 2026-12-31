@@ -98,6 +98,17 @@ func (r Run) Rejection() *RunDecision {
 	return d
 }
 
+// failedByRejection reports whether the failure r holds was a rejection, which nobody was
+// alerted to. A retry of it is recorded before or after the cluster reports the run going
+// again, so one recorded since the failure is looked past.
+func (r Run) failedByRejection() bool {
+	ds := r.DecisionList()
+	if n := len(ds); n > 0 && ds[n-1].Kind == RunRetried && (r.FinishedAt == nil || ds[n-1].At.After(*r.FinishedAt)) {
+		ds = ds[:n-1]
+	}
+	return isTerminalFailure(r.Phase) && len(ds) > 0 && ds[len(ds)-1].Kind == RunRejected
+}
+
 // RunDecisionStore keeps who approved or rejected a run on the run itself, so reading it
 // needs no audit trail. Its own interface, like RunStopStore.
 type RunDecisionStore interface {

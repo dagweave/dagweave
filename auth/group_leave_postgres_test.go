@@ -15,7 +15,7 @@ func TestPostgresRemoveMemberDropsGroups(t *testing.T) {
 	removeMemberDropsGroups(t, st, st, st)
 }
 
-// 0113 clears the places of people who had already left, and nobody else's.
+// 0114 clears the places of people who had already left, and nobody else's.
 func TestPostgresRemoveMemberDropsGroupsAlreadyLeftBehind(t *testing.T) {
 	st, ctx, now := startPostgres(t), context.Background(), time.Now()
 	if err := st.CreateTeam(ctx, Team{ID: "t1", Name: "t1", CreatedAt: now}); err != nil {
@@ -38,7 +38,7 @@ func TestPostgresRemoveMemberDropsGroupsAlreadyLeftBehind(t *testing.T) {
 	if _, err := st.pool.Exec(ctx, `DELETE FROM team_members WHERE user_id = 'leaver'`); err != nil {
 		t.Fatal(err)
 	}
-	migration, err := os.ReadFile("../db/migrations/0113_people_who_left_a_team_leave_its_groups.sql")
+	migration, err := os.ReadFile("../db/migrations/0114_people_who_left_a_team_leave_its_groups.sql")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -438,8 +438,8 @@ var mcpToolset = []mcpTool{
 	{
 		name: "dagweave_resume_run",
 		desc: "Resume a run that is suspended, the way Resume run in the run view does: it lets the run go on past a " +
-			"suspend step or a dagweave_suspend_run. A run that is not running, or whose connector is too old to " +
-			"resume, is refused. The run id comes from dagweave_list_runs.",
+			"suspend step or a dagweave_suspend_run. A run that is not running, whose waiting step was already approved " +
+			"or rejected, or whose connector is too old to resume, is refused. The run id comes from dagweave_list_runs.",
 		method:   http.MethodPost,
 		route:    "/api/v1/runs/{id}/resume",
 		pathArgs: []mcpPathArg{{mcpArg{"runId", "string", "The run id to resume, as returned in the id field by dagweave_list_runs."}, "id"}},
@@ -463,7 +463,7 @@ var mcpToolset = []mcpTool{
 		route:    "/api/v1/workflows/{id}/runs",
 		pathArgs: []mcpPathArg{argWorkflowID},
 		args: []mcpArg{
-			{"phase", "string", "Only runs in this phase, such as Running or Succeeded. failed matches every kind of failure."},
+			{"phase", "string", "Only runs in this phase, such as Running or Succeeded. failed matches every kind of failure except a rejection, rejected matches runs someone rejected at an approval step."},
 			{"since", "string", "RFC3339 timestamp. Only runs created at or after it."},
 			{"includeTest", "boolean", "Include test runs from the builder. Defaults to false."},
 			{"limit", "integer", "How many runs to return. Defaults to 50, maximum 200."},
@@ -1150,7 +1150,7 @@ var mcpToolset = []mcpTool{
 	},
 	{
 		name:     "dagweave_get_notifications",
-		desc:     "Read who a team alerts when a run fails or a connector goes offline, by email and Slack.",
+		desc:     "Read who a team alerts when a run fails, a run waits for approval or a connector goes offline, by email and Slack.",
 		route:    "/api/v1/teams/{id}/notifications",
 		pathArgs: []mcpPathArg{argTeamID},
 	},

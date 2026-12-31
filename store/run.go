@@ -156,7 +156,8 @@ type Run struct {
 
 	// JustUnfailed is the inverse of JustFailed: this patch moved the run off a
 	// terminal FAILED/ERROR onto a phase that is not one. Somebody was emailed and
-	// Slacked that this run failed, and nothing else in dagweave goes back to them.
+	// Slacked that this run failed, and nothing else in dagweave goes back to them. False
+	// when the failure was a rejection, which alerted nobody.
 	// Transient exactly like JustFailed.
 	JustUnfailed bool
 
@@ -1336,7 +1337,7 @@ func (m *Memory) WorkflowsRunSeries(ownerID string, since time.Time, bucket time
 		}
 		buckets[i].Total++
 		switch {
-		case isTerminalFailure(r.Phase):
+		case isTerminalFailure(r.Phase) && r.Rejection() == nil:
 			buckets[i].Failed++
 		case !isTerminalPhase(r.Phase):
 			buckets[i].Running++
@@ -1840,7 +1841,7 @@ func (m *Memory) patchRunLocked(u RunStatusUpdate) (Run, bool) {
 		}
 		// Capture the pre-patch phase so we can detect the first transition into a
 		// terminal failure below (and fire a notification exactly once).
-		prevPhase, prevUID := r.Phase, r.ArgoUID
+		prevPhase, prevUID, prevRejected := r.Phase, r.ArgoUID, r.failedByRejection()
 		if strings.EqualFold(prevPhase, PhaseSuperseded) {
 			u.Phase, u.Message, u.FinishedAt = "", "", nil
 		}
@@ -1927,7 +1928,7 @@ func (m *Memory) patchRunLocked(u RunStatusUpdate) (Run, bool) {
 		r.JustFailed = isTerminalFailure(r.Phase) && !isTerminalFailure(prevPhase)
 		r.JustTerminal = isTerminalPhase(r.Phase) && !isTerminalPhase(prevPhase)
 		r.JustOverturned = overturnedMessage(prevPhase, u.Phase) != ""
-		r.JustUnfailed = isTerminalFailure(prevPhase) && !isTerminalFailure(r.Phase)
+		r.JustUnfailed = isTerminalFailure(prevPhase) && !isTerminalFailure(r.Phase) && !prevRejected
 		return r, true
 	}
 	return Run{}, false

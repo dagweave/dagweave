@@ -112,6 +112,7 @@ func TestALateDecisionIsRefused(t *testing.T) {
 		{"terminate", "resume", ""},
 		{"resume", "terminate", shown},
 		{"resume", "resume", shown},
+		{"resume", "resume", ""},
 	} {
 		t.Run(c.first+" then "+c.late+c.body, func(t *testing.T) {
 			h, id, seen, _ := setup(t)

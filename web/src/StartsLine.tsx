@@ -21,14 +21,17 @@ export function StartsLine({
   workflowId: string;
   isCron: boolean;
   cron: CronConfig;
-  deployed: boolean;
+  // The schedules each deployment was installed with; empty when there is none.
+  deployed: string[][];
 }) {
   const [triggered, setTriggered] = useState(false);
   const [next, setNext] = useState("");
   const specs = cron.schedules?.length ? cron.schedules : cron.schedule?.trim() ? [cron.schedule] : [];
   const key = specs.join("\n");
   const tz = cron.timezone?.trim() || "UTC";
-  const live = isCron && deployed && !cron.suspend;
+  // A changed schedule does nothing until it is deployed again.
+  const current = deployed.every((d) => d.join("\n") === key);
+  const live = isCron && deployed.length > 0 && current && !cron.suspend;
 
   useEffect(() => {
     setTriggered(false);
@@ -70,10 +73,11 @@ export function StartsLine({
   let text: string;
   if (!isCron) text = triggered ? "Runs when a trigger fires or someone starts it" : "Runs when someone starts it";
   else if (cron.suspend) text = "Schedule is turned off";
-  else if (!deployed && specs.length === 0) text = "Schedule not deployed";
+  else if (deployed.length === 0 && specs.length === 0) text = "Schedule not deployed";
   else {
     const when = specs.length === 1 ? scheduleWords(specs[0]) : `Runs on ${specs.length} schedules`;
-    text = deployed ? `${when} (${tz}).${next}` : `${when} (${tz}) once deployed.`;
+    const pending = deployed.length === 0 ? " once deployed" : current ? "" : " once deployed again";
+    text = `${when} (${tz})${pending}.${next}`;
   }
   return <p className="starts-line">{text}</p>;
 }

@@ -8,8 +8,7 @@ import (
 	"github.com/dagweave/dagweave/store"
 )
 
-// Behind a proxy the server does not trust, the audit details are nested one level down.
-// The approver still shows.
+// An approval sent through a proxy the server does not trust is still listed on the run.
 func TestApproverShowsThroughAnUntrustedProxy(t *testing.T) {
 	h := newQueueHarness(t, 5)
 	h.srv.Audit = h.store

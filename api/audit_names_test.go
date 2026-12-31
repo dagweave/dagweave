@@ -27,6 +27,7 @@ func TestTheTrailNamesWhatItPointsAt(t *testing.T) {
 	record("workflow", theirs, nil)
 	record("run", runID, nil)
 	record("workflow", "0123456789abcdef", map[string]string{"name": "old-report"})
+	record("workflow", "00000000deadbeef", nil)
 
 	record("workflow", "fedcba9876543210", forwardedDetails(impersonatedDetails(map[string]string{"name": "older-report"}, "u9", "u9@example.com"), "10.0.0.1"))
 
@@ -56,6 +57,9 @@ func TestTheTrailNamesWhatItPointsAt(t *testing.T) {
 	}
 	if v := got["0123456789abcdef"]; v.ObjectName != "old-report" || v.ObjectDeleted {
 		t.Errorf("deleted workflow with a recorded name = %+v", v)
+	}
+	if v := got["00000000deadbeef"]; v.ObjectName != "" || !v.ObjectDeleted {
+		t.Errorf("deleted workflow with no recorded name = %+v", v)
 	}
 
 	if v := got["fedcba9876543210"]; v.ObjectName != "older-report" || v.ObjectDeleted {

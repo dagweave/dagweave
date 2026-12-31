@@ -146,5 +146,5 @@ export function requiredFieldMessage(
     : `Add ${first.fieldTitle.toLowerCase()} to the "${first.label}" step`;
   if (rest.length === 0) return `${base}.`;
   const more = rest.length;
-  return `${base}, and fill ${more} more required field${more > 1 ? "s" : ""}.`;
+  return `${base}, and ${rest.some((m) => m.unfed) ? "connect or fill" : "fill"} ${more} more required field${more > 1 ? "s" : ""}.`;
 }

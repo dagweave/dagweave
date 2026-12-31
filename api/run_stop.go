@@ -149,10 +149,11 @@ func lateDecision(run store.Run, steps string, approve bool, me string) error {
 	if rej := run.Rejection(); approve && rej != nil {
 		return alreadyDecided(*rej, me)
 	}
-	if steps == "" {
+	// A terminate that names no steps is a plain stop, which is never too late.
+	if steps == "" && !approve {
 		return nil
 	}
-	if run.AwaitingStep != steps {
+	if steps != "" && run.AwaitingStep != steps {
 		if run.Waiting() != "" {
 			return errors.New("The steps waiting for approval have changed. Check them and decide again.")
 		}

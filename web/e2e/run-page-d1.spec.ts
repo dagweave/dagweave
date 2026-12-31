@@ -186,13 +186,13 @@ test.describe("who started a run", () => {
     await openRun(page, { source: "manual", actorEmail: "helm install (team token)" }, "?tab=overview");
     const line = page.locator(".run-started-by");
     await expect(line).toContainText('Started by API token "helm install"');
+    await expect(line).not.toContainText("(team token)");
     await openRun(
       page,
       { source: "manual", actorEmail: "dana@example.com", triggeredBy: { kind: "api-token", name: "ci" } },
       "?tab=overview",
     );
     await expect(line).toContainText('Started by dana@example.com with API token "ci"');
-    await expect(line).not.toContainText("(team token)");
   });
 
   test("a scheduled run names its schedule", async ({ page }) => {

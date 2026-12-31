@@ -13,12 +13,12 @@ export function RemovedNotice({ userId, teams }: { userId: string; teams: TeamsS
     const now = teams.teams.map((t) => ({ id: t.id, name: t.name }));
     try {
       const before = JSON.parse(localStorage.getItem(key) ?? "[]") as { id: string; name?: string }[];
-      const gone = before.find((b) => !now.some((t) => t.id === b.id));
+      const gone = before.filter((b) => !now.some((t) => t.id === b.id));
       localStorage.setItem(key, JSON.stringify(now));
-      if (gone) {
+      if (gone.length > 0) {
         setMessage(
-          gone.name
-            ? `You are no longer in ${gone.name}. Ask one of its admins if that is a mistake.`
+          gone.every((t) => t.name)
+            ? `You are no longer in ${gone.map((t) => t.name).join(" or ")}. Ask one of its admins if that is a mistake.`
             : "You were removed from a team. Ask one of its admins if that is a mistake.",
         );
       }

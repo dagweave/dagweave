@@ -28,6 +28,22 @@ test("a scheduled workflow says when it runs and has Run beside Deploy schedule"
   );
 });
 
+test("a schedule changed since it was deployed is not said to run yet", async ({ page }) => {
+  const id = await create(page, { kind: "CronWorkflow", cron: { schedule: "0 5 * * *" } });
+  let schedules = ["0 2 * * *"];
+  await page.route("**/api/workflows/*/deploy-schedule", (route) =>
+    route.fulfill({
+      json: { schedules: [{ connectorId: "c1", namespace: "argo", name: "nightly", schedules, runsPerMonth: 30, installedAt: new Date().toISOString() }] },
+    }),
+  );
+  await open(page, `/workflows/${id}`);
+  const line = page.locator(".starts-line");
+  await expect(line).toHaveText("Runs at 05:00 every day (UTC) once deployed again.");
+  schedules = ["0 5 * * *"];
+  await page.reload();
+  await expect(line).toHaveText(/^Runs at 05:00 every day \(UTC\)\. Next: .*05:00$/);
+});
+
 test("the phone view says what starts the workflow", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   const id = await create(page);
