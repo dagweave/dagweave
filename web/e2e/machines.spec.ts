@@ -56,6 +56,9 @@ test("your machines are listed apart from the team's clusters, and removing one 
   expect(deleted).toEqual([]);
   const dialog = page.getByRole("alertdialog").filter({ hasText: "Remove tims-macbook?" });
   await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(
+    "you can reconnect it with dagweave login only while your role in this team lets you run workflows.",
+  );
   await dialog.getByRole("button", { name: "Remove" }).click();
   await expect.poll(() => deleted).toEqual(["/api/machines/m-1"]);
 });
@@ -72,6 +75,9 @@ test("an owner sees everyone's machines with whose they are, and revoking asks f
 
   await joe.getByRole("button", { name: "Revoke" }).click();
   const dialog = page.getByRole("alertdialog").filter({ hasText: "Revoke joes-thinkpad for joe@example.com?" });
+  await expect(dialog).toContainText(
+    "its owner can reconnect it with dagweave login only while their role in this team lets them run workflows.",
+  );
   await dialog.getByRole("button", { name: "Revoke" }).click();
   await expect.poll(() => deleted).toEqual(["/api/machines/m-2"]);
 });
