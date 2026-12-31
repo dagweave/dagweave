@@ -977,3 +977,44 @@ func TestMemberRemovalMCP(t *testing.T) {
 		t.Fatalf("shares = %s", got)
 	}
 }
+
+// A scope is a cluster, an Argo instance and a namespace, so the instance is what tells
+// two permissions apart when the other two match.
+func TestMemberRemovalTellsInstancesApart(t *testing.T) {
+	f := memoryRemovalFixture(t)
+	second, err := f.ws.EnsureDispatchScope(store.DispatchScope{OwnerID: "acme", ConnectorID: f.conn, ArgoInstanceID: "inst-2", Namespace: "prod"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.objects["acme second namespace"] = authz.Object{Type: "namespace", ID: second.ID}
+	f.grant(t, "acme namespace", authz.RelationDispatcher, person("bob"))
+	f.grant(t, "acme second namespace", authz.RelationDispatcher, person("bob"))
+	f.trigger(t, store.TriggerTypeCron, true)
+	if _, err := f.ws.CreateTrigger(store.Trigger{OwnerID: "acme", WorkflowID: f.wf, ConnectorID: f.conn, ArgoInstanceID: "inst-2",
+		Namespace: "prod", Type: store.TriggerTypeCron, CronSpec: "* * * * *", Enabled: true, DispatchScopeID: second.ID}); err != nil {
+		t.Fatal(err)
+	}
+	f.enforce(t)
+
+	type place struct{ ClusterName, Namespace, ArgoInstanceID string }
+	var list struct{ Shares, Blocking []place }
+	w := do(t, f.s, http.MethodGet, "/api/teams/acme/members/bob/removal", "", f.alice)
+	if err := json.Unmarshal(w.Body.Bytes(), &list); w.Code != http.StatusOK || err != nil {
+		t.Fatalf("list = %d %s, %v", w.Code, w.Body, err)
+	}
+	want := []place{{"cluster-acme", "prod", "inst-1"}, {"cluster-acme", "prod", "inst-2"}}
+	// Shares come in instance order. Blocking follows the scopes, so it is sorted here.
+	slices.SortFunc(list.Blocking, func(a, b place) int { return strings.Compare(a.ArgoInstanceID, b.ArgoInstanceID) })
+	for name, got := range map[string][]place{"shares": list.Shares, "blocking": list.Blocking} {
+		if !slices.Equal(got, want) {
+			t.Errorf("%s = %+v, want %+v", name, got, want)
+		}
+	}
+	refused := f.remove(t, "")
+	msg := decodeBlocking(t, refused.Body.String()).Error
+	for _, id := range []string{"inst-1", "inst-2"} {
+		if !strings.Contains(msg, fmt.Sprintf("Argo instance %q", id)) {
+			t.Errorf("refusal %d does not name %s: %s", refused.Code, id, msg)
+		}
+	}
+}

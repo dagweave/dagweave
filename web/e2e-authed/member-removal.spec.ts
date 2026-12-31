@@ -199,6 +199,19 @@ test("something shared while the dialog is open is shown, and the choices stay",
   await expect(page.locator(".team-person", { hasText: w.leaver })).toHaveCount(0);
 });
 
+test("run permissions on two Argo instances can be told apart", async ({ context, page }) => {
+  const w = await world(context, page, "instances");
+  for (const argoInstanceId of ["blue", "green"]) {
+    await call(context.request, "post", "/api/dispatch-scopes/grants", { connectorId: w.connectorId, argoInstanceId, namespace: "batch", userId: w.leaverId });
+  }
+  const ask = await openRemoval(page, w.leaver);
+  const names = ask.locator(".removal-others .removal-name", { hasText: "batch" });
+  await expect(names).toHaveText(["prod / blue / batch", "prod / green / batch"]);
+  for (const place of ["prod / blue / batch", "prod / green / batch"]) {
+    await expect(ask.getByLabel(`Hand over permission to run in ${place} to`)).toHaveCount(1);
+  }
+});
+
 test("on a phone the dialog scrolls down only, and its controls can be reached", async ({ context, page }) => {
   const w = await world(context, page, "phone");
   await page.setViewportSize({ width: 390, height: 844 });
