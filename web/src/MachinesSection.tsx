@@ -125,7 +125,7 @@ export function MachinesSection({
   function askRemove(m: Machine) {
     setConfirming({
       title: `Remove ${m.name}?`,
-      body: "It disconnects from Dagweave and its runs stop showing under Runs. Nothing on the machine is deleted, and you can reconnect it with dagweave login.",
+      body: "It disconnects from Dagweave and its runs stop showing under Runs. Nothing on the machine is deleted, and you can reconnect it with dagweave login only while your role in this team lets you run workflows.",
       action: "Remove",
       run: () => remove(m.id, false),
     });
@@ -134,7 +134,7 @@ export function MachinesSection({
   function askRevoke(m: Machine) {
     setConfirming({
       title: `Revoke ${m.name}${m.ownerEmail ? ` for ${m.ownerEmail}` : ""}?`,
-      body: "It disconnects from Dagweave straight away. Nothing on the machine is deleted, and its owner can reconnect it with dagweave login while they're in this team.",
+      body: "It disconnects from Dagweave straight away. Nothing on the machine is deleted, and its owner can reconnect it with dagweave login only while their role in this team lets them run workflows.",
       action: "Revoke",
       run: () => remove(m.id, true),
     });
