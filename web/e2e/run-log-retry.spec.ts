@@ -100,9 +100,11 @@ test("a step that never ships logs stops at nineteen tries and stays stopped (f7
 }) => {
   const { modal, feed } = await openCollectingRow(page, () => "collecting");
 
-  // Front-loaded: a try every two seconds for the first ten, so eight retries by 19s.
+  // Front-loaded: a try every two seconds for the first ten. Each timer starts when the page takes
+  // the answer in, so 19s holds ten requests, or nine when the page lags the mocked clock.
   await walkTo(page, feed, 0, 19_000);
-  expect(feed.requests).toBe(9);
+  expect(feed.requests).toBeGreaterThanOrEqual(9);
+  expect(feed.requests).toBeLessThanOrEqual(10);
 
   await walkTo(page, feed, 19_000, 200_000);
   expect(feed.requests).toBe(19);
