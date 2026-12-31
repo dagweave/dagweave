@@ -176,7 +176,7 @@ func TestSSOAdminEmailRefusalFitsOIDCAndSAML(t *testing.T) {
 	owner := issueCookie(t, s, as, "alice@test")
 	for _, provider := range []string{auth.ProviderSAML, auth.ProviderOIDC} {
 		w := do(t, s, http.MethodPut, "/api/teams/alice@test/sso", `{"provider":"`+provider+`","domain":"acme.co.uk","adminSubject":"it@acme.co.uk"}`, owner)
-		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "no admin email") || strings.Contains(w.Body.String(), "OpenID Connect") {
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "no admin email") || strings.Contains(w.Body.String(), "OpenID Connect") || strings.Contains(w.Body.String(), "SAML") {
 			t.Errorf("%s: status %d, body %s", provider, w.Code, w.Body)
 		}
 	}
