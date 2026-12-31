@@ -443,8 +443,9 @@ function reasonWords(code: string): string {
 }
 
 // Who acted. An event with no actor email was not raised by a person (a
-// connector enrolling itself, api/connector_service.go auditEnroll, or a group
-// sync removing a member and revoking their machines), so it is named by the component. The source IP the event also carries says
+// connector enrolling itself, api/connector_service.go auditEnroll, a group
+// sync removing a member and revoking their machines, or the server removing a
+// template share as it starts), so it is named by the component. The source IP the event also carries says
 // where from, not who, and on a local cluster it renders as "::1".
 function actorLabel(event: AuditEvent): string {
   if (event.actorEmail) return event.actorEmail;

@@ -38,10 +38,20 @@ func (s Subject) IsGroup() bool { return s.GroupID != "" }
 type Object struct {
 	Type string
 	ID   string
+	// Name is what people call the object, set only where ID is not that.
+	Name string
 	// verified says an owner-scoped store read returned this id for this caller.
 	// Unexported, so no literal outside this package can claim it and the only way
 	// to set it is VerifiedObject.
 	verified bool
+}
+
+// Label is the object as a person knows it, for the audit trail.
+func (o Object) Label() string {
+	if o.Name != "" {
+		return o.Name
+	}
+	return o.ID
 }
 
 // Verified reports whether an owner-scoped read produced this object's id. A

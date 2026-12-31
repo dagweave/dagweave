@@ -44,14 +44,14 @@ func OwnedRun(s RunStore, id, owner string) (Run, authz.Object, error) {
 }
 
 // OwnedTemplate reads the template body under owner and returns it with the object
-// that names it. Templates are keyed by minted name rather than an id, and the name
-// is what the object carries.
+// that names it. A minted name is unique only per owner, so the object carries the
+// row's id and keeps the name as its label.
 func OwnedTemplate(s TemplateStore, name, owner string) (json.RawMessage, authz.Object, error) {
-	body, err := s.GetTemplate(owner, name)
+	id, body, err := s.GetTemplateRef(owner, name)
 	if err != nil {
 		return nil, authz.Object{}, err
 	}
-	return body, authz.VerifiedObject(objTemplate, name), nil
+	return body, templateObject(id, name), nil
 }
 
 // OwnedConnector reads the connector under owner and returns it with the object
@@ -97,11 +97,17 @@ func OwnedSASpec(s SASpecStore, id, owner string) (SASpec, authz.Object, error) 
 // ownership proof, so teamIDs has to be the caller's own list and never a set read
 // off the request.
 func OwnedTeamTemplate(s TemplateStore, name string, teamIDs []string) (json.RawMessage, authz.Object, error) {
-	body, err := s.GetTeamTemplate(name, teamIDs)
+	id, body, err := s.GetTeamTemplateRef(name, teamIDs)
 	if err != nil {
 		return nil, authz.Object{}, err
 	}
-	return body, authz.VerifiedObject(objTemplate, name), nil
+	return body, templateObject(id, name), nil
+}
+
+func templateObject(id, name string) authz.Object {
+	obj := authz.VerifiedObject(objTemplate, id)
+	obj.Name = name
+	return obj
 }
 
 // WorkflowObject names the workflow this run executed. The run itself reached the

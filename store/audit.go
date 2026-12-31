@@ -28,7 +28,8 @@ const (
 
 // How the actor reached us. Empty on a row raised by no credential at all (a
 // cluster enrolling, a cron tick, a login that resolved nobody, a group sync
-// removing a member and revoking their machines) and on every row
+// removing a member and revoking their machines, the server removing a template
+// share as it starts) and on every row
 // written before the trail recorded this, which is why it is never inferred at
 // read time: a row that did not say is not a row that said "browser".
 const (

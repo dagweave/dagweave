@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -81,26 +82,18 @@ func grantAuditDetails(sub authz.Subject, relation, reason string) map[string]st
 // grantNames adds what the ids stand for, written now so the row stays readable
 // after the workflow is deleted or the person removed. An id that no longer
 // resolves is left out and the row keeps the id.
-func (s *Server) grantNames(r *http.Request, d map[string]string, sub authz.Subject, objType, objID string) map[string]string {
-	if sub.IsGroup() {
-		if gs, ok := s.groupStore(); ok {
-			if g, err := gs.GetGroup(r.Context(), sub.GroupID); err == nil {
-				d["granteeGroupName"] = g.Name
-			}
-		}
-	} else if email := s.actorEmail(r.Context(), sub.UserID); email != "" {
-		d["granteeEmail"] = email
-	}
+func (s *Server) grantNames(r *http.Request, d map[string]string, sub authz.Subject, obj authz.Object) map[string]string {
+	s.granteeName(r.Context(), d, sub)
 	owner := s.ownerID(r)
 	name := ""
-	switch objType {
+	switch obj.Type {
 	case "workflow":
-		name = s.workflowNames(owner)[objID]
+		name = s.workflowNames(owner)[obj.ID]
 	case "template":
-		name = objID
+		name = obj.Label()
 	case "connector":
 		if s.Connectors != nil {
-			if c, err := s.Connectors.GetConnector(objID, owner); err == nil {
+			if c, err := s.Connectors.GetConnector(obj.ID, owner); err == nil {
 				name = c.Name
 			}
 		}
@@ -109,6 +102,19 @@ func (s *Server) grantNames(r *http.Request, d map[string]string, sub authz.Subj
 		d["objectName"] = name
 	}
 	return d
+}
+
+// granteeName is the half of grantNames that says who holds the grant.
+func (s *Server) granteeName(ctx context.Context, d map[string]string, sub authz.Subject) {
+	if sub.IsGroup() {
+		if gs, ok := s.groupStore(); ok {
+			if g, err := gs.GetGroup(ctx, sub.GroupID); err == nil {
+				d["granteeGroupName"] = g.Name
+			}
+		}
+	} else if email := s.actorEmail(ctx, sub.UserID); email != "" {
+		d["granteeEmail"] = email
+	}
 }
 
 // grantTarget validates the {objType} and {id} path values and, on success,
@@ -228,7 +234,7 @@ func (s *Server) createGrant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.granteeInOwningTeam(r, sub) {
-		s.recordAudit(r, s.ownerID(r), auditActionGrantCreate, store.AuditOutcomeDenied, obj.Type, obj.ID,
+		s.recordAudit(r, s.ownerID(r), auditActionGrantCreate, store.AuditOutcomeDenied, obj.Type, obj.Label(),
 			grantAuditDetails(sub, body.Relation, "grantee_not_in_owning_team"))
 		writeError(w, http.StatusNotFound, errors.New("that user or group is not part of this team"))
 		return
@@ -237,8 +243,8 @@ func (s *Server) createGrant(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	s.recordAudit(r, s.ownerID(r), auditActionGrantCreate, store.AuditOutcomeSuccess, obj.Type, obj.ID,
-		s.grantNames(r, grantAuditDetails(sub, body.Relation, ""), sub, obj.Type, obj.ID))
+	s.recordAudit(r, s.ownerID(r), auditActionGrantCreate, store.AuditOutcomeSuccess, obj.Type, obj.Label(),
+		s.grantNames(r, grantAuditDetails(sub, body.Relation, ""), sub, obj))
 	writeJSON(w, http.StatusOK, grantViewOf(sub, body.Relation))
 }
 
@@ -265,12 +271,12 @@ func (s *Server) revoke(w http.ResponseWriter, r *http.Request, sub authz.Subjec
 		writeError(w, http.StatusBadRequest, errGrantRelation)
 		return
 	}
-	if err := s.Authz.Revoke(r.Context(), obj, relation, sub); err != nil {
+	if err := s.revokeShare(r.Context(), obj, relation, sub); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	s.recordAudit(r, s.ownerID(r), auditActionGrantRevoke, store.AuditOutcomeSuccess, obj.Type, obj.ID,
-		s.grantNames(r, grantAuditDetails(sub, relation, ""), sub, obj.Type, obj.ID))
+	s.recordAudit(r, s.ownerID(r), auditActionGrantRevoke, store.AuditOutcomeSuccess, obj.Type, obj.Label(),
+		s.grantNames(r, grantAuditDetails(sub, relation, ""), sub, obj))
 	w.WriteHeader(http.StatusNoContent)
 }
 

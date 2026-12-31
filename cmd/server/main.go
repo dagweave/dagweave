@@ -502,6 +502,9 @@ func main() {
 				srv.Authz = api.BuildEmbeddedChecker(authStore, srv.TeamsEnabled, installations)
 				log.Print("rbac enabled (embedded backend)")
 			}
+			// The trail is read even with AUDIT_ENABLED off, since it may hold rows from when it was on.
+			trail, _ := st.(store.AuditStore)
+			srv.MoveTemplateShares(context.Background(), trail)
 		}
 		// Optional "Sign in with GitHub". Needs the OAuth app credentials and the
 		// callback URL registered on that app.

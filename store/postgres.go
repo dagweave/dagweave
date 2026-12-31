@@ -264,17 +264,52 @@ func (p *Postgres) lookupByHash(ctx context.Context, ownerID, base, contentHash 
 
 // GetTemplate implements TemplateStore; not-found doubles as not-yours.
 func (p *Postgres) GetTemplate(ownerID, name string) (json.RawMessage, error) {
+	_, body, err := p.GetTemplateRef(ownerID, name)
+	return body, err
+}
+
+// GetTemplateRef implements TemplateStore.
+func (p *Postgres) GetTemplateRef(ownerID, name string) (string, json.RawMessage, error) {
+	var id string
 	var body json.RawMessage
 	err := p.pool.QueryRow(context.Background(),
-		`SELECT body FROM workflow_templates WHERE name = $1 AND owner_id = $2`,
-		name, ownerID).Scan(&body)
+		`SELECT id, body FROM workflow_templates WHERE name = $1 AND owner_id = $2`,
+		name, ownerID).Scan(&id, &body)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrNotFound
+		return "", nil, ErrNotFound
 	}
+	if err != nil {
+		return "", nil, err
+	}
+	return id, body, nil
+}
+
+// ListTemplateRefs implements TemplateStore.
+func (p *Postgres) ListTemplateRefs(ctx context.Context) ([]TemplateRef, error) {
+	rows, err := p.pool.Query(ctx, `SELECT id, owner_id, name FROM workflow_templates`)
 	if err != nil {
 		return nil, err
 	}
-	return body, nil
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[TemplateRef])
+}
+
+// Arbitrary, and it must never change, like the migration lock's own id in db/migrate.go.
+const templateShareLockID int64 = 9110254
+
+// WithTemplateShareLock implements TemplateStore. The lock is session-scoped and sits on a
+// connection outside the pool, because fn needs the pool and a pool may hold only one.
+func (p *Postgres) WithTemplateShareLock(ctx context.Context, fn func()) error {
+	conn, err := p.dial(ctx)
+	if err != nil {
+		return err
+	}
+	// Closing the connection is what gives the lock back.
+	defer func() { _ = conn.Close(context.Background()) }()
+	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock($1)`, templateShareLockID); err != nil {
+		return err
+	}
+	fn()
+	return nil
 }
 
 // ListVersions implements TemplateStore, ordered by version ascending.
@@ -441,21 +476,28 @@ func (p *Postgres) ListTeamTemplates(teamIDs []string) ([]TeamTemplate, error) {
 // GetTeamTemplate implements TemplateStore: a team-visible body by minted name
 // owned by any team in teamIDs. ErrNotFound if no shared row matches.
 func (p *Postgres) GetTeamTemplate(name string, teamIDs []string) (json.RawMessage, error) {
+	_, body, err := p.GetTeamTemplateRef(name, teamIDs)
+	return body, err
+}
+
+// GetTeamTemplateRef implements TemplateStore.
+func (p *Postgres) GetTeamTemplateRef(name string, teamIDs []string) (string, json.RawMessage, error) {
 	if len(teamIDs) == 0 {
-		return nil, ErrNotFound
+		return "", nil, ErrNotFound
 	}
+	var id string
 	var body json.RawMessage
 	err := p.pool.QueryRow(context.Background(),
-		`SELECT body FROM workflow_templates
+		`SELECT id, body FROM workflow_templates
 		 WHERE name = $1 AND visibility = $2 AND owner_id = ANY($3) LIMIT 1`,
-		name, VisibilityTeam, teamIDs).Scan(&body)
+		name, VisibilityTeam, teamIDs).Scan(&id, &body)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrNotFound
+		return "", nil, ErrNotFound
 	}
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
-	return body, nil
+	return id, body, nil
 }
 
 // listingClause is listingVisibleTo in SQL, over $1 marketplace, $2 organisation,
