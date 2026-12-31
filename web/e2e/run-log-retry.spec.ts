@@ -3,8 +3,8 @@ import { expect, test, type Page } from "@playwright/test";
 // What an opened log row costs while Loki is still ingesting. The row re-polls on
 // a backoff: the first few tries land inside the first fifteen seconds, where the
 // usual ~30s Vector lag resolves, and a step that never ships logs stops at
-// thirteen tries and does not poll for as long as the tab is open. Both are read
-// off a mocked clock, so the real two and a half minutes costs a few seconds here.
+// nineteen tries and does not poll for as long as the tab is open. Both are read
+// off a mocked clock, so the real minute and three quarters costs a few seconds here.
 // The retry lives in web/src/RunViewer.tsx; the "collecting" answer it polls is
 // api/logsource_loki.go.
 
