@@ -291,7 +291,7 @@ func (s *Server) v1TeamRoutes() []v1Route {
 				}
 			}
 		}
-		if s.Auth != nil && (s.Auth.Google != nil || s.Auth.oidc() != nil) {
+		if s.ssoRoutesOn() {
 			routes = append(routes, v1Route{http.MethodGet, "/api/v1/teams/{id}/sso", scopeTeamRead, s.getSSOConnection, true, false})
 			if writes {
 				routes = append(routes,
