@@ -165,6 +165,11 @@ const NAMESPACES_OFF =
 const IDENTITY_OFF =
   "Run identity isn't set up here. Ask whoever installed Dagweave to turn it on.";
 
+// The provider a saved connection names, blank when there is no connection.
+function savedProvider(conn: SSOConnection | null): string {
+  return conn?.domain ? conn.provider ?? "google" : "";
+}
+
 // Team management: a two-pane panel matching the workflows browser. The rail
 // holds the caller's teams and the sections of the selected one; the main pane
 // holds a section at a time. People is the main section, where the roster and the
@@ -645,6 +650,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
     try {
       const got = await api.saveTeamSSO(selectedTeam.id, domain, subject, ssoProviderId);
       setSso(got);
+      setSsoProvider(savedProvider(got));
       setSsoDomain(got.domain);
       setSsoSubject(got.adminSubject);
       setSsoError(null);
@@ -664,6 +670,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
         try {
           await api.removeTeamSSO(teamId);
           setSso({ domain: "", adminSubject: "", verified: false, enforced: false, machineSignInDays: 7, providers: sso.providers });
+          setSsoProvider("");
           setSsoDomain("");
           setSsoSubject("");
           setSsoError(null);
@@ -1206,7 +1213,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
       // A load that lands after the user typed (a slow answer, or the window regaining focus) keeps what they typed.
       const was = ssoRef.current;
       setSso(got);
-      setSsoProvider(got.domain ? got.provider ?? "google" : "");
+      setSsoProvider((picked) => (picked === savedProvider(was) ? savedProvider(got) : picked));
       setSsoDomain((typed) => (typed === (was?.domain ?? "") ? got.domain : typed));
       setSsoSubject((typed) => (typed === (was?.adminSubject ?? "") ? got.adminSubject : typed));
       setSsoError(null);
@@ -1298,6 +1305,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
   // Leaving a pane (the guard has asked, or there was nothing to ask) drops what was typed there, so the guard does not follow you.
   useEffect(() => {
     for (const clear of [setPersonEmail, setNewName, setNewGroupName, setMapIdpGroup, setMapGroupName, setScopeSubject, setNsName, setSpecName, setSpecSubject]) clear("");
+    setSsoProvider(savedProvider(sso));
     setSsoDomain(sso?.domain ?? "");
     setSsoSubject(sso?.adminSubject ?? "");
     // Only a change of pane clears.
