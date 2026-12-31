@@ -3,10 +3,12 @@
 // Team settings > Organisation, for the active team: the organisation it is in and
 // the teams in it, the invitations waiting for it, and the actions its owner or an
 // organisation admin may take.
-import { useCallback, useEffect, useState } from "react";
-import { api } from "./api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, ApiError } from "./api";
+import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { useLeaveGuard } from "./settingsGuard";
-import type { OrganisationState, Team } from "./types";
+import { MachineSignInLimit, SsoStepHead } from "./ssoSteps";
+import type { OrganisationState, SSOConnection, Team } from "./types";
 
 type Props = {
   team: Team;
@@ -22,7 +24,9 @@ export function OrganisationPane({ team, onChanged }: Props) {
   const [inviteId, setInviteId] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const owner = team.role === "owner";
-  useLeaveGuard(name.trim() || inviteId.trim() ? "A form on this pane has changes that are not saved." : null);
+  const [ssoUnsaved, setSsoUnsaved] = useState(false);
+  // One guard for the pane: a second would clear this one's message.
+  useLeaveGuard(name.trim() || inviteId.trim() || ssoUnsaved ? "A form on this pane has changes that are not saved." : null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -79,6 +83,11 @@ export function OrganisationPane({ team, onChanged }: Props) {
               <li key={t.id}>{t.id === team.id ? `${t.name} (this team)` : t.name}</li>
             ))}
           </ul>
+          {!org.admin && (
+            <p className="modal-hint">
+              {org.ssoRequired ? `${org.name} requires single sign-on.` : `${org.name} doesn't require single sign-on.`}
+            </p>
+          )}
 
           {org.admin && (
             <form
@@ -107,6 +116,11 @@ export function OrganisationPane({ team, onChanged }: Props) {
             <p className="modal-hint">Invited, not joined yet: {(org.invited ?? []).map((t) => t.name).join(", ")}.</p>
           )}
 
+          {/* The routes act for the active team, so nothing is shown while the answer is still another team's. */}
+          {org.admin && state?.teamId === team.id && (
+            <OrganisationSignOn key={org.id} name={org.name} onChanged={load} onUnsaved={setSsoUnsaved} />
+          )}
+
           {owner && (
             <button
               type="button"
@@ -131,7 +145,8 @@ export function OrganisationPane({ team, onChanged }: Props) {
             <ul className="org-invitations">
               {state.invitations.map((o) => (
                 <li key={o.id}>
-                  {o.name} has invited {team.name}.{" "}
+                  {o.name} has invited {team.name}. Once it joins, admins of {o.name} can set how people on the team sign
+                  in.{o.ssoRequired ? ` ${o.name} already requires single sign-on.` : ""}{" "}
                   {owner ? (
                     <button
                       type="button"
@@ -177,5 +192,286 @@ export function OrganisationPane({ team, onChanged }: Props) {
         </>
       )}
     </div>
+  );
+}
+
+type SignOnProps = {
+  name: string;
+  // Whether single sign-on is required is also shown outside these steps.
+  onChanged: () => void;
+  onUnsaved: (unsaved: boolean) => void;
+};
+
+// The organisation's single sign-on, for its admins: the steps a team has, without the group
+// mapping, which stays each team's own.
+function OrganisationSignOn({ name, onChanged, onUnsaved }: SignOnProps) {
+  const [sso, setSso] = useState<SSOConnection | null>(null);
+  // The provider picked here and not yet saved, "" for none.
+  const [picked, setPicked] = useState("");
+  const [domain, setDomain] = useState("");
+  const [subject, setSubject] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState<Confirmation | null>(null);
+  const shown = useRef<SSOConnection | null>(null);
+  // Moves when a write starts and ends, so a load that overlapped one is dropped.
+  const writes = useRef(0);
+
+  // A field takes the new value only if it still holds the old one, so what was typed stays.
+  const apply = useCallback((got: SSOConnection) => {
+    const was = shown.current;
+    shown.current = got;
+    setSso(got);
+    setDomain((typed) => (typed === (was?.domain ?? "") ? got.domain : typed));
+    setSubject((typed) => (typed === (was?.adminSubject ?? "") ? got.adminSubject : typed));
+  }, []);
+
+  const load = useCallback(async () => {
+    const at = writes.current;
+    try {
+      const got = await api.getOrganisationSSO();
+      if (at !== writes.current) return;
+      apply(got);
+      setLoadError(null);
+    } catch (e) {
+      // The routes are only there when the server has a provider.
+      if (e instanceof ApiError && e.status === 404) setLoadError("Single sign-on isn't set up on this server.");
+      else setLoadError(e instanceof Error ? e.message : String(e));
+    }
+  }, [apply]);
+
+  // The test sign-in's popup closes itself, so this refetches when the window gets focus back.
+  useEffect(() => {
+    void load();
+    const onFocus = () => void load();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [load]);
+
+  const providers = sso?.providers ?? [];
+  const saved = sso?.domain ? sso.provider || "google" : providers[0]?.id ?? "google";
+  const provider = picked || saved;
+  const github = provider === "github";
+  const oidc = provider === "oidc" || provider === "saml" || github;
+  const view = providers.find((p) => p.id === provider);
+  const providerName = oidc ? view?.name ?? "your identity provider" : "Google";
+
+  const unsaved =
+    !!sso && (domain.trim() !== sso.domain || subject.trim() !== sso.adminSubject || provider !== saved);
+  useEffect(() => {
+    onUnsaved(unsaved);
+    return () => onUnsaved(false);
+  }, [unsaved, onUnsaved]);
+
+  async function write(run: () => Promise<SSOConnection>, then?: (got: SSOConnection) => void) {
+    writes.current++;
+    setBusy(true);
+    let failed = false;
+    try {
+      const got = await run();
+      apply(got);
+      then?.(got);
+      setError(null);
+    } catch (e) {
+      failed = true;
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      writes.current++;
+      setBusy(false);
+    }
+    // A refusal can come with the change made: requiring stays on when signing people out fails.
+    if (failed) await load();
+    onChanged();
+  }
+
+  function remove() {
+    if (!sso) return;
+    setConfirming({
+      title: `Remove ${providerName} sign-in for ${sso.domain}?`,
+      body: `Each team in ${name} goes back to its own sign-in settings. Mapped groups stay with their teams.`,
+      action: "Remove",
+      run: () =>
+        write(
+          async () => {
+            await api.removeOrganisationSSO();
+            return api.getOrganisationSSO();
+          },
+          () => {
+            setPicked("");
+            setDomain("");
+            setSubject("");
+          },
+        ),
+    });
+  }
+
+  return (
+    <section data-testid="organisation-sso" aria-label="Organisation single sign-on">
+      <h5>Single sign-on for every team</h5>
+      {loadError && <p className="modal-error">{loadError}</p>}
+      {sso && providers.length === 0 && <p className="modal-hint">Single sign-on isn&apos;t set up on this server.</p>}
+      {sso && providers.length > 0 && (
+        <>
+          <p className="modal-hint">
+            While required, this is the only sign-on used for the teams in {name}. A team&apos;s own connection is kept and
+            set aside. Each team maps provider groups in its own Sign-in pane.
+          </p>
+          {error && <p className="modal-error">{error}</p>}
+          <ol className="sso-steps">
+            <li className={sso.domain ? "sso-step done" : "sso-step"}>
+              <SsoStepHead n={1} done={!!sso.domain}>
+                {github ? "Enter the name of your GitHub organisation." : oidc ? "Enter the email domain your people sign in from." : "Enter your Workspace domain."}
+              </SsoStepHead>
+              {providers.length > 1 && (
+                <label className="notif-toggle">
+                  Sign in with
+                  <select
+                    className="team-role-select"
+                    aria-label="Organisation sign-in provider"
+                    value={provider}
+                    onChange={(e) => setPicked(e.target.value)}
+                  >
+                    {providers.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {oidc && view?.issuer && (
+                <p className="sso-step-note">{provider === "saml" ? "Identity provider" : "Issuer"}: {view.issuer}</p>
+              )}
+              {sso.domain && provider !== saved && (
+                <p className="sso-step-warn">Saving with another provider clears the proof and stops requiring it.</p>
+              )}
+              <form
+                className="team-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void write(
+                    () => api.saveOrganisationSSO(domain, "", provider),
+                    (got) => {
+                      setPicked("");
+                      setDomain(got.domain);
+                    },
+                  );
+                }}
+              >
+                <input
+                  className="team-form-grow"
+                  type="text"
+                  aria-label={github ? "GitHub organisation" : oidc ? "Email domain" : "Workspace domain"}
+                  placeholder={github ? "acme" : "acme.co.uk"}
+                  value={domain}
+                  onChange={(e) => setDomain(e.target.value)}
+                />
+                <button type="submit" className="primary" disabled={busy || !domain.trim()}>
+                  Save domain
+                </button>
+              </form>
+            </li>
+
+            {!oidc && (
+              <li className={sso.adminSubject ? "sso-step done" : "sso-step"}>
+                <SsoStepHead n={2} done={!!sso.adminSubject}>
+                  Enter an admin in that domain. Dagweave reads your groups as that admin.
+                </SsoStepHead>
+                <form
+                  className="team-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void write(
+                      () => api.saveOrganisationSSO(sso.domain, subject, provider),
+                      (got) => setSubject(got.adminSubject),
+                    );
+                  }}
+                >
+                  <input
+                    className="team-form-grow"
+                    type="email"
+                    aria-label="Directory admin"
+                    placeholder={sso.domain ? `admin@${sso.domain}` : "admin@acme.co.uk"}
+                    value={subject}
+                    disabled={!sso.domain}
+                    onChange={(e) => setSubject(e.target.value)}
+                  />
+                  <button type="submit" className="primary" disabled={busy || !sso.domain || !subject.trim()}>
+                    Save admin
+                  </button>
+                </form>
+                {sso.domain && !sso.adminSubject && <p className="sso-step-warn">Until you do, nothing is read from Google.</p>}
+              </li>
+            )}
+
+            <li className={sso.verified ? "sso-step done" : "sso-step"}>
+              <SsoStepHead n={oidc ? 2 : 3} done={sso.verified}>
+                {sso.domain
+                  ? `Sign in with your ${sso.domain} ${providerName} account to prove you own it.`
+                  : `Sign in with your ${providerName} account to prove you own it.`}
+              </SsoStepHead>
+              <div className="team-form">
+                <button
+                  type="button"
+                  className={sso.verified ? undefined : "primary"}
+                  disabled={!sso.domain}
+                  onClick={() =>
+                    window.open(`${api.base}/api/organisation/sso/verify`, "dagweave-sso-verify", "width=520,height=640")
+                  }
+                >
+                  Test with {providerName}
+                </button>
+              </div>
+              {sso.domain && <p className="sso-step-note">{sso.verified ? `Verified as ${sso.domain}.` : "Not verified yet."}</p>}
+              {oidc && sso.verified && (
+                <p className="sso-step-note">
+                  {sso.testGroups?.length
+                    ? `That sign-in carried these groups: ${sso.testGroups.join(", ")}.`
+                    : "That sign-in carried no groups, so no team could add anybody by group."}
+                </p>
+              )}
+            </li>
+
+            <li className={sso.enforced ? "sso-step done" : "sso-step"}>
+              <SsoStepHead n={oidc ? 3 : 4} done={sso.enforced}>
+                Make {providerName} the only way in.
+              </SsoStepHead>
+              <label className="notif-toggle">
+                <input
+                  type="checkbox"
+                  checked={sso.enforced}
+                  disabled={busy || !sso.verified}
+                  onChange={(e) => {
+                    const on = e.target.checked;
+                    void write(() => api.setOrganisationSSOEnforced(on));
+                  }}
+                />
+                Require {providerName} sign-in for every team in {name}
+              </label>
+              <MachineSignInLimit
+                days={sso.machineSignInDays}
+                disabled={busy || !sso.domain}
+                onChange={(days) => void write(() => api.setOrganisationSSOMachineSignIn(days))}
+              />
+              <p className="sso-step-warn">
+                {github
+                  ? `Everyone placed on these teams by the ${sso.domain} GitHub organisation can then sign in only through it.`
+                  : `Passwords and GitHub stop working for anyone on these teams with an @${sso.domain} address.`}{" "}
+                Everyone else signs in as before. Turning it on signs those people out, except you.
+              </p>
+            </li>
+          </ol>
+          {sso.domain && (
+            <div className="team-form-foot">
+              <button type="button" className="team-danger" disabled={busy} onClick={remove}>
+                Remove {providerName} sign-in
+              </button>
+            </div>
+          )}
+        </>
+      )}
+      {confirming && <ConfirmDialog confirmation={confirming} onClose={() => setConfirming(null)} />}
+    </section>
   );
 }
