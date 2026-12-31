@@ -36,8 +36,9 @@ export function TakerOptions({ takers }: { takers: Taker[] }) {
   });
 }
 
-export function runPlace(p: { clusterName?: string; namespace?: string }): string {
-  return `${p.clusterName} / ${p.namespace || "the whole cluster"}`;
+export function runPlace(p: { clusterName?: string; argoInstanceId?: string; namespace?: string }): string {
+  const instance = p.argoInstanceId ? ` / ${p.argoInstanceId}` : "";
+  return `${p.clusterName}${instance} / ${p.namespace || "the whole cluster"}`;
 }
 
 const TRIGGER_WORD: Record<string, string> = { cron: "Schedule", webhook: "Webhook" };

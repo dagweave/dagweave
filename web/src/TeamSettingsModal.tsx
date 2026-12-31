@@ -1066,7 +1066,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
     return left ? `${left} (left the team)` : "Someone who left the team";
   }
 
-  // The grant of someone who left stays while a schedule or webhook runs with it, so revoking it
+  // The grant of someone who left stays while a trigger runs with it, so revoking it
   // here would stop that. Until the waiting list is read, that is not known.
   function heldForTrigger(sc: DispatchScope, g: Grant): boolean {
     if (!g.userId || members.length === 0 || members.some((m) => m.userId === g.userId)) return false;

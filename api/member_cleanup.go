@@ -19,8 +19,8 @@ import (
 
 // A group sync takes somebody off a team with no admin there to say who gets their run
 // permission, and people left before a removal cleaned up after them. Both delete what
-// was shared with them by name, except a run permission that is all an enabled schedule
-// or webhook has. That one stays, and waits for an admin to hand it over.
+// was shared with them by name, except a run permission that is all an enabled trigger
+// has. That one stays, and waits for an admin to hand it over.
 //
 // Nothing marks it as waiting: it is a run permission held by name by somebody who is not
 // on the team, so it stops waiting by itself when they come back.
@@ -309,10 +309,11 @@ func onTeam(ctx context.Context, ts auth.TeamStore, teamID, userID string) (bool
 
 // waitingPermission is a run permission waiting to be handed over.
 type waitingPermission struct {
-	ScopeID     string `json:"scopeId"`
-	UserID      string `json:"userId"`
-	Email       string `json:"email"`
-	ClusterName string `json:"clusterName"`
+	ScopeID        string `json:"scopeId"`
+	UserID         string `json:"userId"`
+	Email          string `json:"email"`
+	ClusterName    string `json:"clusterName"`
+	ArgoInstanceID string `json:"argoInstanceId"`
 	// Empty for the whole cluster.
 	Namespace string `json:"namespace"`
 	// Triggers would stop if it were deleted.
@@ -374,7 +375,7 @@ func (s *Server) waitingPermissions(ctx context.Context, ts auth.TeamStore, team
 				return nil, err
 			}
 			out = append(out, waitingPermission{ScopeID: sc.ID, UserID: g.UserID, Email: s.actorEmail(ctx, g.UserID),
-				ClusterName: share.ClusterName, Namespace: sc.Namespace, Triggers: append([]blockedTrigger{}, needs...)})
+				ClusterName: share.ClusterName, ArgoInstanceID: sc.ArgoInstanceID, Namespace: sc.Namespace, Triggers: append([]blockedTrigger{}, needs...)})
 		}
 	}
 	if len(out) == 0 || s.Store == nil {

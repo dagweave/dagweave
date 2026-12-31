@@ -31,7 +31,7 @@ function rowsOf({ blocking, shares }: MemberRemoval): { required: Row[]; others:
 }
 
 // Removing somebody deletes what was shared with them by name, so this shows all of it first. A run
-// permission that a schedule or webhook needs has to get a new holder before Remove does anything.
+// permission that a trigger needs has to get a new holder before Remove does anything.
 export function RemoveMemberDialog({
   teamId,
   member,
@@ -225,7 +225,7 @@ export function RemoveMemberDialog({
               <section className="removal-required">
                 <h4>Hand these over first</h4>
                 <p className="modal-hint">
-                  These schedules and webhooks run with this person&apos;s permission. Choose who takes it over so they
+                  These triggers run with this person&apos;s permission. Choose who takes it over so they
                   keep running, or pause or delete them.
                 </p>
                 {loaded!.takers.length === 0 && (

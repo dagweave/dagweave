@@ -1993,7 +1993,7 @@ export const api = {
     );
   },
 
-  // Run permissions kept for schedules and webhooks after their holder left.
+  // Run permissions kept for triggers after their holder left.
   listWaitingPermissions(teamId: string): Promise<WaitingPermission[]> {
     return req<WaitingPermission[]>(`/api/teams/${encodeURIComponent(teamId)}/waiting-permissions`);
   },

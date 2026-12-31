@@ -117,7 +117,7 @@ export function auditSentence(e: AuditEvent): string {
     case "scope.keep": {
       const cluster = str(d, "clusterName");
       if (!grantee || !cluster) return "";
-      return `Kept dispatch to ${cluster} / ${str(d, "namespace") || "the whole cluster"} for ${grantee} after they left, because a schedule or webhook needs it${denied}`;
+      return `Kept dispatch to ${cluster} / ${str(d, "namespace") || "the whole cluster"} for ${grantee} after they left, because a trigger needs it${denied}`;
     }
     case "connector.delete":
       return str(d, "name") ? `Removed cluster ${str(d, "name")}${denied}` : "";

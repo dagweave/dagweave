@@ -1619,6 +1619,7 @@ export type WaitingPermission = {
   // "" once the account is gone.
   email: string;
   clusterName: string;
+  argoInstanceId: string;
   // "" for the whole cluster.
   namespace: string;
   triggers: DependentTrigger[];
