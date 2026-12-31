@@ -473,7 +473,7 @@ const REASONS: Record<string, string> = {
   not_owned: "It belongs to someone else.",
   invalid_scope: "It asked for a scope that doesn't exist.",
   bad_password: "Wrong password.",
-  sso_enforced: "The team requires Google sign-in.",
+  sso_enforced: "The team requires single sign-on.",
   attempts_exhausted: "Too many wrong codes in a row.",
 };
 

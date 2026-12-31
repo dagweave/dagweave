@@ -13,13 +13,13 @@ import (
 )
 
 // ErrSSONotConfigured is returned when a team has no connection.
-var ErrSSONotConfigured = errors.New("Google sign-in isn't set up for this team.")
+var ErrSSONotConfigured = errors.New("Single sign-on isn't set up for this team.")
 
 // ErrSSODomainTaken is returned when another team already claims the domain.
 var ErrSSODomainTaken = errors.New("another team already signs in from that domain")
 
 // ErrSSONotVerified refuses enforcement before a round trip has proved the domain.
-var ErrSSONotVerified = errors.New("Verify your domain before you require Google sign-in.")
+var ErrSSONotVerified = errors.New("Verify your domain before you require single sign-on.")
 
 // ErrSSOSignInLimit refuses a sign-in limit outside 0 to 30 days.
 var ErrSSOSignInLimit = errors.New("Choose a limit from 0 to 30 days.")

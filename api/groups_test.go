@@ -100,6 +100,27 @@ func createMappedGroupAs(t *testing.T, s *Server, uid, teamID, name, idpGroupID,
 	return g.ID
 }
 
+func TestGroupCreateAuditsTheGroupName(t *testing.T) {
+	for label, create := range map[string]func(*testing.T, *Server){
+		"manual": func(t *testing.T, s *Server) { createGroupAs(t, s, "alice", "acme", "Data") },
+		"mapped": func(t *testing.T, s *Server) {
+			createMappedGroupAs(t, s, "alice", "acme", "Data", "data@acme.test", "editor")
+		},
+	} {
+		t.Run(label, func(t *testing.T) {
+			s, aud, _ := groupsServer(t)
+			create(t, s)
+			d := detailsOf(t, onlyEvent(t, aud, "acme"))
+			if d["name"] != "Data" {
+				t.Errorf("details name = %v, want Data", d["name"])
+			}
+			if label == "mapped" && (d["idpGroupId"] != "data@acme.test" || d["ssoRole"] != "editor") {
+				t.Errorf("details mapping = %v / %v, want data@acme.test / editor", d["idpGroupId"], d["ssoRole"])
+			}
+		})
+	}
+}
+
 // A mapped group is the only thing SyncMembership reconciles against, and this
 // route is the only writer of one.
 func TestCreateGroupMapsAGoogleGroup(t *testing.T) {
