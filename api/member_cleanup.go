@@ -338,7 +338,7 @@ func (s *Server) scopeShare(teamID string, sc store.DispatchScope) (memberShare,
 		}
 		cluster = cmp.Or(c.Name, cluster)
 	}
-	return sharedObject{obj: dispatchGrantObject(sc), name: cmp.Or(sc.Namespace, cluster), cluster: cluster, namespace: sc.Namespace}.
+	return sharedObject{obj: dispatchGrantObject(sc), name: cmp.Or(sc.Namespace, cluster), cluster: cluster, namespace: sc.Namespace, argoInstanceID: sc.ArgoInstanceID}.
 		share(authz.RelationDispatcher), nil
 }
 

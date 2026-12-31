@@ -336,3 +336,30 @@ test("the trail says why a permission was kept, handed over or deleted", async (
     ...rows.map((r) => r[2]),
   ]);
 });
+
+test("the trail names the Argo instance of a run permission", async ({ context, page }) => {
+  await asNewOwner(context, page, `instance-${Date.now()}`);
+  const at = { clusterName: "prod", namespace: "argo", relation: "dispatcher" };
+  const on = { ...at, argoInstanceId: "blue" };
+  const rows = [
+    ["scope.grant", { ...on, granteeGroupName: "ops" }, "Let ops dispatch to prod / blue / argo"],
+    ["scope.revoke", { ...on, namespace: undefined, granteeEmail: "gone@example.com" },
+      "Stopped gone@example.com dispatching to prod / blue / the whole cluster"],
+    ["scope.grant", { ...on, granteeRole: "admin" }, /^Granted dispatch to prod \/ blue \/ argo to /],
+    ["scope.keep", { ...on, granteeEmail: "gone@example.com", reason: "needed_by_trigger" },
+      /^Kept dispatch to prod \/ blue \/ argo for gone@example\.com after they left/],
+    // Rows from before the instance was recorded read as they did.
+    ["scope.grant", { ...at, granteeGroupName: "ops" }, "Let ops dispatch to prod / argo"],
+    ["scope.revoke", { ...at, granteeEmail: "gone@example.com" }, "Stopped gone@example.com dispatching to prod / argo"],
+  ] as const;
+  await page.route((url) => url.pathname === "/api/audit", (r) =>
+    r.fulfill({ json: rows.map(([action, details], i) => ({
+      id: `e${i}`, occurredAt: new Date(Date.now() - i * 1000).toISOString(), action, outcome: "success", details,
+    })) }),
+  );
+  await openHeaderItem(page, "Audit log");
+  await expect(page.getByRole("region", { name: "Audit log" }).locator(".audit-row .audit-object")).toHaveText([
+    "Object",
+    ...rows.map((r) => r[2]),
+  ]);
+});

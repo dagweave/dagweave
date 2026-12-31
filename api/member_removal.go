@@ -475,6 +475,9 @@ func (s *Server) removalDetails(ctx context.Context, m memberShare, holder authz
 		return d
 	}
 	d["clusterName"] = m.ClusterName
+	if m.ArgoInstanceID != "" {
+		d["argoInstanceId"] = m.ArgoInstanceID
+	}
 	if m.Namespace != "" {
 		d["namespace"] = m.Namespace
 	}
