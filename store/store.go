@@ -99,6 +99,8 @@ type SummaryGit struct {
 // is empty.
 type Store interface {
 	List(ownerID string) []Summary
+	// WorkflowNames is every workflow of ownerID, id to name. Unlike List it says when it could not read them.
+	WorkflowNames(ctx context.Context, ownerID string) (map[string]string, error)
 	Get(id, ownerID string) (json.RawMessage, error)
 	Create(ir json.RawMessage, name, folder, ownerID string) (string, error)
 	Update(id, ownerID string, ir json.RawMessage, name, folder string) error
@@ -350,6 +352,8 @@ type TemplateStore interface {
 	// ListTemplateRefs returns every registered template of every owner, for the pass
 	// at server start that moves stored shares. Never for a request.
 	ListTemplateRefs(ctx context.Context) ([]TemplateRef, error)
+	// ListOwnerTemplateRefs returns every registered template of one owner.
+	ListOwnerTemplateRefs(ctx context.Context, ownerID string) ([]TemplateRef, error)
 	// WithTemplateShareLock runs fn while no other server on the same database can be
 	// running its own. An error means fn did not run.
 	WithTemplateShareLock(ctx context.Context, fn func()) error
@@ -522,6 +526,15 @@ func NewMemory() *Memory {
 		gitLinks:             map[string]GitLink{},
 		runEventListeners:    map[chan RunEventNotice]struct{}{},
 	}
+}
+
+// WorkflowNames implements Store.
+func (m *Memory) WorkflowNames(_ context.Context, ownerID string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, sum := range m.List(ownerID) {
+		out[sum.ID] = sum.Name
+	}
+	return out, nil
 }
 
 func (m *Memory) List(ownerID string) []Summary {
@@ -703,6 +716,19 @@ func (m *Memory) ListTemplateRefs(_ context.Context) ([]TemplateRef, error) {
 	out := make([]TemplateRef, 0, len(m.templates))
 	for key, row := range m.templates {
 		out = append(out, TemplateRef{ID: row.id, OwnerID: key.owner, Name: key.name})
+	}
+	return out, nil
+}
+
+// ListOwnerTemplateRefs implements TemplateStore.
+func (m *Memory) ListOwnerTemplateRefs(_ context.Context, ownerID string) ([]TemplateRef, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	var out []TemplateRef
+	for key, row := range m.templates {
+		if key.owner == ownerID {
+			out = append(out, TemplateRef{ID: row.id, OwnerID: key.owner, Name: key.name})
+		}
 	}
 	return out, nil
 }

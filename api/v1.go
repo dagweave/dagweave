@@ -253,6 +253,7 @@ func (s *Server) v1TeamRoutes() []v1Route {
 		routes = append(routes,
 			v1Route{http.MethodGet, "/api/v1/teams", scopeTeamRead, s.listTeams, true, false},
 			v1Route{http.MethodGet, "/api/v1/teams/{id}/members", scopeTeamRead, s.listMembers, true, false},
+			v1Route{http.MethodGet, "/api/v1/teams/{id}/members/{userId}/removal", scopeTeamRead, s.getMemberRemoval, true, false},
 			v1Route{http.MethodGet, "/api/v1/teams/{id}/notifications", scopeTeamRead, s.getNotificationSettings, true, false},
 		)
 		if writes {
@@ -260,7 +261,7 @@ func (s *Server) v1TeamRoutes() []v1Route {
 				v1Route{http.MethodPatch, "/api/v1/teams/{id}", scopeTeamWrite, strictBody[v1NameRequest](s.renameTeam), false, false},
 				v1Route{http.MethodPost, "/api/v1/teams/{id}/members", scopeTeamWrite, strictBody[v1MemberRequest](s.addMember), false, false},
 				v1Route{http.MethodPatch, "/api/v1/teams/{id}/members/{userId}", scopeTeamWrite, strictBody[v1RoleRequest](s.updateMemberRole), false, false},
-				v1Route{http.MethodDelete, "/api/v1/teams/{id}/members/{userId}", scopeTeamWrite, strictBody[struct{}](s.removeMember), false, false},
+				v1Route{http.MethodDelete, "/api/v1/teams/{id}/members/{userId}", scopeTeamWrite, strictBody[removeMemberRequest](s.removeMember), false, false},
 				v1Route{http.MethodPut, "/api/v1/teams/{id}/notifications", scopeTeamWrite, strictBody[notificationSettingsView](s.updateNotificationSettings), false, false},
 			)
 		}

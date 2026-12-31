@@ -137,7 +137,7 @@ func TestMCPHandshakeAndToolList(t *testing.T) {
 		"dagweave_install_from_marketplace", "dagweave_decompose_workflow", "dagweave_list_machines",
 		"dagweave_get_connector_logs", "dagweave_get_connector_health", "dagweave_delete_connector", "dagweave_delete_machine",
 		"dagweave_get_log_usage", "dagweave_list_teams", "dagweave_rename_team", "dagweave_list_members",
-		"dagweave_add_member", "dagweave_set_member_role", "dagweave_remove_member", "dagweave_get_notifications",
+		"dagweave_add_member", "dagweave_set_member_role", "dagweave_get_member_removal", "dagweave_remove_member", "dagweave_get_notifications",
 		"dagweave_set_notifications", "dagweave_list_invites", "dagweave_invite_member", "dagweave_revoke_invite",
 		"dagweave_list_groups", "dagweave_create_group", "dagweave_rename_group", "dagweave_delete_group",
 		"dagweave_list_group_members", "dagweave_add_group_member", "dagweave_remove_group_member",
