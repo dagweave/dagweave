@@ -109,10 +109,11 @@ var (
 	argLimit  = mcpArg{"limit", "integer", "Maximum number of items to return. Omit for the server default."}
 	argOffset = mcpArg{"offset", "integer", "How many items to skip from the newest, for paging."}
 	// The Runs screen's filters, as the runs lists take them.
-	argRunPhase     = mcpArg{"phase", "string", "Only runs in this phase. failed takes every kind of failure except a rejection, rejected takes runs someone rejected at an approval step, running takes pending runs too, queued takes runs still waiting in Dagweave's queue."}
-	argRunWorkflow  = mcpArg{"workflowId", "string", "Only this workflow's runs."}
-	argRunConnector = mcpArg{"connectorId", "string", "Only runs that went to this connector or machine."}
-	argRunSince     = mcpArg{"since", "string", "Only runs created at or after this RFC 3339 time."}
+	argRunPhase      = mcpArg{"phase", "string", "Only runs in this phase. failed takes every kind of failure except a rejection, rejected takes runs someone rejected at an approval step, running takes pending runs too, queued takes runs still waiting in Dagweave's queue."}
+	argRunWorkflow   = mcpArg{"workflowId", "string", "Only this workflow's runs."}
+	argRunConnector  = mcpArg{"connectorId", "string", "Only runs that went to this connector or machine."}
+	argRunSince      = mcpArg{"since", "string", "Only runs created at or after this RFC 3339 time."}
+	argDecisionSteps = mcpArg{"steps", "string", "The step or steps waiting for approval that you looked at, exactly as the run reports them. The call is refused if that wait is over."}
 	// The one document every authoring tool takes, so checking and saving are the same bytes.
 	argWorkflowDoc = mcpArg{"workflow", "string", "The whole candidate document as a single string: Argo YAML, or dagweave IR JSON."}
 	argIdempotency = mcpArg{mcpIdempotencyArg, "string", "A value you have not used before, such as a UUID. Repeat it " +
@@ -409,7 +410,7 @@ var mcpToolset = []mcpTool{
 		method:   http.MethodPost,
 		route:    "/api/v1/runs/{id}/terminate",
 		pathArgs: []mcpPathArg{{mcpArg{"runId", "string", "The run id to terminate, as returned in the id field by dagweave_list_runs."}, "id"}},
-		args:     []mcpArg{argIdempotency},
+		args:     []mcpArg{argDecisionSteps, argIdempotency},
 		required: []string{mcpIdempotencyArg},
 	},
 	{
@@ -443,7 +444,7 @@ var mcpToolset = []mcpTool{
 		method:   http.MethodPost,
 		route:    "/api/v1/runs/{id}/resume",
 		pathArgs: []mcpPathArg{{mcpArg{"runId", "string", "The run id to resume, as returned in the id field by dagweave_list_runs."}, "id"}},
-		args:     []mcpArg{argIdempotency},
+		args:     []mcpArg{argDecisionSteps, argIdempotency},
 		required: []string{mcpIdempotencyArg},
 	},
 	{

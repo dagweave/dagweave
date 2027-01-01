@@ -643,7 +643,7 @@ func TestSuperadminRemovesAnOrganisationsSSO(t *testing.T) {
 	}
 	f.want(t, http.StatusNotFound, root, http.MethodDelete, path, "")
 	f.required(t)
-	if o := team().Organisation; o == nil || o.SSO == nil || *o.SSO != (adminTeamSSO{Domain: "acme.test", Enforced: true}) {
+	if o := team().Organisation; o == nil || o.SSO == nil || *o.SSO != (adminTeamSSO{Domain: "acme.test", Enforced: true, Provider: "google", ProviderName: "Google"}) {
 		t.Fatalf("organisation = %+v, want acme.test, required", o)
 	}
 	var outside adminTeam

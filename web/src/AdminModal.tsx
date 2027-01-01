@@ -315,7 +315,7 @@ function TeamDetail({
 
   function removeSSO() {
     setConfirming({
-      title: `Remove Google sign-in from ${team.name}?`,
+      title: `Remove ${team.sso?.providerName} sign-in from ${team.name}?`,
       body: managed
         ? `${team.sso?.domain} stops being this team's. ${org?.name}'s sign-on stays required. It's in their audit log.`
         : `${team.sso?.domain} stops being theirs and everyone on the team signs in with a password or GitHub again. It's in their audit log.`,
@@ -353,7 +353,7 @@ function TeamDetail({
   function removeOrganisationSSO() {
     if (!org?.sso) return;
     setConfirming({
-      title: `Remove single sign-on from the organisation ${org.name}?`,
+      title: `Remove ${org.sso.providerName} single sign-on from the organisation ${org.name}?`,
       body: `${org.sso.domain} stops being theirs, and every team in ${org.name} goes back to its own sign-in. It's in their audit logs.`,
       action: "Remove SSO",
       run: () =>
@@ -401,7 +401,7 @@ function TeamDetail({
         <p className="modal-hint">
           {managed
             ? `Its own sign-in for ${team.sso.domain} is set aside while ${org?.name} requires its own.`
-            : `Signs in with Google for ${team.sso.domain}${team.sso.enforced ? ", and nothing else works" : ""}.`}{" "}
+            : `Signs in with ${team.sso.providerName} for ${team.sso.domain}${team.sso.enforced ? ", and nothing else works" : ""}.`}{" "}
           <button type="button" className="danger" disabled={busy} onClick={removeSSO}>
             Remove SSO
           </button>
@@ -410,7 +410,7 @@ function TeamDetail({
 
       {org?.sso && (
         <p className="modal-hint">
-          Its organisation {org.name} has single sign-on for {org.sso.domain}
+          Its organisation {org.name} has {org.sso.providerName} single sign-on for {org.sso.domain}
           {org.sso.enforced ? ", required of every team in it" : ", not required"}.{" "}
           <button type="button" className="danger" disabled={busy} onClick={removeOrganisationSSO}>
             Remove organisation SSO

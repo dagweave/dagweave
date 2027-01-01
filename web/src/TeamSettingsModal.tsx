@@ -2959,7 +2959,9 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                         }}
                       />
                       <p className="sso-step-warn">
-                        Passwords and GitHub stop working for anyone on the team with an @{sso?.domain} address.
+                        {(savedProvider(sso) || ssoProviderId) === "github"
+                          ? `This binds members of the mapped GitHub teams, whatever their address: they can only sign in through the ${sso?.domain || "connected"} GitHub organisation.`
+                          : `Passwords and GitHub stop working for anyone on the team with an @${sso?.domain} address.`}{" "}
                         Everyone else signs in as before.
                       </p>
                     </li>

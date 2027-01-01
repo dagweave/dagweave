@@ -21,6 +21,9 @@ export const ORG_SUPERADMINS = ["org-admin-0@dagweave.test", "org-admin-1@dagwea
 // settings-admin.spec.ts's own, so it does not take an address let-in.spec.ts signs up.
 export const PANE_SUPERADMINS = ["panes-admin-0@dagweave.test", "panes-admin-1@dagweave.test"];
 
+// admin-sso-provider.spec.ts's own.
+export const SSO_SUPERADMINS = ["sso-admin-0@dagweave.test", "sso-admin-1@dagweave.test"];
+
 let seq = 0;
 export function freshEmail(who: string): string {
   seq += 1;

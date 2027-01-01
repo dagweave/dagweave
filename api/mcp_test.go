@@ -579,3 +579,29 @@ func TestMCPNotificationIsAcknowledgedWithoutABody(t *testing.T) {
 		t.Fatalf("notification answered with %s, want no body", w.Body.String())
 	}
 }
+
+func TestMCPTerminateAndResumePassSteps(t *testing.T) {
+	for _, verb := range []string{"terminate", "resume"} {
+		f := newV1Fixture(t)
+		uid, sess := f.user(t, "owner@test")
+		runID, seen := f.waitingRun(t, uid)
+		tok := f.mint(t, sess, scopeRunsWrite)
+		call := func(key, steps string) string {
+			t.Helper()
+			body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{
+				"name": "dagweave_" + verb + "_run", "arguments": map[string]any{"runId": runID, "steps": steps, "idempotencyKey": key},
+			}})
+			w := f.post("/api/v1/mcp", tok.Token, "", string(body))
+			if w.Code != http.StatusOK {
+				t.Fatalf("%s = %d, body %s", verb, w.Code, w.Body.String())
+			}
+			return w.Body.String()
+		}
+		if got := call("a", "approve-dev"); !strings.Contains(got, `"isError":true`) || !strings.Contains(got, "have changed") || len(*seen) != 0 {
+			t.Fatalf("%s at a step the run is not at: %d commands, %s", verb, len(*seen), got)
+		}
+		if got := call("b", "approve-prod"); strings.Contains(got, `"isError":true`) || len(*seen) != 1 {
+			t.Fatalf("%s at the waiting step: %d commands, %s", verb, len(*seen), got)
+		}
+	}
+}
