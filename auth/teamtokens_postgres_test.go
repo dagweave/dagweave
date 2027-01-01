@@ -49,6 +49,12 @@ func TestPostgresTeamTokensIntegration(t *testing.T) {
 	if err := p.RevokeTeamToken(ctx, team, "t1", time.Now()); err != nil {
 		t.Fatalf("revoke: %v", err)
 	}
+	if all, err := p.ListOwnerAPITokens(ctx, "t1"); err != nil || len(all) != 1 || all[0].ID != team || all[0].RevokedAt == nil {
+		t.Fatalf("ListOwnerAPITokens = %+v %v, want the revoked token", all, err)
+	}
+	if all, err := p.ListOwnerAPITokens(ctx, "t2"); err != nil || len(all) != 0 {
+		t.Fatalf("ListOwnerAPITokens of another team = %+v %v", all, err)
+	}
 	if _, err := p.APITokenByHash(ctx, hash); !errors.Is(err, ErrAPITokenNotFound) {
 		t.Fatalf("revoked team token still authenticates: %v", err)
 	}

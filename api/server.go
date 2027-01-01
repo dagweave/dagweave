@@ -523,6 +523,8 @@ func (s *Server) browserMux() *http.ServeMux {
 		mux.HandleFunc("POST /api/teams", s.requireAuth(s.requireNotImpersonating(s.createTeam)))
 		mux.HandleFunc("POST /api/teams/switch", s.requireAuth(s.requireNotImpersonating(s.switchTeam)))
 		mux.HandleFunc("PATCH /api/teams/{id}", s.requireAuth(s.requireNotImpersonating(s.renameTeam)))
+		mux.HandleFunc("GET /api/removal-notices", s.requireAuth(s.listRemovalNotices))
+		mux.HandleFunc("DELETE /api/removal-notices/{id}", s.requireAuth(s.requireNotImpersonating(s.dismissRemovalNotice)))
 		mux.HandleFunc("GET /api/teams/{id}/members", s.requireAuth(s.listMembers))
 		mux.HandleFunc("POST /api/teams/{id}/members", s.requireAuth(s.requireNotImpersonating(s.addMember)))
 		mux.HandleFunc("PATCH /api/teams/{id}/members/{userId}", s.requireAuth(s.requireNotImpersonating(s.updateMemberRole)))

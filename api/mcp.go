@@ -109,7 +109,7 @@ var (
 	argLimit  = mcpArg{"limit", "integer", "Maximum number of items to return. Omit for the server default."}
 	argOffset = mcpArg{"offset", "integer", "How many items to skip from the newest, for paging."}
 	// The Runs screen's filters, as the runs lists take them.
-	argRunPhase      = mcpArg{"phase", "string", "Only runs in this phase. failed takes every kind of failure except a rejection, rejected takes runs someone rejected at an approval step, running takes pending runs too and leaves out runs waiting for approval, approval takes those, queued takes runs still waiting in Dagweave's queue."}
+	argRunPhase      = mcpArg{"phase", "string", "Only runs in this phase. failed takes every kind of failure except a rejection, rejected takes runs someone rejected at an approval step, running takes pending runs too and leaves out runs waiting for approval, approval lists the runs waiting for approval, queued takes runs still waiting in Dagweave's queue."}
 	argRunWorkflow   = mcpArg{"workflowId", "string", "Only this workflow's runs."}
 	argRunConnector  = mcpArg{"connectorId", "string", "Only runs that went to this connector or machine."}
 	argRunSince      = mcpArg{"since", "string", "Only runs created at or after this RFC 3339 time."}
@@ -405,7 +405,8 @@ var mcpToolset = []mcpTool{
 	},
 	{
 		name: "dagweave_terminate_run",
-		desc: "Terminate a run that is running on its cluster, the way Terminate run in the run view does. Unlike " +
+		desc: "Terminate a run that is running on its cluster, the way Stop run with the Skip exit handlers checkbox does in the run view. " +
+			"Unlike " +
 			"dagweave_stop_run it ends the run at once and skips its exit handlers. It cannot be undone, so confirm " +
 			"with the person you are working for first. A run that is not running, or one still waiting in the queue, " +
 			"is refused. The run id comes from dagweave_list_runs.",
@@ -466,7 +467,7 @@ var mcpToolset = []mcpTool{
 		route:    "/api/v1/workflows/{id}/runs",
 		pathArgs: []mcpPathArg{argWorkflowID},
 		args: []mcpArg{
-			{"phase", "string", "Only runs in this phase, such as Running or Succeeded. running leaves out runs waiting for approval, approval matches those. failed matches every kind of failure except a rejection, rejected matches runs someone rejected at an approval step."},
+			{"phase", "string", "Only runs in this phase, such as Running or Succeeded. running leaves out runs waiting for approval, approval lists the runs waiting for approval. failed matches every kind of failure except a rejection, rejected matches runs someone rejected at an approval step."},
 			{"since", "string", "RFC3339 timestamp. Only runs created at or after it."},
 			{"includeTest", "boolean", "Include test runs from the builder. Defaults to false."},
 			{"limit", "integer", "How many runs to return. Defaults to 50, maximum 200."},

@@ -43,8 +43,7 @@ function freshDomain(): string {
   return `sso-${seq}-${process.pid}.test`;
 }
 
-// The pane fetches the connection as it opens. Typed input survives that answer, but one
-// read before a save and landing after it would put the old connection back, so wait for it.
+// The pane fetches the connection as it opens: wait for it, so each test starts from what is stored.
 async function openSignIn(page: Page) {
   const loaded = page.waitForResponse(
     (r) => new URL(r.url()).pathname.endsWith("/sso") && r.request().method() === "GET",

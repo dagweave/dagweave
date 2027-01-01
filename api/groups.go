@@ -100,11 +100,21 @@ func (s *Server) manageableTeam(w http.ResponseWriter, r *http.Request, action s
 	teamID := r.PathValue("id")
 	if _, err := s.requireTeamManager(r, ts, teamID); err != nil {
 		s.recordAudit(r, teamID, action, store.AuditOutcomeDenied, "group", r.PathValue("groupId"),
-			map[string]string{"reason": "not_a_team_manager"})
+			s.withGroupName(r.Context(), teamID, r.PathValue("groupId"), map[string]string{"reason": "not_a_team_manager"}))
 		writeAuthzErr(w, err)
 		return nil, "", false
 	}
 	return gs, teamID, true
+}
+
+// withGroupName adds the name of owner's group to a row's details, which is all a reader has once the group is deleted.
+func (s *Server) withGroupName(ctx context.Context, owner, groupID string, d map[string]string) map[string]string {
+	if gs, ok := s.groupStore(); ok && groupID != "" {
+		if g, err := gs.GetGroup(ctx, groupID); err == nil && g.TeamID == owner {
+			d["name"] = g.Name
+		}
+	}
+	return d
 }
 
 // readableTeam gates a group read on plain team membership, the way listMembers
@@ -329,7 +339,7 @@ func (s *Server) addGroupMember(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		s.recordAudit(r, g.TeamID, auditActionGroupMemberAdd, store.AuditOutcomeDenied, "group", g.ID,
-			map[string]string{"userId": userID, "reason": "not_a_team_member"})
+			map[string]string{"userId": userID, "reason": "not_a_team_member", "name": g.Name})
 		writeError(w, http.StatusNotFound, errors.New("that user is not a member of this team"))
 		return
 	}
@@ -338,7 +348,7 @@ func (s *Server) addGroupMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordAudit(r, g.TeamID, auditActionGroupMemberAdd, store.AuditOutcomeSuccess, "group", g.ID,
-		map[string]string{"userId": userID})
+		map[string]string{"userId": userID, "name": g.Name})
 	w.WriteHeader(http.StatusOK)
 }
 
@@ -357,7 +367,7 @@ func (s *Server) addGroupInvite(w http.ResponseWriter, r *http.Request, g auth.G
 	}
 	if !slices.ContainsFunc(pending, func(inv auth.TeamInvite) bool { return inv.ID == inviteID }) {
 		s.recordAudit(r, g.TeamID, auditActionGroupMemberAdd, store.AuditOutcomeDenied, "group", g.ID,
-			map[string]string{"inviteId": inviteID, "reason": "not_a_pending_invite"})
+			map[string]string{"inviteId": inviteID, "reason": "not_a_pending_invite", "name": g.Name})
 		writeError(w, http.StatusNotFound, errors.New("that invite is not pending on this team"))
 		return
 	}
@@ -366,7 +376,7 @@ func (s *Server) addGroupInvite(w http.ResponseWriter, r *http.Request, g auth.G
 		return
 	}
 	s.recordAudit(r, g.TeamID, auditActionGroupMemberAdd, store.AuditOutcomeSuccess, "group", g.ID,
-		map[string]string{"inviteId": inviteID})
+		map[string]string{"inviteId": inviteID, "name": g.Name})
 	w.WriteHeader(http.StatusOK)
 }
 
@@ -390,7 +400,7 @@ func (s *Server) removeGroupInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordAudit(r, g.TeamID, auditActionGroupMemberRemove, store.AuditOutcomeSuccess, "group", g.ID,
-		map[string]string{"inviteId": inviteID})
+		map[string]string{"inviteId": inviteID, "name": g.Name})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -409,7 +419,7 @@ func (s *Server) removeGroupMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordAudit(r, g.TeamID, auditActionGroupMemberRemove, store.AuditOutcomeSuccess, "group", g.ID,
-		map[string]string{"userId": userID})
+		map[string]string{"userId": userID, "name": g.Name})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -419,7 +429,7 @@ func (s *Server) editableGroup(w http.ResponseWriter, r *http.Request, g auth.Gr
 		return true
 	}
 	s.recordAudit(r, g.TeamID, action, store.AuditOutcomeDenied, "group", g.ID,
-		map[string]string{"reason": "idp_managed"})
+		map[string]string{"reason": "idp_managed", "name": g.Name})
 	writeError(w, http.StatusConflict, auth.ErrGroupNotEditable)
 	return false
 }

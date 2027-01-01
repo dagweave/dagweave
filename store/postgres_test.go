@@ -86,6 +86,10 @@ func TestPostgresAuditTrail(t *testing.T) {
 	runAuditTrail(t, startPostgres(t))
 }
 
+func TestPostgresAuditNames(t *testing.T) {
+	runAuditNames(t, startPostgres(t))
+}
+
 // The SQL half of the shared table in list_scope_test.go, which is the only place
 // the owner clause on the trigger, connector and spec lists is written down.
 func TestPostgresListOwnerScope(t *testing.T) {

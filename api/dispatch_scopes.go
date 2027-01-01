@@ -418,13 +418,16 @@ func (s *Server) grantDispatchScope(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, dispatchScopeViewOf(sc))
 }
 
-// scopeNames adds the grantee, cluster and namespace by name, for the same reason grantNames does.
+// scopeNames adds the grantee, cluster, Argo instance and namespace, for the same reason grantNames does.
 func (s *Server) scopeNames(r *http.Request, d map[string]string, sub authz.Subject, sc store.DispatchScope) map[string]string {
 	s.grantNames(r, d, sub, authz.Object{})
 	if s.Connectors != nil {
 		if c, err := s.Connectors.GetConnector(sc.ConnectorID, s.ownerID(r)); err == nil {
 			d["clusterName"] = c.Name
 		}
+	}
+	if sc.ArgoInstanceID != "" {
+		d["argoInstanceId"] = sc.ArgoInstanceID
 	}
 	if sc.Namespace != "" {
 		d["namespace"] = sc.Namespace

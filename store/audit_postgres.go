@@ -123,6 +123,38 @@ func (p *Postgres) ListAuditActions(f AuditFilter) ([]string, error) {
 	return out, nil
 }
 
+// auditRecordedName is the name a row recorded, looked for where AuditEvent.objectMatches looks.
+const auditRecordedName = `COALESCE(NULLIF(details #>> '{name}', ''),
+	NULLIF(details #>> '{objectName}', ''),
+	NULLIF(details #>> '{details,name}', ''),
+	NULLIF(details #>> '{details,objectName}', ''),
+	NULLIF(details #>> '{details,details,name}', ''),
+	NULLIF(details #>> '{details,details,objectName}', ''))`
+
+func (p *Postgres) ListAuditNames(owner string, ids []string) (map[string]map[string]string, error) {
+	rows, err := p.pool.Query(context.Background(),
+		`SELECT DISTINCT ON (object_type, object_id) object_type, object_id, `+auditRecordedName+` FROM audit_events
+		 WHERE owner_id = $1 AND object_id = ANY($2::text[]) AND object_id <> '' AND outcome = $3 AND object_type <> 'user'
+		   AND `+auditRecordedName+` IS NOT NULL
+		 ORDER BY object_type, object_id, occurred_at DESC`, owner, ids, AuditOutcomeSuccess)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]map[string]string{}
+	for rows.Next() {
+		var kind, id, name string
+		if err := rows.Scan(&kind, &id, &name); err != nil {
+			return nil, err
+		}
+		if out[kind] == nil {
+			out[kind] = map[string]string{}
+		}
+		out[kind][id] = name
+	}
+	return out, rows.Err()
+}
+
 // auditPruneBatch bounds one DELETE, so a sweep that is behind never holds a
 // lock over millions of rows at once.
 const auditPruneBatch = 10000

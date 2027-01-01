@@ -197,6 +197,9 @@ type AuditStore interface {
 	ListAuditActions(f AuditFilter) ([]string, error)
 	// ListAuditObjects returns the ids the owner's trail points at, by object type.
 	ListAuditObjects(owner string) (map[string]map[string]bool, error)
+	// ListAuditNames returns, by object type then id, the name the newest successful row of owner's trail
+	// recorded for each of ids that has one. A user is not named here.
+	ListAuditNames(owner string, ids []string) (map[string]map[string]string, error)
 	// PruneAuditReads deletes read rows older than AuditReadRetention and returns
 	// how many went. Nothing else in the trail can be deleted.
 	PruneAuditReads(ctx context.Context) (int64, error)
@@ -293,6 +296,37 @@ func (m *Memory) ListAuditObjects(owner string) (map[string]map[string]bool, err
 			out[e.ObjectType] = map[string]bool{}
 		}
 		out[e.ObjectType][e.ObjectID] = true
+	}
+	return out, nil
+}
+
+func (m *Memory) ListAuditNames(owner string, ids []string) (map[string]map[string]string, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := map[string]map[string]string{}
+	at := map[string]time.Time{}
+	for _, e := range m.audit {
+		if e.OwnerID != owner || e.Outcome != AuditOutcomeSuccess || e.ObjectType == "user" || !slices.Contains(ids, e.ObjectID) {
+			continue
+		}
+		var name string
+		var d map[string]any
+		_ = json.Unmarshal(e.Details, &d)
+		// As deep as objectMatches looks.
+		for depth := 0; name == "" && d != nil && depth < 3; depth++ {
+			if name, _ = d["name"].(string); name == "" {
+				name, _ = d["objectName"].(string)
+			}
+			d, _ = d["details"].(map[string]any)
+		}
+		key := e.ObjectType + "/" + e.ObjectID
+		if name == "" || e.OccurredAt.Before(at[key]) {
+			continue
+		}
+		if out[e.ObjectType] == nil {
+			out[e.ObjectType] = map[string]string{}
+		}
+		out[e.ObjectType][e.ObjectID], at[key] = name, e.OccurredAt
 	}
 	return out, nil
 }

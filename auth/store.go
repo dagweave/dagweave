@@ -42,10 +42,11 @@ type MemoryStore struct {
 	// provider\x00providerUserID -> user id, and user id\x00provider -> providerUserID
 	identities   map[string]string
 	userProvider map[string]string
-	sessions     map[string]Session    // tokenHash -> session
-	teams        map[string]Team       // team id -> team
-	members      map[string]TeamMember // memberKey(team,user) -> membership
-	tuples       map[tupleKey]bool     // relation_tuples rows (authz.TupleStore)
+	sessions     map[string]Session       // tokenHash -> session
+	teams        map[string]Team          // team id -> team
+	members      map[string]TeamMember    // memberKey(team,user) -> membership
+	notices      map[string]RemovalNotice // removalNoticeID(team,user) -> notice not dismissed yet
+	tuples       map[tupleKey]bool        // relation_tuples rows (authz.TupleStore)
 	// Groups (GroupStore): a named set of users usable as a tuple subject.
 	groups       map[string]Group         // group id -> group
 	groupMembers map[string]GroupMember   // groupMemberKey(group,user) -> membership
@@ -99,6 +100,7 @@ func NewMemoryStore() *MemoryStore {
 		sessions:     map[string]Session{},
 		teams:        map[string]Team{},
 		members:      map[string]TeamMember{},
+		notices:      map[string]RemovalNotice{},
 		tuples:       map[tupleKey]bool{},
 		tokens:       map[string]UserToken{},
 		invites:      map[string]TeamInvite{},

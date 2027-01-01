@@ -90,13 +90,7 @@ test("a viewer is offered only what a viewer can use, and a removed one is told"
   const notice = page.getByRole("status").filter({ hasText: "You are no longer in Leaving Co." });
   await expect(notice).toBeVisible();
   await page.reload();
-  await expect(page.locator("#main-content")).toBeAttached();
+  await expect(notice).toBeVisible();
+  await notice.getByRole("button", { name: "Dismiss" }).click();
   await expect(notice).toHaveCount(0);
-
-  // Two teams gone between visits are both named.
-  await page.addInitScript((key) => {
-    localStorage.setItem(key, JSON.stringify([{ id: "gone-1", name: "One Co" }, { id: "gone-2", name: "Two Co" }]));
-  }, `dagweave.teams.${gone.userId}`);
-  await page.reload();
-  await expect(page.getByRole("status").filter({ hasText: "You are no longer in One Co or Two Co." })).toBeVisible();
 });

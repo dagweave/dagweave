@@ -108,6 +108,8 @@ type APITokenStore interface {
 	APITokenByID(ctx context.Context, id string) (APIToken, error)
 	// ListTeamTokens returns a team's team tokens newest first, revoked ones included.
 	ListTeamTokens(ctx context.Context, teamID string) ([]APIToken, error)
+	// ListOwnerAPITokens returns every token whose requests resolve to owner, personal ones and revoked ones included.
+	ListOwnerAPITokens(ctx context.Context, owner string) ([]APIToken, error)
 	// RevokeTeamToken marks a team token revoked, scoped to its team.
 	RevokeTeamToken(ctx context.Context, id, teamID string, at time.Time) error
 	// UpdateAPITokenScopes replaces a live personal token's scopes, scoped to its owner.
@@ -218,6 +220,18 @@ func (m *MemoryStore) ListTeamTokens(_ context.Context, teamID string) ([]APITok
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
+	return out, nil
+}
+
+func (m *MemoryStore) ListOwnerAPITokens(_ context.Context, owner string) ([]APIToken, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := []APIToken{}
+	for _, t := range m.apiTokens {
+		if t.TeamID == owner {
+			out = append(out, t)
+		}
+	}
 	return out, nil
 }
 

@@ -76,7 +76,7 @@ test("an owner grants a role dispatch on a namespace and revokes it", async ({ c
   const log = page.getByRole("region", { name: "Audit log" });
   for (const action of ["scope.grant", "scope.revoke"]) {
     await expect(log.locator(".audit-row", { hasText: action }).locator(".audit-object")).toContainText(
-      /prod \/ argo (to|from) Editors and above/,
+      /prod \/ argo \(Argo instance default\) (to|from) Editors and above/,
     );
   }
 });

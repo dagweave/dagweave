@@ -91,6 +91,7 @@ var shipped = map[string]string{
 	"0115_a_deployed_schedule_keeps_its_timezone_and_suspend.sql":      "1828485ddf487f64b200ba47807649039b967d6e36856d8af90ac2961a3bb7ae",
 	"0116_an_organisation_can_require_one_sign_on.sql":                 "95285bc8d053705a5f1b9dfbacaaf29bf2e14a8844347d57ccc2ce64b3d31da1",
 	"0117_a_deleted_workflow_leaves_its_name.sql":                      "219433697a8b8816f0d4446450180fe2ad6218020c1305d128fb62f30af20fb7",
+	"0118_a_removed_member_is_told_once.sql":                           "a6f1c034bfa4bb28c083a66c2d9592ad116dd907caf21a62337c1dc8b92e263c",
 }
 
 // The runtime check in Migrate is the backstop for the same mistake, but it only fires on a boot against a database that already recorded the old hash, which is nobody's laptop.

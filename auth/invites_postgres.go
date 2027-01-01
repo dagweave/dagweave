@@ -106,6 +106,10 @@ func (p *PostgresStore) AcceptInvite(ctx context.Context, hash, userID string, a
 		 ON CONFLICT (team_id, user_id) DO NOTHING`, teamID, userID, role, at); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(ctx,
+		`DELETE FROM removal_notices WHERE id = $1`, removalNoticeID(teamID, userID)); err != nil {
+		return err
+	}
 	// A mapped group's membership is the directory's, so an invite never lands in one.
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO group_members (group_id, user_id, created_at)

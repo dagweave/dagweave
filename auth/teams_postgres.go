@@ -122,10 +122,11 @@ func (p *PostgresStore) SetSAAutoApprove(ctx context.Context, teamID string, on 
 
 func (p *PostgresStore) AddMember(ctx context.Context, m TeamMember) error {
 	_, err := p.pool.Exec(ctx,
-		`INSERT INTO team_members (team_id, user_id, role, created_at)
+		`WITH back AS (DELETE FROM removal_notices WHERE id = $5)
+		 INSERT INTO team_members (team_id, user_id, role, created_at)
 		 VALUES ($1, $2, $3, $4)
 		 ON CONFLICT (team_id, user_id) DO NOTHING`,
-		m.TeamID, m.UserID, m.Role.String(), m.CreatedAt)
+		m.TeamID, m.UserID, m.Role.String(), m.CreatedAt, removalNoticeID(m.TeamID, m.UserID))
 	return err
 }
 
@@ -200,6 +201,14 @@ func (p *PostgresStore) SetAlertMute(ctx context.Context, teamID, userID string,
 }
 
 func (p *PostgresStore) RemoveMember(ctx context.Context, teamID, userID string) error {
+	return p.removeMember(ctx, teamID, userID, false)
+}
+
+func (p *PostgresStore) RemoveMemberByOther(ctx context.Context, teamID, userID string) error {
+	return p.removeMember(ctx, teamID, userID, true)
+}
+
+func (p *PostgresStore) removeMember(ctx context.Context, teamID, userID string, notice bool) error {
 	tx, err := p.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -218,7 +227,39 @@ func (p *PostgresStore) RemoveMember(ctx context.Context, teamID, userID string)
 		 AND group_id IN (SELECT id FROM groups WHERE team_id = $1)`, teamID, userID); err != nil {
 		return err
 	}
+	if notice {
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO removal_notices (id, user_id, team_name)
+			 SELECT $3, $2, name FROM teams WHERE id = $1
+			 ON CONFLICT (id) DO UPDATE SET team_name = excluded.team_name`,
+			teamID, userID, removalNoticeID(teamID, userID)); err != nil {
+			return err
+		}
+	}
 	return tx.Commit(ctx)
+}
+
+func (p *PostgresStore) RemovalNotices(ctx context.Context, userID string) ([]RemovalNotice, error) {
+	rows, err := p.pool.Query(ctx,
+		`SELECT id, user_id, team_name FROM removal_notices WHERE user_id = $1 ORDER BY team_name, id`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []RemovalNotice{}
+	for rows.Next() {
+		var n RemovalNotice
+		if err := rows.Scan(&n.ID, &n.UserID, &n.TeamName); err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, rows.Err()
+}
+
+func (p *PostgresStore) DismissRemovalNotice(ctx context.Context, userID, id string) error {
+	_, err := p.pool.Exec(ctx, `DELETE FROM removal_notices WHERE id = $1 AND user_id = $2`, id, userID)
+	return err
 }
 
 func (p *PostgresStore) ListTeamsForUser(ctx context.Context, userID string) ([]Team, error) {
