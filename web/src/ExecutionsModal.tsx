@@ -26,6 +26,7 @@ import { HistoryGlyph } from "./TopBar";
 import { causeMessage } from "./causeMessage";
 import { actorWords, fmtAt, phaseTitle, phaseWord, sourceWord, noNameWords, withToken } from "./runWords";
 import { ViewOnlyNote } from "./ViewOnlyNote";
+import { NoWorkflowName } from "./NoWorkflowName";
 import type {
   RunDayBucket,
   RunEvent,
@@ -70,6 +71,8 @@ type Props = {
   argoName?: string;
   test?: string;
   q?: string;
+  // One calendar day, YYYY-MM-DD, that the run list is narrowed to.
+  day?: string;
   onFilter?: (f: RunsFilter) => void;
   // Open a workflow in the editor; absent when there is nowhere to open it.
   onOpenWorkflow?: (workflowId: string) => void;
@@ -86,6 +89,7 @@ export type RunsFilter = {
   name?: string;
   test?: string;
   q?: string;
+  day?: string;
 };
 
 const RANGE_DAYS: Record<string, number> = { "24h": 1, "7d": 7, "30d": 30 };
@@ -149,6 +153,7 @@ export function ExecutionsModal({
   argoName,
   test,
   q,
+  day,
   onFilter,
   onOpenWorkflow,
 }: Props) {
@@ -171,6 +176,7 @@ export function ExecutionsModal({
         argoName={argoName}
         test={test}
         q={q}
+        day={day}
         onFilter={onFilter ?? (() => {})}
         onOpenWorkflow={onOpenWorkflow}
       />
@@ -191,11 +197,32 @@ export function ExecutionsModal({
 const RUN_PHASES: { phase?: string; label: string; title: string }[] = [
   { label: "All", title: "Every run." },
   { phase: "failed", label: "Failed", title: "Runs that failed or hit an error." },
-  { phase: "running", label: "Running", title: "Runs on a cluster now, started or waiting for their first step." },
+  { phase: "running", label: "Running", title: "Runs on a cluster now, started or waiting for their first step. Runs waiting for approval have their own tab." },
   { phase: "queued", label: "Queued", title: "Waiting in Dagweave's queue for a free slot." },
   { phase: "approval", label: "Needs approval", title: "Runs paused at a step until someone approves them." },
   { phase: "rejected", label: "Rejected", title: "Runs someone rejected at an approval step." },
 ];
+
+// A year typed digit by digit passes through real dates such as 0002-12-22, so a day starts at this one.
+const FIRST_DAY_YEAR = 2000;
+
+// A day's two midnights in the reader's time zone, by calendar date so a clock change is right. Anything
+// that is not a complete, real date up to today is no day at all.
+function dayBounds(day: string | undefined): { from: Date; since: string; until: string } | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day ?? "");
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const from = new Date(y, mo - 1, d);
+  if (y < FIRST_DAY_YEAR || from.getMonth() !== mo - 1 || from.getDate() !== d || from.getTime() > Date.now()) return null;
+  return { from, since: from.toISOString(), until: new Date(y, mo - 1, d + 1).toISOString() };
+}
+
+// Today as the date field spells it.
+function todayValue(): string {
+  const d = new Date();
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
 
 // --- The global destination: two views over the same window ------------------
 
@@ -228,6 +255,7 @@ function GlobalExecutions({
   argoName,
   test,
   q,
+  day,
   onFilter,
   onOpenWorkflow,
 }: {
@@ -247,6 +275,7 @@ function GlobalExecutions({
   argoName?: string;
   test?: string;
   q?: string;
+  day?: string;
   onFilter: (f: RunsFilter) => void;
   onOpenWorkflow?: (workflowId: string) => void;
 }) {
@@ -261,19 +290,31 @@ function GlobalExecutions({
   const view: GlobalView = group === "workflow" ? "workflows" : "runs";
   // Every filter is in the URL. go() changes some and keeps the rest.
   const go = (patch: RunsFilter) =>
-    onFilter({ phase, connector, workflow, group, range, namespace: ns, name: argoName, test, q, ...patch });
+    onFilter({ phase, connector, workflow, group, range, namespace: ns, name: argoName, test, q, day, ...patch });
   const setView = (v: GlobalView) =>
-    go({ phase: v === "runs" ? phase : undefined, workflow: v === "runs" ? workflow : undefined, group: v === "workflows" ? "workflow" : undefined });
+    go({ phase: v === "runs" ? phase : undefined, workflow: v === "runs" ? workflow : undefined, group: v === "workflows" ? "workflow" : undefined, day: v === "runs" ? day : undefined });
   // Test runs are held back from every list here until asked for, as on one workflow's screen.
   const includeTest = test === "1";
   // Namespace and Argo name narrow the run list, live and archived rows alike. They sit in the Filters drawer.
   const namespace = ns ?? "";
   const namePrefix = argoName ?? "";
-  const [drawer, setDrawer] = useState(!!(ns || argoName || test));
+  // By workflow has no day.
+  const picked = view === "runs" ? dayBounds(day) : null;
+  const [drawer, setDrawer] = useState(!!(ns || argoName || test || picked));
+  // The date field keeps what is being typed until it is a day worth asking for.
+  const [dayText, setDayText] = useState(picked ? day! : "");
+  const [seenDay, setSeenDay] = useState(day);
+  if (day !== seenDay) {
+    setSeenDay(day);
+    setDayText(picked ? day! : "");
+  }
+  const filtersButton = useRef<HTMLButtonElement>(null);
+  // What the list found for the workflow it is filtered to: undefined until it has answered, null for no run.
+  const [found, setFound] = useState<RunSummary | null>();
   // Search matches what is loaded: the workflow's name, the Argo name and the error text.
   const query = q ?? "";
   const showRuns = (p?: string) => go({ phase: p });
-  const drawerCount = (namespace.trim() ? 1 : 0) + (namePrefix.trim() ? 1 : 0) + (includeTest ? 1 : 0);
+  const drawerCount = (namespace.trim() ? 1 : 0) + (namePrefix.trim() ? 1 : 0) + (includeTest ? 1 : 0) + (picked ? 1 : 0);
   const days = (range && RANGE_DAYS[range]) || RUNS_WINDOW_DAYS;
   const setDays = (d: number) => go({ range: d === RUNS_WINDOW_DAYS ? undefined : windowLabel(d) });
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -345,9 +386,23 @@ function GlobalExecutions({
   const running = useMemo(() => rows.filter((h) => h.running > 0), [rows]);
   const visible = filter === "failed" ? failing : filter === "running" ? running : rows;
   // With a workflow picked, the card counts that workflow's runs alone.
-  const filteredName = rows.find((h) => h.workflowId === workflow)?.workflowName;
+  const row = rows.find((h) => h.workflowId === workflow);
   const cardRows = workflow ? rows.filter((h) => h.workflowId === workflow) : rows;
-  const cardName = !workflow ? "All workflows" : filteredName || (health ? noNameWords() : "One workflow");
+  // The summary's row names it, else a run the list found. With neither, and both answered, nothing here has the ID.
+  const unknown = !!workflow && !!health && !row && found === null;
+  const filteredName = row?.workflowName || found?.workflowName;
+  const deletedName = row?.deletedWorkflowName || found?.deletedWorkflowName;
+  const noName = !!health && !!(row || found) && !filteredName;
+  const filteredLabel =
+    filteredName ||
+    (unknown ? "Unknown workflow" : noName ? (row ? workflowLabel(row) : runLabel(found!)) : undefined);
+  const cardName = !workflow ? (
+    "All workflows"
+  ) : noName ? (
+    <NoWorkflowName source={found?.source} deletedName={deletedName} id={workflow} />
+  ) : (
+    (filteredLabel ?? "One workflow")
+  );
   // The tab counts are the tiles' sums, so a tab never names a number the tiles above do not.
   const phaseCount: Record<string, number> = {
     failed: cardRows.reduce((n, h) => n + failureCount(h), 0),
@@ -359,25 +414,31 @@ function GlobalExecutions({
   const chips = useRef<HTMLDivElement>(null);
   const counted = !!health;
   useEffect(() => {
-    const row = chips.current;
-    const on = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (!row || !on) return;
-    const [r, o] = [row.getBoundingClientRect(), on.getBoundingClientRect()];
-    if (o.right > r.right) row.scrollLeft += o.right - r.right;
-    else if (o.left < r.left) row.scrollLeft -= r.left - o.left;
+    const strip = chips.current;
+    const on = strip?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!strip || !on) return;
+    const [r, o] = [strip.getBoundingClientRect(), on.getBoundingClientRect()];
+    if (o.right > r.right) strip.scrollLeft += o.right - r.right;
+    else if (o.left < r.left) strip.scrollLeft -= r.left - o.left;
   }, [phase, view, counted]);
   // The list is cut where the tiles are.
   const listFilter: RunListFilter = {
     phase,
     connectorId: connector,
     workflowId: workflow,
-    since: windowSince,
+    since: picked ? picked.since : windowSince,
+    until: picked?.until,
     includeTest,
     namespace: namespace.trim() || undefined,
     namePrefix: namePrefix.trim() || undefined,
     archived: "include",
   };
   const drillPhase = filter === "failed" ? "failed" : filter === "running" ? "running" : undefined;
+  const analysisLink = onAnalysis && (
+    <a className="exec-analysis-link" data-testid="runs-analysis-link" href="/analysis" onClick={(e) => openLink(e, onAnalysis)}>
+      Analysis
+    </a>
+  );
 
   return (
     <div className="exec-fullscreen code">
@@ -398,31 +459,36 @@ function GlobalExecutions({
       </div>
       <ViewOnlyNote id="runs-view-only" someRun={startAccess === "some"} />
 
-      <div className="exec-health">
-        <div className="exec-health-head">
-          <span className="exec-eyebrow">{cardName} · last {windowLabel(days)}</span>
-          <WindowSelector days={days} onDays={setDays} />
-        </div>
-        {!health ? (
-          <MetricsPlaceholder failed={failed} error={failure} quiet={listFailed} onRetry={retryHealth} />
-        ) : (
-          <WorkspaceTotals
-            rows={cardRows}
-            phase={view === "runs" ? phase : undefined}
-            onRuns={showRuns}
-            onWorkflows={() => setView("workflows")}
-            period={windowLabel(days)}
-          />
-        )}
-      </div>
-
-      {onAnalysis && (
-        <div className="exec-links">
-          <a className="exec-analysis-link" data-testid="runs-analysis-link" href="/analysis" onClick={(e) => openLink(e, onAnalysis)}>
-            Analysis
-          </a>
+      {picked ? (
+        // The summary covers the period and not one day, so it goes and its link stays.
+        analysisLink && <div className="exec-links">{analysisLink}</div>
+      ) : (
+        <div className="exec-health">
+          <div className="exec-health-head">
+            <span className="exec-eyebrow">
+              {cardName}
+              <span className="exec-period"> · last {windowLabel(days)}</span>
+            </span>
+            <WindowSelector days={days} onDays={setDays} />
+          </div>
+          {!health ? (
+            <>
+              <MetricsPlaceholder failed={failed} error={failure} quiet={listFailed} onRetry={retryHealth} />
+              {analysisLink && <div className="exec-foot">{analysisLink}</div>}
+            </>
+          ) : (
+            <WorkspaceTotals
+              rows={cardRows}
+              phase={view === "runs" ? phase : undefined}
+              onRuns={showRuns}
+              onWorkflows={() => setView("workflows")}
+              period={windowLabel(days)}
+              link={analysisLink}
+            />
+          )}
         </div>
       )}
+
       <div className={view === "runs" ? "exec-tabs exec-tabs-runs" : "exec-tabs"}>
         <div className="exec-views" role="group" aria-label="Executions view">
           <FilterTab
@@ -446,7 +512,7 @@ function GlobalExecutions({
                 active={phase === p.phase}
                 onClick={() => go({ phase: p.phase })}
                 label={p.label}
-                count={p.phase ? phaseCount[p.phase] : undefined}
+                count={p.phase && !picked ? phaseCount[p.phase] : undefined}
                 title={p.title}
               />
             ))}
@@ -472,7 +538,7 @@ function GlobalExecutions({
               onClick={() => setFilter("running")}
               label="Running"
               count={running.length}
-              title="Workflows with a run in flight right now."
+              title="Workflows with a run on a cluster now. Runs waiting for approval aren't counted."
             />
           </div>
         )}
@@ -485,10 +551,11 @@ function GlobalExecutions({
               value={query}
               onChange={(e) => go({ q: e.target.value || undefined })}
             />
-            <WorkflowPicker rows={rows} workflow={workflow} onPick={(id) => go({ workflow: id })} />
+            <WorkflowPicker rows={rows} workflow={workflow} fallback={filteredLabel} onPick={(id) => go({ workflow: id })} />
           </div>
         )}
         <button
+          ref={filtersButton}
           type="button"
           className={drawerCount > 0 || drawer ? "exec-tab active" : "exec-tab"}
           aria-expanded={drawer}
@@ -510,6 +577,21 @@ function GlobalExecutions({
           }}
         >
           <label>
+            Day
+            <input
+              type="date"
+              min={`${FIRST_DAY_YEAR}-01-01`}
+              max={todayValue()}
+              value={dayText}
+              onChange={(e) => {
+                const v = e.target.value;
+                setDayText(v);
+                if (!v) go({ day: undefined });
+                else if (dayBounds(v)) go({ day: v });
+              }}
+            />
+          </label>
+          <label>
             Namespace
             <input type="search" value={namespace} onChange={(e) => go({ namespace: e.target.value || undefined })} />
           </label>
@@ -524,17 +606,41 @@ function GlobalExecutions({
         </div>
       )}
 
+      {picked && (
+        <p className="modal-hint exec-filter-chip" role="status">
+          Runs on <strong>{picked.from.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</strong>.{" "}
+          <button
+            type="button"
+            className="link-button"
+            onClick={() => {
+              go({ day: undefined });
+              filtersButton.current?.focus();
+            }}
+          >
+            Show every day
+          </button>
+        </p>
+      )}
+
       {workflow && (
         <p className="modal-hint exec-filter-chip">
-          Runs of{" "}
-          {!health || filteredName ? (
-            <strong>{filteredName || workflow}</strong>
+          {unknown ? (
+            <>No workflow here has the ID {workflow}. </>
           ) : (
             <>
-              <strong className="runs-noname">{noNameWords()}</strong> <span className="exec-id">#{shortId(workflow)}</span>
+              Runs of{" "}
+              {!health || filteredName ? (
+                <strong>{filteredName || workflow}</strong>
+              ) : noName ? (
+                <strong>
+                  <NoWorkflowName source={found?.source} deletedName={deletedName} id={workflow} />
+                </strong>
+              ) : (
+                <strong>one workflow</strong>
+              )}
+              .{" "}
             </>
           )}
-          .{" "}
           <button type="button" className="link-button" onClick={() => go({ workflow: undefined })}>
             Show every workflow
           </button>
@@ -559,7 +665,7 @@ function GlobalExecutions({
       {view === "runs" ? (
         <>
           <RecentRuns
-            days={days}
+            days={picked ? undefined : days}
             filter={listFilter}
             query={query}
             onOpenRun={onOpenRun}
@@ -569,6 +675,7 @@ function GlobalExecutions({
             startLocked={startAccess === "none"}
             onClearFilters={() => onFilter({ range })}
             onFailed={setListFailed}
+            onFound={setFound}
           />
           <AdoptedRuns filter={{ ...listFilter, includeTest: undefined }} onOpenRun={onOpenRun} />
         </>
@@ -716,6 +823,7 @@ function RecentRuns({
   startLocked,
   onClearFilters,
   onFailed,
+  onFound,
 }: {
   // The window in days, or undefined when there is no window to name.
   days?: number;
@@ -730,6 +838,7 @@ function RecentRuns({
   // Drops every filter but the time window.
   onClearFilters?: () => void;
   onFailed?: (failed: boolean) => void;
+  onFound?: (run: RunSummary | null | undefined) => void;
 }) {
   const [runs, setRuns] = useState<RunSummary[]>([]);
   const [hasMore, setHasMore] = useState(false);
@@ -739,9 +848,9 @@ function RecentRuns({
     onFailed?.(error != null);
   }, [error, onFailed]);
 
-  const { phase, connectorId, workflowId, since, includeTest, namespace, namePrefix, archived } = filter;
+  const { phase, connectorId, workflowId, since, until, includeTest, namespace, namePrefix, archived } = filter;
   const q = (query ?? "").trim();
-  const filtered = !!(phase || connectorId || namespace || namePrefix || workflowId || q);
+  const filtered = !!(phase || connectorId || namespace || namePrefix || workflowId || until || q);
 
   // While the pointer or focus is in the table the rows stay where they are: a poll's page waits in
   // `incoming`, and the new runs in it wait behind a button until the reader asks for them.
@@ -751,17 +860,25 @@ function RecentRuns({
   const [retries, setRetries] = useState<Record<string, RetryState>>({});
   const [toasts, setToasts] = useState<Toast[]>([]);
 
+  // The workflow the rows on screen were asked for, so rows of the last one say nothing about the next.
+  const [loadedFor, setLoadedFor] = useState<{ id?: string } | null>(null);
+  useEffect(() => {
+    const answered = loadedFor && loadedFor.id === workflowId && !loading && error == null;
+    onFound?.(answered ? (runs.find((r) => r.workflowId === workflowId) ?? null) : undefined);
+  }, [runs, loadedFor, workflowId, loading, error, onFound]);
+
   // A poll is quiet: no Loading, and a miss keeps the last page until the next one lands.
   const load = useCallback(
     async (offset: number, poll = false) => {
       if (!poll) setLoading(true);
       try {
-        const page = await api.listRuns({ limit: PAGE, offset, phase, connectorId, workflowId, since, includeTest, namespace, namePrefix, archived });
+        const page = await api.listRuns({ limit: PAGE, offset, phase, connectorId, workflowId, since, until, includeTest, namespace, namePrefix, archived });
         if (poll && holding.current) {
           setIncoming(page);
         } else {
           setRuns((prev) => (offset === 0 ? page : [...prev, ...page]));
           setIncoming(null);
+          setLoadedFor({ id: workflowId });
         }
         setHasMore(page.length === PAGE);
         setError(null);
@@ -773,7 +890,7 @@ function RecentRuns({
         if (!poll) setLoading(false);
       }
     },
-    [phase, connectorId, workflowId, since, includeTest, namespace, namePrefix, archived],
+    [phase, connectorId, workflowId, since, until, includeTest, namespace, namePrefix, archived],
   );
 
   // Try again reloads the first page and says whether it came back.
@@ -860,7 +977,7 @@ function RecentRuns({
       {error != null && <ErrorState title="Runs didn't load" error={error} onRetry={retryList} recoverFocus=".code-header h2" />}
       {shown.length === 0 && !loading && !error && filtered ? (
         <EmptyRuns
-          heading={phase === "approval" ? "No runs need approval." : phase === "rejected" ? "No rejected runs match." : "No runs match"}
+          heading={phase === "approval" && !until ? "No runs need approval." : phase === "rejected" ? "No rejected runs match." : "No runs match"}
           action={
             onClearFilters && (
               <button type="button" onClick={onClearFilters}>
@@ -881,7 +998,7 @@ function RecentRuns({
       ) : error != null && runs.length === 0 ? null : (
         <>
           <p className="modal-hint exec-list-hint">
-            {days ? `Every run in the last ${windowLabel(days)}, newest first.` : "Every run, newest first."}
+            {!until && (days ? `Every run in the last ${windowLabel(days)}, newest first.` : "Every run, newest first.")}
             {fresh > 0 && (
               <button type="button" className="exec-new-runs" onClick={showNew}>
                 {fresh} new {fresh === 1 ? "run" : "runs"}, show
@@ -970,15 +1087,18 @@ export function openLink(e: React.MouseEvent, open: () => void) {
 function WorkflowPicker({
   rows,
   workflow,
+  fallback,
   onPick,
 }: {
   rows: WorkflowHealth[];
   workflow?: string;
+  // What to call a picked workflow that is not among the choices.
+  fallback?: string;
   onPick: (id?: string) => void;
 }) {
-  const named = rows.filter((h) => h.workflowName);
-  const labels = pickerLabels(named.map((h) => [h.workflowId, h.workflowName] as const));
-  const current = labels.get(workflow ?? "") ?? (workflow && rows.length > 0 ? noNameWords() : (workflow ?? ""));
+  const named = rows.filter((h) => h.workflowName || h.deletedWorkflowName);
+  const labels = pickerLabels(named.map((h) => [h.workflowId, workflowLabel(h)] as const));
+  const current = labels.get(workflow ?? "") ?? fallback ?? workflow ?? "";
   const [text, setText] = useState(current);
   const [seen, setSeen] = useState(current);
   if (current !== seen) {
@@ -1064,7 +1184,11 @@ function GlobalRunRow({
             className={run.adopted || run.workflowName ? undefined : "runs-noname"}
             onClick={(e) => openLink(e, onOpen)}
           >
-            {label}
+            {run.adopted || run.workflowName ? (
+              label
+            ) : (
+              <NoWorkflowName source={run.source} deletedName={run.deletedWorkflowName} id={run.workflowId} />
+            )}
           </a>
         </span>
         <span className="exec-id" title={`Run ${run.id}`}>
@@ -1176,13 +1300,13 @@ function AdoptedRuns({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const { phase, connectorId, workflowId, since, namespace, namePrefix } = filter;
+  const { phase, connectorId, workflowId, since, until, namespace, namePrefix } = filter;
   // A poll is quiet: no Loading, and a miss keeps the last page until the next one lands.
   const load = useCallback(
     async (offset: number, poll = false) => {
       if (!poll) setLoading(true);
       try {
-        const page = await api.listAdoptedRuns({ limit: PAGE, offset, phase, connectorId, workflowId, since, namespace, namePrefix });
+        const page = await api.listAdoptedRuns({ limit: PAGE, offset, phase, connectorId, workflowId, since, until, namespace, namePrefix });
         setRuns((prev) => (offset === 0 ? page : [...prev, ...page]));
         setHasMore(page.length === PAGE);
         setError(null);
@@ -1192,7 +1316,7 @@ function AdoptedRuns({
         if (!poll) setLoading(false);
       }
     },
-    [phase, connectorId, workflowId, since, namespace, namePrefix],
+    [phase, connectorId, workflowId, since, until, namespace, namePrefix],
   );
 
   useEffect(() => {
@@ -1269,8 +1393,11 @@ function WorkspaceTotals({
   onRuns,
   onWorkflows,
   period,
+  link,
 }: {
   period: string;
+  // The way to Analysis, which shares the last row.
+  link?: React.ReactNode;
   rows: WorkflowHealth[];
   // The phase the runs list is filtered to, so its tile reads as pressed.
   phase?: string;
@@ -1285,7 +1412,7 @@ function WorkspaceTotals({
   const finished = succeeded + failures;
   return (
     <>
-    <div className="exec-stats">
+    <div className="exec-stats exec-totals">
       <Stat label="Runs" value={String(runs)} onClick={() => onRuns()} title="Show every run" />
       <Stat
         label="Failed"
@@ -1299,7 +1426,7 @@ function WorkspaceTotals({
         value={String(inFlight)}
         onClick={() => onRuns("running")}
         pressed={phase === "running"}
-        title="Show the runs in flight"
+        title="Show the runs on a cluster now. Runs waiting for approval are under Needs approval."
       />
       {/* A phone has no room for this tile otherwise, and it is the quickest way to what needs a person. */}
       <Stat
@@ -1312,11 +1439,13 @@ function WorkspaceTotals({
       />
       <Stat
         label="Workflows ran"
+        className="exec-stat-ran"
         value={`${active}/${rows.length}`}
         onClick={onWorkflows}
         title="Show each workflow's health"
       />
     </div>
+    <div className="exec-foot">
     <p className="exec-rate">
       {finished === 0
         ? `No finished runs in the last ${period}.`
@@ -1330,6 +1459,8 @@ function WorkspaceTotals({
         ?
       </button>
     </p>
+    {link}
+    </div>
     </>
   );
 }
@@ -1379,7 +1510,9 @@ function WorkflowHealthRow({
         <span className="wf-caret" aria-hidden="true">
           {expanded ? "▾" : "▸"}
         </span>
-        <span className="wf-name">{workflowLabel(health)}</span>
+        <span className="wf-name">
+          {health.workflowName || <NoWorkflowName deletedName={health.deletedWorkflowName} id={health.workflowId} />}
+        </span>
         <span className="wf-num" title={runsTitle(health)}>
           {runsText(health)}
         </span>
@@ -1454,7 +1587,7 @@ function runsTitle(h: WorkflowHealth): string {
     q > 0
       ? ` ${q} more ${are(q)} queued, not yet sent to a cluster or counted.`
       : "";
-  return `${h.total} runs in this window: ${h.succeeded} succeeded, ${h.failed + h.errored} failed, ${h.running} still in flight.${last}${waiting}`;
+  return `${h.total} runs in this window: ${h.succeeded} succeeded, ${h.failed + h.errored} failed, ${h.running} still in flight${approvalCount(h) > 0 ? `, ${approvalCount(h)} waiting for approval` : ""}.${last}${waiting}`;
 }
 
 // The drill-down: this workflow's own runs, newest first, cut at the same instant
@@ -1580,6 +1713,8 @@ function WorkflowExecutions({
   const [metricsEpoch, setMetricsEpoch] = useState(0);
   // The runs already counted, so a repeated frame or a reconnect asks for nothing.
   const finished = useRef(new Set<string>());
+  // The runs last seen waiting for approval: one starting or ending a wait moves the Running count.
+  const waitingIds = useRef(new Set<string>());
 
   // Load a page. offset 0 replaces the list (a tab switch / initial load);
   // a later offset appends (load more).
@@ -1677,13 +1812,22 @@ function WorkflowExecutions({
         finished.current.add(ev.id);
         setMetricsEpoch((n) => n + 1);
       }
+      const waits = !!ev.awaitingStep && RUNNING.includes(ev.phase);
+      if (waits !== waitingIds.current.has(ev.id)) {
+        if (waits) waitingIds.current.add(ev.id);
+        else waitingIds.current.delete(ev.id);
+        setMetricsEpoch((n) => n + 1);
+      }
       setRuns((prev) => {
+        if (waits && filterRef.current === "running") return prev.filter((r) => r.id !== ev.id);
         const i = prev.findIndex((r) => r.id === ev.id);
         if (i >= 0) {
           const next = [...prev];
           next[i] = {
             ...next[i],
             phase: ev.phase,
+            awaitingStep: ev.awaitingStep,
+            rejection: ev.rejection ?? next[i].rejection,
             startedAt: ev.startedAt ?? next[i].startedAt,
             finishedAt: ev.finishedAt ?? next[i].finishedAt,
             rootCauseNode: ev.rootCauseNode ?? next[i].rootCauseNode,
@@ -1704,6 +1848,7 @@ function WorkflowExecutions({
           workflowId: ev.workflowId,
           connectorId: "",
           phase: ev.phase,
+          awaitingStep: ev.awaitingStep,
           rootCauseNode: ev.rootCauseNode,
           rootCauseMessage: ev.rootCauseMessage,
           startedAt: ev.startedAt,
@@ -1724,9 +1869,7 @@ function WorkflowExecutions({
   // windowed metrics and not from whichever tab is loaded. Counting the list would
   // make Running read 0 whenever the Failed tab is open.
   const failures = metrics ? metrics.failed + metrics.errored : 0;
-  const runningCount = metrics
-    ? metrics.total - (metrics.succeeded + metrics.failed + metrics.errored)
-    : 0;
+  const runningCount = metrics?.running ?? 0;
   // Only the tabs that can list a queued run owe the sentence; the other two hold none.
   const queuedHere = metrics && (filter === "all" || filter === "queued") ? metrics.queued : 0;
   // The note is owed to a list that actually holds one, not to the toggle being on.
@@ -1784,6 +1927,7 @@ function WorkflowExecutions({
             onClick={() => setFilter("running")}
             label="Running"
             count={runningCount}
+            title="Runs on a cluster now. Runs waiting for approval are under All."
           />
           {/* A toggle, not a fifth tab: it widens whichever tab is open. */}
           <button
@@ -1801,6 +1945,8 @@ function WorkflowExecutions({
         {queuedHere > 0 && (
           <p className="modal-hint exec-queued-note">{queuedNote(queuedHere)}</p>
         )}
+
+        {filter === "running" && <p className="modal-hint">Runs waiting for approval are under All.</p>}
 
         {showingTest && (
           <p className="modal-hint exec-test-note">
@@ -1951,7 +2097,7 @@ function WindowSelector({
   onDays: (d: number) => void;
 }) {
   return (
-    <div className="exec-window">
+    <div className="exec-window" role="group" aria-label="Period">
       {WINDOWS.map((w) => (
         <button
           key={w.days}
@@ -2152,14 +2298,15 @@ function RunRow({
 }) {
   useTick(15_000);
   const failed = run.phase === "FAILED" || run.phase === "ERROR";
+  const waiting = (run.phase === "RUNNING" || run.phase === "PENDING") && !!run.awaitingStep && !run.rejection;
   return (
     <li>
       <button
         className={`workflow-name exec-row exec-row-${run.rejection ? "SUPERSEDED" : run.phase}${global ? " exec-row-global" : ""}`}
         onClick={onOpen}
       >
-        <span className={`phase-tag phase-tag-${run.rejection ? "SUPERSEDED" : run.phase}`} title={run.rejection ? undefined : phaseTitle(run.phase)}>
-          {run.rejection ? "Rejected" : phaseWord(run.phase)}
+        <span className={`phase-tag phase-tag-${waiting ? "APPROVAL" : run.rejection ? "SUPERSEDED" : run.phase}`} title={waiting || run.rejection ? undefined : phaseTitle(run.phase)}>
+          {waiting ? "Needs approval" : run.rejection ? "Rejected" : phaseWord(run.phase)}
         </span>
         {global && (
           <span className="exec-wf">
@@ -2212,7 +2359,11 @@ export function pickerLabels(entries: ReadonlyArray<readonly [string, string]>):
 // What a row is called. An adopted run has no workflow, so it goes by the Argo
 // object it is: namespace and name, the two things you would kubectl get it by.
 function runLabel(run: RunSummary): string {
-  if (!run.adopted) return run.workflowName || noNameWords(run.source);
+  if (!run.adopted) {
+    if (run.workflowName) return run.workflowName;
+    const words = noNameWords(run.source, run.deletedWorkflowName);
+    return run.deletedWorkflowName || run.source === "test" || !run.workflowId ? words : `${words} #${shortId(run.workflowId)}`;
+  }
   const name = run.argoName || run.id;
   return run.argoNamespace ? `${run.argoNamespace}/${name}` : name;
 }

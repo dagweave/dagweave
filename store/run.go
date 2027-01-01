@@ -396,6 +396,8 @@ type RunFilter struct {
 	WorkflowID string
 	// Since drops runs created before it. The zero time drops nothing.
 	Since time.Time
+	// Until drops runs created at or after it. The zero time drops nothing.
+	Until time.Time
 	// Namespace keeps only runs on that Argo namespace.
 	Namespace string
 	// NamePrefix keeps only runs whose Argo workflow name starts with it.
@@ -411,7 +413,8 @@ func (f RunFilter) matches(r Run) bool {
 		(f.Namespace == "" || r.ArgoNamespace == f.Namespace) &&
 		strings.HasPrefix(r.ArgoName, f.NamePrefix) &&
 		(f.Archived == "" || (f.Archived == "only") == r.Archived) &&
-		!r.CreatedAt.Before(f.Since)
+		!r.CreatedAt.Before(f.Since) &&
+		(f.Until.IsZero() || r.CreatedAt.Before(f.Until))
 }
 
 // RunLocation is one place an owner's runs sit and the state they sit there in:
@@ -675,6 +678,9 @@ type RunMetrics struct {
 	Succeeded int `json:"succeeded"`
 	Failed    int `json:"failed"`
 	Errored   int `json:"errored"`
+	// Running and NeedsApproval are counted as on WorkflowHealth.
+	Running       int `json:"running"`
+	NeedsApproval int `json:"needsApproval"`
 	// Queued is the runs still waiting at dagweave. It is not part of Total, for
 	// the reason spelled out on WorkflowHealth.Queued.
 	Queued        int     `json:"queued"`
@@ -701,9 +707,10 @@ type WorkflowHealth struct {
 	Succeeded  int    `json:"succeeded"`
 	Failed     int    `json:"failed"`
 	Errored    int    `json:"errored"`
-	// Running counts the runs still in flight, meaning any non-terminal phase.
+	// Running counts the runs still in flight, meaning any non-terminal phase,
+	// less the ones in NeedsApproval.
 	Running int `json:"running"`
-	// NeedsApproval is the runs among Running that wait at a Suspend step for an approval.
+	// NeedsApproval is the runs in flight that wait at a Suspend step for an approval.
 	NeedsApproval int `json:"needsApproval"`
 	// Queued is the runs waiting at dagweave, and it is not part of Total or of
 	// any figure above. The drill-down under the row lists them because they
@@ -870,10 +877,10 @@ func endsWithoutSaying(prevPhase, newPhase, patchMessage string) bool {
 // phaseFilterMatches reports whether a run's phase satisfies a run-list phase
 // filter. The special filter "failed" (case-insensitive) matches both terminal-
 // failure phases (FAILED and ERROR), so the Executions "Failed" tab surfaces an
-// errored run too, and "running" matches PENDING as well as RUNNING, the two the
-// Running count adds up; any other non-empty filter is an exact case-insensitive
-// phase match. "approval" matches a run that waits at a Suspend step for an approval,
-// which is still RUNNING, so it is also in "running". "rejected" matches a run someone
+// errored run too, and "running" matches PENDING as well as RUNNING, less the runs
+// waiting for approval, as the Running count does; any other non-empty filter is an
+// exact case-insensitive phase match. "approval" matches a run that waits at a Suspend
+// step for an approval, which "running" leaves out. "rejected" matches a run someone
 // rejected, which "failed" leaves out. An empty filter matches every run.
 func phaseFilterMatches(r Run, filter string) bool {
 	runPhase := r.Phase
@@ -887,7 +894,7 @@ func phaseFilterMatches(r Run, filter string) bool {
 		return r.Rejection() != nil
 	}
 	if strings.EqualFold(filter, "running") {
-		return strings.EqualFold(runPhase, "RUNNING") || strings.EqualFold(runPhase, "PENDING")
+		return (strings.EqualFold(runPhase, "RUNNING") || strings.EqualFold(runPhase, "PENDING")) && r.Waiting() == ""
 	}
 	if strings.EqualFold(filter, "approval") {
 		return r.Waiting() != ""
@@ -1435,9 +1442,10 @@ func computeWorkflowHealth(workflowID string, rows []Run, mid time.Time) Workflo
 				failedDurations = append(failedDurations, sec)
 			}
 		default:
-			h.Running++
 			if r.Waiting() != "" {
 				h.NeedsApproval++
+			} else {
+				h.Running++
 			}
 			terminal = false
 		}
@@ -1506,6 +1514,14 @@ func computeRunMetrics(rows []Run) RunMetrics {
 			if timed {
 				failedDurations = append(failedDurations, sec)
 			}
+		}
+
+		switch {
+		case isTerminalPhase(r.Phase):
+		case r.Waiting() != "":
+			m.NeedsApproval++
+		default:
+			m.Running++
 		}
 
 		day := r.CreatedAt.UTC().Truncate(24 * time.Hour)

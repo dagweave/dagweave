@@ -46,4 +46,11 @@ export const VIEW_ONLY_SOME_NOTE =
 // Said beside a Delete the reader is not offered. An admin, an owner or a Can edit share on the one object holds it.
 export const ASK_TO_DELETE = "Ask an admin or owner to delete this.";
 
-export const VIEW_ONLY_NOTE = "View only. Ask an admin of this team for the Editor role to run or change things.";
+// The one wording for what a viewer cannot do: to is the thing the role would let them do.
+export const askForEditor = (to: string) => `Ask an admin of this team for the Editor role to ${to}.`;
+export const viewOnlyNote = (to: string) => `View only. ${askForEditor(to)}`;
+
+export const VIEW_ONLY_NOTE = viewOnlyNote("run or change things");
+
+// A run waiting for approval names who can decide, since the useful step is to tell one of them.
+export const VIEW_ONLY_WAITING = "View only: an editor, admin or owner of this team can approve or reject it.";

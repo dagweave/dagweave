@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/http"
 	"regexp"
@@ -177,11 +178,15 @@ func (s *Server) analysis(w http.ResponseWriter, r *http.Request) {
 	for _, sum := range list {
 		names[sum.ID] = sum.Name
 	}
+	deleted := s.deletedWorkflowNames(r.Context(), owner)
 	nameOf := func(id string) string {
-		if n := names[id]; n != "" {
-			return n
+		if n, live := names[id]; live || id == "" {
+			return cmp.Or(n, id)
 		}
-		return id
+		if n := deleted[id]; n != "" {
+			return n + " (deleted)"
+		}
+		return "Deleted workflow #" + id[:min(8, len(id))]
 	}
 
 	// Rows come newest first. current and baseline keep that order per workflow.

@@ -5,7 +5,7 @@ export type Route =
   | { page: "editor" }
   // phase and connector narrow the list, so a count elsewhere can link to what it counted.
   // workflow narrows the list to one workflow's runs; group "workflow" shows the by-workflow view.
-  | { page: "runs"; phase?: string; connector?: string; workflow?: string; group?: string; range?: string; namespace?: string; name?: string; test?: string; q?: string }
+  | { page: "runs"; phase?: string; connector?: string; workflow?: string; group?: string; range?: string; namespace?: string; name?: string; test?: string; q?: string; day?: string }
   // step opens the run on one of its steps; /runs/<id>?node=<id> is read the same way.
   // tab is one of the run page's sections (?tab=changes); absent is the log.
   | { page: "run"; runId: string; step?: string; tab?: string }
@@ -40,6 +40,7 @@ export function parseRoute(pathname: string, search = ""): Route {
       name: q.get("name") ?? undefined,
       test: q.get("test") ?? undefined,
       q: q.get("q") ?? undefined,
+      day: q.get("day") ?? undefined,
     };
   }
   if (head === "analysis" && arg === undefined) return { page: "analysis" };
@@ -66,6 +67,7 @@ export function routePath(r: Route): string {
       if (r.name) q.set("name", r.name);
       if (r.test) q.set("test", r.test);
       if (r.q) q.set("q", r.q);
+      if (r.day) q.set("day", r.day);
       const qs = q.toString();
       return qs ? `/runs?${qs}` : "/runs";
     }

@@ -11,7 +11,8 @@ import { gitFileUrl, shortSha } from "./gitLink";
 import { decidedBy, fmtAt, noNameWords, phaseTitle, phaseWord, startedBy, withToken, type Viewer } from "./runWords";
 import { shortTriggerId, triggerSpec, triggerTypeName } from "./triggerWords";
 import { routePath } from "./route";
-import { useCan } from "./useCan";
+import { useCan, VIEW_ONLY_WAITING, viewOnlyNote } from "./useCan";
+import { NoWorkflowName } from "./NoWorkflowName";
 import { fmtDuration as fmtSpan, elapsedSpan, podLogNodes } from "./runOverlay";
 import { rowOffset, rowWindow } from "./rowWindow";
 import { RunTree } from "./RunTree";
@@ -22,8 +23,6 @@ import { awaitsApproval, failedStepCount, stepTitle } from "./stepGroups";
 import { timeAgo } from "./timeAgo";
 import { StepExtras } from "./StepExtras";
 
-// Said once in the strip and pointed at by every control a viewer cannot use on this run.
-const VIEW_ONLY_RUN = "View only. Ask an editor to run this again.";
 import {
   buildTimeline,
   sortBars, unstartedOrder,
@@ -722,12 +721,12 @@ export function RunViewer({
       : [];
   const id8 = (run?.id ?? runId).slice(0, 8);
   // An adopted run has no workflow id; one with an id and no name has lost its workflow.
-  const title = run?.workflowName ?? (run?.workflowId ? noNameWords(run.source) : "Run");
+  const title = run?.workflowName ?? (run?.workflowId ? noNameWords(run.source, run.deletedWorkflowName) : "Run");
   const live = !!run && !TERMINAL.includes(run.phase);
   const failedCount = failedStepCount(stepNodes);
   // The server's say on whether this caller may run this run's workflow again. Unknown means ask nothing of it.
   const viewOnly = run?.canRun === false;
-  const lockedBy = viewOnly ? "rp-strip-text" : undefined;
+  const lockedBy = viewOnly ? "rp-strip-viewonly" : undefined;
   const retryReason = !run
     ? ""
     : run.controlsUnavailable
@@ -837,20 +836,29 @@ export function RunViewer({
       focusDismiss: true,
       run: approve,
     });
+  // A reason whose request failed, offered again on the next Reject.
+  const unsentReason = useRef("");
+  useEffect(() => {
+    unsentReason.current = "";
+  }, [runId]);
   const askReject = () =>
     setConfirming({
       title: "Reject and end this run?",
-      body: "The run is marked Rejected and ends as soon as the cluster has stopped its steps. You can re-run it afterwards.",
+      body: "The run is marked Rejected and ends as soon as the cluster has stopped its steps. You can re-run it afterwards. The reason is shown on the run to everyone who can see it.",
+      field: { label: "Reason (optional)", hint: "Up to 500 characters", maxLength: 500, initial: unsentReason.current },
       action: "Reject",
       dismiss: "Not yet",
       focusDismiss: true,
-      run: async () => {
+      run: async (typed) => {
         const steps = approveName;
+        const reason = typed.trim() || undefined;
+        unsentReason.current = typed;
         setActionError(null);
         try {
-          await api.terminateRun(runId, steps);
+          await api.terminateRun(runId, steps, reason);
+          unsentReason.current = "";
           const by = me?.status === "authed" ? me.email : "";
-          setRun((prev) => prev && { ...prev, rejection: { by, at: new Date().toISOString(), steps } });
+          setRun((prev) => prev && { ...prev, rejection: { by, at: new Date().toISOString(), steps, reason } });
           answered.current = true;
         } catch (e) {
           if (!alreadyDecided(e)) setActionError(`Couldn't reject the run: ${e instanceof Error ? e.message : String(e)}`);
@@ -879,9 +887,9 @@ export function RunViewer({
               : (failedNode ? stepTitle(podLogNodes(run?.nodes ?? []), failedNode) + " failed" : run.phase === "ERROR" ? "Run hit an error" : "Run failed") +
                 (causeMessage ? ": " + causeMessage : "") +
                 (retryReason ? " " + retryReason : "");
-  // While it waits there is nothing to run again; the disabled buttons point here for their reason.
-  const viewOnlyText = waiting ? "View only: an editor, admin or owner of this team can approve or reject it." : VIEW_ONLY_RUN;
-  const shownStripText = viewOnly ? stripText + " " + viewOnlyText : stripText;
+  // Said once in the strip and pointed at by every control a viewer cannot use on this run.
+  // While it waits there is nothing to run again.
+  const viewOnlyText = waiting ? VIEW_ONLY_WAITING : viewOnlyNote("run this again");
 
   useEffect(() => {
     if (!live) return;
@@ -907,7 +915,7 @@ export function RunViewer({
       <header className="rp-head">
         <h1 className="rp-sr">
           Run {id8}
-          {run?.workflowName ? " of " + run.workflowName : ""}
+          {run?.workflowName ? " of " + run.workflowName : run?.deletedWorkflowName ? " of " + noNameWords(run.source, run.deletedWorkflowName) : ""}
         </h1>
         <nav className="rp-crumb" aria-label="Breadcrumb">
           <a
@@ -924,8 +932,10 @@ export function RunViewer({
             <button className="rp-crumb-link" title={run.workflowName} onClick={() => onWorkflowRuns(run.workflowId, run.workflowName ?? "")}>
               {run.workflowName}
             </button>
+          ) : run?.workflowId && !run.workflowName ? (
+            <NoWorkflowName source={run.source} deletedName={run.deletedWorkflowName} />
           ) : (
-            <span title={title} className={run?.workflowId && !run.workflowName ? "runs-noname" : undefined}>{title}</span>
+            <span title={title}>{title}</span>
           )}
           <span aria-hidden="true">/</span>
           <span className="run-mono" aria-current="page">
@@ -1028,7 +1038,7 @@ export function RunViewer({
               <button
                 className={run.phase === "SUCCEEDED" ? "rp-off" : "rp-primary"}
                 aria-disabled={retryReason || viewOnly ? true : undefined}
-                aria-describedby={retryReason || viewOnly ? "rp-strip-text" : undefined}
+                aria-describedby={[retryReason && "rp-strip-text", lockedBy].filter(Boolean).join(" ") || undefined}
                 disabled={retry === "sent"}
                 onClick={() => {
                   if (!retryReason && !viewOnly) retryWith("retry the run", () => api.retryRun(runId));
@@ -1157,12 +1167,19 @@ export function RunViewer({
         data-phase={rejection ? "SUPERSEDED" : run?.phase}
         data-waiting={waiting ? "" : undefined}
         data-approved={approvals.length ? "" : undefined}
+        data-tall={viewOnly || rejection?.reason ? "" : undefined}
         role={rejection && live ? "status" : undefined}
         tabIndex={-1}
         ref={stripRef}
       >
         <div className="rp-strip-info">
-          <span className="rp-strip-text" id="rp-strip-text">{shownStripText}</span>
+          <span className="rp-strip-text" id="rp-strip-text">{stripText}</span>
+          {rejection?.reason && <span className="rp-strip-reason">Reason: {rejection.reason}</span>}
+          {viewOnly && (
+            <span className="rp-strip-viewonly" id="rp-strip-viewonly">
+              {viewOnlyText}
+            </span>
+          )}
           {waiting && run && (
             <div className="rp-strip-by">
               {!run.adopted && (
@@ -1373,6 +1390,7 @@ export function RunViewer({
                 {decidedBy("Rejected", rejection, me)} · {rejection.steps} · {fmtAt(rejection.at)}
               </p>
             )}
+            {rejection?.reason && <p className="modal-hint run-rejected-reason">Reason: {rejection.reason}</p>}
             {run.startedAt && (
               <p className="modal-hint run-times">
                 Started {fmtAt(run.startedAt)}
@@ -2009,7 +2027,15 @@ function RunDetails({
         <>
           <dt>Workflow</dt>
           <dd>
-            {name ? <strong>{name}</strong> : <GoneNote what="this workflow was deleted after the run" />}
+            {name ? (
+              <strong>{name}</strong>
+            ) : run.deletedWorkflowName ? (
+              <NoWorkflowName source={run.source} deletedName={run.deletedWorkflowName} />
+            ) : run.source === "test" ? (
+              <GoneNote label="Never saved" what="this workflow was not saved when it was test run" />
+            ) : (
+              <GoneNote what="this workflow was deleted after the run" />
+            )}
             {name && onOpenWorkflow && (
               <button type="button" className="link-button" onClick={() => onOpenWorkflow(run.workflowId)}>
                 Open workflow
@@ -2074,10 +2100,11 @@ function RunDetails({
 
 // GoneNote marks a workflow or cluster that was deleted after the run. A muted fact, not an
 // error: nothing is wrong with the run.
-function GoneNote({ what }: { what: string }) {
+function GoneNote({ what, label = "No longer exists" }: { what: string; label?: string }) {
   return (
     <span className="run-gone" title={what}>
-      No longer exists<span className="sr-only"> ({what})</span>
+      {label}
+      <span className="sr-only"> ({what})</span>
     </span>
   );
 }

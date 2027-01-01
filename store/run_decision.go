@@ -30,6 +30,8 @@ type RunDecision struct {
 	// Unconfirmed is a decision the cluster never acknowledged: it may not have arrived,
 	// so it does not stand against another answer while the run still waits at those steps.
 	Unconfirmed bool `json:"unconfirmed,omitempty"`
+	// Reason is why the run was rejected, when whoever did it said.
+	Reason string `json:"reason,omitempty"`
 }
 
 // Covers reports whether d was made on the steps r waits at now, and not on an earlier

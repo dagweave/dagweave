@@ -791,6 +791,8 @@ export type RunSummary = {
   canRun?: boolean;
   workflowId: string;
   workflowName?: string;
+  // The name a deleted workflow had. Only set when workflowName is not.
+  deletedWorkflowName?: string;
   connectorId: string;
   // The trigger that fired this run, or empty for an ad-hoc run.
   triggerId?: string;
@@ -861,6 +863,9 @@ export type RunMetrics = {
   succeeded: number;
   failed: number;
   errored: number;
+  running: number;
+  // Paused until someone approves them, and not counted in running.
+  needsApproval: number;
   // Runs still waiting at dagweave, held out of total and out of every figure
   // below it. See WorkflowHealth.queued.
   queued: number;
@@ -883,12 +888,14 @@ export type RunMetrics = {
 export type WorkflowHealth = {
   workflowId: string;
   workflowName?: string;
+  // The name a deleted workflow had. Only set when workflowName is not.
+  deletedWorkflowName?: string;
   total: number;
   succeeded: number;
   failed: number;
   errored: number;
   running: number;
-  // Running runs paused at a Suspend step until someone approves them. Also counted in running.
+  // Runs paused at a Suspend step until someone approves them. Not counted in running.
   needsApproval?: number;
   // Runs waiting at dagweave for a free slot, and not part of total. The list
   // under the row shows them because they exist; the numbers cannot count them
@@ -1255,6 +1262,8 @@ export type RunDetail = {
   workflowId: string;
   // Absent once the workflow has been deleted.
   workflowName?: string;
+  // The name a deleted workflow had. Only set when workflowName is not.
+  deletedWorkflowName?: string;
   connectorId: string;
   // The cluster or machine the run went to, as the team named it.
   connectorName?: string;
@@ -1934,4 +1943,6 @@ export interface RunDecision {
   by: string;
   at: string;
   steps: string;
+  // Why it was rejected, when the person said.
+  reason?: string;
 }

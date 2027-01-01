@@ -1,6 +1,6 @@
 "use client";
 
-import { noNameWords } from "./runWords";
+import { NoWorkflowName } from "./NoWorkflowName";
 import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { api, ApiError } from "./api";
 import { routePath } from "./route";
@@ -191,7 +191,7 @@ function FailedLately({ onOpen, onRun }: { onOpen: () => void; onRun: (id: strin
                 onRun(r.id);
               }}
             >
-              <span className="ws-failed-wf">{r.workflowName || noNameWords(r.source)}</span>
+              <span className="ws-failed-wf">{r.workflowName || <NoWorkflowName source={r.source} deletedName={r.deletedWorkflowName} id={r.workflowId} />}</span>
               {(r.rootCauseNode || r.rootCauseMessage) && (
                 <span className="ws-failed-cause">
                   {r.rootCauseNode && <strong>{r.rootCauseNode}: </strong>}

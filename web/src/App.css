@@ -4787,6 +4787,17 @@ button.exec-stat-link[aria-pressed="true"] .exec-stat-label {
   margin: 0;
 }
 
+/* The card's last row: the success rate, and the way to Analysis at its right. */
+.exec-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.exec-foot .exec-analysis-link {
+  margin-left: auto;
+}
+
 .exec-stat-value {
   font: 600 var(--fs-3xl) / 1.1 var(--font-mono);
   letter-spacing: -0.01em;
@@ -6386,6 +6397,13 @@ button.audit-when {
 }
 .confirm-field {
   width: 100%;
+}
+textarea.confirm-field {
+  resize: vertical;
+}
+/* With a keyboard up on a phone the field and the buttons are still reachable. */
+.confirm-dialog:has(textarea) {
+  overflow-y: auto;
 }
 .confirm-form {
   display: flex;
@@ -8909,14 +8927,14 @@ button.workspace-meta {
    drop the accent fill for an unmistakably-disabled neutral surface, so the
    reason on its tooltip/aria isn't fighting a blue "click me". */
 .tb-cta-main.primary[aria-disabled="true"] {
-  background: var(--surface-3);
+  background: transparent;
   color: var(--text-muted);
   box-shadow: none;
 }
 /* Blocked Run and Test stay focusable and opaque; a dashed edge is what says "not now". */
 .editorbar .tb-test[aria-disabled="true"],
 .editorbar .tb-cta-main.primary[aria-disabled="true"] {
-  background: var(--surface-3) !important;
+  background: transparent !important;
   border: 1px dashed var(--text-faint) !important;
   color: var(--text-muted);
   cursor: not-allowed;
@@ -10118,6 +10136,11 @@ button.workspace-meta {
 
   .exec-fullscreen {
     padding: var(--sp-5) var(--sp-4);
+    gap: var(--sp-4);
+  }
+  /* The page has its own edge, and every line the note saves is list. */
+  .exec-fullscreen > .view-only-note {
+    padding: 0;
   }
   .exec-start {
     display: inline-block;
@@ -10134,9 +10157,21 @@ button.workspace-meta {
   }
   .exec-health {
     padding: var(--sp-5);
+    gap: var(--sp-3);
   }
-  .exec-health-head {
-    flex-wrap: wrap;
+  .exec-health-head .exec-eyebrow {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  /* The pressed button already says the period. */
+  .exec-eyebrow .exec-period {
+    display: none;
+  }
+  .exec-foot .exec-analysis-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
   .exec-stats {
     grid-auto-flow: row;
@@ -10150,6 +10185,31 @@ button.workspace-meta {
   }
   .exec-stats > :nth-child(odd) {
     border-left: none;
+  }
+  /* The card's four counts in one row; By workflow has the fifth. */
+  .exec-stats.exec-totals {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .exec-totals button.exec-stat-ran {
+    display: none;
+  }
+  .exec-totals .exec-stat {
+    justify-content: flex-start;
+    padding-inline: var(--sp-3);
+    gap: var(--sp-1);
+  }
+  .exec-totals > :first-child {
+    padding-left: var(--sp-5);
+  }
+  .exec-totals > :nth-child(3) {
+    border-left: 1px solid var(--hairline);
+  }
+  .exec-totals .exec-stat-value {
+    font-size: var(--fs-xl);
+  }
+  .exec-totals .exec-stat-label {
+    letter-spacing: 0;
+    overflow-wrap: anywhere;
   }
   .exec-row,
   .exec-row:not(.exec-row-global) {
@@ -10826,6 +10886,17 @@ button[aria-disabled="true"] {
   opacity: 0.6;
   cursor: not-allowed;
 }
+/* A button that cannot be used now has no fill and a dashed edge, never a faded accent. */
+.rp button[aria-disabled="true"],
+button.primary[aria-disabled="true"],
+button.rp-primary[aria-disabled="true"] {
+  background: transparent !important;
+  border: 1px dashed var(--text-faint) !important;
+  box-shadow: none;
+  color: var(--text-muted) !important;
+  opacity: 1;
+  cursor: not-allowed;
+}
 .rp-strip {
   display: flex;
   align-items: center;
@@ -10899,8 +10970,34 @@ button[aria-disabled="true"] {
   flex-wrap: wrap;
   gap: var(--sp-3);
 }
+.rp-strip-viewonly,
+.rp-strip-reason {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.rp-strip-reason,
+.run-rejected-reason {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* A deleted workflow's name in the breadcrumb: the name is cut, "(deleted)" is not. */
+.rp-crumb > .runs-noname {
+  display: flex;
+  white-space: pre;
+  color: var(--text-muted);
+}
+.rp-crumb .runs-noname-cut {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.run-details .runs-noname {
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
 .rp-strip[data-waiting],
-.rp-strip[data-approved] {
+.rp-strip[data-approved],
+.rp-strip[data-tall] {
   flex-shrink: 0;
   height: auto;
   padding-top: var(--sp-3);
