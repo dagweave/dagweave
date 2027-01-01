@@ -68,7 +68,7 @@ async function mock(page: Page, opts: { approvals?: number; failed?: number } = 
               succeeded: 3,
               failed: opts.failed ?? 0,
               errored: 0,
-              running: waiting,
+              running: 0,
               needsApproval: waiting,
               queued: 0,
             },
@@ -92,7 +92,7 @@ async function mock(page: Page, opts: { approvals?: number; failed?: number } = 
         startedAt: new Date(Date.now() - 90_000).toISOString(),
         createdAt: new Date(Date.now() - 90_000).toISOString(),
       };
-      return route.fulfill({ json: phase === "approval" || phase == null || phase === "running" ? (waiting ? [row] : []) : [] });
+      return route.fulfill({ json: phase === "approval" || phase == null ? (waiting ? [row] : []) : [] });
     },
   );
   await page.route((url) => url.pathname === "/api/runs/adopted", (route) => route.fulfill({ json: [] }));

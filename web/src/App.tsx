@@ -3724,6 +3724,7 @@ export function FlowEditor({
             argoName={under.page === "runs" ? under.name : undefined}
             test={under.page === "runs" ? under.test : undefined}
             q={under.page === "runs" ? under.q : undefined}
+            day={under.page === "runs" ? under.day : undefined}
             connectorName={
               under.page === "runs" && under.connector
                 ? [...connectors, ...machines].find((c) => c.id === under.connector)?.name

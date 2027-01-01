@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"sigs.k8s.io/yaml"
 
@@ -134,6 +135,9 @@ func (s *Server) controlRun(w http.ResponseWriter, r *http.Request, c runControl
 	if claim.Steps != "" {
 		details["steps"] = claim.Steps
 	}
+	if claim.Steps != "" && claim.Reason != "" {
+		details["reason"] = claim.Reason
+	}
 	s.recordAudit(r, s.ownerID(r), c.audit, store.AuditOutcomeSuccess, "run", run.ID, details)
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -188,12 +192,17 @@ type lateError struct{ error }
 
 var errBadDecisionBody = errors.New(`The body is not valid JSON. Send {"steps": "..."} or nothing.`)
 
+// maxRejectReason is in characters: room for a few sentences on a row the run list reads.
+const maxRejectReason = 500
+
+var errReasonTooLong = fmt.Errorf("The reason is too long. Keep it to %d characters or fewer.", maxRejectReason)
+
 func writeClaimErr(w http.ResponseWriter, err error) {
 	var late lateError
 	switch {
 	case errors.As(err, &late):
 		writeError(w, http.StatusConflict, late.error)
-	case errors.Is(err, errBadDecisionBody):
+	case errors.Is(err, errBadDecisionBody), errors.Is(err, errReasonTooLong):
 		writeError(w, http.StatusBadRequest, err)
 	default:
 		writeSentinelErr(w, err)
@@ -213,11 +222,19 @@ func decider(r *http.Request) string {
 // command is sent, so the other answer arriving meanwhile is refused. The body is optional.
 func (s *Server) claimRunDecision(w http.ResponseWriter, r *http.Request, run store.Run, kind string) (store.RunDecision, error) {
 	var in struct {
-		Steps string `json:"steps"`
+		Steps  string `json:"steps"`
+		Reason string `json:"reason"`
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
 	if err != nil || (len(bytes.TrimSpace(body)) > 0 && json.Unmarshal(body, &in) != nil) {
 		return store.RunDecision{}, errBadDecisionBody
+	}
+	var reason string
+	if kind == store.RunRejected {
+		reason = strings.TrimSpace(in.Reason)
+		if utf8.RuneCountInString(reason) > maxRejectReason {
+			return store.RunDecision{}, errReasonTooLong
+		}
 	}
 	ds, ok := s.Runs.(store.RunDecisionStore)
 	if !ok {
@@ -228,7 +245,7 @@ func (s *Server) claimRunDecision(w http.ResponseWriter, r *http.Request, run st
 		if err := lateDecision(now, in.Steps, kind == store.RunApproved, me); err != nil {
 			return store.RunDecision{}, lateError{err}
 		}
-		return store.RunDecision{Kind: kind, By: me, At: time.Now().UTC(), Steps: now.AwaitingStep, Nodes: now.AwaitingNodes()}, nil
+		return store.RunDecision{Kind: kind, By: me, At: time.Now().UTC(), Steps: now.AwaitingStep, Nodes: now.AwaitingNodes(), Reason: reason}, nil
 	})
 }
 

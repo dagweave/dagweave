@@ -21,7 +21,7 @@ func TestRemovalNoticeMigrationApplies(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	migrateShortOf(t, pool, url, 117)
+	migrateShortOf(t, pool, url, 118)
 
 	const rows = `SELECT 'member ' || to_jsonb(m)::text FROM team_members m
 		UNION ALL SELECT 'team ' || to_jsonb(x)::text FROM teams x

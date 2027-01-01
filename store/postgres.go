@@ -186,16 +186,41 @@ func (p *Postgres) Update(id, ownerID string, ir json.RawMessage, name, folder s
 }
 
 func (p *Postgres) Delete(id, ownerID string) error {
-	// Exact-owner match: globals (examples) are read-only to logged-in users.
-	tag, err := p.pool.Exec(context.Background(),
-		`DELETE FROM workflows WHERE id = $1 AND owner_id = $2`, id, ownerID)
-	if err != nil {
+	ctx := context.Background()
+	return pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
+		// Exact-owner match: globals (examples) are read-only to logged-in users.
+		var name, generateName string
+		err := tx.QueryRow(ctx,
+			`DELETE FROM workflows WHERE id = $1 AND owner_id = $2 RETURNING name, COALESCE(ir->>'generateName', '')`,
+			id, ownerID).Scan(&name, &generateName)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx,
+			`INSERT INTO deleted_workflows (id, owner_id, name)
+			 SELECT $1, $2, $3 WHERE EXISTS (SELECT 1 FROM runs WHERE owner_id = $2 AND workflow_id = $1)
+			 ON CONFLICT (id) DO UPDATE SET owner_id = EXCLUDED.owner_id, name = EXCLUDED.name, deleted_at = now()`,
+			id, ownerID, listName(name, generateName))
 		return err
+	})
+}
+
+// DeletedWorkflowNames implements Store.
+func (p *Postgres) DeletedWorkflowNames(ctx context.Context, ownerID string) (map[string]string, error) {
+	rows, err := p.pool.Query(ctx, `SELECT id, name FROM deleted_workflows WHERE owner_id = $1`, ownerID)
+	if err != nil {
+		return nil, err
 	}
-	if tag.RowsAffected() == 0 {
-		return ErrNotFound
-	}
-	return nil
+	out := map[string]string{}
+	var id, name string
+	_, err = pgx.ForEachRow(rows, []any{&id, &name}, func() error {
+		out[id] = name
+		return nil
+	})
+	return out, err
 }
 
 // Seed writes a row owned by GlobalOwner under a fixed id. Only tests use it.

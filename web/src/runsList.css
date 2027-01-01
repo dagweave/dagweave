@@ -279,10 +279,25 @@
 }
 
 .runs-noname {
-  color: var(--muted, #57606a);
+  color: var(--text-muted);
 }
 .exec-table .runs-name .exec-wf a.runs-noname {
-  color: var(--muted, #57606a);
+  color: var(--text-muted);
+}
+/* A deleted workflow's kept name gives way first, so "(deleted)" is never cut. */
+.runs-noname:has(> .runs-noname-cut),
+.exec-table .runs-name .exec-wf a:has(.runs-noname-cut) {
+  display: inline-flex;
+  max-width: 100%;
+  white-space: pre;
+}
+.runs-noname-cut {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.exec-filter-chip {
+  overflow-wrap: anywhere;
 }
 
 /* A waiting run's start time sits under its age. */

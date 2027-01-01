@@ -67,6 +67,7 @@ func (s *Server) runTree(w http.ResponseWriter, r *http.Request) {
 	for _, tr := range runs {
 		out = append(out, toRunSummary(tr, names[tr.WorkflowID]))
 	}
+	s.fillDeletedNames(r.Context(), owner, out)
 	writeJSON(w, http.StatusOK, map[string]any{"rootId": root.ID, "runs": out})
 }
 

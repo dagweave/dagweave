@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { copyText } from "./yamlActions";
-import { ASK_TO_DELETE, useCan } from "./useCan";
+import { ASK_TO_DELETE, askForEditor, useCan, viewOnlyNote } from "./useCan";
 import { useNarrow } from "./useNarrow";
 import { routePath } from "./route";
 import { pickerLabels } from "./ExecutionsModal";
@@ -604,7 +604,7 @@ export function TriggersPage({
         <ViewOnlyNote />
         {ready && !can.write && (
           <p className="view-only-note" id="trig-view-only">
-            View only. Ask an editor to add triggers.
+            {viewOnlyNote("add triggers")}
           </p>
         )}
 
@@ -696,7 +696,7 @@ curl -X POST "$url" \\
                 <a href={routePath({ page: "workflow", workflowId: w.id })}>{w.name || w.id}</a> has a schedule that is
                 not deployed, so it will not run.{" "}
                 {!(w.can?.write ?? can.write)
-                  ? "Ask an editor to deploy it."
+                  ? askForEditor("deploy it")
                   : narrow
                     ? "Deploy it from a laptop."
                     : "Open it and choose Deploy schedule."}
@@ -779,7 +779,7 @@ curl -X POST "$url" \\
                               }}
                               aria-disabled={mayRun ? undefined : true}
                               aria-describedby={mayRun ? undefined : "trig-view-only"}
-                              title={mayRun ? undefined : "View only. Ask an editor to fire triggers."}
+                              title={mayRun ? undefined : viewOnlyNote("fire triggers")}
                               disabled={busy !== null}
                             >
                               Run now
