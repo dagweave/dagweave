@@ -306,6 +306,7 @@ func (s *Server) createTrigger(w http.ResponseWriter, r *http.Request) {
 	// The workflow and connector must both be the owner's, and the connector must
 	// be enrolled, since a trigger that can never dispatch is not worth creating.
 	if _, err := s.Store.Get(req.WorkflowID, owner); err != nil {
+		s.refuseUnread(r, authz.ActionTriggerCreate, "workflow", req.WorkflowID, err)
 		writeSentinelErr(w, err)
 		return
 	}
@@ -514,6 +515,7 @@ func (s *Server) updateTrigger(w http.ResponseWriter, r *http.Request) {
 
 	existing, obj, err := store.OwnedTrigger(s.Triggers, r.PathValue("id"), owner)
 	if err != nil {
+		s.refuseUnread(r, authz.ActionTriggerWrite, "trigger", r.PathValue("id"), err)
 		writeSentinelErr(w, err)
 		return
 	}
@@ -680,6 +682,7 @@ func (s *Server) updateTrigger(w http.ResponseWriter, r *http.Request) {
 func (s *Server) deleteTrigger(w http.ResponseWriter, r *http.Request) {
 	_, obj, err := store.OwnedTrigger(s.Triggers, r.PathValue("id"), s.ownerID(r))
 	if err != nil {
+		s.refuseUnread(r, authz.ActionTriggerDelete, "trigger", r.PathValue("id"), err)
 		writeSentinelErr(w, err)
 		return
 	}
@@ -709,6 +712,7 @@ func (s *Server) fireTrigger(w http.ResponseWriter, r *http.Request) {
 	owner := s.ownerID(r)
 	t, obj, err := store.OwnedTrigger(s.Triggers, r.PathValue("id"), owner)
 	if err != nil {
+		s.refuseUnread(r, authz.ActionTriggerRun, "trigger", r.PathValue("id"), err)
 		writeSentinelErr(w, err)
 		return
 	}

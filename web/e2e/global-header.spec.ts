@@ -250,12 +250,12 @@ async function mockClusters(page: Page) {
   });
 }
 
-test("the cluster chip shows health, opens a switch popover with Manage clusters, and drops to a dot at 1280", async ({ page }) => {
+test("the cluster chip shows health, opens a switch popover with Manage clusters, and drops to a dot on a narrow bar", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await mockClusters(page);
   await openBlank(page);
   const chip = page.locator(".topbar .tb-where");
-  await expect(chip).toHaveAttribute("aria-label", "Cluster prod-cluster, online");
+  await expect(chip).toHaveAttribute("aria-label", "Where this runs: prod-cluster, online");
   await expect(chip.locator(".tb-dot")).toHaveAttribute("data-health", "online");
   await expect(chip.locator(".tb-where-name")).toBeVisible();
 
@@ -263,10 +263,10 @@ test("the cluster chip shows health, opens a switch popover with Manage clusters
   await expect(chip).toHaveAttribute("aria-haspopup", "menu");
   await expect(page.getByRole("dialog", { name: "Where this runs" })).toHaveCount(0);
   const pop = menu(page);
-  await expect(pop.getByRole("menuitemradio")).toHaveText(["prod-cluster", "dr-cluster"]);
+  await expect(pop.getByRole("menuitemradio")).toHaveText(["prod-cluster", "dr-clusteroffline"]);
   await expect(pop.getByRole("menuitemradio", { name: /prod-cluster/ })).toHaveAttribute("aria-checked", "true");
   await pop.getByRole("menuitemradio", { name: /dr-cluster/ }).click();
-  await expect(chip).toHaveAttribute("aria-label", "Cluster dr-cluster, offline");
+  await expect(chip).toHaveAttribute("aria-label", "Where this runs: Offline: dr-cluster");
   await expect(chip.locator(".tb-dot")).toHaveAttribute("data-health", "offline");
 
   await chip.click();
@@ -274,6 +274,9 @@ test("the cluster chip shows health, opens a switch popover with Manage clusters
   await expect(page).toHaveURL(/\/settings/);
 
   await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(chip.locator(".tb-where-name")).toHaveText("Offline: dr-cluster");
+  await expect(chip.locator(".tb-where-name")).toBeVisible();
+  await page.setViewportSize({ width: 1024, height: 720 });
   await expect(chip.locator(".tb-where-name")).toBeHidden();
   await expect(chip.locator(".tb-dot")).toBeVisible();
   await expect(chip).toHaveAttribute("aria-label", /dr-cluster/);

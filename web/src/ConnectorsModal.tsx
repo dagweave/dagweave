@@ -43,6 +43,8 @@ type Props = {
   addSource?: boolean;
   // Set while the connect intent is held and a cluster is online: the way back to what Run left.
   connectedBack?: { label: string; onBack: () => void };
+  // Opens the team's Notifications, where the offline alert is set.
+  onAlerts?: () => void;
 };
 
 // The run panel's phase marks, reused: a shape, then the word.
@@ -176,6 +178,7 @@ export function ConnectorsModal({
   addSource = false,
   rankSection,
   connectedBack,
+  onAlerts,
 }: Props) {
   const dialog = usePane();
   // Adding, sharing and removing a cluster is admin work. Until the answer arrives nothing is hidden.
@@ -210,6 +213,7 @@ export function ConnectorsModal({
   const [confirming, setConfirming] = useState<Confirmation | null>(null);
   // The list is the main view, so the add form waits for its button. With no clusters there is nothing else to do.
   const [adding, setAdding] = useState(false);
+  const clusters = connectors.filter((c) => c.kind !== "local");
   const showAdd = admin && (adding || connectors.length === 0);
   const key = (n: string) => n.trim().toLowerCase();
   const dupText = (n: string) => "A cluster named " + n.trim() + " already exists in this team.";
@@ -355,7 +359,7 @@ export function ConnectorsModal({
             {error}
           </p>
         )}
-        {ready && !admin && (
+        {ready && !admin && !(runIntent && !unread && clusters.length === 0) && (
           <p className="view-only-note" role="status">
             Only owners and admins can add, share or remove clusters. Ask an admin of this team.
           </p>
@@ -367,8 +371,11 @@ export function ConnectorsModal({
         ) : (
           runIntent && (
             <p className="connector-run-intent">
-              Building a workflow never needs a cluster. Running one does. Add a
-              cluster below, run the helm command it gives you, then press Run.
+              {clusters.length > 0 && !clusters.some((c) => c.status === "online")
+                ? "Your run has not started, because none of this team's clusters is online. The list below says what each one is waiting for. When one is online, press Run again."
+                : admin
+                  ? "Building a workflow never needs a cluster. Running one does. Add a cluster below, run the helm command it gives you, then press Run."
+                  : "Building a workflow never needs a cluster. Running one does. Ask an owner or admin of this team to add one, then press Run. Your workflow is kept."}
             </p>
           )
         )}
@@ -678,6 +685,16 @@ export function ConnectorsModal({
                         {c.lastSeenAt ? ` (last seen ${timeAgo(c.lastSeenAt)})` : ""}.
                         Check that Dagweave is still running in it.
                       </p>
+                      <p className="modal-hint">
+                        Dagweave cannot start new runs here until it is back. Schedule and webhook
+                        triggers that run only here miss their turn. Runs already started carry on if
+                        the cluster itself is up, and their status catches up when it reconnects.
+                      </p>
+                      {admin && onAlerts && (
+                        <button className="link-button" onClick={onAlerts}>
+                          Choose who is alerted when a cluster goes offline
+                        </button>
+                      )}
                     </div>
                   )}
 

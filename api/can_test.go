@@ -262,3 +262,69 @@ func mustJSON(t *testing.T, v any) []byte {
 	}
 	return b
 }
+
+// An API token is offered only what its scopes and the person's role both allow.
+func TestCanFollowsTheTokensScopes(t *testing.T) {
+	all := []string{scopeWorkflowsWrite, scopeWorkflowsDelete, scopeRunsWrite}
+	for _, c := range []struct {
+		name               string
+		role               authz.Role
+		scopes             []string // nil is a browser session
+		write, run, delete bool
+	}{
+		{"session", authz.RoleOwner, nil, true, true, true},
+		{"every scope", authz.RoleOwner, all, true, true, true},
+		{"read and run", authz.RoleOwner, []string{scopeWorkflowsRead, scopeRunsWrite}, false, true, false},
+		{"read runs", authz.RoleOwner, []string{scopeWorkflowsRead, scopeRunsRead}, false, false, false},
+		{"viewer with every scope", authz.RoleViewer, all, false, false, false},
+	} {
+		for _, gated := range []bool{true, false} {
+			if !gated && c.role != authz.RoleOwner {
+				continue
+			}
+			s, mem, _ := canRunServer(t, c.role)
+			wf := mustCreateWorkflow(t, mem, "acme")
+			runID, err := mem.CreateRun(store.Run{OwnerID: "acme", WorkflowID: wf, Phase: "FAILED"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !gated {
+				s.TeamsEnabled, s.Authz, s.Auth = false, nil, nil
+			}
+			owner := "acme"
+			if !gated {
+				// With teams off nobody has a role, and the caller's own id owns the rows.
+				owner = "u1"
+				wf = mustCreateWorkflow(t, mem, owner)
+				if runID, err = mem.CreateRun(store.Run{OwnerID: owner, WorkflowID: wf, Phase: "FAILED"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			get := func(h http.HandlerFunc, id string) []byte {
+				r := reqAsTeam(http.MethodGet, "", "u1", owner)
+				if c.scopes != nil {
+					r = r.WithContext(contextWithAPIToken(r.Context(), auth.APIToken{Scopes: c.scopes}))
+				}
+				r.SetPathValue("id", id)
+				w := httptest.NewRecorder()
+				h(w, r)
+				if w.Code != http.StatusOK {
+					t.Fatalf("%s gated=%v: %d %s", c.name, gated, w.Code, w.Body)
+				}
+				return w.Body.Bytes()
+			}
+			var list []store.Summary
+			if err := json.Unmarshal(get(s.listWorkflows, ""), &list); err != nil || len(list) != 1 || list[0].Can == nil {
+				t.Fatalf("%s: list = %+v %v", c.name, list, err)
+			}
+			if got, want := *list[0].Can, (store.SummaryCan{Write: c.write, Run: c.run, Delete: c.delete}); got != want {
+				t.Errorf("%s gated=%v: can = %+v, want %+v", c.name, gated, got, want)
+			}
+			for what, body := range map[string][]byte{"runs list": get(s.listRuns, ""), "run detail": get(s.getRun, runID)} {
+				if got := strings.Contains(string(body), `"canRun":true`); got != c.run {
+					t.Errorf("%s gated=%v: %s canRun = %v, want %v: %s", c.name, gated, what, got, c.run, body)
+				}
+			}
+		}
+	}
+}

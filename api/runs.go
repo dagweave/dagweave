@@ -1670,6 +1670,7 @@ func (s *Server) runWorkflow(w http.ResponseWriter, r *http.Request) {
 
 	_, obj, err := store.OwnedWorkflow(s.Store, workflowID, owner)
 	if err != nil {
+		s.refuseUnread(r, authz.ActionWorkflowRun, "workflow", r.PathValue("id"), err)
 		writeSentinelErr(w, err)
 		return
 	}
@@ -1790,10 +1791,12 @@ func (s *Server) rerunRun(w http.ResponseWriter, r *http.Request) {
 	// Load the original run (owner-scoped) to recover what to re-dispatch.
 	orig, err := s.Runs.GetRun(runID, owner)
 	if err != nil {
+		s.refuseUnread(r, authz.ActionWorkflowRun, "run", r.PathValue("id"), err)
 		writeSentinelErr(w, err)
 		return
 	}
 	if err := s.requireMaySeeRun(r, orig); err != nil {
+		s.refuseUnread(r, authz.ActionWorkflowRun, "run", r.PathValue("id"), err)
 		writeSentinelErr(w, err)
 		return
 	}
@@ -1896,10 +1899,12 @@ func (s *Server) cancelRun(w http.ResponseWriter, r *http.Request) {
 
 	run, err := s.Runs.GetRun(runID, owner)
 	if err != nil {
+		s.refuseUnread(r, authz.ActionWorkflowRun, "run", r.PathValue("id"), err)
 		writeSentinelErr(w, err)
 		return
 	}
 	if err := s.requireMaySeeRun(r, run); err != nil {
+		s.refuseUnread(r, authz.ActionWorkflowRun, "run", r.PathValue("id"), err)
 		writeSentinelErr(w, err)
 		return
 	}
@@ -1932,6 +1937,7 @@ func (s *Server) deploySchedule(w http.ResponseWriter, r *http.Request) {
 
 	_, obj, err := store.OwnedWorkflow(s.Store, workflowID, owner)
 	if err != nil {
+		s.refuseUnread(r, authz.ActionWorkflowRun, "workflow", r.PathValue("id"), err)
 		writeSentinelErr(w, err)
 		return
 	}

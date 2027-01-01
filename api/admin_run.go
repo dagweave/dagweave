@@ -129,10 +129,12 @@ func (s *Server) endOwnRun(w http.ResponseWriter, r *http.Request) {
 
 	run, err := s.Runs.GetRun(runID, owner)
 	if err != nil {
+		s.refuseUnread(r, authz.ActionConnectorDelete, "run", r.PathValue("id"), err)
 		writeSentinelErr(w, err)
 		return
 	}
 	if err := s.requireMaySeeRun(r, run); err != nil {
+		s.refuseUnread(r, authz.ActionConnectorDelete, "run", r.PathValue("id"), err)
 		writeSentinelErr(w, err)
 		return
 	}

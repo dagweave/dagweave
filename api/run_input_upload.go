@@ -48,6 +48,7 @@ func (s *Server) uploadRunInput(w http.ResponseWriter, r *http.Request) {
 	owner := s.ownerID(r)
 	ir, obj, err := store.OwnedWorkflow(s.Store, workflowID, owner)
 	if err != nil {
+		s.refuseUnread(r, authz.ActionWorkflowRun, "workflow", r.PathValue("id"), err)
 		writeSentinelErr(w, err)
 		return
 	}

@@ -206,8 +206,8 @@ test("run permissions on two Argo instances can be told apart", async ({ context
   }
   const ask = await openRemoval(page, w.leaver);
   const names = ask.locator(".removal-others .removal-name", { hasText: "batch" });
-  await expect(names).toHaveText(["prod / blue / batch", "prod / green / batch"]);
-  for (const place of ["prod / blue / batch", "prod / green / batch"]) {
+  await expect(names).toHaveText(["prod / batch (Argo instance blue)", "prod / batch (Argo instance green)"]);
+  for (const place of ["prod / batch (Argo instance blue)", "prod / batch (Argo instance green)"]) {
     await expect(ask.getByLabel(`Hand over permission to run in ${place} to`)).toHaveCount(1);
   }
 });
@@ -279,9 +279,9 @@ test("waiting permissions on two Argo instances can be told apart", async ({ con
   await page.route("**/api/teams/*/waiting-permissions", (r) => r.fulfill({ json: waiting }));
   await openPane(page, "People");
   const notice = page.getByRole("region", { name: "Permissions waiting for a new holder" });
-  await expect(notice.locator(".removal-name")).toHaveText(["prod / inst-1 / argo", "prod / inst-2 / argo"]);
+  await expect(notice.locator(".removal-name")).toHaveText(["prod / argo (Argo instance inst-1)", "prod / argo (Argo instance inst-2)"]);
   for (const instance of ["inst-1", "inst-2"]) {
-    await expect(notice.getByLabel(`Hand over permission to run in prod / ${instance} / argo from gone@example.com to`))
+    await expect(notice.getByLabel(`Hand over permission to run in prod / argo (Argo instance ${instance}) from gone@example.com to`))
       .toHaveCount(1);
   }
   await expect(notice.getByRole("listitem").filter({ hasText: "inst-2" })).toContainText("No trigger needs it any more.");
@@ -342,12 +342,12 @@ test("the trail names the Argo instance of a run permission", async ({ context, 
   const at = { clusterName: "prod", namespace: "argo", relation: "dispatcher" };
   const on = { ...at, argoInstanceId: "blue" };
   const rows = [
-    ["scope.grant", { ...on, granteeGroupName: "ops" }, "Let ops dispatch to prod / blue / argo"],
+    ["scope.grant", { ...on, granteeGroupName: "ops" }, "Let ops dispatch to prod / argo (Argo instance blue)"],
     ["scope.revoke", { ...on, namespace: undefined, granteeEmail: "gone@example.com" },
-      "Stopped gone@example.com dispatching to prod / blue / the whole cluster"],
-    ["scope.grant", { ...on, granteeRole: "admin" }, /^Granted dispatch to prod \/ blue \/ argo to /],
+      "Stopped gone@example.com dispatching to prod / the whole cluster (Argo instance blue)"],
+    ["scope.grant", { ...on, granteeRole: "admin" }, /^Granted dispatch to prod \/ argo \(Argo instance blue\) to /],
     ["scope.keep", { ...on, granteeEmail: "gone@example.com", reason: "needed_by_trigger" },
-      /^Kept dispatch to prod \/ blue \/ argo for gone@example\.com after they left/],
+      /^Kept dispatch to prod \/ argo \(Argo instance blue\) for gone@example\.com after they left/],
     // Rows from before the instance was recorded read as they did.
     ["scope.grant", { ...at, granteeGroupName: "ops" }, "Let ops dispatch to prod / argo"],
     ["scope.revoke", { ...at, granteeEmail: "gone@example.com" }, "Stopped gone@example.com dispatching to prod / argo"],

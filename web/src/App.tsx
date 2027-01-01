@@ -4625,6 +4625,7 @@ export function FlowEditor({
                       unread={connectorsUnread}
                       runIntent={connectIntent}
                       connectedBack={connectedBack}
+                      onAlerts={auth.mode === "authed" ? () => go("notifications") : undefined}
                       addSource={addSourceIntent}
                       onMachineRuns={(machineId) => {
                         // Pushed on top of Clusters, so Back returns to it.

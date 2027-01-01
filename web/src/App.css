@@ -6185,7 +6185,7 @@ button.audit-when {
 .team-grant {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   font-size: var(--fs-sm);
   padding: 1px 3px 1px 9px;
   border-radius: 999px;
@@ -6193,6 +6193,8 @@ button.audit-when {
   color: var(--text-muted);
 }
 .team-grant-x {
+  min-width: 24px;
+  min-height: 24px;
   padding: 0 4px;
   font-size: 10px;
   line-height: 1.4;
@@ -6498,11 +6500,15 @@ button.audit-when {
 .tb-dot[data-health="offline"] {
   background: var(--danger);
 }
-/* The 1280 to 1439 target: the chip keeps its dot and drops the name. */
-@media (max-width: 1439px) {
+/* On a bar with no room for it, the chip keeps its dot and drops the name. */
+@media (max-width: 1099px) {
   .tb-where-name {
     display: none;
   }
+}
+.tb-where-state {
+  margin-left: var(--sp-2);
+  color: var(--text-muted);
 }
 /* With no cluster the words are the control, while the bar has room for them. */
 @media (min-width: 800px) {
