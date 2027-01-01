@@ -103,4 +103,52 @@ test.describe("one workflow's runs", () => {
       await expect(tab).toContainText("2");
     });
   }
+
+  test("count a run that failed here as running once it is retried, and as failed when it fails again", async ({ page }) => {
+    await mock(page);
+    let sent = 0;
+    await page.route("**/api/workflows/wf-etl/metrics*", (route) =>
+      route.fulfill({
+        json: {
+          since: ago(30 * 86400), total: 4, succeeded: 3, failed: sent === 2 ? 0 : 1, errored: 0, running: sent === 2 ? 1 : 0, needsApproval: 0, queued: 0,
+          successRate: 1, runtimeAvgSec: 1, runtimeP50Sec: 1, runtimeP95Sec: 1, runtimeSamples: 3,
+          failedRuntimeP50Sec: 0, failedRuntimeSamples: 0, daily: [], sources: [],
+        },
+      }),
+    );
+    const failed = run("bbbb2222", { phase: "FAILED" });
+    await page.route("**/api/workflows/wf-etl/runs?*", (route) => route.fulfill({ json: [failed] }));
+    // Each connection carries one frame, and the browser connects again for the next.
+    let allowed = 1;
+    await page.route("**/api/workflows/wf-etl/runs/events", async (route) => {
+      await expect.poll(() => sent < allowed, { timeout: 30_000 }).toBe(true);
+      sent++;
+      const phase = sent === 2 ? "RUNNING" : "FAILED";
+      await route.fulfill({
+        contentType: "text/event-stream",
+        body: `retry: 100\nevent: run\ndata: ${JSON.stringify({ id: failed.id, workflowId: "wf-etl", phase, awaitingStep: "", startedAt: ago(5) })}\n\n`,
+      });
+    });
+    await page.addInitScript(() =>
+      localStorage.setItem(
+        "dagweave:draft:v1",
+        JSON.stringify({ workflowId: "wf-etl", name: "nightly-etl", params: [], nodes: [{ id: "n0", typeId: "run-container", config: { image: "alpine:3.20" }, position: { x: 0, y: 0 } }], edges: [] }),
+      ),
+    );
+    await page.goto("/");
+    await page.getByRole("button", { name: "See this workflow's runs" }).click();
+    const dialog = page.getByRole("dialog", { name: "Runs" });
+    const running = dialog.locator(".exec-tab", { hasText: "Running" });
+    const failures = dialog.locator(".exec-tab", { hasText: "Failed" });
+    await expect.poll(() => sent).toBe(1);
+    await expect(failures).toContainText("1");
+    allowed = 2;
+    await expect(dialog.locator(".exec-row .phase-tag")).toHaveText(["Running"]);
+    await expect(running).toContainText("1");
+    await expect(failures).not.toContainText("1");
+    allowed = 3;
+    await expect(dialog.locator(".exec-row .phase-tag")).toHaveText(["Failed"]);
+    await expect(failures).toContainText("1");
+    await expect(running).not.toContainText("1");
+  });
 });

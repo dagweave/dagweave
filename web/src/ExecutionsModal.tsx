@@ -130,7 +130,6 @@ const PHASE_PARAM: Record<Filter, string | undefined> = {
 };
 
 const RUNNING: RunPhase[] = ["RUNNING", "PENDING"];
-const TERMINAL: RunPhase[] = ["SUCCEEDED", "FAILED", "ERROR", "SUPERSEDED"];
 
 // Runs, two screens off one prop.
 export function ExecutionsModal({
@@ -1709,13 +1708,11 @@ function WorkflowExecutions({
   const [error, setError] = useState<string | null>(null);
   // The window's start, held for the window and not read off each refetch's clock.
   const [since, setSince] = useState<string | undefined>();
-  // Bumped when a run finishes, which is when the header's numbers went stale.
+  // Bumped when a run moves from one of the header's counts to another, which is when they went stale.
   const [metricsEpoch, setMetricsEpoch] = useState(0);
-  // The runs already counted, so a repeated frame or a reconnect asks for nothing.
-  const finished = useRef(new Set<string>());
-  // Whether each run's last frame had it waiting for approval. A change moves the Running count, and so
-  // may a run's first frame: the stream does not say what came before it, and the list may not hold the run.
-  const lastWaits = useRef(new Map<string, boolean>());
+  // Where each run's last frame counted it, so a repeated frame or a reconnect asks for nothing. A run's
+  // first frame asks: the stream does not say what came before it, and the list may not hold the run.
+  const lastCounted = useRef(new Map<string, string>());
 
   // Load a page. offset 0 replaces the list (a tab switch / initial load);
   // a later offset appends (load more).
@@ -1750,7 +1747,6 @@ function WorkflowExecutions({
   // A new window is a new lower bound, and a new workflow a fresh set of runs.
   useEffect(() => {
     setSince(undefined);
-    finished.current = new Set();
   }, [workflowId, days]);
 
   const retryMetrics = async () => {
@@ -1767,7 +1763,7 @@ function WorkflowExecutions({
     }
   };
 
-  // Health/trend metrics over the window, and again once a run below has finished.
+  // Health/trend metrics over the window, and again once a run below has changed count.
   useEffect(() => {
     setMetricsFailed(false);
     api
@@ -1808,14 +1804,11 @@ function WorkflowExecutions({
       } catch {
         return;
       }
-      // The header is a server aggregate, so a finished run only reaches it by asking.
-      if (TERMINAL.includes(ev.phase) && !finished.current.has(ev.id)) {
-        finished.current.add(ev.id);
-        setMetricsEpoch((n) => n + 1);
-      }
+      // The header is a server aggregate, so a run that changes count only reaches it by asking.
       const waits = !!ev.awaitingStep && RUNNING.includes(ev.phase);
-      if (waits !== lastWaits.current.get(ev.id)) {
-        lastWaits.current.set(ev.id, waits);
+      const counted = waits ? "WAITING" : RUNNING.includes(ev.phase) ? "RUNNING" : ev.phase;
+      if (counted !== lastCounted.current.get(ev.id)) {
+        lastCounted.current.set(ev.id, counted);
         setMetricsEpoch((n) => n + 1);
       }
       setRuns((prev) => {
