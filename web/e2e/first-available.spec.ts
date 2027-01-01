@@ -1,6 +1,7 @@
 // E2E for a namespace in the team's order that can't take a run because it lacks a
 // WorkflowTemplate: the app names the first one that can, and keeps the saved order.
 import { test, expect, type Page } from "@playwright/test";
+import { autosavedIR } from "./support/autosaved-draft";
 
 const WHY = "a WorkflowTemplate this workflow needs isn't in this namespace";
 
@@ -193,9 +194,8 @@ async function openWithFile(page: Page, state: { available: boolean[] }) {
   await openBlank(page);
   await addTrigger(page, "Manually");
   await addContainer(page);
-  const draft = await page.waitForFunction(() => localStorage.getItem("dagweave:draft:v1"));
   const ir = {
-    ...JSON.parse((await draft.jsonValue()) as string),
+    ...(await autosavedIR(page)),
     workflowId: "wf-art",
     name: "reads-a-file",
     artifacts: [{ name: "input-data", source: { s3: { key: "seed/x.csv" } } }],

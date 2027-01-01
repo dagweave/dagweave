@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { autosavedIR } from "./support/autosaved-draft";
 
 // E2E for attaching a file to a run. The workflow has to declare an artifact
 // argument for the dialog to open at all, and only a loaded workflow carries
@@ -78,20 +79,6 @@ const UPLOADS_UNREPORTED = [
 ];
 const UPLOADS_OFF = [...UPLOADS_UNREPORTED, { name: "artifactUploads", enabled: false }];
 const UPLOADS_ON = [...UPLOADS_UNREPORTED, { name: "artifactUploads", enabled: true }];
-
-// The app's own autosaved IR, so the graph served back is one it thinks is valid.
-async function autosavedIR(page: Page) {
-  const draft = await page.evaluate(async () => {
-    for (let i = 0; i < 50; i++) {
-      const raw = localStorage.getItem("dagweave:draft:v1");
-      if (raw) return raw;
-      await new Promise((r) => setTimeout(r, 100));
-    }
-    return null;
-  });
-  expect(draft).not.toBeNull();
-  return JSON.parse(draft as string) as Record<string, unknown>;
-}
 
 type RunBody = {
   test?: boolean;
