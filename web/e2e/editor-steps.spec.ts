@@ -76,6 +76,18 @@ test("a step added under a tall card lands clear of it", async ({ page }) => {
   expect(b!.y).toBeGreaterThan(a!.y + a!.height);
 });
 
+test("a copy of a tall card lands clear of a card that starts lower down", async ({ page }) => {
+  await open(page, [step("tall"), { ...step("beside"), position: { x: 300, y: 200 } }]);
+  await page.addStyleTag({ content: ".wf-node { min-height: 230px; }" });
+  await page.waitForTimeout(200);
+  await card(page, "tall").click();
+  await page.getByRole("button", { name: "Duplicate step" }).click();
+  await expect(card(page, "tall copy")).toBeVisible();
+  await settled(page);
+  const [a, b] = [await card(page, "beside").boundingBox(), await card(page, "tall copy").boundingBox()];
+  expect(intersects(a!, b!), JSON.stringify({ a, b })).toBe(false);
+});
+
 test("the last step shows its add button without being selected, and one with a step after it does not", async ({ page }) => {
   await open(page, [step("extract"), step("load", 200)], [after("extract", "load")]);
   await page.mouse.move(0, 0);

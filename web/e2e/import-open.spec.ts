@@ -155,7 +155,7 @@ for (const [status, card] of [
   [404, "We couldn't find that workflow"],
   [500, "Couldn't open that workflow"],
 ] as const)
-  test(`a ${status} card gives way to an import, which is saved, and to a new workflow`, async ({ page }) => {
+  test(`a ${status} card gives way to an import, which is saved, to a new workflow and to an example`, async ({ page }) => {
     await page.route(/\/api\/workflows\/abc$/, (r) => r.fulfill({ status, json: { error: "no" } }));
     await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
     await page.goto("/workflows/abc");
@@ -172,5 +172,12 @@ for (const [status, card] of [
     await page.goto("/workflows/abc");
     await expect(shown).toBeVisible();
     await openHeaderItem(page, "New");
+    await expect(shown).toHaveCount(0);
+
+    await page.goto("/workflows/abc");
+    await expect(shown).toBeVisible();
+    await openHeaderItem(page, "Library");
+    await page.locator(".example-item").first().click();
+    await expect(page.locator(".wf-node").first()).toBeVisible();
     await expect(shown).toHaveCount(0);
   });

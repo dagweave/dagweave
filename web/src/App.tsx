@@ -253,12 +253,13 @@ function revealNewNode(
 // Where a card fits beside what is already there: at the spot asked for, or the first free one to its right.
 const COLUMN = 300;
 const ROW = 160;
-function freeSpot(at: { x: number; y: number }, nodes: RFNode[]): { x: number; y: number } {
+// height is the new card's, when it's known.
+function freeSpot(at: { x: number; y: number }, nodes: RFNode[], height = ROW): { x: number; y: number } {
   const taken = (x: number) =>
     nodes.some(
       (n) =>
         Math.abs(n.position.x - x) < COLUMN &&
-        n.position.y < at.y + ROW &&
+        n.position.y < at.y + height &&
         n.position.y + (n.measured?.height ?? ROW) > at.y,
     );
   let x = at.x;
@@ -1242,7 +1243,7 @@ export function FlowEditor({
         nds.concat({
           id: copyId,
           type: src.type,
-          position: freeSpot(src.position, nds),
+          position: freeSpot(src.position, nds, Math.max(ROW, src.measured?.height ?? 0)),
           data: { ...structuredClone(src.data), label: copyName, name: copyName },
         }),
       );
