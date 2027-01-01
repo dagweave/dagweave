@@ -58,6 +58,8 @@ export type Props = {
   onRunAfter?: (nodeId: string, step: string) => void;
   // Drill into an imported steps/DAG raw node as its own read-only canvas.
   onOpenSubflow?: (node: RFNode) => void;
+  // Absent for a step that can't be copied.
+  onDuplicate?: () => void;
   // Bumped by the gear menu's "Workflow settings" to pull the panel back to it.
   revealSettings: number;
   // Deselects the step so the panel shows workflow settings.

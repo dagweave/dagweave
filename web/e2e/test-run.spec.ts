@@ -348,3 +348,22 @@ test("a run refused on a workflow that is gone says it is no longer open to you"
   await runTest.click();
   await expect(err).toContainText("This workflow is no longer open to you.");
 });
+
+test("with no cluster the test panel points at none, and each value says where it came from", async ({ page }) => {
+  await openBlank(page);
+  await addRunContainer(page);
+  await addWorkflowParam(page, "region", "us-east");
+  await page.locator(".name-input").fill(`testpanel-${Date.now()}`);
+  await waitSaved(page);
+  await page.locator(".tb-test").click();
+  const panel = page.locator(".test-run-panel");
+  await expect(panel).toContainText("A test run is a real run on your cluster, so it can change real data.");
+  await expect(panel).not.toContainText("the cluster below");
+
+  const value = panel.getByRole("textbox", { name: "region" });
+  await expect(value).toHaveAccessibleDescription("default");
+  await value.fill("");
+  await expect(value).toHaveAccessibleDescription("empty");
+  await value.fill("eu-west");
+  await expect(value).toHaveAccessibleDescription("typed");
+});

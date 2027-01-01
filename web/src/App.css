@@ -864,6 +864,7 @@ a.tb-runs-badge {
 .canvas-banners > .drill-crumbs,
 .canvas-banners > .canvas-validity,
 .canvas-banners > .draft-error-banner,
+.phone-wf > .draft-error-banner,
 .canvas-banners > .run-error-banner,
 .canvas-banners > .canvas-run-rail {
   position: static;
@@ -1439,6 +1440,15 @@ a.tb-runs-badge {
 .insp-config {
   display: flex;
   flex-direction: column;
+}
+.insp-step-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.insp-step-head > button {
+  flex: none;
 }
 
 .insp-section {
@@ -8617,6 +8627,7 @@ button.workspace-meta {
 }
 .wf-node:hover .wf-node-add,
 .wf-node.selected .wf-node-add,
+.wf-node-end .wf-node-add,
 .wf-trigger-node .wf-node-add {
   display: flex;
 }

@@ -82,6 +82,11 @@ export function ImportModal({
   const [results, setResults] = useState<BulkImportResponse | null>(null);
   const [replaceAsked, setReplaceAsked] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  // An error or a replace question is about the input as it was, so changing any of it takes both away.
+  function edited() {
+    setError(null);
+    setReplaceAsked(false);
+  }
 
   // Repos the dagweave GitHub App can reach. null while loading; an empty list
   // (App unconfigured or reaches none) hides the "From GitHub" tab entirely.
@@ -172,6 +177,7 @@ export function ImportModal({
   const allChecked = !!defs && defs.length > 0 && checked.size === defs.length;
 
   function pickRepo(fullName: string) {
+    edited();
     setRepo(fullName);
     const match = repos?.find((r) => r.fullName === fullName);
     if (match) setBranch(match.defaultBranch || "");
@@ -212,6 +218,7 @@ export function ImportModal({
   }
 
   function toggleDef(name: string) {
+    edited();
     setChecked((prev) => {
       const next = new Set(prev);
       if (next.has(name)) next.delete(name);
@@ -222,6 +229,7 @@ export function ImportModal({
 
   function toggleAll() {
     if (!defs) return;
+    edited();
     setChecked(allChecked ? new Set() : new Set(defs.map((d) => d.name)));
   }
 
@@ -320,6 +328,7 @@ export function ImportModal({
     // afterwards, and Array.from would read the collection it had already
     // emptied, so every pick would land as nothing.
     const picked = Array.from(list);
+    edited();
     setFiles((prev) => [...prev, ...picked]);
     setResults(null);
     setResultsLinked(false);
@@ -373,7 +382,7 @@ export function ImportModal({
             className={mode === "canvas" ? "active" : ""}
             onClick={() => {
               setMode("canvas");
-              setError(null);
+              edited();
             }}
           >
             Open one on the canvas
@@ -382,7 +391,7 @@ export function ImportModal({
             className={mode === "bulk" ? "active" : ""}
             onClick={() => {
               setMode("bulk");
-              setError(null);
+              edited();
             }}
           >
             Save many as workflows
@@ -391,7 +400,7 @@ export function ImportModal({
             className={mode === "github" ? "active" : ""}
             onClick={() => {
               setMode("github");
-              setError(null);
+              edited();
             }}
           >
             From GitHub
@@ -401,7 +410,7 @@ export function ImportModal({
               className={mode === "cluster" ? "active" : ""}
               onClick={() => {
                 setMode("cluster");
-                setError(null);
+                edited();
               }}
             >
               From cluster
@@ -443,9 +452,10 @@ export function ImportModal({
                     <span className="import-file-name">{f.name}</span>
                     <button
                       className="import-file-remove"
-                      onClick={() =>
-                        setFiles((prev) => prev.filter((_, j) => j !== i))
-                      }
+                      onClick={() => {
+                        edited();
+                        setFiles((prev) => prev.filter((_, j) => j !== i));
+                      }}
                     >
                       Remove
                     </button>
@@ -494,7 +504,10 @@ export function ImportModal({
               <input
                 value={branch}
                 placeholder="default branch"
-                onChange={(e) => setBranch(e.target.value)}
+                onChange={(e) => {
+                  edited();
+                  setBranch(e.target.value);
+                }}
               />
             </label>
             <label>
@@ -502,14 +515,20 @@ export function ImportModal({
               <input
                 value={path}
                 placeholder="e.g. workflows/"
-                onChange={(e) => setPath(e.target.value)}
+                onChange={(e) => {
+                  edited();
+                  setPath(e.target.value);
+                }}
               />
             </label>
             <label className="import-sync">
               <input
                 type="checkbox"
                 checked={keepLinked}
-                onChange={(e) => setKeepLinked(e.target.checked)}
+                onChange={(e) => {
+                  edited();
+                  setKeepLinked(e.target.checked);
+                }}
               />
               Keep in sync with Git
             </label>
@@ -594,7 +613,10 @@ export function ImportModal({
                 : "Paste one or more `---`-separated Argo manifests…"
             }
             spellCheck={false}
-            onChange={(e) => setYaml(e.target.value)}
+            onChange={(e) => {
+              edited();
+              setYaml(e.target.value);
+            }}
           />
         )}
 
@@ -634,12 +656,12 @@ export function ImportModal({
         )}
 
         {mode === "canvas" && replaceAsked && (
-          <p className="modal-error">
+          <p className="modal-error" role="alert">
             The workflow on your canvas isn't saved, and importing replaces it. Press
             Replace canvas to go ahead.
           </p>
         )}
-        {error && <p className="modal-error">{error}</p>}
+        {error && <p className="modal-error" role="alert">{error}</p>}
       </div>
     </div>
   );

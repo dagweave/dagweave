@@ -65,9 +65,11 @@ export function PhoneWorkflowView({
   onDismissQueued,
   onQueuedRuns,
   startsLine,
+  notice,
   description,
 }: {
   startsLine: ReactNode;
+  notice: ReactNode;
   description?: string;
   name: string;
   steps: PhoneStep[];
@@ -94,6 +96,7 @@ export function PhoneWorkflowView({
   return (
     <div className="editor-narrow phone-wf">
       <h1 className="phone-wf-name">{name || "Untitled workflow"}</h1>
+      {notice}
       {description && <p className="phone-wf-note phone-wf-desc">{description}</p>}
       {startsLine}
       <p className="phone-wf-note">Editing needs a bigger screen. You can look at the workflow and run it here.</p>

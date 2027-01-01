@@ -98,6 +98,8 @@ type EditorBarProps = {
   // Who changed this workflow, and when.
   // Absent for someone who may not read the audit log, which History is.
   onWorkflowHistoryClick?: () => void;
+  // Absent for someone who may not change the workflow.
+  onShareClick?: () => void;
   // A canvas that has never autosaved has no id, so there are no runs to ask for.
   hasSavedWorkflow: boolean;
 
@@ -111,7 +113,7 @@ type EditorBarProps = {
 };
 
 // Why the scoped half is off before the first autosave.
-const UNSAVED_RUNS = "This workflow hasn't been saved yet, so it has no runs.";
+const UNSAVED_RUNS = "This workflow hasn't been saved yet, so it has no runs";
 
 const ACTION_LABEL: Record<ActionKey, string> = {
   git: "Push to Git",
@@ -152,6 +154,7 @@ export function EditorBar({
   onWorkflowRunsClick,
   onWorkflowTriggersClick,
   onWorkflowHistoryClick,
+  onShareClick,
   hasSavedWorkflow,
   status,
   gitChip,
@@ -388,7 +391,17 @@ export function EditorBar({
                 History
               </button>
             )}
-            {!hasSavedWorkflow && <p className="tb-dropdown-why">{UNSAVED_RUNS}</p>}
+            {onShareClick && (
+              <button role="menuitem" onClick={() => run(onShareClick)} disabled={!hasSavedWorkflow}>
+                Share
+              </button>
+            )}
+            {!hasSavedWorkflow && (
+              <p className="tb-dropdown-why">
+                {UNSAVED_RUNS}
+                {onShareClick ? " and can't be shared yet." : "."}
+              </p>
+            )}
             {!viewOnly && (
               <button role="menuitem" onClick={() => run(onPublishTemplate)}>
                 Publish as WorkflowTemplate

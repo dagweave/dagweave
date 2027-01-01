@@ -156,6 +156,7 @@ import { ApiTokensModal } from "./ApiTokensModal";
 import { ErrorBoundary, PanelFallback } from "./ErrorBoundary";
 import { RunViewer } from "./RunViewer";
 import { CanvasRun } from "./CanvasRun";
+import { ShareModal } from "./ShareModal";
 import { TestRunPanel } from "./TestRunPanel";
 import { StartsLine } from "./StartsLine";
 import {
@@ -247,6 +248,23 @@ function revealNewNode(
   if (dx === 0 && dy === 0) return;
   const vp = getViewport();
   setViewport({ x: vp.x + dx, y: vp.y + dy, zoom: vp.zoom });
+}
+
+// Where a card fits beside what is already there: at the spot asked for, or the first free one to its right.
+const COLUMN = 300;
+const ROW = 160;
+// height is the new card's, when it's known.
+function freeSpot(at: { x: number; y: number }, nodes: RFNode[], height = ROW): { x: number; y: number } {
+  const taken = (x: number) =>
+    nodes.some(
+      (n) =>
+        Math.abs(n.position.x - x) < COLUMN &&
+        n.position.y < at.y + height &&
+        n.position.y + (n.measured?.height ?? ROW) > at.y,
+    );
+  let x = at.x;
+  while (taken(x)) x += COLUMN;
+  return { x, y: at.y };
 }
 
 // Strip the "-vN" version suffix from a minted WFT name to recover its base: the
@@ -568,6 +586,9 @@ export function FlowEditor({
   // The "test with sample data" drawer: whether it is open, and
   // the last pasted sample so "edit sample & re-test" reopens on the same sample.
   const [showTestPanel, setShowTestPanel] = useState(false);
+  const [showShare, setShowShare] = useState(false);
+  // What the last import onto the canvas left out; keys is null when the server couldn't tell.
+  const [importDropped, setImportDropped] = useState<{ name: string; keys: string[] | null } | null>(null);
   const [testSample, setTestSample] = useState("");
   // Whether this instance has any published marketplace listings. Fetched once at
   // mount; when false the library hides its Marketplace tab and does not dead-end
@@ -1038,6 +1059,29 @@ export function FlowEditor({
     [screenToFlowPosition, setNodes],
   );
 
+  // Where a picked node lands: below afterNodeId (with room for siblings) when set,
+  // else the canvas centre. Shared by every way of picking a step.
+  const nodeDropPosition = useCallback(
+    (afterNodeId?: string): { x: number; y: number } => {
+      if (afterNodeId) {
+        const src = nodesRef.current.find((n) => n.id === afterNodeId);
+        const base = src?.position ?? { x: 0, y: 0 };
+        // A card grows with its conditions, loops and ports, so leave the gap under its real height.
+        const y = base.y + Math.max(ROW, (src?.measured?.height ?? 0) + 64);
+        return freeSpot({ x: base.x, y }, nodesRef.current);
+      }
+      const el = document.querySelector(".canvas-wrap");
+      const rect = el?.getBoundingClientRect();
+      return rect
+        ? screenToFlowPosition({
+            x: rect.x + rect.width / 2,
+            y: rect.y + Math.min(rect.height / 2, 180),
+          })
+        : { x: 0, y: 0 };
+    },
+    [screenToFlowPosition],
+  );
+
   // Add a step after `afterNodeId`. Routes through the config dialog when the
   // step type declares required config, else commits immediately; either way it
   // wires the run-after edge.
@@ -1045,10 +1089,7 @@ export function FlowEditor({
     (afterNodeId: string, typeId: string) => {
       const meta = typesMap[typeId];
       if (!meta) return;
-      const src = nodesRef.current.find((n) => n.id === afterNodeId);
-      const base = src?.position ?? { x: 0, y: 0 };
-      const siblings = edgesRef.current.filter((e) => e.source === afterNodeId).length;
-      const position = { x: base.x + siblings * 300, y: base.y + 160 };
+      const position = nodeDropPosition(afterNodeId);
       const schema = meta.configSchema as RJSFSchema;
       const required = Array.isArray(schema?.required) && schema.required.length > 0;
       if (required) {
@@ -1057,7 +1098,7 @@ export function FlowEditor({
       }
       createNode(typeId, position, {}, afterNodeId);
     },
-    [typesMap, createNode],
+    [typesMap, createNode, nodeDropPosition],
   );
 
   // Place a step directly (no trigger) at the canvas centre: the "start with a
@@ -1133,30 +1174,6 @@ export function FlowEditor({
     [],
   );
 
-  // Where a picked node lands: below afterNodeId (with room for siblings) when set,
-  // else the canvas centre. Shared by the catalog and user-template placers.
-  const nodeDropPosition = useCallback(
-    (afterNodeId?: string): { x: number; y: number } => {
-      if (afterNodeId) {
-        const src = nodesRef.current.find((n) => n.id === afterNodeId);
-        const base = src?.position ?? { x: 0, y: 0 };
-        const siblings = edgesRef.current.filter(
-          (e) => e.source === afterNodeId,
-        ).length;
-        return { x: base.x + siblings * 300, y: base.y + 160 };
-      }
-      const el = document.querySelector(".canvas-wrap");
-      const rect = el?.getBoundingClientRect();
-      return rect
-        ? screenToFlowPosition({
-            x: rect.x + rect.width / 2,
-            y: rect.y + Math.min(rect.height / 2, 180),
-          })
-        : { x: 0, y: 0 };
-    },
-    [screenToFlowPosition],
-  );
-
   // Drop a catalog item as a catalog-ref node. Unlike a registry step it carries
   // only the authored identity (itemId + semver + empty params) and no wftName or
   // template; the server resolves those at save time (resolveCatalogRefs). Params
@@ -1212,6 +1229,36 @@ export function FlowEditor({
       selectPlaced(id);
     },
     [createNode, nodeDropPosition, ensureUserTemplate, flashStatus, selectPlaced],
+  );
+
+  // A second step with the same settings, run after whatever the first one runs after.
+  const duplicateStep = useCallback(
+    (nodeId: string) => {
+      const src = nodesRef.current.find((n) => n.id === nodeId);
+      if (!src) return;
+      const nameOf = (n: RFNode) => stepDisplayName(n.id, n.data, n.data.label);
+      const copyId = genId("node");
+      const copyName = uniqueStepName(`${nameOf(src)} copy`, nodesRef.current.map(nameOf));
+      setNodes((nds) =>
+        nds.concat({
+          id: copyId,
+          type: src.type,
+          position: freeSpot(src.position, nds, Math.max(ROW, src.measured?.height ?? 0)),
+          data: { ...structuredClone(src.data), label: copyName, name: copyName },
+        }),
+      );
+      setEdges((eds) =>
+        eds.concat(
+          eds
+            .filter((e) => e.target === nodeId)
+            .map((e) => ({ ...e, id: genId("edge"), target: copyId, selected: false })),
+        ),
+      );
+      revealNewNode(copyId, getViewport, setViewport);
+      selectPlaced(copyId);
+      flashStatus(...subjectFlash("Duplicated", nameOf(src)));
+    },
+    [setNodes, setEdges, getViewport, setViewport, selectPlaced, flashStatus],
   );
 
   // Re-pull node types so versions minted by a registry compile (publishing a
@@ -1921,25 +1968,36 @@ export function FlowEditor({
 
   // --- Autosave the working canvas to localStorage -----------------------
   // So a refresh (or the in-memory backend restarting) never loses work.
+  const draftWriteRef = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (!hydratedRef.current) return;
-    const handle = window.setTimeout(() => {
+    const write = () => {
+      draftWriteRef.current = null;
       try {
         // Persist the root workflow so a refresh mid-drill keeps subflow edits.
         const ir = toIR(workflowId, name, root.nodes, root.edges, params, settings, kind, cron, generateName, carried);
         const doc = JSON.stringify(ir);
         localStorage.setItem(DRAFT_KEY, doc);
-        // With no record of a save, a restored unsaved draft keeps its mark.
-        if (lastSavedRef.current !== null) {
+        // With no record of a save, a restored unsaved draft keeps its mark. One with no id was never saved at all.
+        if (lastSavedRef.current !== null || !workflowId) {
           if (doc !== lastSavedRef.current) localStorage.setItem(DRAFT_UNSAVED_KEY, "1");
           else localStorage.removeItem(DRAFT_UNSAVED_KEY);
         }
       } catch {
         /* storage unavailable or full: not fatal */
       }
-    }, 500);
+    };
+    draftWriteRef.current = write;
+    const handle = window.setTimeout(write, 500);
     return () => window.clearTimeout(handle);
   }, [root, name, workflowId, params, settings, kind, cron, generateName, carried, saveState]);
+
+  // A reload or a closed tab doesn't wait for that timer, so an edit still held by it is written on the way out.
+  useEffect(() => {
+    const flush = () => draftWriteRef.current?.();
+    window.addEventListener("pagehide", flush);
+    return () => window.removeEventListener("pagehide", flush);
+  }, []);
 
   // The draft banner's two ways back to a draft that would not load.
   const downloadHeldDraft = useCallback(() => {
@@ -1971,6 +2029,7 @@ export function FlowEditor({
       setCanvasGen((g) => g + 1);
       localStorage.removeItem(DRAFT_HELD_KEY);
       setDraftError(null);
+      setImportDropped(null);
     } catch (e) {
       setDraftError(e instanceof Error ? e.message : String(e));
     }
@@ -1994,6 +2053,9 @@ export function FlowEditor({
     setSelectedNodeId(null);
     setSaveState("idle");
     setSaveConflict(false);
+    setImportDropped(null);
+    setWorkflowMissing(false);
+    setOpenFailure(null);
     noteServerCopy(null);
     skipAutosaveRef.current = true;
     setCanvasGen((g) => g + 1);
@@ -2217,6 +2279,7 @@ export function FlowEditor({
         gitPushedRef.current = null;
         setGitPushed(false);
         setSaveConflict(false);
+        setImportDropped(null);
         setNodes(n);
         setEdges(ed);
         setDrillStack([]);
@@ -2333,11 +2396,39 @@ export function FlowEditor({
     [refreshWorkflows],
   );
 
+  const importNotice = importDropped && (
+    <div className="draft-error-banner" role="status" data-testid="import-dropped">
+      <span className="draft-error-mark" aria-hidden="true">
+        !
+      </span>
+      <div className="draft-error-body">
+        <strong>Imported {importDropped.name}</strong>
+        <div className="draft-error-msg">
+          {importDropped.keys
+            ? `These keys weren't kept: ${importDropped.keys.join(", ")}`
+            : "It doesn't compile yet, so Dagweave couldn't check that every key was kept."}
+        </div>
+      </div>
+      <button
+        className="draft-error-dismiss"
+        onClick={() => setImportDropped(null)}
+        aria-label="Dismiss"
+        title="Dismiss"
+      >
+        ×
+      </button>
+    </div>
+  );
+
   // --- Import (YAML -> graph) --------------------------------------------
   const onImport = useCallback(
     async (yamlText: string) => {
-      const ir = await api.decompile(yamlText);
+      const { ir, dropped } = await api.decompile(yamlText);
       const { nodes: n, edges: ed } = fromIR(ir, typesMap, catalogMap);
+      navigate({ page: "editor" });
+      // A card saying a workflow couldn't be opened covers the canvas, and the not-found one stops saves.
+      setWorkflowMissing(false);
+      setOpenFailure(null);
       setNodes(n);
       setEdges(ed);
       setDrillStack([]);
@@ -2356,8 +2447,9 @@ export function FlowEditor({
       // A fresh import is unsaved; let autosave persist it as a new workflow.
       setSaveState("idle");
       flashStatus(...subjectFlash("Imported", importedName));
+      setImportDropped(dropped === null || dropped.length > 0 ? { name: importedName, keys: dropped } : null);
     },
-    [typesMap, catalogMap, setNodes, setEdges, flashStatus, resetHistory],
+    [typesMap, catalogMap, setNodes, setEdges, flashStatus, resetHistory, navigate],
   );
 
   // --- Use a blueprint workflow (native IR -> graph) ---------------------
@@ -2381,6 +2473,9 @@ export function FlowEditor({
       setWorkflowId("");
       setSelectedNodeId(null);
       setSaveState("idle");
+      setImportDropped(null);
+      setWorkflowMissing(false);
+      setOpenFailure(null);
       flashStatus("Workflow loaded.");
     },
     [typesMap, catalogMap, setNodes, setEdges, flashStatus, resetHistory],
@@ -2449,7 +2544,7 @@ export function FlowEditor({
   // --- Apply edited YAML back onto the canvas (two-way YAML view) ---------
   const applyYaml = useCallback(
     async (yamlText: string) => {
-      const ir = await api.decompile(yamlText);
+      const { ir, dropped } = await api.decompile(yamlText);
       const { nodes: n, edges: ed } = fromIR(ir, typesMap, catalogMap);
       // Argo YAML carries no canvas positions, and the decompiler drops nodeVersion
       // pins, so keep both from the matching existing node. A YAML edit then doesn't
@@ -2479,6 +2574,7 @@ export function FlowEditor({
       setCron(ir.cron ?? {});
       setGenerateName(ir.generateName ?? "");
       setCarried(carriedFrom(ir));
+      return dropped;
     },
     [typesMap, catalogMap, setNodes, setEdges],
   );
@@ -3184,7 +3280,7 @@ export function FlowEditor({
         fromCatalog ??
         (await ensureUserTemplate(ref.name))?.body ??
         (await api.marketplaceListing(ref.name).catch(() => null))?.body;
-      if (yaml) return { ir: await api.decompile(yaml) };
+      if (yaml) return { ir: (await api.decompile(yaml)).ir };
       // A Workflow is often named after the template it calls, so only a saved template counts, never the open one.
       for (const w of workflowsRef.current) {
         if (w.name !== ref.name || w.id === workflowIdRef.current) continue;
@@ -3372,6 +3468,7 @@ export function FlowEditor({
     showTriggers ||
     showAnalysis ||
     showPublish ||
+    showShare ||
     picker !== null ||
     executionsFor !== null ||
     viewingRunId !== null ||
@@ -3563,6 +3660,7 @@ export function FlowEditor({
             ? () => navigate({ page: "workflows", history: workflowId })
             : undefined
         }
+        onShareClick={readOnlyEditor ? undefined : () => setShowShare(true)}
         hasSavedWorkflow={!!workflowId}
         status={status}
         statusTitle={statusTitle}
@@ -3742,6 +3840,7 @@ export function FlowEditor({
         ) : narrow ? (
           <PhoneWorkflowView
             startsLine={startsLine}
+            notice={importNotice}
             description={settings.annotations?.[DESCRIPTION_ANNOTATION]}
             name={name}
             steps={phoneSteps(root.nodes, root.edges, (id) => typesMap[id]?.label)}
@@ -4078,6 +4177,8 @@ export function FlowEditor({
               </div>
             )}
 
+            {importNotice}
+
             {/* Inline validity affordance: a persistent,
                 low-key marker whenever the live canvas is invalid (a structural
                 compile error, or a step missing a schema-required field),
@@ -4295,6 +4396,15 @@ export function FlowEditor({
           onNodeArgumentsChange={onNodeArgumentsChange}
           onRunAfter={onRunAfter}
           onOpenSubflow={(n) => setSubflowNodeId(n.id)}
+          onDuplicate={
+            // These carry a named template of their own, and two with one name don't compile.
+            selectedStepNode &&
+            selectedStepNode.data.raw === undefined &&
+            selectedStepNode.data.typeId !== SUBFLOW_TYPE &&
+            selectedStepNode.data.typeId !== WORKFLOW_TEMPLATE_REF_TYPE
+              ? () => duplicateStep(selectedStepNode.id)
+              : undefined
+          }
           revealSettings={revealSettings}
           onOpenWorkflowSettings={openWorkflowSettings}
           onOpenNotifications={auth.mode === "authed" ? () => navigate({ page: "settings", pane: "notifications" }) : undefined}
@@ -4556,6 +4666,10 @@ export function FlowEditor({
           }}
         />
         </ErrorBoundary>
+      )}
+
+      {showShare && workflowId && (
+        <ShareModal objType="workflow" id={workflowId} name={name} onClose={() => setShowShare(false)} />
       )}
 
       {showPublish && (

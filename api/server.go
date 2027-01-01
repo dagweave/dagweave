@@ -24,6 +24,7 @@ import (
 	"github.com/dagweave/dagweave/compiler"
 	"github.com/dagweave/dagweave/corpus"
 	"github.com/dagweave/dagweave/decompiler"
+	"github.com/dagweave/dagweave/fidelity"
 	"github.com/dagweave/dagweave/ghapp"
 	"github.com/dagweave/dagweave/git"
 	"github.com/dagweave/dagweave/ir"
@@ -1047,7 +1048,9 @@ func (s *Server) resolveRegistry(owner string, ir []byte, bundle *compiler.Bundl
 }
 
 // decompile takes a WorkflowTemplate YAML (as the raw request body) and returns
-// the reconstructed graph IR JSON, ready to load onto the canvas.
+// the reconstructed graph IR JSON, ready to load onto the canvas. With ?dropped=1
+// the answer also carries droppedKeys, the manifest paths the IR doesn't keep, or
+// null when that can't be told. It is asked for, because a save refuses an unknown key.
 func (s *Server) decompile(w http.ResponseWriter, r *http.Request) {
 	body, err := readBody(r)
 	if err != nil {
@@ -1059,7 +1062,18 @@ func (s *Server) decompile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, wf)
+	if r.URL.Query().Get("dropped") == "" {
+		writeJSON(w, http.StatusOK, wf)
+		return
+	}
+	dropped, err := fidelity.Dropped(body, wf)
+	if err == nil && dropped == nil {
+		dropped = []string{}
+	}
+	writeJSON(w, http.StatusOK, struct {
+		*ir.Workflow
+		DroppedKeys []string `json:"droppedKeys"`
+	}{wf, dropped})
 }
 
 type example struct {

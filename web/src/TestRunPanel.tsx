@@ -142,8 +142,8 @@ export function TestRunPanel({
 
       <div className="trp-body">
         <p className="trp-note">
-          <strong>Heads up.</strong> A test run is a real run on the cluster below,
-          so it can change real data. It doesn&apos;t count toward this workflow&apos;s
+          <strong>Heads up.</strong> A test run is a real run on{" "}
+          {target ? "the cluster below" : "your cluster"}, so it can change real data. It doesn&apos;t count toward this workflow&apos;s
           health.
         </p>
 
@@ -175,9 +175,11 @@ export function TestRunPanel({
               Values for this test
             </div>
             <div className="trp-rows">
-              {rows.map((r) => (
+              {rows.map((r) => {
+                const value = resolvedValue(r.name, r.value);
+                return (
                 <div
-                  className={`trp-row${r.source === "sample" ? " trp-row-filled" : ""}`}
+                  className={`trp-row${r.source === "sample" && value === r.value ? " trp-row-filled" : ""}`}
                   key={r.name}
                 >
                   <span className="trp-row-name" title={r.name}>
@@ -185,16 +187,28 @@ export function TestRunPanel({
                   </span>
                   <input
                     className="trp-row-value"
-                    value={resolvedValue(r.name, r.value)}
+                    aria-label={r.name}
+                    aria-describedby={`trp-src-${r.name}`}
+                    value={value}
                     onChange={(e) =>
                       setOverrides((o) => ({ ...o, [r.name]: e.target.value }))
                     }
                   />
-                  <span className={`trp-row-src trp-src-${r.source}`}>
-                    {r.source === "sample" ? "from sample" : "default"}
+                  <span
+                    id={`trp-src-${r.name}`}
+                    className={`trp-row-src trp-src-${value !== "" && value === r.value ? r.source : "other"}`}
+                  >
+                    {value === ""
+                      ? "empty"
+                      : value !== r.value
+                        ? "typed"
+                        : r.source === "sample"
+                          ? "from sample"
+                          : "default"}
                   </span>
                 </div>
-              ))}
+                );
+              })}
             </div>
 
             <div className="trp-advanced">
