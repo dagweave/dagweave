@@ -471,19 +471,21 @@ function GlobalExecutions({
             <WindowSelector days={days} onDays={setDays} />
           </div>
           {!health ? (
-            <>
-              <MetricsPlaceholder failed={failed} error={failure} quiet={listFailed} onRetry={retryHealth} />
-              {analysisLink && <div className="exec-foot">{analysisLink}</div>}
-            </>
+            <MetricsPlaceholder failed={failed} error={failure} quiet={listFailed} onRetry={retryHealth} />
           ) : (
             <WorkspaceTotals
               rows={cardRows}
               phase={view === "runs" ? phase : undefined}
               onRuns={showRuns}
               onWorkflows={() => setView("workflows")}
-              period={windowLabel(days)}
-              link={analysisLink}
             />
+          )}
+          {/* Outside the branch above, so the link is not replaced under a click or focus when the counts land. */}
+          {(health || analysisLink) && (
+            <div className="exec-foot">
+              {health && <SuccessRate rows={cardRows} period={windowLabel(days)} />}
+              {analysisLink}
+            </div>
           )}
         </div>
       )}
@@ -1391,12 +1393,7 @@ function WorkspaceTotals({
   phase,
   onRuns,
   onWorkflows,
-  period,
-  link,
 }: {
-  period: string;
-  // The way to Analysis, which shares the last row.
-  link?: React.ReactNode;
   rows: WorkflowHealth[];
   // The phase the runs list is filtered to, so its tile reads as pressed.
   phase?: string;
@@ -1407,10 +1404,7 @@ function WorkspaceTotals({
   const failures = rows.reduce((n, h) => n + failureCount(h), 0);
   const inFlight = rows.reduce((n, h) => n + h.running, 0);
   const active = rows.filter((h) => h.total > 0).length;
-  const succeeded = rows.reduce((n, h) => n + h.succeeded, 0);
-  const finished = succeeded + failures;
   return (
-    <>
     <div className="exec-stats exec-totals">
       <Stat label="Runs" value={String(runs)} onClick={() => onRuns()} title="Show every run" />
       <Stat
@@ -1444,7 +1438,14 @@ function WorkspaceTotals({
         title="Show each workflow's health"
       />
     </div>
-    <div className="exec-foot">
+  );
+}
+
+function SuccessRate({ rows, period }: { rows: WorkflowHealth[]; period: string }) {
+  const failures = rows.reduce((n, h) => n + failureCount(h), 0);
+  const succeeded = rows.reduce((n, h) => n + h.succeeded, 0);
+  const finished = succeeded + failures;
+  return (
     <p className="exec-rate">
       {finished === 0
         ? `No finished runs in the last ${period}.`
@@ -1458,9 +1459,6 @@ function WorkspaceTotals({
         ?
       </button>
     </p>
-    {link}
-    </div>
-    </>
   );
 }
 

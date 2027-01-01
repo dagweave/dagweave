@@ -57,3 +57,20 @@ test("the Analysis link stays when the card fails to load", async ({ page }) => 
   await page.goto("/runs");
   await expect(page.locator(".exec-health").getByTestId("runs-analysis-link")).toBeVisible();
 });
+
+test("the Analysis link keeps focus when the counts land", async ({ page }) => {
+  await mock(page, { runs, workflows: [health("wf-etl", { total: 3, succeeded: 2, failed: 1 })] });
+  let land = () => {};
+  const held = new Promise<void>((resolve) => (land = resolve));
+  await page.route("**/api/metrics/workflows*", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.goto("/runs");
+  const link = page.getByTestId("runs-analysis-link");
+  await link.focus();
+  await expect(page.locator(".exec-rate")).toHaveCount(0);
+  land();
+  await expect(page.locator(".exec-rate")).toBeVisible();
+  await expect(link).toBeFocused();
+});
