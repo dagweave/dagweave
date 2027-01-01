@@ -123,6 +123,13 @@ test("first available: Run and the labels name the second namespace, and send th
   expect(sent[0].clusters).toEqual(ORDER);
 });
 
+test("first available: with nowhere to run, the chip does not call the one cluster online", async ({ page }) => {
+  await openRunnable(page, { available: [false, false] });
+  await expect(where(page)).toHaveText("no cluster yet");
+  await expect(chip(page)).toHaveAttribute("aria-label", "Where this runs: no cluster yet");
+  await expect(chip(page).locator(".tb-dot")).toHaveAttribute("data-health", "none");
+});
+
 test("first available: Run reads the listing again, and the button is busy while it does", async ({ page }) => {
   const state = { available: [true, true] };
   const sent = await openRunnable(page, state);

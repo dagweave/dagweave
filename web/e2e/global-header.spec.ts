@@ -263,7 +263,7 @@ test("the cluster chip shows health, opens a switch popover with Manage clusters
   await expect(chip).toHaveAttribute("aria-haspopup", "menu");
   await expect(page.getByRole("dialog", { name: "Where this runs" })).toHaveCount(0);
   const pop = menu(page);
-  await expect(pop.getByRole("menuitemradio")).toHaveText(["prod-cluster", "dr-clusteroffline"]);
+  await expect(pop.getByRole("menuitemradio")).toHaveText(["prod-cluster", "dr-cluster offline"]);
   await expect(pop.getByRole("menuitemradio", { name: /prod-cluster/ })).toHaveAttribute("aria-checked", "true");
   await pop.getByRole("menuitemradio", { name: /dr-cluster/ }).click();
   await expect(chip).toHaveAttribute("aria-label", "Where this runs: Offline: dr-cluster");

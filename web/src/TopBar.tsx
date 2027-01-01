@@ -706,8 +706,8 @@ export function TopBar({
   };
   const active = clusters.find((c) => c.id === activeClusterId);
   const noCluster = clusters.length === 0;
-  // With one cluster, a run waits for that one even before an order picks it.
-  const target = active ?? (clusters.length === 1 ? clusters[0] : undefined);
+  // With one cluster that is not online, a run waits for that one even before an order picks it.
+  const target = active ?? (clusters.length === 1 && clusters[0].status !== "online" ? clusters[0] : undefined);
   const noneOnline = !noCluster && !clusters.some((c) => c.status === "online");
   const health = target?.status ?? (noneOnline ? (clusters.some((c) => c.status === "offline") ? "offline" : "pending") : "none");
   const whereWords = noCluster
@@ -852,7 +852,7 @@ export function TopBar({
                 onClick={() => run(() => onPickCluster(c.id))}
               >
                 <span className="tb-dot" data-health={c.status} aria-hidden="true" />
-                {c.name}
+                {c.name}{" "}
                 {c.status !== "online" && <small className="tb-where-state">{c.status === "offline" ? "offline" : "waiting"}</small>}
               </button>
             ))}

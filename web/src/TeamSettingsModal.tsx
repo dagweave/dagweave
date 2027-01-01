@@ -1059,9 +1059,10 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
   }
 
   // The card's heading, and what tells its revoke buttons from another card's.
-  // The Argo instance is named only where the cluster serves another one too.
+  // The Argo instance is named only where the cluster serves, or another permission there names, a different one.
   function scopePlace(sc: DispatchScope): string {
-    const others = servedBy(sc.connectorId).some((si) => si.argoInstanceId !== sc.argoInstanceId);
+    const named = scopes.filter((x) => x.connectorId === sc.connectorId && x.namespace);
+    const others = [...servedBy(sc.connectorId), ...named].some((x) => x.argoInstanceId !== sc.argoInstanceId);
     return `${connectorLabel(sc.connectorId)} / ${sc.namespace || "the whole cluster"}${others ? argoInstance(sc.argoInstanceId) : ""}`;
   }
 

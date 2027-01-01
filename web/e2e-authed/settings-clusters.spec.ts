@@ -64,6 +64,17 @@ test("a run permission names its Argo instance only where there are two, and ask
   await expect(names).toHaveText(["two / argo (Argo instance local)"]);
 });
 
+test("two run permissions on a cluster that reports no Argo instance keep their own names", async ({ context, page }) => {
+  await asNewOwner(context, page, `unreported-${Date.now()}`);
+  await withClusters(page, [{ name: "new", status: "pending", instances: [] }]);
+  for (const argoInstanceId of ["local", "blue"]) await grant(page, "new", { argoInstanceId, namespace: "argo", role: "editor" });
+  await grant(page, "new", { argoInstanceId: "", namespace: "", role: "admin" });
+  const names = (await openScoping(page)).locator(".team-card-name");
+  await expect
+    .poll(async () => (await names.allTextContents()).sort())
+    .toEqual(["new / argo (Argo instance blue)", "new / argo (Argo instance local)", "new / the whole cluster"]);
+});
+
 test("a run permission that a wider one covers says so", async ({ context, page }) => {
   const person = freshEmail("covered");
   const { email: owner, teamId } = await asNewOwner(context, page, `covered-${Date.now()}`);
