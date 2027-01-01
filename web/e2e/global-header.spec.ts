@@ -179,6 +179,7 @@ test("the editor's Workflow actions menu holds workflow settings, runs and publi
     "Workflow settings",
     "Runs for this workflow",
     "History",
+    "Share",
     "Publish as WorkflowTemplate",
     "Push to Git",
   ]);
