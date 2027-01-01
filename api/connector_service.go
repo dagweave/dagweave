@@ -16,11 +16,13 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"time"
 
 	"connectrpc.com/connect"
+	"golang.org/x/mod/semver"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
 	"golang.org/x/time/rate"
@@ -82,7 +84,8 @@ type ConnectorService struct {
 	// disables the feature. Best-effort: a send never blocks or fails the status
 	// update.
 	Notifier RunFailureNotifier
-	// TargetVersion pins the self-update target (CONNECTOR_TARGET_VERSION); unset follows the latest published release.
+	// TargetVersion pins the self-update target (CONNECTOR_TARGET_VERSION); unset follows the latest published release,
+	// which only moves connectors forward. Rolling them back needs this pin.
 	TargetVersion string
 	// releaseTarget caches the polled release tag used when TargetVersion is unpinned.
 	releaseTarget atomic.Pointer[string]
@@ -503,7 +506,7 @@ func (s *ConnectorService) ReportStatus(ctx context.Context, stream *connect.Cli
 // the authenticated connector online, or disconnected on a beat that says it is
 // stopping, refreshing its version and served-instance topology, and replies
 // with the current server time plus, when a target version is
-// configured and this connector is behind, a self-update directive (see
+// known and this connector should move to it, a self-update directive (see
 // selfUpdateDirective).
 func (s *ConnectorService) Heartbeat(ctx context.Context, req *connect.Request[connectorv1.HeartbeatRequest]) (*connect.Response[connectorv1.HeartbeatResponse], error) {
 	id, ok := ConnectorIDFromContext(ctx)
@@ -679,15 +682,17 @@ func runIdentityMenu(msg *connectorv1.HeartbeatRequest) []store.RunIdentityTempl
 }
 
 // selfUpdateDirective returns a self-update instruction telling the connector to
-// move to the operator-configured TargetVersion, or nil when no update is due. It
-// fires only when a target is configured, the connector's reported version differs,
-// and the connector is enrolled; once the connector reports the target the version
-// compare stops the directive (idempotent, no thrash). A mid-rollout heartbeat that
-// still reports the old version re-sends the same tag, which the connector applies
-// as a no-op.
+// move to the target version, or nil when no update is due. It fires only for an
+// enrolled connector whose reported version differs from the target. With the
+// operator's TargetVersion pin any difference counts, so a pin rolls connectors
+// back. Without it the latest release is sent only when it is newer than the
+// reported version, as a release page can lag the build a connector already runs:
+// rolling back needs a pin. Once the connector reports the target the directive
+// stops (idempotent, no thrash). A mid-rollout heartbeat that still reports the
+// old version re-sends the same tag, which the connector applies as a no-op.
 func (s *ConnectorService) selfUpdateDirective(id, reported string) *connectorv1.Directives {
 	target := s.targetVersion()
-	if target == "" || reported == target {
+	if target == "" || reported == target || (s.TargetVersion == "" && notOlder(reported, target)) {
 		return nil
 	}
 	c, err := s.connectors.GetConnectorByID(id)
@@ -695,6 +700,18 @@ func (s *ConnectorService) selfUpdateDirective(id, reported string) *connectorv1
 		return nil
 	}
 	return &connectorv1.Directives{RequestedUpdateVersion: target}
+}
+
+// gitDescribeSuffix is what `git describe --dirty` adds to a tag for a build made after it.
+var gitDescribeSuffix = regexp.MustCompile(`(-[0-9]+-g[0-9a-f]+(-dirty)?|-dirty)$`)
+
+// notOlder reports whether a connector on reported is at or past the release target. A
+// version semver can't read on either side is never "not older", so the target is still sent.
+func notOlder(reported, target string) bool {
+	// Plain semver would read the describe suffix as a prerelease of the tag.
+	built := gitDescribeSuffix.ReplaceAllString(reported, "")
+	// An unreadable built already sorts below any valid target.
+	return semver.IsValid(target) && semver.Compare(built, target) >= 0
 }
 
 // The two ways an Argo controller refuses a Workflow that references a template,
