@@ -209,3 +209,46 @@ func TestLatestConnectorReleaseSurvivesAnAbsentApp(t *testing.T) {
 		t.Fatalf("tag = %q, want v0.9.3", got)
 	}
 }
+
+func selfUpdateService(t *testing.T) (*ConnectorService, string) {
+	t.Helper()
+	st := store.NewMemory()
+	svc := NewConnectorService(st, st, NewDispatcher(), nil)
+	id, token, _ := st.CreateConnector("alice", "c")
+	pub, _, _ := ed25519.GenerateKey(rand.Reader)
+	if _, err := svc.Enroll(context.Background(), enrollReq(token, pub)); err != nil {
+		t.Fatalf("Enroll: %v", err)
+	}
+	return svc, id
+}
+
+// A release page can lag the build a connector already runs, so without a pin nothing moves back.
+func TestUnpinnedTargetOnlyMovesConnectorsForward(t *testing.T) {
+	svc, id := selfUpdateService(t)
+	for _, tc := range []struct{ latest, reported, want string }{
+		{"v0.17.3", "v0.17.4", ""},
+		{"v0.17.4", "v0.17.3", "v0.17.4"},
+		{"v0.17.4", "v0.17.4", ""},
+		{"v0.17.4", "v0.17.4-3-gabc123", ""},
+		{"v0.17.4", "v0.17.4-3-gabc123-dirty", ""},
+		{"v0.17.4", "v0.17.4-dirty", ""},
+		{"v0.17.5", "v0.17.4-3-gabc123", "v0.17.5"},
+		{"v0.18.0", "v0.18.0-rc1", "v0.18.0"},
+		{"v0.17.4", "dev", "v0.17.4"},
+		{"nightly", "v0.17.4", "nightly"},
+	} {
+		svc.setReleaseTarget(tc.latest)
+		if got := svc.selfUpdateDirective(id, tc.reported).GetRequestedUpdateVersion(); got != tc.want {
+			t.Errorf("latest %s, reported %s: update to %q, want %q", tc.latest, tc.reported, got, tc.want)
+		}
+	}
+}
+
+func TestPinnedTargetStillRollsBack(t *testing.T) {
+	svc, id := selfUpdateService(t)
+	svc.setReleaseTarget("v0.17.5")
+	svc.TargetVersion = "v0.17.3"
+	if got := svc.selfUpdateDirective(id, "v0.17.4").GetRequestedUpdateVersion(); got != "v0.17.3" {
+		t.Fatalf("update to %q, want the pin v0.17.3", got)
+	}
+}
