@@ -79,6 +79,10 @@ func (p *PostgresStore) ListTeamTokens(ctx context.Context, teamID string) ([]AP
 		`SELECT `+apiTokenColumns+` FROM api_tokens WHERE team_id = $1 AND kind = 'team' ORDER BY created_at DESC`, teamID)
 }
 
+func (p *PostgresStore) ListOwnerAPITokens(ctx context.Context, owner string) ([]APIToken, error) {
+	return p.listAPITokens(ctx, `SELECT `+apiTokenColumns+` FROM api_tokens WHERE team_id = $1`, owner)
+}
+
 func (p *PostgresStore) listAPITokens(ctx context.Context, query, arg string) ([]APIToken, error) {
 	rows, err := p.pool.Query(ctx, query, arg)
 	if err != nil {

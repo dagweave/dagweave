@@ -447,7 +447,10 @@ function AuditDetail({
 function objectLabel(event: AuditEvent): string {
   const type = TYPE_WORDS[event.objectType ?? ""] ?? event.objectType;
   if (event.objectName) return `${type} ${event.objectName}`;
-  return event.objectDeleted ? `a deleted ${type} (${short(event.objectId)})` : `${type} ${short(event.objectId)}`;
+  if (!event.objectDeleted) return `${type} ${short(event.objectId)}`;
+  // A token is revoked, never deleted.
+  const what = event.objectType === "api_token" ? "an API token" : `a deleted ${type}`;
+  return `${what} whose name is not known (${short(event.objectId)})`;
 }
 
 const TYPE_WORDS: Record<string, string> = { connector: "cluster" };

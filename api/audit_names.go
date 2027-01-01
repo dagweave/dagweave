@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/dagweave/dagweave/store"
@@ -31,6 +32,8 @@ func (s *Server) auditNames(r *http.Request, events []store.AuditEvent) []auditN
 	}
 	found := s.auditObjectNames(r, owner, wanted)
 	out := make([]auditName, len(events))
+	// The rows left without a name, whose object an older or newer row may have named.
+	nameless := map[int]string{}
 	for i, e := range events {
 		// The reader's own sign-ins sit under their user id and not the team's.
 		if u, ok := userFromContext(r.Context()); ok && e.ObjectType == "user" && e.ObjectID == u.ID {
@@ -46,11 +49,34 @@ func (s *Server) auditNames(r *http.Request, events []store.AuditEvent) []auditN
 			continue
 		}
 		out[i].name = recordedName(e)
+		if out[i].name == "" && e.OwnerID == owner && e.ObjectID != "" && e.ObjectType != "user" {
+			nameless[i] = e.ObjectID
+		}
 		if _, exists := names[e.ObjectID]; !exists && names != nil && out[i].name == "" &&
 			e.ObjectID != "" && e.Outcome != store.AuditOutcomeDenied {
 			// Users are left out: somebody who has left the team still has an account.
 			out[i].gone = e.ObjectType != "user"
 		}
+	}
+	if len(nameless) == 0 {
+		return out
+	}
+	ids := make([]string, 0, len(nameless))
+	for _, id := range nameless {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	recorded, err := s.Audit.ListAuditNames(owner, slices.Compact(ids))
+	if err != nil {
+		log.Printf("audit: naming from the trail: %v", err)
+	}
+	for i, id := range nameless {
+		if err != nil {
+			// Not looked up, so the row can't say the name is lost.
+			out[i].gone = false
+			continue
+		}
+		out[i].name = recorded[events[i].ObjectType][id]
 	}
 	return out
 }
@@ -64,10 +90,34 @@ func (s *Server) auditObjectsNamed(r *http.Request, part string) ([]string, erro
 	}
 	part = strings.ToLower(part)
 	ids := []string{}
-	for _, names := range s.auditObjectNames(r, owner, wanted) {
+	matches := func(id, name string) {
+		if strings.Contains(strings.ToLower(name), part) {
+			ids = append(ids, id)
+		}
+	}
+	found := s.auditObjectNames(r, owner, wanted)
+	for _, names := range found {
 		for id, name := range names {
-			if strings.Contains(strings.ToLower(name), part) {
-				ids = append(ids, id)
+			matches(id, name)
+		}
+	}
+	// An object with no present name goes by the one the trail recorded.
+	unnamed := []string{}
+	for kind, of := range wanted {
+		for id := range of {
+			if kind != "user" && found[kind][id] == "" {
+				unnamed = append(unnamed, id)
+			}
+		}
+	}
+	recorded, err := s.Audit.ListAuditNames(owner, unnamed)
+	if err != nil {
+		return nil, err
+	}
+	for kind, names := range recorded {
+		for id, name := range names {
+			if wanted[kind][id] && found[kind][id] == "" {
+				matches(id, name)
 			}
 		}
 	}
@@ -168,6 +218,16 @@ func (s *Server) auditObjectNames(r *http.Request, owner string, wanted map[stri
 				names[g.ID] = g.Name
 			}
 			out["group"] = names
+		}
+	}
+	// Revoked tokens stay on the list. No owner is the server without sign-in, which has none.
+	if ts, ok := s.apiTokenStore(); ok && wanted["api_token"] != nil && owner != "" {
+		if list, err := ts.ListOwnerAPITokens(r.Context(), owner); !failed("tokens", err) {
+			names := map[string]string{}
+			for _, t := range list {
+				names[t.ID] = t.Name
+			}
+			out["api_token"] = names
 		}
 	}
 	if ts, ok := s.teamStore(); ok && s.TeamsEnabled {

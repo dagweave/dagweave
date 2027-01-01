@@ -101,6 +101,9 @@ func (s *Server) auditScopeRefusal(r *http.Request, owner, endpoint, scope strin
 	if t := r.PathValue("objType"); t != "" {
 		objectType = t
 	}
-	s.recordAudit(r, owner, rd.action, store.AuditOutcomeDenied, objectType, objectID,
-		map[string]string{"reason": "token lacks the scope " + scope, "scope": scope, "path": r.URL.Path})
+	details := map[string]string{"reason": "token lacks the scope " + scope, "scope": scope, "path": r.URL.Path}
+	if objectType == "group" {
+		details = s.withGroupName(r.Context(), owner, objectID, details)
+	}
+	s.recordAudit(r, owner, rd.action, store.AuditOutcomeDenied, objectType, objectID, details)
 }

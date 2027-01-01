@@ -120,6 +120,17 @@ func (s *Server) listMachines(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+var errMachineNotFound = errors.New("machine not found")
+
+// writeMachineErr is writeSentinelErr for a machine, whose absence is not a workflow's.
+func writeMachineErr(w http.ResponseWriter, err error) {
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, errMachineNotFound)
+		return
+	}
+	writeSentinelErr(w, err)
+}
+
 // deleteMachine removes a machine: its owner may, and so may an owner or admin
 // of the team. Anyone else is told it does not exist, as the list told them.
 func (s *Server) deleteMachine(w http.ResponseWriter, r *http.Request) {
@@ -134,7 +145,7 @@ func (s *Server) deleteMachine(w http.ResponseWriter, r *http.Request) {
 		err = store.ErrNotFound
 	}
 	if err != nil {
-		writeSentinelErr(w, err)
+		writeMachineErr(w, err)
 		return
 	}
 	if c.OwnerUserID != u.ID {
@@ -144,12 +155,12 @@ func (s *Server) deleteMachine(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !manages {
-			writeSentinelErr(w, store.ErrNotFound)
+			writeMachineErr(w, store.ErrNotFound)
 			return
 		}
 	}
 	if err := s.Connectors.DeleteConnector(id, teamID); err != nil {
-		writeSentinelErr(w, err)
+		writeMachineErr(w, err)
 		return
 	}
 	if s.Dispatcher != nil {

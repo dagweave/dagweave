@@ -7,6 +7,7 @@ package store
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -322,6 +323,36 @@ func runAuditTrail(t *testing.T, s AuditStore) {
 }
 
 // The memory half of the table, in `go test ./store/...` with no tag.
+// runAuditNames is shared with the Postgres store, as runAuditTrail is.
+func runAuditNames(t *testing.T, s AuditStore) {
+	t.Helper()
+	at := time.Now().Add(-time.Hour)
+	row := func(owner, outcome, objectType, objectID, details string) AuditEvent {
+		at = at.Add(time.Second)
+		return AuditEvent{OwnerID: owner, OccurredAt: at, Action: "x.y", Outcome: outcome,
+			ObjectType: objectType, ObjectID: objectID, Details: json.RawMessage(details)}
+	}
+	mustAppendAll(t, s,
+		row("names-a", AuditOutcomeSuccess, "group", "g", `{"name":"Old"}`),
+		row("names-a", AuditOutcomeSuccess, "group", "g", `{"details":{"details":{"objectName":"New"}}}`),
+		row("names-a", AuditOutcomeSuccess, "group", "g", `{"userId":"u"}`),
+		row("names-a", AuditOutcomeDenied, "group", "g", `{"name":"Typed"}`),
+		row("names-b", AuditOutcomeSuccess, "group", "g", `{"name":"Theirs"}`),
+		row("names-a", AuditOutcomeSuccess, "user", "u", `{"name":"Person"}`),
+		row("names-a", AuditOutcomeSuccess, "group", "unasked", `{"name":"Unasked"}`),
+		row("names-a", AuditOutcomeSuccess, "group", "blank", `{"name":""}`),
+	)
+	got, err := s.ListAuditNames("names-a", []string{"g", "u", "blank", "missing"})
+	want := map[string]map[string]string{"group": {"g": "New"}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("ListAuditNames = %v (%v), want %v", got, err, want)
+	}
+}
+
+func TestMemoryAuditNames(t *testing.T) {
+	runAuditNames(t, NewMemory())
+}
+
 func TestMemoryAuditTrail(t *testing.T) {
 	runAuditTrail(t, NewMemory())
 }
