@@ -88,7 +88,7 @@ export function WorkspaceModal({
 
   return (
     <div className="modal-backdrop" {...dialog.backdrop}>
-      <div className="modal workspace" ref={dialog.panel} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
+      <div className="modal workspace" ref={dialog.panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label="WorkflowTemplates" onClick={(e) => e.stopPropagation()}>
         <div className="code-header">
           <h2>WorkflowTemplates</h2>
           <button onClick={onClose}>Close</button>

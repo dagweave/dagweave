@@ -183,6 +183,7 @@ export function WorkflowTemplateModal({
         ref={dialog.panel}
         tabIndex={-1}
         role="dialog"
+        aria-modal="true"
         aria-label={`WorkflowTemplate ${target.name}`}
         className={`modal subflow-modal${nothingToShow ? " wft-modal-missing" : ""}`}
         onClick={(e) => e.stopPropagation()}
