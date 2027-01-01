@@ -189,7 +189,7 @@ export function runStrip(h: WorkflowHealth, bucketSeconds?: number): Strip {
   const ran = `${total} run${total === 1 ? "" : "s"} across ${active} of ${n} ${noun}s`;
   const broke = bad === 0 ? "none had a failed run" : `${bad} had a failed run`;
   const flight =
-    inFlight > 0 ? ` ${inFlight} run${inFlight === 1 ? "" : "s"} still in flight.` : "";
+    inFlight > 0 ? ` ${inFlight} run${inFlight === 1 ? "" : "s"} not finished yet.` : "";
   return {
     marks,
     label: `${ran}, and ${broke}.${flight}`,

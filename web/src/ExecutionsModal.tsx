@@ -121,7 +121,7 @@ function listFailure(e: unknown): unknown {
 
 // The ?phase= value each tab requests. "all" sends no filter; "failed" is the
 // backend's failed-set keyword, matching BOTH terminal-failure phases (FAILED and
-// ERROR); "running" is an exact-phase match.
+// ERROR); "running" matches RUNNING and PENDING, less runs waiting for approval.
 const PHASE_PARAM: Record<Filter, string | undefined> = {
   all: undefined,
   queued: "QUEUED",
@@ -1731,6 +1731,10 @@ function WorkflowExecutions({
           since,
           includeTest,
         });
+        // The stream sends no first frame, so a wait already open is known only from its row.
+        for (const r of page) {
+          if (r.awaitingStep && !r.rejection && RUNNING.includes(r.phase)) waitingIds.current.add(r.id);
+        }
         setRuns((prev) => (offset === 0 ? page : [...prev, ...page]));
         setHasMore(page.length === PAGE);
       } catch (e) {

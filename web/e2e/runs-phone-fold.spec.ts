@@ -29,7 +29,6 @@ for (const note of [false, true]) {
     await expect(page.locator("#runs-view-only")).toHaveCount(note ? 1 : 0);
     const box = async (l: ReturnType<Page["locator"]>) => (await l.boundingBox())!;
     const [first, second] = [await box(page.locator(".exec-row").nth(0)), await box(page.locator(".exec-row").nth(1))];
-    console.log("FIRSTROW note", note, first.y);
     expect(first.y).toBeLessThan(560);
     expect(second.y + second.height).toBeLessThanOrEqual(PHONE.height);
     // Four tiles in one row, and the fifth hidden.
