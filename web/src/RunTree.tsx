@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import { noNameWords } from "./runWords";
 import type { RunSummary, RunTree as Tree } from "./types";
 
 // The runs started by, or starting, this one. Renders nothing for a run that stands alone.
@@ -27,7 +28,8 @@ export function RunTree({ runId, onOpenRun }: { runId: string; onOpenRun?: (runI
   const byId = new Map(tree.runs.map((r) => [r.id, r]));
   const parent = byId.get(byId.get(runId)?.parentRunId ?? "");
 
-  const label = (r: RunSummary) => r.workflowName || r.argoName || r.id;
+  const label = (r: RunSummary) =>
+    r.workflowName || (r.deletedWorkflowName ? noNameWords(r.source, r.deletedWorkflowName) : r.argoName || r.id);
   const node = (r: RunSummary) => (
     <li key={r.id}>
       {r.id === runId ? (

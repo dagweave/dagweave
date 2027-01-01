@@ -98,7 +98,7 @@ test("a run with no workflow name says why instead of showing an id", async ({ p
   await mock(page);
   await page.goto("/runs");
   const names = page.locator(".exec-row .exec-wf a");
-  await expect(names).toHaveText(["nightly-etl", "Deleted workflow", "Unsaved workflow"]);
+  await expect(names).toHaveText(["nightly-etl", "Deleted workflow #74c11437", "Unsaved workflow"]);
   await page.goto("/runs?workflow=" + GONE);
   await expect(page.locator(".exec-filter-chip")).not.toContainText(GONE);
 });

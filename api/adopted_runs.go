@@ -150,6 +150,7 @@ func (s *Server) listAdoptedRuns(w http.ResponseWriter, r *http.Request) {
 	for _, run := range runs {
 		out = append(out, toRunSummary(run, names[run.WorkflowID]))
 	}
+	s.fillDeletedNames(r.Context(), s.ownerID(r), out)
 	s.fillLocal(r, runs, out)
 	writeJSON(w, http.StatusOK, out)
 }

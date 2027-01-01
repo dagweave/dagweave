@@ -112,7 +112,8 @@ export function fmtAt(iso: string | undefined, seconds = false): string {
   });
 }
 
-// What stands in for the name of a workflow that has none to show: it was deleted, or the run was a test of one not kept.
-export function noNameWords(source?: string): string {
+// What stands in for the name of a workflow that is not there to open: it was deleted, or the run was a test of one not kept.
+export function noNameWords(source?: string, deletedName?: string): string {
+  if (deletedName) return `${deletedName} (deleted)`;
   return source === "test" ? "Unsaved workflow" : "Deleted workflow";
 }

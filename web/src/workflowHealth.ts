@@ -7,6 +7,7 @@
 // reads differently from "there is nothing to report".
 
 import { fmtDuration } from "./runOverlay";
+import { noNameWords } from "./runWords";
 import type { RunBucket, WorkflowHealth } from "./types";
 
 // Below this many timed runs, percentile_cont(0.95) interpolates between the top
@@ -188,7 +189,7 @@ export function runStrip(h: WorkflowHealth, bucketSeconds?: number): Strip {
   const ran = `${total} run${total === 1 ? "" : "s"} across ${active} of ${n} ${noun}s`;
   const broke = bad === 0 ? "none had a failed run" : `${bad} had a failed run`;
   const flight =
-    inFlight > 0 ? ` ${inFlight} run${inFlight === 1 ? "" : "s"} still in flight.` : "";
+    inFlight > 0 ? ` ${inFlight} run${inFlight === 1 ? "" : "s"} not finished yet.` : "";
   return {
     marks,
     label: `${ran}, and ${broke}.${flight}`,
@@ -247,5 +248,7 @@ export function keepOrder(prev: WorkflowHealth[], next: WorkflowHealth[]): Workf
 }
 
 export function name(h: WorkflowHealth): string {
-  return h.workflowName || h.workflowId;
+  if (h.workflowName) return h.workflowName;
+  const words = noNameWords(undefined, h.deletedWorkflowName);
+  return h.deletedWorkflowName ? words : `${words} #${h.workflowId.slice(0, 8)}`;
 }

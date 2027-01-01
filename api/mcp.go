@@ -109,10 +109,11 @@ var (
 	argLimit  = mcpArg{"limit", "integer", "Maximum number of items to return. Omit for the server default."}
 	argOffset = mcpArg{"offset", "integer", "How many items to skip from the newest, for paging."}
 	// The Runs screen's filters, as the runs lists take them.
-	argRunPhase      = mcpArg{"phase", "string", "Only runs in this phase. failed takes every kind of failure except a rejection, rejected takes runs someone rejected at an approval step, running takes pending runs too, queued takes runs still waiting in Dagweave's queue."}
+	argRunPhase      = mcpArg{"phase", "string", "Only runs in this phase. failed takes every kind of failure except a rejection, rejected takes runs someone rejected at an approval step, running takes pending runs too and leaves out runs waiting for approval, approval takes those, queued takes runs still waiting in Dagweave's queue."}
 	argRunWorkflow   = mcpArg{"workflowId", "string", "Only this workflow's runs."}
 	argRunConnector  = mcpArg{"connectorId", "string", "Only runs that went to this connector or machine."}
 	argRunSince      = mcpArg{"since", "string", "Only runs created at or after this RFC 3339 time."}
+	argRunUntil      = mcpArg{"until", "string", "Only runs created before this RFC 3339 time."}
 	argDecisionSteps = mcpArg{"steps", "string", "The step or steps waiting for approval that you looked at, exactly as the run reports them. The call is refused if that wait is over."}
 	// The one document every authoring tool takes, so checking and saving are the same bytes.
 	argWorkflowDoc = mcpArg{"workflow", "string", "The whole candidate document as a single string: Argo YAML, or dagweave IR JSON."}
@@ -145,6 +146,7 @@ var mcpToolset = []mcpTool{
 			argRunConnector,
 			argRunWorkflow,
 			argRunSince,
+			argRunUntil,
 		},
 	},
 	{
@@ -464,7 +466,7 @@ var mcpToolset = []mcpTool{
 		route:    "/api/v1/workflows/{id}/runs",
 		pathArgs: []mcpPathArg{argWorkflowID},
 		args: []mcpArg{
-			{"phase", "string", "Only runs in this phase, such as Running or Succeeded. failed matches every kind of failure except a rejection, rejected matches runs someone rejected at an approval step."},
+			{"phase", "string", "Only runs in this phase, such as Running or Succeeded. running leaves out runs waiting for approval, approval matches those. failed matches every kind of failure except a rejection, rejected matches runs someone rejected at an approval step."},
 			{"since", "string", "RFC3339 timestamp. Only runs created at or after it."},
 			{"includeTest", "boolean", "Include test runs from the builder. Defaults to false."},
 			{"limit", "integer", "How many runs to return. Defaults to 50, maximum 200."},
@@ -856,7 +858,7 @@ var mcpToolset = []mcpTool{
 			"machine, and only you see it until you share it with dagweave_share_run. dagweave_list_runs doesn't " +
 			"list any of these.",
 		route: "/api/v1/runs/adopted",
-		args:  []mcpArg{argLimit, argOffset, argRunPhase, argRunConnector, argRunSince},
+		args:  []mcpArg{argLimit, argOffset, argRunPhase, argRunConnector, argRunSince, argRunUntil},
 	},
 	{
 		name:     "dagweave_get_run_diff",

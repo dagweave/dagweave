@@ -2249,10 +2249,12 @@ type runSummary struct {
 	CanRun       bool   `json:"canRun"`
 	WorkflowID   string `json:"workflowId"`
 	WorkflowName string `json:"workflowName,omitempty"`
-	ConnectorID  string `json:"connectorId"`
-	TriggerID    string `json:"triggerId,omitempty"`
-	Source       string `json:"source,omitempty"`
-	ActorID      string `json:"actorId,omitempty"`
+	// DeletedWorkflowName is what a deleted workflow was called, set only when WorkflowName is empty.
+	DeletedWorkflowName string `json:"deletedWorkflowName,omitempty"`
+	ConnectorID         string `json:"connectorId"`
+	TriggerID           string `json:"triggerId,omitempty"`
+	Source              string `json:"source,omitempty"`
+	ActorID             string `json:"actorId,omitempty"`
 	// Who that is, so the list can say so instead of a fragment of the id.
 	ActorEmail string `json:"actorEmail,omitempty"`
 	// ActorToken is the name of the API token the run was started with.
@@ -2405,6 +2407,7 @@ func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) {
 	for _, run := range runs {
 		out = append(out, toRunSummary(run, names[run.WorkflowID]))
 	}
+	s.fillDeletedNames(r.Context(), owner, out)
 	s.fillLocal(r, runs, out)
 	s.fillActorEmails(r.Context(), out)
 	s.fillCanRun(r, runs, out)
@@ -2427,9 +2430,38 @@ func (s *Server) workflowNames(owner string) (map[string]string, error) {
 	return names, nil
 }
 
+// deletedWorkflowNames is best-effort like workflowNames: a failure is logged and nothing is named.
+func (s *Server) deletedWorkflowNames(ctx context.Context, owner string) map[string]string {
+	if s.Store == nil {
+		return nil
+	}
+	names, err := s.Store.DeletedWorkflowNames(ctx, owner)
+	if err != nil {
+		log.Printf("read the deleted workflow names of %s: %v", owner, err)
+		return nil
+	}
+	return names
+}
+
+// fillDeletedNames names the rows whose workflow was deleted, reading the names once and only if a row needs one.
+func (s *Server) fillDeletedNames(ctx context.Context, owner string, rows []runSummary) {
+	var names map[string]string
+	for i := range rows {
+		if rows[i].WorkflowName != "" || rows[i].WorkflowID == "" {
+			continue
+		}
+		if names == nil {
+			if names = s.deletedWorkflowNames(ctx, owner); names == nil {
+				return
+			}
+		}
+		rows[i].DeletedWorkflowName = names[rows[i].WorkflowID]
+	}
+}
+
 // runFilterOf reads the Runs screen's filters off a list request: ?phase= (a
-// store.RunFilter phase), ?connectorId=, ?workflowId= and ?since= (RFC3339). A malformed since is
-// an error rather than an ignored filter, for the reason listWorkflowRuns gives.
+// store.RunFilter phase), ?connectorId=, ?workflowId=, ?since= and ?until= (RFC3339). A malformed
+// time is an error rather than an ignored filter, for the reason listWorkflowRuns gives.
 func runFilterOf(q url.Values) (store.RunFilter, error) {
 	f := store.RunFilter{Phase: q.Get("phase"), ConnectorID: q.Get("connectorId"), WorkflowID: q.Get("workflowId"), Namespace: q.Get("namespace"), NamePrefix: q.Get("namePrefix")}
 	if v := q.Get("since"); v != "" {
@@ -2438,6 +2470,13 @@ func runFilterOf(q url.Values) (store.RunFilter, error) {
 			return store.RunFilter{}, fmt.Errorf("since must be RFC3339: %w", err)
 		}
 		f.Since = since
+	}
+	if v := q.Get("until"); v != "" {
+		until, err := time.Parse(time.RFC3339, v)
+		if err != nil {
+			return store.RunFilter{}, fmt.Errorf("until must be RFC3339: %w", err)
+		}
+		f.Until = until
 	}
 	return f, nil
 }
@@ -2588,6 +2627,8 @@ func (s *Server) metrics(w http.ResponseWriter, r *http.Request) {
 type workflowHealthRow struct {
 	store.WorkflowHealth
 	WorkflowName string `json:"workflowName,omitempty"`
+	// DeletedWorkflowName is what a deleted workflow was called.
+	DeletedWorkflowName string `json:"deletedWorkflowName,omitempty"`
 	// Buckets is when this workflow's runs happened, over the same window and the
 	// same population the counts above came from. Always BucketSeconds-wide and
 	// always the full length, zeros included, so a quiet stretch is visible.
@@ -2693,11 +2734,13 @@ func (s *Server) workflowsHealth(w http.ResponseWriter, r *http.Request) {
 		named[sum.ID] = true
 	}
 	// Runs outlive the workflow they ran, and dropping them would lose failures.
+	deleted := s.deletedWorkflowNames(r.Context(), owner)
 	for _, h := range health {
 		if !named[h.WorkflowID] {
 			out = append(out, workflowHealthRow{
-				WorkflowHealth: h,
-				Buckets:        bucketsFor(h.WorkflowID),
+				WorkflowHealth:      h,
+				DeletedWorkflowName: deleted[h.WorkflowID],
+				Buckets:             bucketsFor(h.WorkflowID),
 			})
 		}
 	}
@@ -2750,7 +2793,9 @@ type runDetail struct {
 	WorkflowID string `json:"workflowId"`
 	// WorkflowName is empty when the workflow has since been deleted.
 	WorkflowName string `json:"workflowName,omitempty"`
-	ConnectorID  string `json:"connectorId"`
+	// DeletedWorkflowName is what a deleted workflow was called, set only when WorkflowName is empty.
+	DeletedWorkflowName string `json:"deletedWorkflowName,omitempty"`
+	ConnectorID         string `json:"connectorId"`
 	// ConnectorName is the cluster (or machine) the run went to, as the team named it.
 	ConnectorName string `json:"connectorName,omitempty"`
 	// CanRun is whether the caller may run this workflow again.
@@ -2967,6 +3012,9 @@ func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		detail.WorkflowName = names[run.WorkflowID]
+		if detail.WorkflowName == "" {
+			detail.DeletedWorkflowName = s.deletedWorkflowNames(r.Context(), run.OwnerID)[run.WorkflowID]
+		}
 	}
 	if s.Triggers != nil && run.TriggerID != "" {
 		// Can rather than authorize: a viewer without trigger:read is not refusing anything, so no audit row.

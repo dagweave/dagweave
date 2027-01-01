@@ -184,3 +184,23 @@ func TestClusterKeyIgnoresWhatVaries(t *testing.T) {
 		t.Error("different words are different failures")
 	}
 }
+
+func TestAnalysisNamesADeletedWorkflow(t *testing.T) {
+	s, etl, calm := seededAnalysis(t)
+	st := s.Store.(*store.Memory)
+	if err := st.Delete(etl, "u1"); err != nil {
+		t.Fatal(err)
+	}
+	const gone = "0123456789abcdef"
+	seedAnalysisRun(t, st, "u1", gone, "Succeeded", analysisDay, 60, "")
+	want := map[string]string{etl: "nightly-etl (deleted)", calm: "calm-export", gone: "Deleted workflow #01234567"}
+	got := getAnalysis(t, s, "u1", "")
+	for _, tpl := range got.Templates {
+		if tpl.WorkflowName != want[tpl.WorkflowID] {
+			t.Errorf("%s is named %q, want %q", tpl.WorkflowID, tpl.WorkflowName, want[tpl.WorkflowID])
+		}
+	}
+	if len(got.Templates) != len(want) {
+		t.Errorf("%d workflows, want %d", len(got.Templates), len(want))
+	}
+}

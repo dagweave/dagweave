@@ -4,7 +4,7 @@
 // the browser dialogs block the thread, these do not.
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useDialog } from "./useDialog";
 
@@ -20,6 +20,8 @@ export type Confirmation = {
   // Focus the dismiss button on open, for an action nobody should hit by a stray Enter.
   focusDismiss?: boolean;
   reason?: string;
+  // An optional multi-line field. What it holds goes to run, as reason's does.
+  field?: { label: string; hint?: string; maxLength: number; initial?: string };
   // An opt-in checkbox. With it, the answer goes to option.run(checked) in place of run, and
   // checkedBody replaces body while it is ticked.
   option?: { label: string; checkedBody?: string; run: (checked: boolean) => Promise<void> };
@@ -33,7 +35,8 @@ export function ConfirmDialog({
   confirmation: Confirmation;
   onClose: () => void;
 }) {
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(confirmation.field?.initial ?? "");
+  const id = useId();
   const [running, setRunning] = useState(false);
   const [checked, setChecked] = useState(false);
   const dialog = useDialog(onClose);
@@ -69,13 +72,14 @@ export function ConfirmDialog({
         role="alertdialog"
         aria-modal="true"
         aria-label={confirmation.title}
+        aria-describedby={confirmation.body ? id + "body" : undefined}
         ref={dialog.panel}
         tabIndex={-1}
       >
         <h3 className="confirm-title">{confirmation.title}</h3>
         {confirmation.details}
         {(checked && confirmation.option?.checkedBody ? confirmation.option.checkedBody : confirmation.body) && (
-          <p className="confirm-body">{checked && confirmation.option?.checkedBody ? confirmation.option.checkedBody : confirmation.body}</p>
+          <p className="confirm-body" id={id + "body"}>{checked && confirmation.option?.checkedBody ? confirmation.option.checkedBody : confirmation.body}</p>
         )}
         {confirmation.option && (
           <label className="confirm-option">
@@ -91,6 +95,22 @@ export function ConfirmDialog({
             placeholder={confirmation.reason}
             onChange={(e) => setReason(e.target.value)}
           />
+        )}
+        {confirmation.field && (
+          <div className="confirm-label">
+            <label htmlFor={id + "field"}>{confirmation.field.label}</label>
+            <textarea
+              id={id + "field"}
+              className="confirm-field"
+              rows={3}
+              maxLength={confirmation.field.maxLength}
+              value={reason}
+              aria-describedby={confirmation.field.hint ? id + "hint" : undefined}
+              onChange={(e) => setReason(e.target.value)}
+              disabled={running}
+            />
+            {confirmation.field.hint && <span id={id + "hint"}>{confirmation.field.hint}</span>}
+          </div>
         )}
         <div className="confirm-actions">
           <button ref={dismissButton} onClick={onClose} disabled={running}>

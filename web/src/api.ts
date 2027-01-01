@@ -467,6 +467,8 @@ export type RunListFilter = {
   connectorId?: string;
   workflowId?: string;
   since?: string;
+  // Runs created at or after it are left out.
+  until?: string;
   includeTest?: boolean;
   namespace?: string;
   namePrefix?: string;
@@ -482,6 +484,7 @@ function runListQuery(opts?: { limit?: number; offset?: number } & RunListFilter
   if (opts?.connectorId) q.set("connectorId", opts.connectorId);
   if (opts?.workflowId) q.set("workflowId", opts.workflowId);
   if (opts?.since) q.set("since", opts.since);
+  if (opts?.until) q.set("until", opts.until);
   if (opts?.namespace) q.set("namespace", opts.namespace);
   if (opts?.namePrefix) q.set("namePrefix", opts.namePrefix);
   if (opts?.archived) q.set("archived", opts.archived);
@@ -1626,8 +1629,8 @@ export const api = {
   // Terminate ends it at once without exit handlers; suspend holds it where it is; resume lets a suspended
   // one go; retry restarts a Failed run's failed steps on the same run.
   // With steps, the caller decided on what the run waited at when they looked: the server answers 409 if that is over.
-  terminateRun(id: string, steps?: string): Promise<void> {
-    return req<void>(`/api/runs/${encodeURIComponent(id)}/terminate`, { method: "POST", body: steps && JSON.stringify({ steps }) });
+  terminateRun(id: string, steps?: string, reason?: string): Promise<void> {
+    return req<void>(`/api/runs/${encodeURIComponent(id)}/terminate`, { method: "POST", body: steps && JSON.stringify({ steps, reason }) });
   },
   suspendRun(id: string): Promise<void> {
     return req<void>(`/api/runs/${encodeURIComponent(id)}/suspend`, { method: "POST" });

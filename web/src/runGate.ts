@@ -5,6 +5,8 @@
 // bite, the buttons must say why instead of sitting dead; this derives the one
 // reason to surface, from the real state.
 
+import { viewOnlyNote } from "./useCan";
+
 export type RunGateState = {
   // Whether the server enforces email verification at all (off → never a reason).
   emailVerificationEnabled: boolean;
@@ -29,7 +31,7 @@ export type RunGateState = {
 // with no connector opens the just-in-time "connect your cluster" flow, which is
 // more useful than a dead button, so that case stays enabled.
 export function runDisabledReason(s: RunGateState): string | null {
-  if (s.viewOnly) return "View only. Ask an editor to run this workflow.";
+  if (s.viewOnly) return viewOnlyNote("run this workflow");
   if (s.emailVerificationEnabled && s.emailVerified === false) {
     return "Verify your email to run";
   }

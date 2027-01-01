@@ -68,12 +68,12 @@ func runAwaitingStepFollowsNodes(t *testing.T, s RunStore) {
 	if got := list("approval"); len(got) != 1 || got[0].AwaitingStep != "approve-prod" {
 		t.Fatalf("phase=approval listed %d runs, want only the waiting one", len(got))
 	}
-	if got := list("RUNNING"); len(got) != 2 {
-		t.Fatalf("phase=RUNNING listed %d runs, want both: a run that needs approval is still running", len(got))
+	if got := list("RUNNING"); len(got) != 1 {
+		t.Fatalf("phase=RUNNING listed %d runs, want one: a run that needs approval is not listed as running", len(got))
 	}
 	health, err := s.WorkflowsHealth("alice", time.Now().Add(-time.Hour), time.Now().Add(-30*time.Minute))
-	if err != nil || len(health) != 1 || health[0].NeedsApproval != 1 || health[0].Running != 2 {
-		t.Fatalf("health = %+v, %v; want one of two running runs needing approval", health, err)
+	if err != nil || len(health) != 1 || health[0].NeedsApproval != 1 || health[0].Running != 1 {
+		t.Fatalf("health = %+v, %v; want one running run and one needing approval", health, err)
 	}
 	// A report with no nodes keeps the stored nodes, so the step still waits.
 	if r := patch("cmd-wait", "RUNNING", ""); r.AwaitingStep != "approve-prod" {

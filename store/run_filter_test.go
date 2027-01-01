@@ -37,6 +37,9 @@ func runListFilter(t *testing.T, s RunStore) {
 		{"one cluster", RunFilter{ConnectorID: stage}, 2},
 		{"a window", RunFilter{Since: now.Add(-30 * 24 * time.Hour)}, 4},
 		{"all three", RunFilter{Phase: "running", ConnectorID: prod, Since: now.Add(-24 * time.Hour)}, 1},
+		{"an upper bound", RunFilter{Until: now.Add(-90 * time.Minute)}, 4},
+		{"the upper bound is exclusive", RunFilter{Until: now.Add(-time.Hour)}, 4},
+		{"both bounds", RunFilter{Since: now.Add(-30 * 24 * time.Hour), Until: now.Add(-90 * time.Minute)}, 3},
 	} {
 		rows, err := s.ListRunsPaged(owner, "", 0, 0, false, tc.f)
 		if err != nil {
@@ -56,6 +59,10 @@ func runListFilter(t *testing.T, s RunStore) {
 	}
 	if rows, _ := s.ListAdoptedRuns(owner, "", []string{prod, stage}, 0, 0, RunFilter{Phase: "failed", ConnectorID: stage}); len(rows) != 1 {
 		t.Fatalf("the adopted list filtered away its one failed run on that cluster: %+v", rows)
+	}
+
+	if rows, err := s.ListAdoptedRuns(owner, "", []string{prod, stage}, 0, 0, RunFilter{Until: now.Add(-time.Hour)}); err != nil || len(rows) != 0 {
+		t.Fatalf("the adopted list ignored the upper bound: %+v (%v)", rows, err)
 	}
 
 	rejecter, _ := newID()

@@ -618,11 +618,11 @@ test("the strip has a text equivalent and never puts an outcome in colour alone"
   await expect(page.locator(".wf-health-row .wf-strip-chart")).toHaveAttribute("role", "img");
   await expect(page.locator(".wf-health-row .wf-strip-chart")).toHaveAttribute(
     "aria-label",
-    "9 runs across 4 of 30 days, and 1 had a failed run. 1 run still in flight.",
+    "9 runs across 4 of 30 days, and 1 had a failed run. 1 run not finished yet.",
   );
   await expect(page.locator(".wf-health-row .wf-strip")).toHaveAttribute(
     "title",
-    "9 runs across 4 of 30 days, and 1 had a failed run. 1 run still in flight. Each mark is a day with at least one run.",
+    "9 runs across 4 of 30 days, and 1 had a failed run. 1 run not finished yet. Each mark is a day with at least one run.",
   );
 
   // The shapes, for a reader who cannot pick the danger colour out.

@@ -46,3 +46,11 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(modal.getByRole("button", { name: /release-step/ }).first()).toBeVisible();
   });
 }
+
+test("a deleted workflow in the tree keeps its name, not the Argo one", async ({ page }) => {
+  const gone = { ...RUNS[1], workflowName: "", deletedWorkflowName: "weekly-report", argoName: "weekly-report-x7k2p" };
+  await page.route("**/api/runs/parent01", (route) => route.fulfill({ json: { ...RUNS[0], nodes: [] } }));
+  await page.route("**/api/runs/parent01/tree", (route) => route.fulfill({ json: { rootId: "parent01", runs: [RUNS[0], gone] } }));
+  await page.goto("/runs/parent01?tab=overview");
+  await expect(page.getByTestId("run-tree").getByRole("button", { name: "weekly-report (deleted)" })).toBeVisible({ timeout: 8000 });
+});

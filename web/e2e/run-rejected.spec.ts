@@ -50,7 +50,7 @@ test("a waiting run tells a viewer who can approve it", async ({ page }) => {
     nodes: [{ id: "pod-2", name: "approve-prod", type: "Suspend", phase: "RUNNING" }],
   });
   await page.goto("/runs/" + ID);
-  const strip = page.locator(".rp-strip-text");
+  const strip = page.locator(".rp-strip");
   await expect(strip).toContainText("an editor, admin or owner of this team can approve or reject it");
   await expect(strip).not.toContainText("run this again");
 });

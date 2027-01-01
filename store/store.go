@@ -106,6 +106,8 @@ type Store interface {
 	Create(ir json.RawMessage, name, folder, ownerID string) (string, error)
 	Update(id, ownerID string, ir json.RawMessage, name, folder string) error
 	Delete(id, ownerID string) error
+	// DeletedWorkflowNames is the name, id to name, of each workflow of ownerID that was deleted after it had run.
+	DeletedWorkflowNames(ctx context.Context, ownerID string) (map[string]string, error)
 	// SetLabels replaces a workflow's labels wholesale (normalised: trimmed,
 	// de-duplicated, sorted, empties dropped). Exact-owner match like Update, so a
 	// global/example is read-only and a missing/other-owner id is ErrNotFound.
@@ -121,6 +123,8 @@ type record struct {
 	// updatedAt is the last write; zero means never written (listed without it).
 	updatedAt time.Time
 }
+
+type deletedWorkflow struct{ owner, name string }
 
 // nodeCountAndKindFromIR reads the node count and manifest kind, tolerating malformed input.
 func nodeCountAndKindFromIR(raw json.RawMessage) (int, string) {
@@ -382,7 +386,8 @@ type Memory struct {
 	// stopRequested is the run ids a stop or terminate was accepted for, guarded by mu.
 	stopRequested map[string]bool
 
-	mu sync.RWMutex
+	mu      sync.RWMutex
+	deleted map[string]deletedWorkflow
 	// Run id and node id of every approval step already seen waiting.
 	approvalAlerted map[string]bool
 	data            map[string]record
@@ -518,6 +523,7 @@ func NewMemory() *Memory {
 		commandReplies:       map[string]commandReply{},
 		connectorRevocations: map[string]time.Time{},
 		assertionJTIs:        map[string]time.Time{},
+		deleted:              map[string]deletedWorkflow{},
 		deviceAuths:          map[string]DeviceAuth{},
 		webhookNonces:        map[string]time.Time{},
 		artifactTokens:       map[string]ArtifactToken{},
@@ -527,6 +533,19 @@ func NewMemory() *Memory {
 		gitLinks:             map[string]GitLink{},
 		runEventListeners:    map[chan RunEventNotice]struct{}{},
 	}
+}
+
+// DeletedWorkflowNames implements Store.
+func (m *Memory) DeletedWorkflowNames(_ context.Context, ownerID string) (map[string]string, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := map[string]string{}
+	for id, d := range m.deleted {
+		if d.owner == ownerID {
+			out[id] = d.name
+		}
+	}
+	return out, nil
 }
 
 // WorkflowNames implements Store.
@@ -640,6 +659,12 @@ func (m *Memory) Delete(id, ownerID string) error {
 	r, ok := m.data[id]
 	if !ok || r.owner != ownerID {
 		return ErrNotFound
+	}
+	for _, run := range m.runs {
+		if run.OwnerID == ownerID && run.WorkflowID == id {
+			m.deleted[id] = deletedWorkflow{owner: ownerID, name: listName(r.name, generateNameFromIR(r.ir))}
+			break
+		}
 	}
 	delete(m.data, id)
 	delete(m.gitLinks, id)
