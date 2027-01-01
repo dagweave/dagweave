@@ -63,41 +63,44 @@ test.describe("one workflow's runs", () => {
     await expect(dialog.locator(".exec-row .exec-id")).toHaveText(["#dddd4444"]);
   });
 
-  test("count a run as running once the wait it opened with is approved", async ({ page }) => {
-    await mock(page);
-    let approved = false;
-    await page.route("**/api/workflows/wf-etl/metrics*", (route) =>
-      route.fulfill({
-        json: {
-          since: ago(30 * 86400), total: 6, succeeded: 3, failed: 0, errored: 0, running: approved ? 2 : 1, needsApproval: approved ? 1 : 2, queued: 0,
-          successRate: 1, runtimeAvgSec: 1, runtimeP50Sec: 1, runtimeP95Sec: 1, runtimeSamples: 3,
-          failedRuntimeP50Sec: 0, failedRuntimeSamples: 0, daily: [], sources: [],
-        },
-      }),
-    );
-    const waiting = run("bbbb2222", { phase: "RUNNING", awaitingStep: "approve", finishedAt: undefined });
-    await page.route("**/api/workflows/wf-etl/runs?*", (route) => route.fulfill({ json: [waiting] }));
-    await page.route("**/api/workflows/wf-etl/runs/events", async (route) => {
-      await expect.poll(() => approved, { timeout: 15_000 }).toBe(true);
-      await route.fulfill({
-        contentType: "text/event-stream",
-        body: `event: run\ndata: ${JSON.stringify({ id: waiting.id, workflowId: "wf-etl", phase: "RUNNING", awaitingStep: "", startedAt: ago(5) })}\n\n`,
+  // The stream sends no first frame, so the page must not need to have seen the wait.
+  for (const [where, listed] of [["in the list", true], ["older than the loaded page", false]] as const) {
+    test(`count a run as running once its wait is approved, ${where}`, async ({ page }) => {
+      await mock(page);
+      let approved = false;
+      await page.route("**/api/workflows/wf-etl/metrics*", (route) =>
+        route.fulfill({
+          json: {
+            since: ago(30 * 86400), total: 6, succeeded: 3, failed: 0, errored: 0, running: approved ? 2 : 1, needsApproval: approved ? 1 : 2, queued: 0,
+            successRate: 1, runtimeAvgSec: 1, runtimeP50Sec: 1, runtimeP95Sec: 1, runtimeSamples: 3,
+            failedRuntimeP50Sec: 0, failedRuntimeSamples: 0, daily: [], sources: [],
+          },
+        }),
+      );
+      const waiting = run("bbbb2222", { phase: "RUNNING", awaitingStep: "approve", finishedAt: undefined });
+      await page.route("**/api/workflows/wf-etl/runs?*", (route) => route.fulfill({ json: [listed ? waiting : run("aaaa1111")] }));
+      await page.route("**/api/workflows/wf-etl/runs/events", async (route) => {
+        await expect.poll(() => approved, { timeout: 15_000 }).toBe(true);
+        await route.fulfill({
+          contentType: "text/event-stream",
+          body: `event: run\ndata: ${JSON.stringify({ id: waiting.id, workflowId: "wf-etl", phase: "RUNNING", awaitingStep: "", startedAt: ago(5) })}\n\n`,
+        });
       });
+      await page.addInitScript(() =>
+        localStorage.setItem(
+          "dagweave:draft:v1",
+          JSON.stringify({ workflowId: "wf-etl", name: "nightly-etl", params: [], nodes: [{ id: "n0", typeId: "run-container", config: { image: "alpine:3.20" }, position: { x: 0, y: 0 } }], edges: [] }),
+        ),
+      );
+      await page.goto("/");
+      await page.getByRole("button", { name: "See this workflow's runs" }).click();
+      const dialog = page.getByRole("dialog", { name: "Runs" });
+      await expect(dialog.locator(".exec-row")).toHaveCount(1);
+      const tab = dialog.locator(".exec-tab", { hasText: "Running" });
+      await expect(tab).toContainText("1");
+      approved = true;
+      await expect(dialog.locator(".exec-row .phase-tag").first()).toHaveText("Running");
+      await expect(tab).toContainText("2");
     });
-    await page.addInitScript(() =>
-      localStorage.setItem(
-        "dagweave:draft:v1",
-        JSON.stringify({ workflowId: "wf-etl", name: "nightly-etl", params: [], nodes: [{ id: "n0", typeId: "run-container", config: { image: "alpine:3.20" }, position: { x: 0, y: 0 } }], edges: [] }),
-      ),
-    );
-    await page.goto("/");
-    await page.getByRole("button", { name: "See this workflow's runs" }).click();
-    const dialog = page.getByRole("dialog", { name: "Runs" });
-    await expect(dialog.locator(".exec-row .phase-tag")).toHaveText(["Needs approval"]);
-    const tab = dialog.locator(".exec-tab", { hasText: "Running" });
-    await expect(tab).toContainText("1");
-    approved = true;
-    await expect(dialog.locator(".exec-row .phase-tag")).toHaveText(["Running"]);
-    await expect(tab).toContainText("2");
-  });
+  }
 });

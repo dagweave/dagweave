@@ -1713,8 +1713,9 @@ function WorkflowExecutions({
   const [metricsEpoch, setMetricsEpoch] = useState(0);
   // The runs already counted, so a repeated frame or a reconnect asks for nothing.
   const finished = useRef(new Set<string>());
-  // The runs last seen waiting for approval: one starting or ending a wait moves the Running count.
-  const waitingIds = useRef(new Set<string>());
+  // Whether each run's last frame had it waiting for approval. A change moves the Running count, and so
+  // may a run's first frame: the stream does not say what came before it, and the list may not hold the run.
+  const lastWaits = useRef(new Map<string, boolean>());
 
   // Load a page. offset 0 replaces the list (a tab switch / initial load);
   // a later offset appends (load more).
@@ -1731,10 +1732,6 @@ function WorkflowExecutions({
           since,
           includeTest,
         });
-        // The stream sends no first frame, so a wait already open is known only from its row.
-        for (const r of page) {
-          if (r.awaitingStep && !r.rejection && RUNNING.includes(r.phase)) waitingIds.current.add(r.id);
-        }
         setRuns((prev) => (offset === 0 ? page : [...prev, ...page]));
         setHasMore(page.length === PAGE);
       } catch (e) {
@@ -1817,9 +1814,8 @@ function WorkflowExecutions({
         setMetricsEpoch((n) => n + 1);
       }
       const waits = !!ev.awaitingStep && RUNNING.includes(ev.phase);
-      if (waits !== waitingIds.current.has(ev.id)) {
-        if (waits) waitingIds.current.add(ev.id);
-        else waitingIds.current.delete(ev.id);
+      if (waits !== lastWaits.current.get(ev.id)) {
+        lastWaits.current.set(ev.id, waits);
         setMetricsEpoch((n) => n + 1);
       }
       setRuns((prev) => {
