@@ -25,7 +25,7 @@ func TestV1ImportPastedManifests(t *testing.T) {
 	if replay := f.post("/api/v1/import/bulk", tok.Token, "i-1", string(body)); replay.Body.String() != w.Body.String() {
 		t.Fatalf("retried import answered %s", replay.Body.String())
 	}
-	if n := len(f.store.List(uid)); n != 2 {
+	if n := len(mustList(t, f.store, uid)); n != 2 {
 		t.Fatalf("workflows after a retried import = %d, want 2", n)
 	}
 
@@ -43,7 +43,7 @@ func TestV1ImportFromGitHub(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"imported":2`) {
 		t.Fatalf("git import = %d %s", w.Code, w.Body.String())
 	}
-	if n := len(f.store.List(uid)); n != 2 {
+	if n := len(mustList(t, f.store, uid)); n != 2 {
 		t.Fatalf("workflows = %d, want 2", n)
 	}
 }
@@ -75,7 +75,7 @@ func TestMCPImportFromCluster(t *testing.T) {
 	if text, isErr := toolText(t, resp); isErr || !strings.Contains(text, `"imported":1`) {
 		t.Fatalf("import = %s (isError %v)", text, isErr)
 	}
-	if n := len(f.store.List(uid)); n != 1 {
+	if n := len(mustList(t, f.store, uid)); n != 1 {
 		t.Fatalf("workflows = %d, want 1", n)
 	}
 }

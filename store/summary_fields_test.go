@@ -12,7 +12,7 @@ func TestMemoryListCarriesNodeCountKindAndUpdatedAt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	row := m.List(GlobalOwner)[0]
+	row := mustList(t, m, GlobalOwner)[0]
 	if row.NodeCount != 2 || row.Kind != "CronWorkflow" {
 		t.Fatalf("row = %+v", row)
 	}
@@ -23,7 +23,7 @@ func TestMemoryListCarriesNodeCountKindAndUpdatedAt(t *testing.T) {
 	if err := m.Update(id, GlobalOwner, json.RawMessage(`{"nodes":[]}`), "wf", ""); err != nil {
 		t.Fatal(err)
 	}
-	row = m.List(GlobalOwner)[0]
+	row = mustList(t, m, GlobalOwner)[0]
 	if row.Kind != "" || row.NodeCount != 0 || row.UpdatedAt == nil || row.UpdatedAt.Before(first) {
 		t.Fatalf("after update row = %+v", row)
 	}
@@ -35,7 +35,7 @@ func TestMemoryListCarriesNodeCountKindAndUpdatedAt(t *testing.T) {
 	if err := m.SetLabels(id, GlobalOwner, []string{"x"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := m.List(GlobalOwner)[0].UpdatedAt; got == nil || got.Year() < first.Year() {
+	if got := mustList(t, m, GlobalOwner)[0].UpdatedAt; got == nil || got.Year() < first.Year() {
 		t.Fatalf("SetLabels must set updatedAt, got %v", got)
 	}
 }

@@ -22,7 +22,7 @@ func wfRowState(t *testing.T, st *store.Memory, id, owner string) string {
 	if err != nil {
 		t.Fatalf("reading %s back as %q: %v", id, owner, err)
 	}
-	for _, sum := range st.List(owner) {
+	for _, sum := range mustList(t, st, owner) {
 		if sum.ID == id {
 			return fmt.Sprintf("%s name=%q folder=%q labels=%v", ir, sum.Name, sum.Folder, sum.Labels)
 		}

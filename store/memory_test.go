@@ -6,6 +6,15 @@ import (
 	"testing"
 )
 
+func mustList(t *testing.T, st Store, owner string) []Summary {
+	t.Helper()
+	list, err := st.List(owner)
+	if err != nil {
+		t.Fatalf("List(%q): %v", owner, err)
+	}
+	return list
+}
+
 func TestMemoryDelete(t *testing.T) {
 	m := NewMemory()
 
@@ -36,7 +45,7 @@ func TestMemoryFolder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	list := m.List("alice")
+	list := mustList(t, m, "alice")
 	if len(list) != 1 || list[0].Folder != "prod" {
 		t.Fatalf("List folder: want prod, got %+v", list)
 	}
@@ -45,7 +54,7 @@ func TestMemoryFolder(t *testing.T) {
 	if err := m.Update(id, "alice", json.RawMessage(`{"a":2}`), "wf", "staging"); err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	list = m.List("alice")
+	list = mustList(t, m, "alice")
 	if len(list) != 1 || list[0].Folder != "staging" {
 		t.Fatalf("List folder after Update: want staging, got %+v", list)
 	}
@@ -60,7 +69,7 @@ func TestMemoryNamespaceFacet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	list := m.List("alice")
+	list := mustList(t, m, "alice")
 	if len(list) != 1 || list[0].Namespace != "team-a" {
 		t.Fatalf("List namespace: want team-a, got %+v", list)
 	}
@@ -78,7 +87,7 @@ func TestMemorySetLabels(t *testing.T) {
 	if err := m.SetLabels(id, "alice", []string{"prod", " staging ", "prod", ""}); err != nil {
 		t.Fatalf("SetLabels: %v", err)
 	}
-	list := m.List("alice")
+	list := mustList(t, m, "alice")
 	if len(list) != 1 || len(list[0].Labels) != 2 ||
 		list[0].Labels[0] != "prod" || list[0].Labels[1] != "staging" {
 		t.Fatalf("List labels: want [prod staging], got %+v", list[0].Labels)
@@ -88,7 +97,7 @@ func TestMemorySetLabels(t *testing.T) {
 	if err := m.Update(id, "alice", json.RawMessage(`{"a":2}`), "wf", ""); err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	if l := m.List("alice"); len(l) != 1 || len(l[0].Labels) != 2 {
+	if l := mustList(t, m, "alice"); len(l) != 1 || len(l[0].Labels) != 2 {
 		t.Fatalf("labels lost on Update: %+v", l)
 	}
 }
@@ -114,7 +123,7 @@ func TestEmptyOwnerRowsAreNobodys(t *testing.T) {
 		t.Fatalf("ResolveOrMint b: %v", err)
 	}
 
-	list := m.List("team-a")
+	list := mustList(t, m, "team-a")
 	if len(list) != 1 || list[0].ID != a {
 		t.Fatalf("team-a List = %+v, want only %s", list, a)
 	}
@@ -131,7 +140,7 @@ func TestEmptyOwnerRowsAreNobodys(t *testing.T) {
 	}
 
 	// Auth off is its own owner and still reads what it wrote.
-	if l := m.List(GlobalOwner); len(l) != 1 || l[0].ID != "ex-1" {
+	if l := mustList(t, m, GlobalOwner); len(l) != 1 || l[0].ID != "ex-1" {
 		t.Errorf("GlobalOwner List = %+v, want only ex-1", l)
 	}
 }
@@ -155,7 +164,7 @@ func TestRequireOwnerRefusesEmptyOwner(t *testing.T) {
 	if _, err := m.CreateRun(Run{}); !errors.Is(err, ErrNoOwner) {
 		t.Errorf("CreateRun: want ErrNoOwner, got %v", err)
 	}
-	if len(m.List(GlobalOwner)) != 0 {
+	if len(mustList(t, m, GlobalOwner)) != 0 {
 		t.Error("a refused Create still stored a row")
 	}
 	if _, err := m.Create(json.RawMessage(`{}`), "x", "", "team-a"); err != nil {
@@ -172,7 +181,7 @@ func TestMemoryListNamesAGenerateNameOnlyWorkflow(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 	got := map[string]bool{}
-	for _, s := range m.List("alice") {
+	for _, s := range mustList(t, m, "alice") {
 		got[s.Name] = true
 	}
 	if !got["nightly-report"] || !got["kept"] || len(got) != 2 {

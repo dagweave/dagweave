@@ -126,7 +126,7 @@ func TestMCPGitTools(t *testing.T) {
 	if text, isErr := toolText(t, resp); isErr || !strings.Contains(text, `"imported":1`) {
 		t.Fatalf("link_git = %s (isError %v)", text, isErr)
 	}
-	rows := f.store.List(uid)
+	rows := mustList(t, f.store, uid)
 	if len(rows) != 1 {
 		t.Fatalf("workflows after link = %d", len(rows))
 	}

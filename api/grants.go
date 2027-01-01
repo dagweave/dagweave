@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 
 	"github.com/dagweave/dagweave/auth"
@@ -93,7 +94,12 @@ func (s *Server) grantNames(r *http.Request, d map[string]string, sub authz.Subj
 	name := ""
 	switch obj.Type {
 	case "workflow":
-		name = s.workflowNames(owner)[obj.ID]
+		// The grant is already written, so a failed read costs the row its name and not the request.
+		names, err := s.workflowNames(owner)
+		if err != nil {
+			log.Printf("audit: naming the workflow of a grant: %v", err)
+		}
+		name = names[obj.ID]
 	case "template":
 		name = obj.Label()
 	case "connector":

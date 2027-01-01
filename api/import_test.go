@@ -61,7 +61,7 @@ func TestBulkImportMultiDoc(t *testing.T) {
 			t.Fatalf("result %+v, want imported with an id", r)
 		}
 	}
-	if got := len(s.Store.List("")); got != 2 {
+	if got := len(mustList(t, s.Store, "")); got != 2 {
 		t.Fatalf("store has %d workflows, want 2", got)
 	}
 }
@@ -124,8 +124,8 @@ func TestBulkImportGateStopsBatch(t *testing.T) {
 		t.Fatalf("blocked item code=%q, want %q", resp.Results[1].Code, verifiedGateCode)
 	}
 	// Only the first item actually persisted.
-	if got := s.ownedWorkflowCount("u1"); got != 1 {
-		t.Fatalf("owner has %d workflows, want 1", got)
+	if got, err := s.ownedWorkflowCount("u1"); err != nil || got != 1 {
+		t.Fatalf("owner has %d workflows, %v; want 1", got, err)
 	}
 }
 
@@ -158,7 +158,7 @@ func TestBulkImportRefusedDocumentContinues(t *testing.T) {
 	if resp.Results[1].Error == "" {
 		t.Fatalf("refused item says nothing about what is wrong with it: %+v", resp.Results[1])
 	}
-	if got := len(s.Store.List("")); got != 2 {
+	if got := len(mustList(t, s.Store, "")); got != 2 {
 		t.Fatalf("store has %d workflows, want 2", got)
 	}
 }

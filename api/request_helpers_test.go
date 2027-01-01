@@ -21,6 +21,15 @@ func reqAs(method, body, uid string) *http.Request {
 	return r.WithContext(contextWithUser(r.Context(), auth.User{ID: uid}))
 }
 
+func mustList(t *testing.T, st store.Store, owner string) []store.Summary {
+	t.Helper()
+	list, err := st.List(owner)
+	if err != nil {
+		t.Fatalf("List(%q): %v", owner, err)
+	}
+	return list
+}
+
 // teamsOnServer builds a teams-on server backed by an in-memory auth store.
 func teamsOnServer() (*Server, *auth.MemoryStore) {
 	as := auth.NewMemoryStore()

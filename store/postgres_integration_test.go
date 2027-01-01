@@ -188,7 +188,7 @@ func TestPostgresEmptyOwnerRowsAreNobodys(t *testing.T) {
 		t.Fatalf("ResolveOrMint b: %v", err)
 	}
 
-	list := p.List("team-a")
+	list := mustList(t, p, "team-a")
 	if len(list) != 1 || list[0].ID != a {
 		t.Fatalf("team-a List = %+v, want only %s", list, a)
 	}
@@ -203,7 +203,7 @@ func TestPostgresEmptyOwnerRowsAreNobodys(t *testing.T) {
 	if got, err := p.ListVersionsForBases("team-a", []string{"shared"}); err != nil || len(got) != 0 {
 		t.Errorf("team-a ListVersionsForBases = %+v, %v; want none", got, err)
 	}
-	if l := p.List(GlobalOwner); len(l) != 1 || l[0].ID != "seeded-example" {
+	if l := mustList(t, p, GlobalOwner); len(l) != 1 || l[0].ID != "seeded-example" {
 		t.Errorf("GlobalOwner List = %+v, want only seeded-example", l)
 	}
 
@@ -225,10 +225,63 @@ func TestPostgresListNamesAGenerateNameOnlyWorkflow(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 	got := map[string]bool{}
-	for _, s := range p.List("team-a") {
+	for _, s := range mustList(t, p, "team-a") {
 		got[s.Name] = true
 	}
 	if !got["nightly-report"] || !got["kept"] || len(got) != 2 {
 		t.Fatalf("List names = %v, want nightly-report and kept", got)
 	}
+}
+
+func TestPostgresListReportsAFailedRead(t *testing.T) {
+	p := startPostgres(t)
+	exec := func(t *testing.T, sql string) {
+		t.Helper()
+		if _, err := p.pool.Exec(context.Background(), sql); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	for _, name := range []string{"first", "second"} {
+		if _, err := p.Create([]byte(`{}`), name, "", "team-a"); err != nil {
+			t.Fatalf("Create: %v", err)
+		}
+	}
+	wantBoth := func(t *testing.T) {
+		t.Helper()
+		if list, err := p.List("team-a"); err != nil || len(list) != 2 {
+			t.Fatalf("List = %+v, %v; want both workflows", list, err)
+		}
+	}
+	wantError := func(t *testing.T) {
+		t.Helper()
+		if list, err := p.List("team-a"); err == nil || list != nil {
+			t.Fatalf("List = %+v, %v; want no list and an error", list, err)
+		}
+	}
+	wantBoth(t)
+	if list, err := p.List("team-b"); err != nil || list == nil || len(list) != 0 {
+		t.Fatalf("List of a team with none = %#v, %v; want an empty list", list, err)
+	}
+
+	t.Run("scan", func(t *testing.T) {
+		exec(t, `ALTER TABLE workflows ALTER COLUMN folder DROP NOT NULL`)
+		exec(t, `UPDATE workflows SET folder = NULL WHERE name = 'second'`)
+		wantError(t)
+		exec(t, `UPDATE workflows SET folder = ''`)
+		wantBoth(t)
+	})
+	// The query is accepted and fails while its rows are read.
+	t.Run("iteration", func(t *testing.T) {
+		exec(t, `ALTER TABLE workflows RENAME TO workflows_held`)
+		exec(t, `CREATE VIEW workflows AS SELECT id, name, folder, ir, labels, owner_id,
+			updated_at + (1 / (length(id) - length(id))) * interval '1 second' AS updated_at FROM workflows_held`)
+		wantError(t)
+		exec(t, `DROP VIEW workflows`)
+		exec(t, `ALTER TABLE workflows_held RENAME TO workflows`)
+		wantBoth(t)
+	})
+	t.Run("query", func(t *testing.T) {
+		p.Close()
+		wantError(t)
+	})
 }

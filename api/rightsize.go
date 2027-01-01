@@ -261,11 +261,12 @@ func peakQty(a amounts) runResourceQty {
 }
 
 // attachRecommendations puts a recommendation on each step of a finished run
-// whose template has one. A live run gets none, because its event frames carry
-// nodes without them, so one would appear and then vanish.
-func (s *Server) attachRecommendations(r *http.Request, run store.Run, nodes []runNode) {
+// whose template has one, or returns the error that kept the workflow list from
+// being read. A live run gets none, because its event frames carry nodes without
+// them, so one would appear and then vanish.
+func (s *Server) attachRecommendations(r *http.Request, run store.Run, nodes []runNode) error {
 	if s.Runs == nil || !isTerminalRunPhase(run.Phase) {
-		return
+		return nil
 	}
 	byID := make(map[string]runNode, len(nodes))
 	for _, n := range nodes {
@@ -298,12 +299,17 @@ func (s *Server) attachRecommendations(r *http.Request, run store.Run, nodes []r
 				if key.wft != "" {
 					rec.TemplateRef = &runNodeTemplateRef{Name: key.wft, Template: key.name, ClusterScope: key.cluster}
 				}
-				rec.Target = s.rightsizeTarget(r, run, key)
+				target, err := s.rightsizeTarget(r, run, key)
+				if err != nil {
+					return err
+				}
+				rec.Target = target
 			}
 			recs[key] = rec
 		}
 		nodes[i].Recommendation = rec
 	}
+	return nil
 }
 
 // peakHistory reads the newest Succeeded runs of the same workflow that carry
@@ -354,21 +360,24 @@ func (s *Server) peakHistory(r *http.Request, run store.Run) []map[templateKey]t
 // WorkflowTemplate a templateRef named, the run's own workflow, or the
 // WorkflowTemplate that workflow runs by workflowTemplateRef. nil means Dagweave
 // has no copy holding that template.
-func (s *Server) rightsizeTarget(r *http.Request, run store.Run, key templateKey) *rightsizeTarget {
+func (s *Server) rightsizeTarget(r *http.Request, run store.Run, key templateKey) (*rightsizeTarget, error) {
 	if run.Adopted || run.WorkflowID == "" {
-		return nil
+		return nil, nil
 	}
 	owner := s.ownerID(r)
 	id := run.WorkflowID
 	if key.wft != "" {
-		id = s.savedWorkflowTemplate(owner, key.wft, key.cluster)
+		var err error
+		if id, err = s.savedWorkflowTemplate(owner, key.wft, key.cluster); err != nil {
+			return nil, err
+		}
 	}
 	if id == "" {
-		return nil
+		return nil, nil
 	}
 	doc, obj, err := store.OwnedWorkflow(s.Store, id, owner)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	// A workflow that runs a WorkflowTemplate by reference holds none of the templates itself.
 	if key.wft == "" && !hasTemplate(doc, key.name) {
@@ -378,46 +387,54 @@ func (s *Server) rightsizeTarget(r *http.Request, run store.Run, key templateKey
 			} `json:"settings"`
 		}
 		if json.Unmarshal(doc, &ref) != nil || ref.Settings.WorkflowTemplateRef == nil {
-			return nil
+			return nil, nil
 		}
-		if id = s.savedWorkflowTemplate(owner, ref.Settings.WorkflowTemplateRef.Name, ref.Settings.WorkflowTemplateRef.ClusterScope); id == "" {
-			return nil
+		id, err = s.savedWorkflowTemplate(owner, ref.Settings.WorkflowTemplateRef.Name, ref.Settings.WorkflowTemplateRef.ClusterScope)
+		if err != nil {
+			return nil, err
+		}
+		if id == "" {
+			return nil, nil
 		}
 		if doc, obj, err = store.OwnedWorkflow(s.Store, id, owner); err != nil {
-			return nil
+			return nil, nil
 		}
 	}
 	if !hasTemplate(doc, key.name) {
-		return nil
+		return nil, nil
 	}
 	t := &rightsizeTarget{WorkflowID: id, Name: nameOf(doc), Kind: irKind(doc), Template: key.name, Version: workflowVersion(doc)}
 	link, linked, err := s.linkOf(id, owner)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	if linked {
 		t.Git = &store.SummaryGit{Repo: link.Repo, Path: link.Path, Ref: link.Ref}
 	}
 	t.CanApply, t.Reason = s.mayRightsize(r, obj, t.Git)
-	return t
+	return t, nil
 }
 
 // savedWorkflowTemplate is the id of the owner's saved WorkflowTemplate (or
 // ClusterWorkflowTemplate) of that name, or "".
-func (s *Server) savedWorkflowTemplate(owner, name string, cluster bool) string {
+func (s *Server) savedWorkflowTemplate(owner, name string, cluster bool) (string, error) {
 	want := "WorkflowTemplate"
 	if cluster {
 		want = kindClusterWorkflowTemplate
 	}
-	for _, sum := range s.Store.List(owner) {
+	list, err := s.Store.List(owner)
+	if err != nil {
+		return "", err
+	}
+	for _, sum := range list {
 		if sum.Name != name {
 			continue
 		}
 		if doc, err := s.Store.Get(sum.ID, owner); err == nil && irKind(doc) == want {
-			return sum.ID
+			return sum.ID, nil
 		}
 	}
-	return ""
+	return "", nil
 }
 
 func irKind(doc []byte) string {

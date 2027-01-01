@@ -68,7 +68,7 @@ func TestV1CreateWorkflowStoresACheckedDraft(t *testing.T) {
 	}
 	got := saved(t, w)
 
-	list := f.store.List(uid)
+	list := mustList(t, f.store, uid)
 	if len(list) != 1 || list[0].ID != got.ID {
 		t.Fatalf("store holds %+v, want the one created workflow %s", list, got.ID)
 	}
@@ -116,7 +116,7 @@ func TestV1CreateWorkflowRefusesABadDraftAndStoresNothing(t *testing.T) {
 	if len(res.Faults) != len(validateWorkflowDocument([]byte(badDraft)).Faults) {
 		t.Fatalf("the save reported %d faults, the check reports %d", len(res.Faults), len(validateWorkflowDocument([]byte(badDraft)).Faults))
 	}
-	if list := f.store.List(uid); len(list) != 0 {
+	if list := mustList(t, f.store, uid); len(list) != 0 {
 		t.Fatalf("a refused draft was stored: %+v", list)
 	}
 	events := f.auditFor(t, uid, auditActionWorkflowCreate)
@@ -178,7 +178,7 @@ spec:
 	if !named {
 		t.Fatalf("the refusal never says the cluster would not take it: %+v", res.Faults)
 	}
-	if list := f.store.List(uid); len(list) != 0 {
+	if list := mustList(t, f.store, uid); len(list) != 0 {
 		t.Fatalf("a refused draft was stored: %+v", list)
 	}
 	events := f.auditFor(t, uid, auditActionWorkflowCreate)
@@ -210,7 +210,7 @@ func TestV1SaveNeedsTheWorkflowsWriteScope(t *testing.T) {
 	if update.Code != http.StatusForbidden {
 		t.Fatalf("workflows:read update = %d, want 403 (body %s)", update.Code, update.Body.String())
 	}
-	if list := f.store.List(uid); len(list) != 1 {
+	if list := mustList(t, f.store, uid); len(list) != 1 {
 		t.Fatalf("the refused writes changed the workspace: %+v", list)
 	}
 	if v := workflowVersion(f.storedIR(t, uid, seed.ID)); v != seed.Version {
@@ -277,7 +277,7 @@ func TestV1WriteScopeDoesNotWidenReads(t *testing.T) {
 	if ui := f.session("/api/workflows", sess); ui.Code != http.StatusOK {
 		t.Fatalf("the minting user lists workflows in the UI = %d, want 200", ui.Code)
 	}
-	if list := f.store.List(uid); len(list) != 1 {
+	if list := mustList(t, f.store, uid); len(list) != 1 {
 		t.Fatalf("workspace = %+v, want the one workflow the write created", list)
 	}
 }
@@ -310,7 +310,7 @@ func TestV1UpdateWorkflowReplacesTheStoredGraph(t *testing.T) {
 	if got.Version != workflowVersion(ir) {
 		t.Fatal("the returned version does not fingerprint what is stored")
 	}
-	if list := f.store.List(uid); len(list) != 1 {
+	if list := mustList(t, f.store, uid); len(list) != 1 {
 		t.Fatalf("the update made a second workflow: %+v", list)
 	}
 	events := f.auditFor(t, uid, auditActionWorkflowUpdate)
@@ -422,7 +422,7 @@ func TestMCPSaveToolsNeedTheWorkflowsWriteScope(t *testing.T) {
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("out-of-scope save tool = %d, want 403", w.Code)
 	}
-	if list := f.store.List(uid); len(list) != 0 {
+	if list := mustList(t, f.store, uid); len(list) != 0 {
 		t.Fatalf("the refused tool call stored %+v", list)
 	}
 }
@@ -448,7 +448,7 @@ func TestMCPCreateWorkflowToolSavesOncePerKey(t *testing.T) {
 	if firstText != secondText {
 		t.Fatalf("the retry answered %s, want the first reply %s", secondText, firstText)
 	}
-	if list := f.store.List(uid); len(list) != 1 {
+	if list := mustList(t, f.store, uid); len(list) != 1 {
 		t.Fatalf("the retried tool call stored %d workflows, want 1", len(list))
 	}
 }
@@ -473,7 +473,7 @@ func TestMCPCreateWorkflowToolReturnsTheFaultsOfABadDraft(t *testing.T) {
 	if res.Valid || len(res.Faults) == 0 {
 		t.Fatalf("the refusal carried no faults: %+v", res)
 	}
-	if list := f.store.List(uid); len(list) != 0 {
+	if list := mustList(t, f.store, uid); len(list) != 0 {
 		t.Fatalf("the refused tool call stored %+v", list)
 	}
 }
@@ -507,7 +507,7 @@ func TestMCPUpdateWorkflowToolEditsWhatCreateMade(t *testing.T) {
 	if ir := f.storedIR(t, uid, first.ID); !strings.Contains(string(ir), "second-draft") {
 		t.Fatalf("the tool's edit did not land: %s", ir)
 	}
-	if list := f.store.List(uid); len(list) != 1 {
+	if list := mustList(t, f.store, uid); len(list) != 1 {
 		t.Fatalf("the update tool made a second workflow: %+v", list)
 	}
 }

@@ -37,7 +37,7 @@ func TestWorkflowAndAuthStoresShareOnePoolsConnections(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 20 {
 		wg.Add(2)
-		go func() { defer wg.Done(); st.List("team") }()
+		go func() { defer wg.Done(); _, _ = st.List("team") }()
 		go func() { defer wg.Done(); _, _ = as.UserByEmail(ctx, "nobody@example.com") }()
 	}
 	wg.Wait()

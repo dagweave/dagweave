@@ -24,7 +24,7 @@ func TestDuplicateTakesTheListedName(t *testing.T) {
 	}
 	var res map[string]string
 	_ = json.Unmarshal(w.Body.Bytes(), &res)
-	for _, row := range mem.List("") {
+	for _, row := range mustList(t, mem, "") {
 		if row.ID == res["id"] && row.Name != "cache-warmer copy" {
 			t.Fatalf("copy lists as %q, want %q", row.Name, "cache-warmer copy")
 		}
@@ -56,7 +56,7 @@ func TestDuplicateKeepsItsNameThroughASave(t *testing.T) {
 		if saved.Code != http.StatusOK {
 			t.Fatalf("save: %d %s", saved.Code, saved.Body)
 		}
-		for _, row := range mem.List("") {
+		for _, row := range mustList(t, mem, "") {
 			if row.ID == res["id"] && row.Name != want {
 				t.Errorf("after a save the copy lists as %q, want %q", row.Name, want)
 			}

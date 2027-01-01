@@ -213,21 +213,21 @@ func TestPublishCannotUseAnotherTenantsInstallation(t *testing.T) {
 // minted, and nothing lands in the attacker's workspace. Their own repo still imports.
 func TestGitImportCannotReadAnotherTenantsRepo(t *testing.T) {
 	w := newTenantWorld(t)
-	before := len(w.st.List("attacker"))
+	before := len(mustList(t, w.st, "attacker"))
 
 	code, body := w.importAs(t, "attacker", "victim/private")
 	if code != http.StatusForbidden {
 		t.Fatalf("importing victim/private as the attacker = %d %s, want 403: a repo reached only through "+
 			"the victim's installation is not the attacker's to read", code, body)
 	}
-	if n := len(w.st.List("attacker")) - before; n != 0 {
+	if n := len(mustList(t, w.st, "attacker")) - before; n != 0 {
 		t.Fatalf("the refused import wrote %d workflow(s) out of the victim's repo into the attacker's workspace", n)
 	}
 
 	if code, body := w.importAs(t, "attacker", "attacker/toy"); code != http.StatusOK {
 		t.Fatalf("importing the attacker's own repo = %d %s, want 200", code, body)
 	}
-	if n := len(w.st.List("attacker")) - before; n != 1 {
+	if n := len(mustList(t, w.st, "attacker")) - before; n != 1 {
 		t.Fatalf("importing the attacker's own repo added %d workflows, want 1", n)
 	}
 }
@@ -293,7 +293,7 @@ func TestSingleTenantPublishAndImportNeedNoClaim(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("single-tenant git-import = %d %s, want 200", rec.Code, rec.Body.String())
 	}
-	if n := len(st.List(store.GlobalOwner)); n != 2 {
+	if n := len(mustList(t, st, store.GlobalOwner)); n != 2 {
 		t.Fatalf("single-tenant workspace holds %d workflows, want 2 (the seeded one plus the import)", n)
 	}
 }

@@ -114,20 +114,17 @@ func (s *Server) auditObjectNames(r *http.Request, owner string, wanted map[stri
 		}
 		return err != nil
 	}
+	// Runs and triggers are named after their workflow, so without that list all three are left out.
 	var workflows map[string]string
-	workflowNames := func() map[string]string {
-		if workflows == nil {
-			workflows = map[string]string{}
-			for _, w := range s.Store.List(owner) {
-				workflows[w.ID] = w.Name
-			}
+	if (wanted["workflow"] != nil || wanted["run"] != nil || wanted["trigger"] != nil) && s.Store != nil {
+		if names, err := s.workflowNames(owner); !failed("workflows", err) {
+			workflows = names
 		}
-		return workflows
 	}
-	if wanted["workflow"] != nil && s.Store != nil {
-		out["workflow"] = workflowNames()
+	if wanted["workflow"] != nil && workflows != nil {
+		out["workflow"] = workflows
 	}
-	if ids := wanted["run"]; ids != nil && s.Runs != nil && s.Store != nil {
+	if ids := wanted["run"]; ids != nil && s.Runs != nil && workflows != nil {
 		list := make([]string, 0, len(ids))
 		for id := range ids {
 			list = append(list, id)
@@ -136,19 +133,19 @@ func (s *Server) auditObjectNames(r *http.Request, owner string, wanted map[stri
 			names := map[string]string{}
 			for id, workflowID := range of {
 				names[id] = ""
-				if n := workflowNames()[workflowID]; n != "" {
+				if n := workflows[workflowID]; n != "" {
 					names[id] = n + " #" + shortID(id)
 				}
 			}
 			out["run"] = names
 		}
 	}
-	if wanted["trigger"] != nil && s.Triggers != nil && s.Store != nil {
+	if wanted["trigger"] != nil && s.Triggers != nil && workflows != nil {
 		if list, err := s.Triggers.ListTriggers(owner); !failed("triggers", err) {
 			names := map[string]string{}
 			for _, t := range list {
 				names[t.ID] = ""
-				if n := workflowNames()[t.WorkflowID]; n != "" {
+				if n := workflows[t.WorkflowID]; n != "" {
 					names[t.ID] = t.Type + " on " + n
 				}
 			}

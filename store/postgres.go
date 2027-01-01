@@ -73,7 +73,7 @@ func (p *Postgres) Close() { p.pool.Close() }
 // Pool is the store's connection pool, for the auth store to share so the process holds one pool's worth of connections, not two.
 func (p *Postgres) Pool() *pgxpool.Pool { return p.pool }
 
-func (p *Postgres) List(ownerID string) []Summary {
+func (p *Postgres) List(ownerID string) ([]Summary, error) {
 	// Namespace is derived from the IR's settings.namespace at read time (no
 	// stored column), matching Memory's namespaceFromIR. labels defaults to '{}'.
 	rows, err := p.pool.Query(context.Background(),
@@ -83,7 +83,7 @@ func (p *Postgres) List(ownerID string) []Summary {
 		        COALESCE(ir->>'kind', '')
 		 FROM workflows WHERE owner_id = $1 ORDER BY id`, ownerID)
 	if err != nil {
-		return []Summary{}
+		return nil, err
 	}
 	defer rows.Close()
 	out := []Summary{}
@@ -91,7 +91,7 @@ func (p *Postgres) List(ownerID string) []Summary {
 		var s Summary
 		var generateName string
 		if err := rows.Scan(&s.ID, &s.Name, &s.Folder, &s.Namespace, &s.Labels, &generateName, &s.UpdatedAt, &s.NodeCount, &s.Kind); err != nil {
-			return out
+			return nil, err
 		}
 		s.Name = listName(s.Name, generateName)
 		if len(s.Labels) == 0 {
@@ -99,7 +99,10 @@ func (p *Postgres) List(ownerID string) []Summary {
 		}
 		out = append(out, s)
 	}
-	return out
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // WorkflowNames implements Store.

@@ -58,7 +58,11 @@ func (s *Server) runTree(w http.ResponseWriter, r *http.Request) {
 			runs = append(runs, k)
 		}
 	}
-	names := s.workflowNames(owner)
+	names, err := s.workflowNames(owner)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, storeUnavailable("run tree: the workflow names", err))
+		return
+	}
 	out := make([]runSummary, 0, len(runs))
 	for _, tr := range runs {
 		out = append(out, toRunSummary(tr, names[tr.WorkflowID]))

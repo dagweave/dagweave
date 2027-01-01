@@ -141,7 +141,11 @@ func (s *Server) listAdoptedRuns(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A child of a schedule we deployed is named after its workflow, like any other row.
-	names := s.workflowNames(s.ownerID(r))
+	names, err := s.workflowNames(s.ownerID(r))
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, storeUnavailable("adopted runs: the workflow names", err))
+		return
+	}
 	out := make([]runSummary, 0, len(runs))
 	for _, run := range runs {
 		out = append(out, toRunSummary(run, names[run.WorkflowID]))

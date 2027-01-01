@@ -230,7 +230,11 @@ func (s *Server) writeTriggerViews(w http.ResponseWriter, r *http.Request, ts []
 			return
 		}
 	}
-	names := s.workflowNames(owner)
+	names, err := s.workflowNames(owner)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, storeUnavailable("triggers: the workflow names", err))
+		return
+	}
 	out := make([]triggerView, 0, len(ts))
 	for _, t := range ts {
 		v := s.triggerView(r, t)

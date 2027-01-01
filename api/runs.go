@@ -2351,7 +2351,7 @@ func (s *Server) actorEmail(ctx context.Context, userID string) string {
 	return u.Email
 }
 
-// listRuns returns a page of the owner's runs, newest first, with a best-effort
+// listRuns returns a page of the owner's runs, newest first, with the
 // workflow name resolved from the workflow store. ?limit and ?offset paginate; the
 // store applies a default page size (50) and caps any limit (200) so this can never
 // become an unbounded full-table scan.
@@ -2389,7 +2389,11 @@ func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	names := s.workflowNames(owner)
+	names, err := s.workflowNames(owner)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, storeUnavailable("runs: the workflow names", err))
+		return
+	}
 
 	out := make([]runSummary, 0, len(runs))
 	for _, run := range runs {
@@ -2401,16 +2405,20 @@ func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// workflowNames is the best-effort id -> name lookup the runs lists label rows with.
-func (s *Server) workflowNames(owner string) map[string]string {
+// workflowNames is the id -> name lookup the runs lists label rows with.
+func (s *Server) workflowNames(owner string) (map[string]string, error) {
 	names := map[string]string{}
 	if s.Store == nil {
-		return names
+		return names, nil
 	}
-	for _, sum := range s.Store.List(owner) {
+	list, err := s.Store.List(owner)
+	if err != nil {
+		return nil, err
+	}
+	for _, sum := range list {
 		names[sum.ID] = sum.Name
 	}
-	return names
+	return names, nil
 }
 
 // runFilterOf reads the Runs screen's filters off a list request: ?phase= (a
@@ -2480,7 +2488,12 @@ func (s *Server) listWorkflowRuns(w http.ResponseWriter, r *http.Request) {
 
 	// One name lookup for the whole page (all rows share this workflow id).
 	name := ""
-	for _, sum := range s.Store.List(owner) {
+	list, err := s.Store.List(owner)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, storeUnavailable("runs of a workflow: its name", err))
+		return
+	}
+	for _, sum := range list {
 		if sum.ID == workflowID {
 			name = sum.Name
 			break
@@ -2656,7 +2669,12 @@ func (s *Server) workflowsHealth(w http.ResponseWriter, r *http.Request) {
 
 	out := []workflowHealthRow{}
 	named := map[string]bool{}
-	for _, sum := range s.Store.List(owner) {
+	list, err := s.Store.List(owner)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, storeUnavailable("workflow health: the list", err))
+		return
+	}
+	for _, sum := range list {
 		h, ok := byID[sum.ID]
 		if !ok {
 			h = store.WorkflowHealth{WorkflowID: sum.ID}
@@ -2937,7 +2955,12 @@ func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if run.WorkflowID != "" {
-		detail.WorkflowName = s.workflowNames(run.OwnerID)[run.WorkflowID]
+		names, err := s.workflowNames(run.OwnerID)
+		if err != nil {
+			writeError(w, http.StatusServiceUnavailable, storeUnavailable("run: the workflow name", err))
+			return
+		}
+		detail.WorkflowName = names[run.WorkflowID]
 	}
 	if s.Triggers != nil && run.TriggerID != "" {
 		// Can rather than authorize: a viewer without trigger:read is not refusing anything, so no audit row.
@@ -2972,7 +2995,10 @@ func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {
 	detail.Params = runParamsView(run.Params)
 	detail.Approvals = approvalsOf(run)
 	detail.Rejection = run.Rejection()
-	s.attachRecommendations(r, run, detail.Nodes)
+	if err := s.attachRecommendations(r, run, detail.Nodes); err != nil {
+		writeError(w, http.StatusServiceUnavailable, storeUnavailable("run: the workflow a recommendation applies to", err))
+		return
+	}
 	writeJSON(w, http.StatusOK, detail)
 }
 
