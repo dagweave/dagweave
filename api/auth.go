@@ -1071,10 +1071,11 @@ const (
 )
 
 // enforceVerificationGate is the server-side onboarding gate. It returns
-// errEmailUnverified when an unverified user would exceed a cap, and nil
-// otherwise. It is a no-op (nil) whenever verification is off or the user is
-// verified, so with the flag off it never blocks anything. isCreate applies the
-// one-workflow cap; the node cap applies to every save (create and update).
+// errEmailUnverified when an unverified user would exceed a cap,
+// errStoreUnavailable when the cap could not be checked, and nil otherwise. It is
+// a no-op (nil) whenever verification is off or the user is verified, so with the
+// flag off it never blocks anything. isCreate applies the one-workflow cap; the
+// node cap applies to every save (create and update).
 func (s *Server) enforceVerificationGate(r *http.Request, body []byte, isCreate bool) error {
 	if !s.verificationOn() {
 		return nil
@@ -1086,8 +1087,14 @@ func (s *Server) enforceVerificationGate(r *http.Request, body []byte, isCreate 
 	if nodeCountOf(body) > maxUnverifiedNodes {
 		return errEmailUnverified
 	}
-	if isCreate && s.ownedWorkflowCount(s.ownerID(r)) >= maxUnverifiedWorkflows {
-		return errEmailUnverified
+	if isCreate {
+		n, err := s.ownedWorkflowCount(s.ownerID(r))
+		if err != nil {
+			return storeUnavailable("creating a workflow: the workflow count", err)
+		}
+		if n >= maxUnverifiedWorkflows {
+			return errEmailUnverified
+		}
 	}
 	return nil
 }
@@ -1511,9 +1518,10 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 
 // ownedWorkflowCount returns how many workflows the owner owns, the number the
 // verification gate caps for an unverified user.
-func (s *Server) ownedWorkflowCount(owner string) int {
+func (s *Server) ownedWorkflowCount(owner string) (int, error) {
 	if owner == store.GlobalOwner {
-		return 0
+		return 0, nil
 	}
-	return len(s.Store.List(owner))
+	list, err := s.Store.List(owner)
+	return len(list), err
 }

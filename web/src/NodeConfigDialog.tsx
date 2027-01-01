@@ -63,7 +63,7 @@ export function NodeConfigDialog({ type, defaultName, onCancel, onConfirm }: Pro
 
   return (
     <div className="modal-backdrop" {...dialog.backdrop}>
-      <div className="modal node-config" ref={dialog.panel} tabIndex={-1} role="dialog" aria-modal="true">
+      <div className="modal node-config" ref={dialog.panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Configure ${type.label}`}>
         <h2>Configure {type.label}</h2>
         <p className="params-hint">
           Fill in the required fields to add this step.

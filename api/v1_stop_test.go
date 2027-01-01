@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	connectorv1 "github.com/dagweave/connector/gen/dagweave/connector/v1"
 	"github.com/dagweave/dagweave/store"
 )
 
@@ -164,6 +165,69 @@ func TestV1SuspendIsRefusedOnceTheRunIsStopping(t *testing.T) {
 	for i, verb := range []string{"suspend", "stop"} {
 		if w := f.post("/api/v1/runs/"+runID+"/"+verb, tok.Token, "k"+string(rune('a'+i)), ""); w.Code != http.StatusNoContent {
 			t.Fatalf("%s = %d, body %s", verb, w.Code, w.Body.String())
+		}
+	}
+}
+
+const waitingAtProd = `[{"id":"s1","name":"approve-prod","phase":"RUNNING","type":"Suspend"}]`
+
+// waitingRun is a run of the owner's that waits for an approval, with a connector that takes every command.
+func (f *v1Fixture) waitingRun(t *testing.T, owner string) (string, *[]*connectorv1.Command) {
+	t.Helper()
+	wfID, connID := f.runnable(t, owner)
+	id, err := f.store.CreateRun(store.Run{OwnerID: owner, WorkflowID: wfID, ConnectorID: connID, CommandID: "cmd-1",
+		Phase: "RUNNING", ArgoName: "hello-abc", ArgoNamespace: "argo", ArgoInstanceID: "inst-1"})
+	if err != nil {
+		t.Fatalf("create run: %v", err)
+	}
+	if _, err := f.store.UpdateRunStatus(store.RunStatusUpdate{OwnerID: owner, ConnectorID: connID, CommandID: "cmd-1",
+		Phase: "RUNNING", Nodes: json.RawMessage(waitingAtProd)}); err != nil {
+		t.Fatal(err)
+	}
+	return id, answerControls(t, &queueHarness{dispatcher: f.srv.Dispatcher, connID: connID}, true)
+}
+
+func TestV1TerminateAndResumeTakeSteps(t *testing.T) {
+	for _, verb := range []string{"terminate", "resume"} {
+		t.Run(verb, func(t *testing.T) {
+			f := newV1Fixture(t)
+			uid, sess := f.user(t, "owner@test")
+			runID, seen := f.waitingRun(t, uid)
+			tok := f.mint(t, sess, scopeRunsWrite)
+			post := func(key, body string, want int) {
+				t.Helper()
+				if w := f.post("/api/v1/runs/"+runID+"/"+verb, tok.Token, key, body); w.Code != want {
+					t.Fatalf("%s %s = %d, body %s, want %d", verb, body, w.Code, w.Body.String(), want)
+				}
+			}
+			post("a", `{"steps":"approve-prod","x":1}`, http.StatusBadRequest)
+			post("b", `{"steps":1}`, http.StatusBadRequest)
+			post("c", `{"steps":"approve-prod"}{"x":1}`, http.StatusBadRequest)
+			post("d", `{"steps":"approve-dev"}`, http.StatusConflict)
+			if len(*seen) != 0 {
+				t.Fatalf("refused calls sent %d commands", len(*seen))
+			}
+			post("e", `{"steps":"approve-prod"}`, http.StatusNoContent)
+			post("f", `{"steps":"approve-prod"}`, http.StatusConflict)
+			if len(*seen) != 1 {
+				t.Fatalf("commands = %d, want 1", len(*seen))
+			}
+		})
+	}
+	// With no steps a terminate is a plain stop, even after somebody approved.
+	for _, body := range []string{"", "{}"} {
+		f := newV1Fixture(t)
+		uid, sess := f.user(t, "owner@test")
+		runID, seen := f.waitingRun(t, uid)
+		tok := f.mint(t, sess, scopeRunsWrite)
+		if w := f.post("/api/v1/runs/"+runID+"/resume", tok.Token, "a", body); w.Code != http.StatusNoContent {
+			t.Fatalf("resume %q = %d, body %s", body, w.Code, w.Body.String())
+		}
+		if w := f.post("/api/v1/runs/"+runID+"/terminate", tok.Token, "b", body); w.Code != http.StatusNoContent {
+			t.Fatalf("terminate %q = %d, body %s", body, w.Code, w.Body.String())
+		}
+		if len(*seen) != 2 {
+			t.Fatalf("commands = %d, want 2", len(*seen))
 		}
 	}
 }

@@ -157,3 +157,56 @@ func TestAnOpenedTeamShowsItsSSO(t *testing.T) {
 		t.Fatalf("sso = %+v, want acme.example.com", got.SSO)
 	}
 }
+
+func TestAdminTeamNamesTheSignOnProvider(t *testing.T) {
+	s, as, _, _ := teamsServer(t)
+	ctx := context.Background()
+	c := issueCookie(t, s, as, "admin@test")
+	org := auth.Organisation{ID: "org-acme", Name: "Acme Group"}
+	if err := as.CreateOrganisation(ctx, org, "team-acme", "ben"); err != nil {
+		t.Fatalf("create organisation: %v", err)
+	}
+	get := func() adminTeam {
+		t.Helper()
+		w := do(t, s, http.MethodGet, "/api/admin/teams/team-acme", "", c)
+		var got adminTeam
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != http.StatusOK {
+			t.Fatalf("GET team: %d %s", w.Code, w.Body)
+		}
+		return got
+	}
+	for _, tc := range []struct{ stored, provider, name string }{
+		{"", "google", "Google"},
+		{"google", "google", "Google"},
+		{"github", "github", "GitHub organisation"},
+		// A provider this server no longer has a client for has no name of its own.
+		{"oidc", "oidc", "identity provider"},
+	} {
+		if err := as.SaveSSOConnection(ctx, auth.SSOConnection{TeamID: "team-acme", Provider: tc.stored, HDDomain: "acme.example.com"}); err != nil {
+			t.Fatalf("put team sso: %v", err)
+		}
+		if err := as.SaveOrganisationSSO(ctx, auth.SSOConnection{OrganisationID: org.ID, Provider: tc.stored, HDDomain: "group.example.com"}); err != nil {
+			t.Fatalf("put organisation sso: %v", err)
+		}
+		got := get()
+		if got.SSO == nil || got.Organisation == nil || got.Organisation.SSO == nil {
+			t.Fatalf("%q: team %+v, want both connections", tc.stored, got)
+		}
+		for _, v := range []*adminTeamSSO{got.SSO, got.Organisation.SSO} {
+			if v.Provider != tc.provider || v.ProviderName != tc.name {
+				t.Errorf("stored %q: %+v, want %s %q", tc.stored, v, tc.provider, tc.name)
+			}
+		}
+	}
+}
+
+func TestAdminSSONamesTheServersOwnProvider(t *testing.T) {
+	s, _, _, _ := teamsServer(t)
+	s.Auth.OIDC = fakeOIDC{}
+	s.Auth.SAML = &samlProvider{name: "Acme SAML"}
+	for stored, name := range map[string]string{"": "Google", auth.ProviderOIDC: "Okta", auth.ProviderSAML: "Acme SAML"} {
+		if got := s.adminSSO(auth.SSOConnection{Provider: stored}); got.ProviderName != name || got.Provider == "" {
+			t.Errorf("stored %q: %+v, want %q", stored, got, name)
+		}
+	}
+}

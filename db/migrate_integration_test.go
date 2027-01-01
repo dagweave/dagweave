@@ -317,8 +317,8 @@ func TestMigrateTheLiveSnapshot(t *testing.T) {
 			t.Fatalf("the seeded IR came back as %s", ir)
 		}
 		// wf-example has no owner, so no team lists it.
-		if got := len(st.List("team-acme")); got != 2 {
-			t.Fatalf("List(team-acme) returned %d rows, want 2", got)
+		if got, err := st.List("team-acme"); err != nil || len(got) != 2 {
+			t.Fatalf("List(team-acme) returned %d rows, %v; want 2", len(got), err)
 		}
 		edited := json.RawMessage(`{"nodes":[],"edges":[],"settings":{"namespace":"argo"}}`)
 		if err := st.Update("wf-nightly-etl", "team-acme", edited, "Nightly ETL", "pipelines"); err != nil {

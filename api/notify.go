@@ -41,7 +41,7 @@ type notifierUserLookup interface {
 
 // notifierWorkflowNamer resolves a human workflow name for the alert (best-effort).
 type notifierWorkflowNamer interface {
-	List(ownerID string) []store.Summary
+	List(ownerID string) ([]store.Summary, error)
 }
 
 // runNotifier is the default RunFailureNotifier. It reads the owning team's
@@ -214,7 +214,7 @@ func (n *runNotifier) NotifyConnectorOffline(ctx context.Context, c store.Connec
 }
 
 // workflowName resolves a display name for the run's workflow, falling back to the
-// workflow id when the store has no name (or no workflow store is wired).
+// workflow id when the store has no name or cannot be read (or no workflow store is wired).
 func (n *runNotifier) workflowName(run store.Run) string {
 	return workflowDisplayName(n.workflows, run)
 }
@@ -224,7 +224,11 @@ func (n *runNotifier) workflowName(run store.Run) string {
 // called" would drift.
 func workflowDisplayName(namer notifierWorkflowNamer, run store.Run) string {
 	if namer != nil {
-		for _, sum := range namer.List(run.OwnerID) {
+		list, err := namer.List(run.OwnerID)
+		if err != nil {
+			log.Printf("[notify] naming the workflow of run %s: %v", run.ID, err)
+		}
+		for _, sum := range list {
 			if sum.ID == run.WorkflowID {
 				if sum.Name != "" {
 					return sum.Name

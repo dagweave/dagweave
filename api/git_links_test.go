@@ -159,8 +159,8 @@ func TestGitLinkFolder(t *testing.T) {
 
 	// Linking again re-reads what is there rather than making copies.
 	again := linkFolderOK(t, srv.URL)
-	if idOf(t, again, "build-image") != id || len(st.List(store.GlobalOwner)) != 2 {
-		t.Fatalf("second link made new workflows: %d rows", len(st.List(store.GlobalOwner)))
+	if idOf(t, again, "build-image") != id || len(mustList(t, st, store.GlobalOwner)) != 2 {
+		t.Fatalf("second link made new workflows: %d rows", len(mustList(t, st, store.GlobalOwner)))
 	}
 }
 

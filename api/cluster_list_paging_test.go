@@ -356,7 +356,7 @@ func TestClusterImportCreatesNothingWhenAPageNeverAnswers(t *testing.T) {
 	if resp.StatusCode != http.StatusBadGateway {
 		t.Fatalf("status = %d, want 502: a listing that died on its second page is not a partial import", resp.StatusCode)
 	}
-	if got := len(mem.List("")); got != 0 {
+	if got := len(mustList(t, mem, "")); got != 0 {
 		t.Errorf("%d workflows were created from a listing that never finished; the caller was told the import failed", got)
 	}
 }

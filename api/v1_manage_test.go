@@ -51,7 +51,7 @@ func (f *v1Fixture) workflow(t *testing.T, owner, name string) string {
 // labelsOf reads the labels the store actually holds for one workflow.
 func (f *v1Fixture) labelsOf(t *testing.T, owner, id string) []string {
 	t.Helper()
-	for _, wf := range f.store.List(owner) {
+	for _, wf := range mustList(t, f.store, owner) {
 		if wf.ID == id {
 			return wf.Labels
 		}
@@ -61,8 +61,9 @@ func (f *v1Fixture) labelsOf(t *testing.T, owner, id string) []string {
 }
 
 // has reports whether the workspace still holds id.
-func (f *v1Fixture) has(owner, id string) bool {
-	for _, wf := range f.store.List(owner) {
+func (f *v1Fixture) has(t *testing.T, owner, id string) bool {
+	t.Helper()
+	for _, wf := range mustList(t, f.store, owner) {
 		if wf.ID == id {
 			return true
 		}
@@ -84,7 +85,7 @@ func TestV1DeleteWorkflowRemovesItThroughTheUIHandler(t *testing.T) {
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("DELETE = %d, body %s", w.Code, w.Body.String())
 	}
-	if f.has(uid, id) {
+	if f.has(t, uid, id) {
 		t.Fatal("the workflow is still in the workspace")
 	}
 	events := f.auditFor(t, uid, auditActionWorkflowDelete)
@@ -126,7 +127,7 @@ func TestV1DeleteNeedsAScopeOfItsOwn(t *testing.T) {
 			t.Fatalf("the refusal %s doesn't say %q", w.Body.String(), want)
 		}
 	}
-	if !f.has(uid, id) {
+	if !f.has(t, uid, id) {
 		t.Fatal("a token without workflows:delete deleted the workflow")
 	}
 	events := f.auditFor(t, uid, auditActionWorkflowDelete)
@@ -173,7 +174,7 @@ func TestV1DeleteRefusesWhatTheCanvasRefuses(t *testing.T) {
 	if _, err := f.store.Get("example-1", store.GlobalOwner); err != nil {
 		t.Fatalf("the seeded example was deleted: %v", err)
 	}
-	if !f.has(other, theirs) {
+	if !f.has(t, other, theirs) {
 		t.Fatal("the other team's workflow was deleted")
 	}
 }
@@ -190,7 +191,7 @@ func TestV1DeleteRefusedByRoleIsAuditedOnce(t *testing.T) {
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("viewer delete = %d, want 403 (body %s)", w.Code, w.Body.String())
 	}
-	if !f.has(uid, id) {
+	if !f.has(t, uid, id) {
 		t.Fatal("a denied delete removed the workflow")
 	}
 	events := f.auditFor(t, uid, auditActionWorkflowDelete)
@@ -566,7 +567,7 @@ func TestMCPDeleteWorkflowNeedsTheDeleteScope(t *testing.T) {
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("out-of-scope delete tool = %d, want 403", w.Code)
 	}
-	if !f.has(uid, id) {
+	if !f.has(t, uid, id) {
 		t.Fatal("the refused tool call deleted the workflow")
 	}
 
@@ -577,7 +578,7 @@ func TestMCPDeleteWorkflowNeedsTheDeleteScope(t *testing.T) {
 	if text, isErr := toolText(t, resp); isErr {
 		t.Fatalf("the delete tool failed: %s", text)
 	}
-	if f.has(uid, id) {
+	if f.has(t, uid, id) {
 		t.Fatal("the in-scope tool call left the workflow behind")
 	}
 }

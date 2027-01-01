@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useDialog } from "./useDialog";
 
 // The origin of a picker item. Items from different sources can share an `id`
 // (a Core node typeId, a catalog id, and a user's template name can all
@@ -39,6 +40,7 @@ export function NodePicker({ title, placeholder, items, onPick, onClose }: Props
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialog = useDialog(onClose);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -63,9 +65,14 @@ export function NodePicker({ title, placeholder, items, onPick, onClose }: Props
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" {...dialog.backdrop}>
       <div
         className="node-picker"
+        ref={dialog.panel}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") {

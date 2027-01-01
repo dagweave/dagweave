@@ -345,7 +345,7 @@ function ChangesModal({
   }, []);
   return (
     <div className="modal-backdrop" {...dialog.backdrop}>
-      <div className="modal code git-changes" ref={dialog.panel} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
+      <div className="modal code git-changes" ref={dialog.panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Changes from Git" onClick={(e) => e.stopPropagation()}>
         <div className="code-header">
           <h2>Changes from Git</h2>
           <div className="code-actions">

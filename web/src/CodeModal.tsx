@@ -146,7 +146,7 @@ export function CodeModal({
 
   return (
     <div className="modal-backdrop" {...dialog.backdrop}>
-      <div className="modal code" ref={dialog.panel} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
+      <div className="modal code" ref={dialog.panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Workflow YAML" onClick={(e) => e.stopPropagation()}>
         <div className="code-header">
           <h2>Workflow YAML</h2>
           <div className="code-view-toggle" role="group" aria-label="YAML form">

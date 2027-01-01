@@ -357,7 +357,7 @@ export function ImportModal({
 
   return (
     <div className="modal-backdrop" {...dialog.backdrop}>
-      <div className="modal code import-modal" ref={dialog.panel} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
+      <div className="modal code import-modal" ref={dialog.panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Import Argo YAML" onClick={(e) => e.stopPropagation()}>
         <div className="code-header">
           <h2>Import Argo YAML</h2>
           <div className="code-actions">

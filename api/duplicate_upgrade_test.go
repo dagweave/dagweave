@@ -30,7 +30,7 @@ func TestDuplicateWorkflowRefusesViewer(t *testing.T) {
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("viewer duplicate: status %d, want 403", w.Code)
 	}
-	if got := len(st.List("u1")); got != 1 {
+	if got := len(mustList(t, st, "u1")); got != 1 {
 		t.Fatalf("workflows owned after a refused duplicate = %d, want 1", got)
 	}
 
@@ -72,7 +72,7 @@ func TestDuplicateWorkflowAuditsSuccess(t *testing.T) {
 	}
 	// The row the workspace lists is still the " copy" one.
 	var names []string
-	for _, sum := range st.List("u1") {
+	for _, sum := range mustList(t, st, "u1") {
 		names = append(names, sum.Name)
 	}
 	if len(names) != 2 || !contains(names, "w copy") {

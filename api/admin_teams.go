@@ -31,7 +31,7 @@ type adminTeam struct {
 	Name     string            `json:"name"`
 	Personal bool              `json:"personal"`
 	Members  []adminTeamMember `json:"members"`
-	// Set when the team has a Google sign-in connection, which is what Remove SSO drops.
+	// Set when the team has a sign-on connection, which is what Remove SSO drops.
 	SSO *adminTeamSSO `json:"sso,omitempty"`
 	// Set when the team is in an organisation, whose own connection stands in for the team's while it is required.
 	Organisation *adminTeamOrganisation `json:"organisation,omitempty"`
@@ -46,6 +46,28 @@ type adminTeamOrganisation struct {
 type adminTeamSSO struct {
 	Domain   string `json:"domain"`
 	Enforced bool   `json:"enforced"`
+	Provider string `json:"provider"`
+	// ProviderName is what the screen calls Provider.
+	ProviderName string `json:"providerName"`
+}
+
+func (s *Server) adminSSO(c auth.SSOConnection) *adminTeamSSO {
+	out := &adminTeamSSO{Domain: c.HDDomain, Enforced: c.Enforced, Provider: c.Provider, ProviderName: "identity provider"}
+	var client any
+	switch c.Provider {
+	case "", auth.ProviderGoogle:
+		out.Provider, out.ProviderName = auth.ProviderGoogle, "Google"
+	case auth.ProviderGitHub:
+		out.ProviderName = "GitHub organisation"
+	case auth.ProviderOIDC:
+		client = s.Auth.oidc()
+	case auth.ProviderSAML:
+		client = s.Auth.saml()
+	}
+	if p, ok := client.(interface{ displayName() string }); ok {
+		out.ProviderName = p.displayName()
+	}
+	return out
 }
 
 // adminFindTeams is GET /api/admin/teams?q=. q matches a team id exactly, a team
@@ -163,7 +185,7 @@ func (s *Server) adminTeamByID(ctx context.Context, ts auth.TeamStore, id string
 			return adminTeam{}, err
 		}
 		if err == nil {
-			out.SSO = &adminTeamSSO{Domain: conn.HDDomain, Enforced: conn.Enforced}
+			out.SSO = s.adminSSO(conn)
 		}
 	}
 	if orgs, ok := s.orgStore(); ok && t.OrganisationID != nil {
@@ -178,7 +200,7 @@ func (s *Server) adminTeamByID(ctx context.Context, ts auth.TeamStore, id string
 				return adminTeam{}, err
 			}
 			if err == nil {
-				out.Organisation.SSO = &adminTeamSSO{Domain: conn.HDDomain, Enforced: conn.Enforced}
+				out.Organisation.SSO = s.adminSSO(conn)
 			}
 		}
 	}

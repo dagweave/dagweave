@@ -23,7 +23,7 @@ func TestPostgresListSummaryFieldsIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	find := func(id string) Summary {
-		for _, s := range p.List("team-a") {
+		for _, s := range mustList(t, p, "team-a") {
 			if s.ID == id {
 				return s
 			}

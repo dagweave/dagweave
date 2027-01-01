@@ -223,7 +223,7 @@ func TestClusterImportCreatesSelectedWorkflows(t *testing.T) {
 	}
 
 	// The imported definition is a workflow in the store; only the selected one.
-	if got := len(mem.List("")); got != 1 {
+	if got := len(mustList(t, mem, "")); got != 1 {
 		t.Fatalf("expected exactly the one selected workflow created, got %d", got)
 	}
 }

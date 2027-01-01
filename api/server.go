@@ -1267,7 +1267,12 @@ func (s *Server) listWorkflows(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	list := filterWorkflows(s.Store.List(s.ownerID(r)),
+	all, err := s.Store.List(s.ownerID(r))
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, storeUnavailable("workflows: the list", err))
+		return
+	}
+	list := filterWorkflows(all,
 		q.Get("label"), q.Get("namespace"), q.Get("folder"), q.Get("q"))
 	w.Header().Set("X-Total-Count", strconv.Itoa(len(list)))
 	if q.Has("limit") || q.Has("offset") {
@@ -1891,6 +1896,10 @@ func (s *Server) createWorkflow(w http.ResponseWriter, r *http.Request) {
 // keeps its plain {error} shape, and anything that is not an
 // admission stop is a 500.
 func writeCreateErr(w http.ResponseWriter, err error) {
+	if errors.Is(err, errStoreUnavailable) {
+		writeError(w, http.StatusServiceUnavailable, err)
+		return
+	}
 	var blocked *createBlockedError
 	if !errors.As(err, &blocked) {
 		writeError(w, http.StatusInternalServerError, err)
@@ -1941,7 +1950,9 @@ func (s *Server) createOwnedWorkflow(r *http.Request, owner string, body []byte,
 	if err := ir.Validate(body); err != nil {
 		return "", &createBlockedError{status: http.StatusBadRequest, code: invalidIRCode, perItem: true, err: schemaRefusal(err, body)}
 	}
-	if err := s.enforceVerificationGate(r, body, true); err != nil {
+	if err := s.enforceVerificationGate(r, body, true); errors.Is(err, errStoreUnavailable) {
+		return "", err
+	} else if err != nil {
 		return "", &createBlockedError{status: http.StatusForbidden, code: verifiedGateCode, err: err}
 	}
 	// Resolve seam: rewrite catalog-ref nodes authored from
@@ -2111,7 +2122,12 @@ func (s *Server) duplicateWorkflow(w http.ResponseWriter, r *http.Request) {
 	}
 	// The name the list shows, which for a workflow with only a generateName is not the document's.
 	name := nameOf(ir)
-	for _, row := range s.Store.List(owner) {
+	rows, err := s.Store.List(owner)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, storeUnavailable("duplicating a workflow: the list", err))
+		return
+	}
+	for _, row := range rows {
 		if row.ID == r.PathValue("id") {
 			name = row.Name
 		}

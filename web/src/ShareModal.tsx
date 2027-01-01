@@ -136,7 +136,7 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
   if (gone) {
     return (
       <div className="modal-backdrop" {...dialog.backdrop}>
-        <div className="modal code" ref={dialog.panel} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
+        <div className="modal code" ref={dialog.panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Share · ${name}`} onClick={(e) => e.stopPropagation()}>
           <div className="code-header">
             <h2>Share · {name}</h2>
             <div className="code-actions">
@@ -154,7 +154,7 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
   if (unavailable) {
     return (
       <div className="modal-backdrop" {...dialog.backdrop}>
-        <div className="modal code" ref={dialog.panel} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
+        <div className="modal code" ref={dialog.panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Share · ${name}`} onClick={(e) => e.stopPropagation()}>
           <div className="code-header">
             <h2>Share · {name}</h2>
             <div className="code-actions">
@@ -229,7 +229,7 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
 
   return (
     <div className="modal-backdrop" {...dialog.backdrop}>
-      <div className="modal code" ref={dialog.panel} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
+      <div className="modal code" ref={dialog.panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Share · ${name}`} onClick={(e) => e.stopPropagation()}>
         <div className="code-header">
           <h2>Share · {name}</h2>
           <div className="code-actions">

@@ -304,16 +304,18 @@ export type InviteLookup = {
   direct: boolean;
 };
 
+export type AdminTeamSSO = { domain: string; enforced: boolean; provider: string; providerName: string };
+
 // One team as GET /api/admin/teams and /api/admin/teams/{id} show it to a superadmin.
 export type AdminTeam = {
   id: string;
   name: string;
   personal: boolean;
   members: { userId: string; email: string; role: string }[];
-  // Only when the team has a Google sign-in connection.
-  sso?: { domain: string; enforced: boolean };
+  // Only when the team has a sign-on connection.
+  sso?: AdminTeamSSO;
   // Its organisation, whose connection stands in for the team's while it is required.
-  organisation?: { id: string; name: string; sso?: { domain: string; enforced: boolean } };
+  organisation?: { id: string; name: string; sso?: AdminTeamSSO };
 };
 
 // What POST /api/admin/accounts says it did. created is false when the address
@@ -995,7 +997,7 @@ export const api = {
     return req<AdminTeam>(`/api/admin/teams/${encodeURIComponent(id)}`);
   },
 
-  // The way back in for a team locked out by its own Google sign-in.
+  // The way back in for a team locked out by its own single sign-on.
   adminRemoveSSO(teamId: string): Promise<void> {
     return req<void>(`/api/admin/teams/${encodeURIComponent(teamId)}/sso`, { method: "DELETE" });
   },

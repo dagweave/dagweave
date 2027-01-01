@@ -42,7 +42,7 @@ func rowState(t *testing.T, s Store, id, ownerID string) string {
 	if err != nil {
 		t.Fatalf("reading %s back as %q: %v", id, ownerID, err)
 	}
-	for _, sum := range s.List(ownerID) {
+	for _, sum := range mustList(t, s, ownerID) {
 		if sum.ID == id {
 			return fmt.Sprintf("%s name=%q folder=%q labels=%v",
 				compactJSON(t, ir), sum.Name, sum.Folder, sum.Labels)

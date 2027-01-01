@@ -121,7 +121,7 @@ func TestClusterImportRefusesATargetTheConnectorDoesNotServe(t *testing.T) {
 	if code != http.StatusNotFound {
 		t.Fatalf("import from a namespace nobody serves: status %d, want 404: %s", code, body)
 	}
-	if got := len(mem.List("")); got != 0 {
+	if got := len(mustList(t, mem, "")); got != 0 {
 		t.Fatalf("a refused import created %d workflows, want 0", got)
 	}
 
@@ -132,7 +132,7 @@ func TestClusterImportRefusesATargetTheConnectorDoesNotServe(t *testing.T) {
 	if code != http.StatusNotFound {
 		t.Fatalf("import from a served name on another instance: status %d, want 404: %s", code, body)
 	}
-	if got := len(mem.List("")); got != 0 {
+	if got := len(mustList(t, mem, "")); got != 0 {
 		t.Fatalf("a refused import created %d workflows, want 0", got)
 	}
 
@@ -142,7 +142,7 @@ func TestClusterImportRefusesATargetTheConnectorDoesNotServe(t *testing.T) {
 	}); code != http.StatusOK {
 		t.Fatalf("import from the served namespace: status %d, want 200: %s", code, body)
 	}
-	if got := len(mem.List("")); got != 1 {
+	if got := len(mustList(t, mem, "")); got != 1 {
 		t.Fatalf("the served import created %d workflows, want 1", got)
 	}
 }

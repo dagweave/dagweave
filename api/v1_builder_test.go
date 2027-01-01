@@ -89,7 +89,7 @@ func TestV1DuplicateUnpinAndDeploySchedule(t *testing.T) {
 	if replay := f.post("/api/v1/workflows/"+wfID+"/duplicate", tok.Token, "d-1", ""); replay.Body.String() != w.Body.String() {
 		t.Fatalf("retried duplicate answered %s", replay.Body.String())
 	}
-	if n := len(f.store.List(uid)); n != 2 {
+	if n := len(mustList(t, f.store, uid)); n != 2 {
 		t.Fatalf("workflows = %d, want the original and one copy", n)
 	}
 	_, resp := f.callTool(t, tok.Token, "dagweave_unpin_workflow_versions", map[string]any{"workflowId": wfID, mcpIdempotencyArg: "m-1"})

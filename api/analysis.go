@@ -169,7 +169,12 @@ func (s *Server) analysis(w http.ResponseWriter, r *http.Request) {
 	}
 
 	names := map[string]string{}
-	for _, sum := range s.Store.List(owner) {
+	list, err := s.Store.List(owner)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, storeUnavailable("analysis: the workflow names", err))
+		return
+	}
+	for _, sum := range list {
 		names[sum.ID] = sum.Name
 	}
 	nameOf := func(id string) string {

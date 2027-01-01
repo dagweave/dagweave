@@ -29,9 +29,9 @@ func doneReq(r *http.Request) *http.Request {
 }
 
 // ownedIDs is the set of workflow ids owner holds, for proving a refusal left nothing behind.
-func ownedIDs(st *store.Memory, owner string) map[string]bool {
+func ownedIDs(t *testing.T, st *store.Memory, owner string) map[string]bool {
 	out := map[string]bool{}
-	for _, s := range st.List(owner) {
+	for _, s := range mustList(t, st, owner) {
 		out[s.ID] = true
 	}
 	return out
@@ -284,14 +284,14 @@ func TestWorkflowReadsAreOwnerScoped(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("bob duplicating his own workflow = %d %s; the refusal below would prove nothing", w.Code, w.Body.String())
 		}
-		before := ownedIDs(st, "bob")
+		before := ownedIDs(t, st, "bob")
 
 		w = httptest.NewRecorder()
 		s.duplicateWorkflow(w, wfReqAs(http.MethodPost, "bob", aliceWF, ""))
 		if w.Code != http.StatusNotFound {
 			t.Fatalf("bob duplicating alice's workflow = %d, want 404; the create gate and the quota both let his own copy through above, so only Store.Get can refuse this one", w.Code)
 		}
-		for id := range ownedIDs(st, "bob") {
+		for id := range ownedIDs(t, st, "bob") {
 			if !before[id] {
 				t.Fatalf("bob owns a new workflow %s, a permanent copy of alice's graph", id)
 			}

@@ -98,8 +98,9 @@ type SummaryGit struct {
 // written with it. It is not a wildcard: no method widens a read because the owner
 // is empty.
 type Store interface {
-	List(ownerID string) []Summary
-	// WorkflowNames is every workflow of ownerID, id to name. Unlike List it says when it could not read them.
+	// List is every workflow of ownerID. A failed read is an error, never a short or empty list.
+	List(ownerID string) ([]Summary, error)
+	// WorkflowNames is every workflow of ownerID, id to name.
 	WorkflowNames(ctx context.Context, ownerID string) (map[string]string, error)
 	Get(id, ownerID string) (json.RawMessage, error)
 	Create(ir json.RawMessage, name, folder, ownerID string) (string, error)
@@ -530,14 +531,18 @@ func NewMemory() *Memory {
 
 // WorkflowNames implements Store.
 func (m *Memory) WorkflowNames(_ context.Context, ownerID string) (map[string]string, error) {
+	list, err := m.List(ownerID)
+	if err != nil {
+		return nil, err
+	}
 	out := map[string]string{}
-	for _, sum := range m.List(ownerID) {
+	for _, sum := range list {
 		out[sum.ID] = sum.Name
 	}
 	return out, nil
 }
 
-func (m *Memory) List(ownerID string) []Summary {
+func (m *Memory) List(ownerID string) ([]Summary, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	out := make([]Summary, 0, len(m.data))
@@ -561,7 +566,7 @@ func (m *Memory) List(ownerID string) []Summary {
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
-	return out
+	return out, nil
 }
 
 func (m *Memory) Get(id, ownerID string) (json.RawMessage, error) {

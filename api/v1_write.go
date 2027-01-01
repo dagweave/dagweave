@@ -94,9 +94,10 @@ func (s *Server) v1StopRun(w http.ResponseWriter, r *http.Request) {
 	s.stopRun(w, r)
 }
 
-// The four below are v1StopRun's siblings: no body, then the handler behind the run view's button.
+// The four below are v1StopRun's siblings: the handler behind the run view's button, with no body
+// except the steps that terminate and resume may name.
 func (s *Server) v1TerminateRun(w http.ResponseWriter, r *http.Request) {
-	if !noBody(w, r) {
+	if !stepsBody(w, r) {
 		return
 	}
 	s.terminateRun(w, r)
@@ -117,7 +118,7 @@ func (s *Server) v1RetryRun(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) v1ResumeRun(w http.ResponseWriter, r *http.Request) {
-	if !noBody(w, r) {
+	if !stepsBody(w, r) {
 		return
 	}
 	s.resumeRun(w, r)
@@ -129,6 +130,20 @@ func noBody(w http.ResponseWriter, r *http.Request) bool {
 		writeError(w, http.StatusBadRequest, err)
 		return false
 	}
+	return true
+}
+
+// stepsBody is noBody for a decision: it also takes {"steps": "..."}, and leaves the body for the handler to read.
+func stepsBody(w http.ResponseWriter, r *http.Request) bool {
+	var in struct {
+		Steps string `json:"steps"`
+	}
+	body, err := decodeStrict(r, &in)
+	if err != nil && !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, err)
+		return false
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
 	return true
 }
 
