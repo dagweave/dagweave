@@ -162,6 +162,32 @@ func TestAnUnverifiedCreateIsRefusedWhenTheCountFails(t *testing.T) {
 			t.Fatalf("workspace = %+v, want build-image only", got)
 		}
 	})
+
+	// A file linked before the failure stays linked, and the answer says so.
+	t.Run("git link", func(t *testing.T) {
+		s, _, _ := verifyServer()
+		mem := store.NewMemory()
+		s.Store, s.Installations = &oneBadList{Memory: mem, failAt: 2}, mem
+		if err := mem.ClaimGitHubInstallation(store.GitHubInstallation{ID: 1, OwnerID: "u1", AccountLogin: "acme", ClaimedBy: "u1"}); err != nil {
+			t.Fatal(err)
+		}
+		s.githubLinks = &fakeLinkRepo{head: "c1", files: map[string]string{
+			"wft/build-image.yaml": wftWithImage("build-image", "alpine:3.20"),
+			"wft/notify.yaml":      wftWithImage("notify", "alpine:3.20"),
+		}}
+		w := httptest.NewRecorder()
+		s.linkFolder(w, reqAsUser(http.MethodPost, `{"repo":"acme/flows","ref":"main","path":"wft"}`, unverified))
+		resp := decodeBulk(t, w)
+		if len(resp.Results) != 2 || resp.Imported != 1 || resp.Results[0].Status != importImported {
+			t.Fatalf("link = %d %s, want the first file linked", w.Code, w.Body)
+		}
+		if second := resp.Results[1]; second.Status != importFailed || second.Error != errStoreUnavailable.Error() {
+			t.Fatalf("file whose count failed = %+v, want it failed as unavailable", second)
+		}
+		if got := mustList(t, mem, "u1"); len(got) != 1 {
+			t.Fatalf("workspace = %+v, want the one linked workflow", got)
+		}
+	})
 }
 
 // The trail still answers. Nothing it could not look up is called deleted.

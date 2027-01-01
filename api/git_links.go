@@ -368,8 +368,9 @@ func (s *Server) linkFolder(w http.ResponseWriter, r *http.Request) {
 
 // linkOne links one parsed file: onto the workflow already linked to it, onto a
 // missing link it was moved from, or onto a new workflow. stop is an account-wide
-// refusal (the workflow cap) that every file after it would meet too. err
-// is a store or limit-check fault, which the caller answers as one.
+// refusal (the workflow cap) that every file after it would meet too. A workflow
+// count that could not be read fails this file alone. err is any other store or
+// limit-check fault, which the caller answers as one.
 func (s *Server) linkOne(r *http.Request, owner string, req gitLinkRequest, p, sha string, content []byte, res linkedResource, byPath map[string]store.GitLink, existing []store.GitLink) (importItemResult, bool, error) {
 	l, ok := byPath[p]
 	if !ok {
@@ -389,6 +390,9 @@ func (s *Server) linkOne(r *http.Request, owner string, req gitLinkRequest, p, s
 	} else {
 		newID, err := s.createOwnedWorkflow(r, owner, res.ir, res.name)
 		if err != nil {
+			if errors.Is(err, errStoreUnavailable) {
+				return importItemResult{Name: res.name, Status: importFailed, Error: err.Error()}, false, nil
+			}
 			var blocked *createBlockedError
 			if !errors.As(err, &blocked) {
 				return importItemResult{}, false, err
