@@ -40,7 +40,7 @@ type SyncStore interface {
 	ListMembers(ctx context.Context, teamID string) ([]TeamMember, error)
 	AddMember(ctx context.Context, m TeamMember) error
 	UpdateMemberRole(ctx context.Context, teamID, userID string, role authz.Role) error
-	RemoveMember(ctx context.Context, teamID, userID string) error
+	RemoveMemberByOther(ctx context.Context, teamID, userID string) error
 	UserByID(ctx context.Context, id string) (User, error)
 	SetDefaultTeam(ctx context.Context, userID, teamID string) error
 }
@@ -201,7 +201,7 @@ func SyncMembership(ctx context.Context, st SyncStore, dir GroupDirectory, conn 
 		if err := revoke(teamID, userID); err != nil {
 			return out, err
 		}
-		if err := st.RemoveMember(ctx, teamID, userID); err != nil {
+		if err := st.RemoveMemberByOther(ctx, teamID, userID); err != nil {
 			return out, err
 		}
 		out.Removed = true

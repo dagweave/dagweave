@@ -149,6 +149,7 @@ func (m *MemoryStore) AcceptInvite(_ context.Context, hash, userID string, at ti
 	m.invites[inv.ID] = inv
 	if _, ok := m.members[memberKey(inv.TeamID, userID)]; !ok {
 		m.members[memberKey(inv.TeamID, userID)] = TeamMember{TeamID: inv.TeamID, UserID: userID, Role: inv.Role, CreatedAt: at, SSOSignedInAt: time.Now()}
+		delete(m.notices, removalNoticeID(inv.TeamID, userID))
 	}
 	for k := range m.inviteGroups {
 		inviteID, groupID, _ := strings.Cut(k, "\x00")

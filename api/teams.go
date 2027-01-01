@@ -480,6 +480,7 @@ func (s *Server) removeMember(w http.ResponseWriter, r *http.Request) {
 		writeAuthzErr(w, err)
 		return
 	}
+	u, _ := userFromContext(r.Context())
 	target := r.PathValue("userId")
 	// Guard the last owner so a team can't be orphaned.
 	if victim, err := ts.GetMembership(r.Context(), teamID, target); err == nil && victim.Role == auth.RoleOwner {
@@ -506,12 +507,51 @@ func (s *Server) removeMember(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	if err := ts.RemoveMember(r.Context(), teamID, target); err != nil {
+	// Somebody who leaves by their own choice needs no notice of it.
+	remove := ts.RemoveMemberByOther
+	if target == u.ID {
+		remove = ts.RemoveMember
+	}
+	if err := remove(r.Context(), teamID, target); err != nil {
 		writeSentinelErr(w, err)
 		return
 	}
 	s.recordAudit(r, teamID, auditActionTeamMemberRemove, store.AuditOutcomeSuccess, "user", target,
 		map[string]string{"email": s.actorEmail(r.Context(), target)})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// removalNoticeView is the JSON shape of a notice that the caller was taken off a team.
+type removalNoticeView struct {
+	ID       string `json:"id"`
+	TeamName string `json:"teamName"`
+}
+
+// listRemovalNotices returns the caller's own notices that they have not dismissed.
+func (s *Server) listRemovalNotices(w http.ResponseWriter, r *http.Request) {
+	ts, _ := s.teamStore()
+	u, _ := userFromContext(r.Context())
+	notices, err := ts.RemovalNotices(r.Context(), u.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	out := make([]removalNoticeView, 0, len(notices))
+	for _, n := range notices {
+		out = append(out, removalNoticeView{ID: n.ID, TeamName: n.TeamName})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// dismissRemovalNotice deletes one of the caller's own notices. An id that is somebody
+// else's answers like one that is already gone.
+func (s *Server) dismissRemovalNotice(w http.ResponseWriter, r *http.Request) {
+	ts, _ := s.teamStore()
+	u, _ := userFromContext(r.Context())
+	if err := ts.DismissRemovalNotice(r.Context(), u.ID, r.PathValue("id")); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

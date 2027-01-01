@@ -2,6 +2,8 @@ package auth
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"sort"
 	"time"
@@ -53,7 +55,15 @@ type TeamStore interface {
 	// ErrMemberNotFound if absent.
 	SetAlertMute(ctx context.Context, teamID, userID string, muted bool) error
 	// RemoveMember drops a membership and the user's places in the team's groups. ErrMemberNotFound if absent.
+	// It is for somebody who leaves by their own choice; RemoveMemberByOther is for the rest.
 	RemoveMember(ctx context.Context, teamID, userID string) error
+	// RemoveMemberByOther is RemoveMember when another person or a directory sync did it. In
+	// the same transaction it leaves the user a notice, which their return to the team deletes.
+	RemoveMemberByOther(ctx context.Context, teamID, userID string) error
+	// RemovalNotices returns the notices the user has not dismissed, by team name.
+	RemovalNotices(ctx context.Context, userID string) ([]RemovalNotice, error)
+	// DismissRemovalNotice deletes one of the user's own notices. Any other id is a no-op.
+	DismissRemovalNotice(ctx context.Context, userID, id string) error
 	// ListTeamsForUser returns every team the user is a member of, newest first.
 	ListTeamsForUser(ctx context.Context, userID string) ([]Team, error)
 	// SetActiveTeam pins a session to a team (the team switcher). ErrSessionNotFound
@@ -70,6 +80,20 @@ type TeamStore interface {
 
 // memberKey composites the (team, user) primary key for the Memory member map.
 func memberKey(teamID, userID string) string { return teamID + "\x00" + userID }
+
+// RemovalNotice tells a user they were taken off a team. It holds the team's name and not its id.
+type RemovalNotice struct {
+	ID       string
+	UserID   string
+	TeamName string
+}
+
+// removalNoticeID is the same for every removal of one user from one team, so adding them
+// back finds the notice without the row naming the team.
+func removalNoticeID(teamID, userID string) string {
+	sum := sha256.Sum256([]byte(memberKey(teamID, userID)))
+	return hex.EncodeToString(sum[:])
+}
 
 // --- Memory implementation ---
 func (m *MemoryStore) CreateTeam(_ context.Context, t Team) error {
@@ -185,6 +209,7 @@ func (m *MemoryStore) AddMember(_ context.Context, mem TeamMember) error {
 	}
 	mem.SSOSignedInAt = time.Now() // as the column's default does
 	m.members[k] = mem
+	delete(m.notices, removalNoticeID(mem.TeamID, mem.UserID))
 	return nil
 }
 
@@ -240,6 +265,45 @@ func (m *MemoryStore) SetAlertMute(_ context.Context, teamID, userID string, mut
 func (m *MemoryStore) RemoveMember(_ context.Context, teamID, userID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.removeMemberLocked(teamID, userID)
+}
+
+func (m *MemoryStore) RemoveMemberByOther(_ context.Context, teamID, userID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.removeMemberLocked(teamID, userID); err != nil {
+		return err
+	}
+	id := removalNoticeID(teamID, userID)
+	m.notices[id] = RemovalNotice{ID: id, UserID: userID, TeamName: m.teams[teamID].Name}
+	return nil
+}
+
+func (m *MemoryStore) RemovalNotices(_ context.Context, userID string) ([]RemovalNotice, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := []RemovalNotice{}
+	for _, n := range m.notices {
+		if n.UserID == userID {
+			out = append(out, n)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].TeamName < out[j].TeamName || out[i].TeamName == out[j].TeamName && out[i].ID < out[j].ID
+	})
+	return out, nil
+}
+
+func (m *MemoryStore) DismissRemovalNotice(_ context.Context, userID, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.notices[id].UserID == userID {
+		delete(m.notices, id)
+	}
+	return nil
+}
+
+func (m *MemoryStore) removeMemberLocked(teamID, userID string) error {
 	k := memberKey(teamID, userID)
 	if _, ok := m.members[k]; !ok {
 		return ErrMemberNotFound

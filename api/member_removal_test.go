@@ -683,11 +683,11 @@ type faultyRemovalAuth struct {
 	*faults
 }
 
-func (s faultyRemovalAuth) RemoveMember(ctx context.Context, team, user string) error {
-	if err := s.next("RemoveMember"); err != nil {
+func (s faultyRemovalAuth) RemoveMemberByOther(ctx context.Context, team, user string) error {
+	if err := s.next("RemoveMemberByOther"); err != nil {
 		return err
 	}
-	return s.MemoryStore.RemoveMember(ctx, team, user)
+	return s.MemoryStore.RemoveMemberByOther(ctx, team, user)
 }
 
 func (s faultyRemovalAuth) GetGroup(ctx context.Context, id string) (auth.Group, error) {
@@ -775,7 +775,7 @@ func TestMemberRemovalFailurePartWay(t *testing.T) {
 			break
 		}
 	}
-	for _, call := range []string{"Grant", "Revoke", "GrantsFor", "RevokeMachines", "RemoveMember", "ListConnectors", "ListTriggers",
+	for _, call := range []string{"Grant", "Revoke", "GrantsFor", "RevokeMachines", "RemoveMemberByOther", "ListConnectors", "ListTriggers",
 		"ListDispatchScopes", "ListOwnerTemplateRefs", "WorkflowNames", "ListMembers", "GetTeam", "GetGroup"} {
 		if hit[call] == 0 {
 			t.Errorf("no removal failed at %s: %v", call, hit)

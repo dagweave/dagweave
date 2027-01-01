@@ -200,6 +200,10 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
   const [ssoProvider, setSsoProvider] = useState("");
   const ssoRef = useRef(sso);
   ssoRef.current = sso;
+  // Settles with the latest write of the sign-on settings; each write replaces it.
+  const ssoWriting = useRef<Promise<unknown>>(Promise.resolve());
+  const ssoErrorRef = useRef(ssoError);
+  ssoErrorRef.current = ssoError;
   const ssoProviders = sso?.providers ?? [];
   // What the select shows before anybody touches it.
   const ssoUnedited = savedProvider(sso) || ssoProviders[0]?.id || "google";
@@ -654,11 +658,16 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
     }
   }
 
+  function ssoWrite<T>(write: Promise<T>): Promise<T> {
+    ssoWriting.current = Promise.allSettled([ssoWriting.current, write]);
+    return write;
+  }
+
   // Blank subject keeps the stored one, which is what lets the domain step save on its own.
   async function saveSso(domain: string, subject: string) {
     if (!selectedTeam) return;
     try {
-      const got = await api.saveTeamSSO(selectedTeam.id, domain, subject, ssoProviderId);
+      const got = await ssoWrite(api.saveTeamSSO(selectedTeam.id, domain, subject, ssoProviderId));
       setSso(got);
       setSsoProvider(savedProvider(got));
       setSsoDomain(got.domain);
@@ -678,7 +687,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
       action: "Remove",
       run: async () => {
         try {
-          await api.removeTeamSSO(teamId);
+          await ssoWrite(api.removeTeamSSO(teamId));
           setSso({ domain: "", adminSubject: "", verified: false, enforced: false, machineSignInDays: 7, providers: sso.providers });
           setSsoProvider("");
           setSsoDomain("");
@@ -1218,20 +1227,37 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
   // The rail's second group: only the sections this team and server actually have.
   const loadSSO = useCallback(async () => {
     if (!selectedTeam) return;
+    const teamId = selectedTeam.id;
+    const errorBefore = ssoErrorRef.current;
+    // An answer that a write overtook may hold the connection from before it, so it is read again.
+    const read = async (): Promise<SSOConnection> => {
+      const writing = ssoWriting.current;
+      await writing;
+      try {
+        const got = await api.getTeamSSO(teamId);
+        if (writing === ssoWriting.current) return got;
+      } catch (e) {
+        if (writing === ssoWriting.current) throw e;
+      }
+      return read();
+    };
     try {
-      const got = await api.getTeamSSO(selectedTeam.id);
+      const got = await read();
+      if (selectedRef.current !== teamId) return;
       // A load that lands after the user typed (a slow answer, or the window regaining focus) keeps what they typed.
       const was = ssoRef.current;
       setSso(got);
       setSsoProvider((picked) => (picked === savedProvider(was) ? savedProvider(got) : picked));
       setSsoDomain((typed) => (typed === (was?.domain ?? "") ? got.domain : typed));
       setSsoSubject((typed) => (typed === (was?.adminSubject ?? "") ? got.adminSubject : typed));
-      setSsoError(null);
+      // A write that failed meanwhile keeps its message.
+      setSsoError((shown) => (shown === errorBefore ? null : shown));
     } catch (e) {
+      if (selectedRef.current !== teamId) return;
       setSsoError(e instanceof Error ? e.message : String(e));
     }
     // Which mappings count depends on the connection in force, which the organisation can change.
-    await loadGroups(selectedTeam.id);
+    await loadGroups(teamId);
   }, [selectedTeam, loadGroups]);
 
   useEffect(() => {
@@ -2934,7 +2960,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                             const on = e.target.checked;
                             void (async () => {
                               try {
-                                setSso(await api.setTeamSSOEnforced(selectedTeam.id, on));
+                                setSso(await ssoWrite(api.setTeamSSOEnforced(selectedTeam.id, on)));
                                 setSsoError(null);
                               } catch (err) {
                                 setSsoError(err instanceof Error ? err.message : String(err));
@@ -2950,7 +2976,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                         onChange={(days) => {
                           void (async () => {
                             try {
-                              setSso(await api.setTeamSSOMachineSignIn(selectedTeam.id, days));
+                              setSso(await ssoWrite(api.setTeamSSOMachineSignIn(selectedTeam.id, days)));
                               setSsoError(null);
                             } catch (err) {
                               setSsoError(err instanceof Error ? err.message : String(err));

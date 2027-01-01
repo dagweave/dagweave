@@ -304,6 +304,8 @@ export type InviteLookup = {
   direct: boolean;
 };
 
+export type RemovalNotice = { id: string; teamName: string };
+
 export type AdminTeamSSO = { domain: string; enforced: boolean; provider: string; providerName: string };
 
 // One team as GET /api/admin/teams and /api/admin/teams/{id} show it to a superadmin.
@@ -1817,6 +1819,15 @@ export const api = {
   // their workspace server-side.
   listTeams(): Promise<{ teams: Team[]; activeTeamId: string }> {
     return req<{ teams: Team[]; activeTeamId: string }>("/api/teams");
+  },
+
+  // The caller's notices that somebody else took them off a team, until dismissed.
+  listRemovalNotices(): Promise<RemovalNotice[]> {
+    return req<RemovalNotice[]>("/api/removal-notices");
+  },
+
+  dismissRemovalNotice(id: string): Promise<void> {
+    return req<void>(`/api/removal-notices/${encodeURIComponent(id)}`, { method: "DELETE" });
   },
 
   // Create a team. Throws ApiError, which carries the status.
