@@ -150,3 +150,27 @@ test("a phone names the dropped keys too", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator(".phone-wf").getByTestId("import-dropped")).toContainText("These keys weren't kept: bad");
 });
+
+for (const [status, card] of [
+  [404, "We couldn't find that workflow"],
+  [500, "Couldn't open that workflow"],
+] as const)
+  test(`a ${status} card gives way to an import, which is saved, and to a new workflow`, async ({ page }) => {
+    await page.route(/\/api\/workflows\/abc$/, (r) => r.fulfill({ status, json: { error: "no" } }));
+    await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
+    await page.goto("/workflows/abc");
+    const shown = page.locator(".state-card").filter({ hasText: card });
+    await expect(shown).toBeVisible();
+    await openHeaderItem(page, "Import");
+    const modal = page.locator(".modal.code");
+    await modal.locator("textarea").fill(manifest(`after-${status}-${Date.now()}`));
+    await modal.getByRole("button", { name: "Import", exact: true }).click();
+    await expect(page.locator(".wf-node")).toBeVisible();
+    await expect(shown).toHaveCount(0);
+    await expect(page.locator(".tb-save")).toContainText("Saved");
+
+    await page.goto("/workflows/abc");
+    await expect(shown).toBeVisible();
+    await openHeaderItem(page, "New");
+    await expect(shown).toHaveCount(0);
+  });

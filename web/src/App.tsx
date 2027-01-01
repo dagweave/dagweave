@@ -1059,7 +1059,7 @@ export function FlowEditor({
   );
 
   // Where a picked node lands: below afterNodeId (with room for siblings) when set,
-  // else the canvas centre. Shared by the catalog and user-template placers.
+  // else the canvas centre. Shared by every way of picking a step.
   const nodeDropPosition = useCallback(
     (afterNodeId?: string): { x: number; y: number } => {
       if (afterNodeId) {
@@ -2053,6 +2053,8 @@ export function FlowEditor({
     setSaveState("idle");
     setSaveConflict(false);
     setImportDropped(null);
+    setWorkflowMissing(false);
+    setOpenFailure(null);
     noteServerCopy(null);
     skipAutosaveRef.current = true;
     setCanvasGen((g) => g + 1);
@@ -2423,6 +2425,9 @@ export function FlowEditor({
       const { ir, dropped } = await api.decompile(yamlText);
       const { nodes: n, edges: ed } = fromIR(ir, typesMap, catalogMap);
       navigate({ page: "editor" });
+      // A card saying a workflow couldn't be opened covers the canvas, and the not-found one stops saves.
+      setWorkflowMissing(false);
+      setOpenFailure(null);
       setNodes(n);
       setEdges(ed);
       setDrillStack([]);
@@ -2468,6 +2473,8 @@ export function FlowEditor({
       setSelectedNodeId(null);
       setSaveState("idle");
       setImportDropped(null);
+      setWorkflowMissing(false);
+      setOpenFailure(null);
       flashStatus("Workflow loaded.");
     },
     [typesMap, catalogMap, setNodes, setEdges, flashStatus, resetHistory],
