@@ -114,6 +114,7 @@ func (s *Server) removeSchedule(w http.ResponseWriter, r *http.Request) {
 	workflowID := r.PathValue("id")
 	_, obj, err := store.OwnedWorkflow(s.Store, workflowID, owner)
 	if err != nil {
+		s.refuseUnread(r, authz.ActionWorkflowRun, "workflow", r.PathValue("id"), err)
 		writeSentinelErr(w, err)
 		return
 	}

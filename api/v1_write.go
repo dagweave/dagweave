@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/dagweave/dagweave/authz"
 	"github.com/dagweave/dagweave/store"
 )
 
@@ -66,10 +67,12 @@ func (s *Server) v1RunWorkflow(w http.ResponseWriter, r *http.Request) {
 func (s *Server) v1RerunRun(w http.ResponseWriter, r *http.Request) {
 	orig, err := s.Runs.GetRun(r.PathValue("id"), s.ownerID(r))
 	if err != nil {
+		s.refuseUnread(r, authz.ActionWorkflowRun, "run", r.PathValue("id"), err)
 		writeSentinelErr(w, err)
 		return
 	}
 	if err := s.requireMaySeeRun(r, orig); err != nil {
+		s.refuseUnread(r, authz.ActionWorkflowRun, "run", r.PathValue("id"), err)
 		writeSentinelErr(w, err)
 		return
 	}
@@ -250,6 +253,7 @@ func (s *Server) v1UpdateWorkflow(w http.ResponseWriter, r *http.Request) {
 	}
 	current, err := s.writableWorkflow(s.ownerID(r), id)
 	if err != nil {
+		s.refuseUnread(r, authz.ActionWorkflowWrite, "workflow", id, err)
 		writeSentinelErr(w, err)
 		return
 	}

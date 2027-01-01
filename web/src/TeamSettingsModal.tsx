@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, type LogUsage } from "./api";
-import { DISPATCH_ROLE_LABEL } from "./auditSentence";
+import { argoInstance, DISPATCH_ROLE_LABEL } from "./auditSentence";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { LogStorageCard } from "./LogStorageCard";
 import { OrganisationPane } from "./OrganisationPane";
@@ -229,6 +229,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
   const [added, setAdded] = useState<{ email: string; role: TeamRole } | null>(null);
   const [roleChanged, setRoleChanged] = useState<{ m: TeamMember; from: TeamRole; to: TeamRole } | null>(null);
   const [meId, setMeId] = useState("");
+  const [meEmail, setMeEmail] = useState("");
   const [busy, setBusy] = useState(false);
 
   // Notifications (owner/admin only). Loaded per selected team; the connector alert is held as its mute.
@@ -438,7 +439,10 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
   useEffect(() => {
     api
       .me()
-      .then((res) => setMeId(res.status === "authed" ? res.user.id : ""))
+      .then((res) => {
+        setMeId(res.status === "authed" ? res.user.id : "");
+        setMeEmail(res.status === "authed" ? res.user.email : "");
+      })
       .catch(() => setMeId(""));
   }, []);
 
@@ -907,8 +911,11 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
 
   function removeScope(sc: DispatchScope) {
     setConfirming({
-      title: `Remove ${connectorLabel(sc.connectorId)} / ${sc.namespace || "(any namespace)"} from the list?`,
-      body: "Nobody holds a grant on it, so nothing that runs today changes.",
+      title: `Remove ${connectorLabel(sc.connectorId)} / ${sc.namespace || "the whole cluster"} from the list?`,
+      body:
+        scopingMode === "enforce" && wholeClusterGrants(sc).length > 0
+          ? "People allowed on the whole cluster can still run there. Triggers there stop."
+          : "Nobody holds a grant on it, so nothing that runs today changes.",
       action: "Remove",
       run: () => runScopeAction(() => api.deleteDispatchScope(sc.id)),
     });
@@ -1048,13 +1055,58 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
   function scopeLabel(id: string): string {
     const sc = scopes.find((x) => x.id === id);
     if (!sc) return id;
-    return `${connectorLabel(sc.connectorId)} / ${sc.namespace || "(any namespace)"}`;
+    return `${connectorLabel(sc.connectorId)} / ${sc.namespace || "the whole cluster"}`;
   }
 
   // The card's heading, and what tells its revoke buttons from another card's.
+  // The Argo instance is named only where the cluster serves, or another permission there names, a different one.
   function scopePlace(sc: DispatchScope): string {
-    const instance = sc.argoInstanceId ? ` / ${sc.argoInstanceId}` : "";
-    return `${connectorLabel(sc.connectorId)}${instance} / ${sc.namespace || "(any namespace)"}`;
+    const named = scopes.filter((x) => x.connectorId === sc.connectorId && x.namespace);
+    const others = [...servedBy(sc.connectorId), ...named].some((x) => x.argoInstanceId !== sc.argoInstanceId);
+    return `${connectorLabel(sc.connectorId)} / ${sc.namespace || "the whole cluster"}${others ? argoInstance(sc.argoInstanceId) : ""}`;
+  }
+
+  // The team's grants on the whole of this scope's cluster, which reach every namespace in it.
+  function wholeClusterGrants(sc: DispatchScope): Grant[] {
+    return scopes
+      .filter((x) => x.id !== sc.id && x.connectorId === sc.connectorId && !x.namespace && !x.argoInstanceId)
+      .flatMap((x) => x.grants);
+  }
+
+  // The wider grant that already lets everybody this one names run here, in words. Who a
+  // group holds is not worked out, so a person covered only by a group gets no answer.
+  function coveredBy(sc: DispatchScope, g: Grant): string {
+    const role = g.role ?? members.find((m) => m.userId === g.userId)?.role;
+    const byRole = (w: Grant) => !!w.role && !!role && ROLE_RANK[role] >= ROLE_RANK[w.role];
+    const wide = wholeClusterGrants(sc).find(
+      (w) => byRole(w) || (!!g.userId && w.userId === g.userId) || (!!g.groupId && w.groupId === g.groupId),
+    );
+    if (wide) return `${granteeLabel(wide)} on the whole cluster`;
+    const here = sc.grants.find((w) => byRole(w) && w.role !== g.role);
+    return here ? granteeLabel(here) : "";
+  }
+
+  function revokeGrant(sc: DispatchScope, g: Grant) {
+    const wider = coveredBy(sc, g);
+    setConfirming({
+      title: `Revoke ${granteeLabel(g)} from ${scopePlace(sc)}?`,
+      body:
+        scopingMode !== "enforce"
+          ? "Nothing changes yet: this team does not refuse runs without a permission. It will once you tick \"Refuse dispatches nobody has been granted\"."
+          : wider
+            ? `They can still start runs there, because ${wider} covers them.`
+            : "They can no longer start runs there, unless another permission or a group covers them. Triggers there keep running only while somebody is still allowed. Runs already started carry on.",
+      action: "Revoke",
+      run: () =>
+        runScopeAction(async () => {
+          await api.revokeDispatchScope(sc.id, g);
+          // The last grant takes its row with it. The server keeps a row something else still uses,
+          // and triggers covered by a grant on the whole cluster are checked against this row.
+          if (sc.grants.length === 1 && !sc.ephemeral && wholeClusterGrants(sc).length === 0) {
+            await api.deleteDispatchScope(sc.id).catch(() => {});
+          }
+        }),
+    });
   }
 
   function memberLabel(userId: string): string {
@@ -1089,6 +1141,12 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
     if (!g.userId || members.length === 0 || members.some((m) => m.userId === g.userId)) return false;
     return !waiting || waiting.some((w) => w.scopeId === sc.id && w.userId === g.userId && w.triggers.length > 0);
   }
+
+  const joinHint = meEmail && (
+    <p className="modal-hint team-join">
+      To join a team that already exists, ask one of its owners or admins to invite {meEmail}.
+    </p>
+  );
 
   const waitingNotice = canManage && (
     <WaitingPermissions
@@ -1367,6 +1425,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                 {creating ? "Creating…" : "Create"}
               </button>
             </form>
+            {joinHint}
           </div>
         ) : (
           <div className="team-body">
@@ -1407,6 +1466,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                     {creating ? "Creating…" : "Create a team"}
                   </button>
                 </form>
+                {joinHint}
               </nav>
 
             </aside>)}
@@ -2047,7 +2107,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                           >
                             {si.namespace}
                             {new Set(servedBy(scopeConnectorId).map((x) => x.argoInstanceId)).size > 1
-                              ? ` (${si.argoInstanceId})`
+                              ? argoInstance(si.argoInstanceId)
                               : ""}
                             {si.healthy ? "" : " (not healthy)"}
                           </option>
@@ -2154,21 +2214,14 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                                   >
                                     {granteeLabel(g)}
                                     {isViewer(g.userId) && <span>{VIEWER_GRANT_NOTE}</span>}
+                                    {coveredBy(sc, g) && <span>already covered by {coveredBy(sc, g)}</span>}
                                     {!heldForTrigger(sc, g) && (
                                       <button
                                         className="team-grant-x"
                                         aria-label={`Revoke ${granteeLabel(g)} from ${scopePlace(sc)}`}
                                         title={`Revoke ${granteeLabel(g)} from ${scopePlace(sc)}`}
                                         disabled={scopeBusy}
-                                        onClick={() =>
-                                          void runScopeAction(async () => {
-                                            await api.revokeDispatchScope(sc.id, g);
-                                            // The last grant takes its row with it. The server keeps a row something else still uses.
-                                            if (sc.grants.length === 1 && !sc.ephemeral) {
-                                              await api.deleteDispatchScope(sc.id).catch(() => {});
-                                            }
-                                          })
-                                        }
+                                        onClick={() => revokeGrant(sc, g)}
                                       >
                                         ✕
                                       </button>
@@ -2323,11 +2376,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                         {ownedNamespaces.map((sc) => (
                           <li key={sc.id} className="team-card">
                             <div className="team-card-head">
-                              <span className="team-card-name">
-                                {connectorLabel(sc.connectorId)}
-                                {sc.argoInstanceId && ` / ${sc.argoInstanceId}`}
-                                {` / ${sc.namespace}`}
-                              </span>
+                              <span className="team-card-name">{scopePlace(sc)}</span>
                               <span className="phase-badge">
                                 {sc.ephemeralMode === "run"
                                   ? "one per run"

@@ -471,6 +471,7 @@ const REASONS: Record<string, string> = {
   rbac_denied: "Their role on the team doesn't allow it.",
   impersonation_read_only: "A support session can only read.",
   not_owned: "It belongs to someone else.",
+  not_found: "Nothing they can open has this ID.",
   invalid_scope: "It asked for a scope that doesn't exist.",
   bad_password: "Wrong password.",
   sso_enforced: "The team requires single sign-on.",

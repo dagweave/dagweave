@@ -197,6 +197,7 @@ func (s *Server) getLiveResource(w http.ResponseWriter, r *http.Request) {
 func (s *Server) authorizeResourceChange(w http.ResponseWriter, r *http.Request, ref clusterResourceRef, act authz.Action) error {
 	c, obj, err := store.OwnedConnector(s.Connectors, ref.ConnectorID, s.ownerID(r))
 	if err != nil {
+		s.refuseUnread(r, act, "connector", ref.ConnectorID, err)
 		writeError(w, http.StatusNotFound, errors.New("cluster not found"))
 		return err
 	}

@@ -1,5 +1,6 @@
 "use client";
 
+import { argoInstance } from "./auditSentence";
 import { routePath } from "./route";
 import type { DependentTrigger, Group, ShareTaker, TeamMember, TriggerType } from "./types";
 
@@ -37,8 +38,7 @@ export function TakerOptions({ takers }: { takers: Taker[] }) {
 }
 
 export function runPlace(p: { clusterName?: string; argoInstanceId?: string; namespace?: string }): string {
-  const instance = p.argoInstanceId ? ` / ${p.argoInstanceId}` : "";
-  return `${p.clusterName}${instance} / ${p.namespace || "the whole cluster"}`;
+  return `${p.clusterName} / ${p.namespace || "the whole cluster"}${argoInstance(p.argoInstanceId)}`;
 }
 
 const TRIGGER_WORD: Record<TriggerType, string> = {

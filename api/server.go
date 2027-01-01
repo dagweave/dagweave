@@ -1339,6 +1339,7 @@ func containsString(hay []string, needle string) bool {
 func (s *Server) setWorkflowLabels(w http.ResponseWriter, r *http.Request) {
 	_, obj, err := store.OwnedWorkflow(s.Store, r.PathValue("id"), s.ownerID(r))
 	if err != nil {
+		s.refuseUnread(r, authz.ActionWorkflowWrite, "workflow", r.PathValue("id"), err)
 		writeSentinelErr(w, err)
 		return
 	}
@@ -1373,6 +1374,7 @@ func (s *Server) upgradeWorkflow(w http.ResponseWriter, r *http.Request) {
 	owner := s.ownerID(r)
 	body, obj, err := store.OwnedWorkflow(s.Store, id, owner)
 	if err != nil {
+		s.refuseUnread(r, authz.ActionWorkflowWrite, "workflow", r.PathValue("id"), err)
 		writeSentinelErr(w, err)
 		return
 	}
@@ -1555,6 +1557,7 @@ func (s *Server) vetTemplate(w http.ResponseWriter, r *http.Request) {
 	}
 	_, obj, err := store.OwnedTemplate(s.Templates, r.PathValue("name"), s.ownerID(r))
 	if err != nil {
+		s.refuseUnread(r, authz.ActionTemplateWrite, "template", r.PathValue("name"), err)
 		writeSentinelErr(w, err)
 		return
 	}
@@ -1588,6 +1591,7 @@ func (s *Server) setPublished(w http.ResponseWriter, r *http.Request) {
 	}
 	_, obj, err := store.OwnedTemplate(s.Templates, r.PathValue("name"), s.ownerID(r))
 	if err != nil {
+		s.refuseUnread(r, authz.ActionTemplateWrite, "template", r.PathValue("name"), err)
 		writeSentinelErr(w, err)
 		return
 	}
@@ -2001,6 +2005,7 @@ func setWorkflowETag(w http.ResponseWriter, st store.Store, id, owner string) {
 func (s *Server) updateWorkflow(w http.ResponseWriter, r *http.Request) {
 	current, obj, err := store.OwnedWorkflow(s.Store, r.PathValue("id"), s.ownerID(r))
 	if err != nil {
+		s.refuseUnread(r, authz.ActionWorkflowWrite, "workflow", r.PathValue("id"), err)
 		writeSentinelErr(w, err)
 		return
 	}
@@ -2073,6 +2078,7 @@ func (s *Server) updateWorkflow(w http.ResponseWriter, r *http.Request) {
 func (s *Server) deleteWorkflow(w http.ResponseWriter, r *http.Request) {
 	current, obj, err := store.OwnedWorkflow(s.Store, r.PathValue("id"), s.ownerID(r))
 	if err != nil {
+		s.refuseUnread(r, authz.ActionWorkflowDelete, "workflow", r.PathValue("id"), err)
 		writeSentinelErr(w, err)
 		return
 	}
@@ -2117,6 +2123,7 @@ func (s *Server) duplicateWorkflow(w http.ResponseWriter, r *http.Request) {
 	owner := s.ownerID(r)
 	ir, err := s.Store.Get(r.PathValue("id"), owner)
 	if err != nil {
+		s.refuseUnread(r, authz.ActionWorkflowCreate, "workflow", r.PathValue("id"), err)
 		writeSentinelErr(w, err)
 		return
 	}
@@ -2171,6 +2178,7 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
 	}
 	ir, err := s.Store.Get(r.PathValue("id"), s.ownerID(r))
 	if err != nil {
+		s.refuseUnread(r, authz.ActionRepoWrite, "workflow", r.PathValue("id"), err)
 		writeSentinelErr(w, err)
 		return
 	}

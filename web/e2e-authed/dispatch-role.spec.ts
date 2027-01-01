@@ -55,7 +55,7 @@ test("an owner grants a role dispatch on a namespace and revokes it", async ({ c
   expect(body).not.toHaveProperty("userId");
   expect(body).not.toHaveProperty("groupId");
 
-  const place = "prod / default / argo";
+  const place = "prod / argo";
   const card = () => pane.locator(".team-card", { hasText: place });
   await expect(card().locator(".team-grant")).toContainText("Editors and above");
 
@@ -63,6 +63,7 @@ test("an owner grants a role dispatch on a namespace and revokes it", async ({ c
   await expect(card().locator(".team-grant")).toContainText("Editors and above");
 
   await card().getByRole("button", { name: `Revoke Editors and above from ${place}` }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Revoke" }).click();
   // The last grant takes its row with it.
   await expect(card()).toHaveCount(0);
 

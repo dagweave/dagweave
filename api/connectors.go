@@ -208,11 +208,13 @@ func (s *Server) listConnectors(w http.ResponseWriter, r *http.Request) {
 func (s *Server) deleteConnector(w http.ResponseWriter, r *http.Request) {
 	c, obj, err := store.OwnedConnector(s.Connectors, r.PathValue("id"), s.ownerID(r))
 	if err != nil {
+		s.refuseUnread(r, authz.ActionConnectorDelete, "connector", r.PathValue("id"), err)
 		writeSentinelErr(w, err)
 		return
 	}
 	// Removing a machine is its owner's or an admin's call, which DELETE /api/machines/{id} decides.
 	if c.Kind == store.ConnectorKindLocal {
+		s.refuseUnread(r, authz.ActionConnectorDelete, "connector", r.PathValue("id"), store.ErrNotFound)
 		writeSentinelErr(w, store.ErrNotFound)
 		return
 	}

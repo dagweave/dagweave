@@ -423,6 +423,7 @@ func (s *Server) linkOne(r *http.Request, owner string, req gitLinkRequest, p, s
 func (s *Server) ownedForLink(r *http.Request, action authz.Action) error {
 	_, obj, err := store.OwnedWorkflow(s.Store, r.PathValue("id"), s.ownerID(r))
 	if err != nil {
+		s.refuseUnread(r, action, "workflow", r.PathValue("id"), err)
 		return err
 	}
 	return s.authorize(r, action, obj)
@@ -450,6 +451,7 @@ func (s *Server) getWorkflowGitLink(w http.ResponseWriter, r *http.Request) {
 // at its branch tip now. The canvas calls it on open.
 func (s *Server) syncWorkflowGitLink(w http.ResponseWriter, r *http.Request) {
 	if err := s.ownedForLink(r, authz.ActionWorkflowRead); err != nil {
+		s.refuseUnread(r, "git:sync", "workflow", r.PathValue("id"), err)
 		writeLinkErr(w, err)
 		return
 	}

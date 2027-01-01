@@ -2151,6 +2151,7 @@ test("a connector that said it was stopping is not told to check its cluster", a
   await expect(cluster.locator(".connector-hint-offline")).toContainText(
     "Check that Dagweave is still running in it",
   );
+  await expect(cluster.locator(".connector-hint-offline")).toContainText("cannot start new runs here until it is back");
   await expect(cluster.locator(".connector-hint-disconnected")).toHaveCount(0);
 });
 

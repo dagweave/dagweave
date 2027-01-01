@@ -140,15 +140,6 @@ func (s *Server) grantTarget(w http.ResponseWriter, r *http.Request) (authz.Obje
 		writeError(w, http.StatusBadRequest, errors.New("resource type cannot be shared"))
 		return authz.Object{}, false
 	}
-	// The read comes first now, because it is what makes the id mean anything and
-	// authorize refuses an id no read returned. It moves the answer for an id that is
-	// not the caller's from 403 to 404, and only for that case: an id they do own
-	// still meets the role gate as before.
-	obj, err := s.grantObjectOwned(r, objType, r.PathValue("id"))
-	if err != nil {
-		writeError(w, http.StatusNotFound, err)
-		return authz.Object{}, false
-	}
 	// Sharing requires write on the object: 403 when the caller cannot edit it. A
 	// cluster is shared by whoever may remove it: Can edit on a cluster includes
 	// delete, so an editor sharing one would hand themselves the delete they lack.
@@ -156,7 +147,20 @@ func (s *Server) grantTarget(w http.ResponseWriter, r *http.Request) (authz.Obje
 	if objType == "connector" {
 		verb = "delete"
 	}
-	if err := s.authorize(r, authz.Action(objType+":"+verb), obj); err != nil {
+	act := authz.Action(objType + ":" + verb)
+	// The read comes first now, because it is what makes the id mean anything and
+	// authorize refuses an id no read returned. It moves the answer for an id that is
+	// not the caller's from 403 to 404, and only for that case: an id they do own
+	// still meets the role gate as before.
+	obj, err := s.grantObjectOwned(r, objType, r.PathValue("id"))
+	if err != nil {
+		if r.Method != http.MethodGet {
+			s.refuseUnread(r, act, objType, r.PathValue("id"), err)
+		}
+		writeError(w, http.StatusNotFound, errors.New(objType+" not found"))
+		return authz.Object{}, false
+	}
+	if err := s.authorize(r, act, obj); err != nil {
 		writeAuthzErr(w, err)
 		return authz.Object{}, false
 	}
@@ -176,7 +180,7 @@ func (s *Server) grantObjectOwned(r *http.Request, objType, id string) (authz.Ob
 	case "workflow":
 		_, obj, err := store.OwnedWorkflow(s.Store, id, owner)
 		if err != nil {
-			return authz.Object{}, missing
+			return authz.Object{}, err
 		}
 		return obj, nil
 	case "template":
@@ -186,7 +190,7 @@ func (s *Server) grantObjectOwned(r *http.Request, objType, id string) (authz.Ob
 		}
 		_, obj, err := store.OwnedTemplate(s.Templates, id, owner)
 		if err != nil {
-			return authz.Object{}, missing
+			return authz.Object{}, err
 		}
 		return obj, nil
 	case "connector":
@@ -195,7 +199,7 @@ func (s *Server) grantObjectOwned(r *http.Request, objType, id string) (authz.Ob
 		}
 		_, obj, err := store.OwnedConnector(s.Connectors, id, owner)
 		if err != nil {
-			return authz.Object{}, missing
+			return authz.Object{}, err
 		}
 		return obj, nil
 	}

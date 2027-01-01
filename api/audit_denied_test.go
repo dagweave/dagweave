@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/dagweave/dagweave/auth"
@@ -259,5 +260,50 @@ func TestAuditTriggerCreateAndDelete(t *testing.T) {
 		if len(ev) != 1 || ev[0].ObjectID != created.ID {
 			t.Fatalf("%s events = %+v, want one on %s", want, ev, created.ID)
 		}
+	}
+}
+
+// A refused row still names its workflow after the workflow is gone, and never one outside the team.
+func TestAuditRefusalKeepsTheWorkflowName(t *testing.T) {
+	st := store.NewMemory()
+	id, _ := st.Create([]byte(`{"name":"nightly"}`), "nightly", "", "u1")
+	foreign, _ := st.Create([]byte(`{"name":"theirs"}`), "theirs", "", "u2")
+	s := &Server{Store: st, Audit: st, Authz: checkerFor("u1", authz.RoleViewer)}
+	refuse := func() {
+		w := httptest.NewRecorder()
+		r := reqAs(http.MethodPut, `{"name":"w2"}`, "u1")
+		r.SetPathValue("id", id)
+		s.updateWorkflow(w, r)
+		if w.Code != http.StatusForbidden {
+			t.Fatalf("viewer update: status %d, want 403", w.Code)
+		}
+	}
+	refuse()
+	names := func() []auditName {
+		return s.auditNames(reqAs(http.MethodGet, "", "u1"), auditRows(t, st, "u1"))
+	}
+	if got := names()[0].name; got != "nightly" {
+		t.Fatalf("while it exists: name = %q", got)
+	}
+	if err := st.Delete(id, "u1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := names()[0].name; got != "nightly" {
+		t.Fatalf("after delete: name = %q", got)
+	}
+
+	s.auditRefusal(reqAs(http.MethodPut, "", "u1"), authz.ActionWorkflowWrite,
+		authz.Object{Type: "workflow", ID: foreign}, store.AuditOutcomeDenied, "unverified_object_id", nil)
+	for _, e := range auditRows(t, st, "u1") {
+		if e.ObjectID == foreign && strings.Contains(string(e.Details), "theirs") {
+			t.Fatalf("a foreign id got a name: %s", e.Details)
+		}
+	}
+	// A server with no workflow store still records the refusal.
+	s.Store = nil
+	s.auditRefusal(reqAs(http.MethodPut, "", "u1"), authz.ActionWorkflowWrite,
+		authz.Object{Type: "workflow", ID: foreign}, store.AuditOutcomeDenied, "unverified_object_id", nil)
+	if n := len(auditRows(t, st, "u1")); n != 3 {
+		t.Fatalf("rows = %d, want 3", n)
 	}
 }

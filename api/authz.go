@@ -120,7 +120,29 @@ func (s *Server) auditRefusal(r *http.Request, act authz.Action, obj authz.Objec
 	for k, v := range extra {
 		details[k] = v
 	}
+	// Kept on the row, so it still says which workflow once that one is deleted.
+	// The read is owner-scoped, so an id outside the team gets no name.
+	if obj.Type == "workflow" && obj.ID != "" && s.Store != nil {
+		if ir, err := s.Store.Get(obj.ID, s.ownerID(r)); err == nil && nameOf(ir) != "" {
+			details["name"] = nameOf(ir)
+		}
+	}
 	s.recordAudit(r, s.ownerID(r), auditActionForRefusal(act), outcome, obj.Type, obj.Label(), details)
+}
+
+const maxRefusedID = 256
+
+// refuseUnread records a write or run aimed at an id the caller's team does not have.
+// The row goes in the caller's own log and says the same whether the id is another
+// team's or nobody's. The caller still answers its usual 404.
+func (s *Server) refuseUnread(r *http.Request, act authz.Action, objType, id string, err error) {
+	if !errors.Is(err, store.ErrNotFound) || isReadOnlyAction(act) {
+		return
+	}
+	// An id from a request body can run to the body's limit.
+	id = strings.ToValidUTF8(id[:min(len(id), maxRefusedID)], "")
+	s.recordAudit(r, s.ownerID(r), auditActionForRefusal(act), store.AuditOutcomeDenied, objType, id,
+		map[string]any{"authzAction": string(act), "reason": "not_found"})
 }
 
 // auditActionForRefusal names a refusal after the capability it wanted: "workflow:write" becomes "workflow.write".
