@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { autosavedIR } from "./support/autosaved-draft";
 
 // Run on the canvas asks about every workflow parameter, prefilled with its default, and
 // sends what the form holds. A workflow with no parameters starts without a form.
@@ -58,20 +59,6 @@ async function mockOnlineConnector(page: Page) {
       ],
     });
   });
-}
-
-// The app's own autosaved IR, so the graph served back is one it thinks is valid.
-async function autosavedIR(page: Page) {
-  const draft = await page.evaluate(async () => {
-    for (let i = 0; i < 50; i++) {
-      const raw = localStorage.getItem("dagweave:draft:v1");
-      if (raw) return raw;
-      await new Promise((r) => setTimeout(r, 100));
-    }
-    return null;
-  });
-  expect(draft).not.toBeNull();
-  return JSON.parse(draft as string) as Record<string, unknown>;
 }
 
 type RunBody = { connectorId?: string; params?: Record<string, string>; test?: boolean };
