@@ -733,6 +733,7 @@ func (s *Server) rightsizeWorkflow(w http.ResponseWriter, r *http.Request) {
 	id, owner := r.PathValue("id"), s.ownerID(r)
 	current, obj, err := store.OwnedWorkflow(s.Store, id, owner)
 	if err != nil {
+		s.refuseUnread(r, authz.ActionWorkflowWrite, "workflow", r.PathValue("id"), err)
 		writeSentinelErr(w, err)
 		return
 	}

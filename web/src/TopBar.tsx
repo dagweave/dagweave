@@ -705,8 +705,20 @@ export function TopBar({
     fn();
   };
   const active = clusters.find((c) => c.id === activeClusterId);
-  const health = active?.status ?? "none";
   const noCluster = clusters.length === 0;
+  // With one cluster that is not online, a run waits for that one even before an order picks it.
+  const target = active ?? (clusters.length === 1 && clusters[0].status !== "online" ? clusters[0] : undefined);
+  const noneOnline = !noCluster && !clusters.some((c) => c.status === "online");
+  const health = target?.status ?? (noneOnline ? (clusters.some((c) => c.status === "offline") ? "offline" : "pending") : "none");
+  const whereWords = noCluster
+    ? "Connect a cluster"
+    : target?.status === "pending"
+      ? `Waiting for ${target.name}`
+      : target?.status === "offline"
+        ? `Offline: ${target.name}`
+        : !target && noneOnline
+          ? "No cluster online"
+          : (runWhere ?? "Choose a cluster");
   const failedLabel = runsFailedCount + (runsFailedCount === 1 ? " failed run" : " failed runs") + " in the last " + runsFailedWindow;
 
   return (
@@ -815,19 +827,19 @@ export function TopBar({
       <span className="topbar-spacer" />
 
       <span className="tb-menu">
-        {/* At 1280 the name drops out of the box and the dot stays, so the label carries both. */}
+        {/* On a narrow bar the name drops out of the box and the dot stays, so the label carries both. */}
         <button
           type="button"
           className="tb-where"
           title="Where this runs"
-          aria-label={noCluster ? "Connect a cluster" : "Cluster " + (runWhere ?? "Choose a cluster") + (active ? ", " + active.status : "")}
+          aria-label={noCluster ? whereWords : `Where this runs: ${whereWords}${health === "online" ? ", online" : ""}`}
           aria-haspopup={noCluster ? undefined : "menu"}
           aria-expanded={noCluster ? undefined : open === "cluster"}
           data-none={noCluster || undefined}
           onClick={() => (noCluster ? run(onConnectCluster) : setOpen(open === "cluster" ? null : "cluster"))}
         >
           <span className="tb-dot" data-health={health} aria-hidden="true" />
-          <span className="tb-where-name">{noCluster ? "Connect a cluster" : (runWhere ?? "Choose a cluster")}</span>
+          <span className="tb-where-name">{whereWords}</span>
         </button>
         {open === "cluster" && (
           <div className="tb-dropdown tb-dropdown-right" role="menu" onKeyDown={menuKeys}>
@@ -840,7 +852,8 @@ export function TopBar({
                 onClick={() => run(() => onPickCluster(c.id))}
               >
                 <span className="tb-dot" data-health={c.status} aria-hidden="true" />
-                {c.name}
+                {c.name}{" "}
+                {c.status !== "online" && <small className="tb-where-state">{c.status === "offline" ? "offline" : "waiting"}</small>}
               </button>
             ))}
             {clusters.length > 0 && <div className="tb-dropdown-sep" role="separator" />}

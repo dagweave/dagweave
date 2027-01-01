@@ -14,11 +14,15 @@ function str(d: unknown, k: string): string {
   return typeof v === "string" ? v : "";
 }
 
-// The cluster, with the Argo instance when the row has one.
-function clusterPlace(d: unknown): string {
+// A bare instance id reads as part of the path, so it always says what it is.
+export function argoInstance(id: string | undefined): string {
+  return id ? ` (Argo instance ${id})` : "";
+}
+
+// The cluster and namespace, with the Argo instance when the row has one.
+function dispatchPlace(d: unknown): string {
   const cluster = str(d, "clusterName");
-  const instance = str(d, "argoInstanceId");
-  return cluster && instance ? `${cluster} / ${instance}` : cluster;
+  return cluster && `${cluster} / ${str(d, "namespace") || "the whole cluster"}${argoInstance(str(d, "argoInstanceId"))}`;
 }
 
 function list(d: unknown, k: string): string {
@@ -106,25 +110,24 @@ export function auditSentence(e: AuditEvent): string {
     }
     case "scope.grant":
     case "scope.revoke": {
-      const cluster = clusterPlace(d);
+      const place = dispatchPlace(d);
       const toRole = str(d, "granteeRole");
-      if (!(grantee || toRole) || !cluster) return "";
-      const ns = str(d, "namespace") || "the whole cluster";
+      if (!(grantee || toRole) || !place) return "";
       // "Let Owners only dispatch" reads as shutting everyone else out, so a role goes last.
       if (toRole) {
         const label = (DISPATCH_ROLE_LABEL as Record<string, string>)[toRole] ?? toRole;
         return e.action === "scope.grant"
-          ? `Granted dispatch to ${cluster} / ${ns} to ${label}${denied}`
-          : `Revoked dispatch to ${cluster} / ${ns} from ${label}${denied}`;
+          ? `Granted dispatch to ${place} to ${label}${denied}`
+          : `Revoked dispatch to ${place} from ${label}${denied}`;
       }
       return e.action === "scope.grant"
-        ? `Let ${grantee} dispatch to ${cluster} / ${ns}${handedOver(d)}${denied}`
-        : `Stopped ${grantee} dispatching to ${cluster} / ${ns}${SHARE_REASON[str(d, "reason")] ?? ""}${denied}`;
+        ? `Let ${grantee} dispatch to ${place}${handedOver(d)}${denied}`
+        : `Stopped ${grantee} dispatching to ${place}${SHARE_REASON[str(d, "reason")] ?? ""}${denied}`;
     }
     case "scope.keep": {
-      const cluster = clusterPlace(d);
-      if (!grantee || !cluster) return "";
-      return `Kept dispatch to ${cluster} / ${str(d, "namespace") || "the whole cluster"} for ${grantee} after they left, because a trigger needs it${denied}`;
+      const place = dispatchPlace(d);
+      if (!grantee || !place) return "";
+      return `Kept dispatch to ${place} for ${grantee} after they left, because a trigger needs it${denied}`;
     }
     case "connector.delete":
       return str(d, "name") ? `Removed cluster ${str(d, "name")}${denied}` : "";

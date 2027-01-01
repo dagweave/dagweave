@@ -71,8 +71,13 @@ func (s *Server) unshareRun(w http.ResponseWriter, r *http.Request) { s.setRunSh
 
 func (s *Server) setRunShared(w http.ResponseWriter, r *http.Request, share bool) {
 	owner := s.ownerID(r)
+	act := authz.Action("run:unshare")
+	if share {
+		act = "run:share"
+	}
 	run, obj, err := store.OwnedRun(s.Runs, r.PathValue("id"), owner)
 	if err != nil {
+		s.refuseUnread(r, act, "run", r.PathValue("id"), err)
 		writeSentinelErr(w, err)
 		return
 	}
@@ -81,6 +86,7 @@ func (s *Server) setRunShared(w http.ResponseWriter, r *http.Request, share bool
 		return
 	}
 	if err := s.requireMaySeeRun(r, run); err != nil {
+		s.refuseUnread(r, act, "run", r.PathValue("id"), err)
 		writeSentinelErr(w, err)
 		return
 	}

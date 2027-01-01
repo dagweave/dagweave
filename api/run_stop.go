@@ -280,9 +280,11 @@ func refuseWith(status int, err error) refusal {
 func (s *Server) runToControl(r *http.Request) (store.Run, error) {
 	run, err := s.Runs.GetRun(r.PathValue("id"), s.ownerID(r))
 	if err != nil {
+		s.refuseUnread(r, authz.ActionWorkflowRun, "run", r.PathValue("id"), err)
 		return run, refusal{func(w http.ResponseWriter) { writeSentinelErr(w, err) }}
 	}
 	if err := s.requireMaySeeRun(r, run); err != nil {
+		s.refuseUnread(r, authz.ActionWorkflowRun, "run", r.PathValue("id"), err)
 		return run, refusal{func(w http.ResponseWriter) { writeSentinelErr(w, err) }}
 	}
 	if run.Adopted {

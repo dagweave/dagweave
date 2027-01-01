@@ -140,6 +140,7 @@ func (s *Server) listSources(w http.ResponseWriter, r *http.Request) {
 func (s *Server) deleteSource(w http.ResponseWriter, r *http.Request) {
 	_, obj, err := store.OwnedSource(s.Sources, r.PathValue("id"), s.ownerID(r))
 	if err != nil {
+		s.refuseUnread(r, authz.ActionSourceDelete, "source", r.PathValue("id"), err)
 		writeSentinelErr(w, err)
 		return
 	}

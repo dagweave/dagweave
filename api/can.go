@@ -56,6 +56,12 @@ func (s *Server) rowCan(r *http.Request, roleHolds bool, act authz.Action, obj a
 	return s.Authz != nil && canQuietly(r, s.Authz, act, obj)
 }
 
+// tokenAllows reports whether the request's API token carries scope. A browser session has no token.
+func tokenAllows(r *http.Request, scope string) bool {
+	tok, ok := apiTokenFromContext(r.Context())
+	return !ok || tok.HasScope(scope)
+}
+
 // canRunWorkflows reports, per workflow id, whether the caller may run it.
 type runCan struct {
 	s      *Server
@@ -71,6 +77,9 @@ func (s *Server) newRunCan(r *http.Request) *runCan {
 }
 
 func (c *runCan) workflow(obj authz.Object) bool {
+	if !tokenAllows(c.r, scopeRunsWrite) {
+		return false
+	}
 	if !c.gated || c.role {
 		return true
 	}
@@ -107,6 +116,9 @@ func (s *Server) markCan(r *http.Request, list []store.Summary) {
 				c.Delete = s.rowCan(r, cv.Delete, authz.ActionWorkflowDelete, obj)
 			}
 		}
+		c.Write = c.Write && tokenAllows(r, scopeWorkflowsWrite)
+		c.Run = c.Run && tokenAllows(r, scopeRunsWrite)
+		c.Delete = c.Delete && tokenAllows(r, scopeWorkflowsDelete)
 		list[i].Can = c
 	}
 }

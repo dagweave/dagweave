@@ -145,6 +145,7 @@ func (s *Server) deleteMachine(w http.ResponseWriter, r *http.Request) {
 		err = store.ErrNotFound
 	}
 	if err != nil {
+		s.refuseUnread(r, authz.ActionConnectorDelete, "connector", id, err)
 		writeMachineErr(w, err)
 		return
 	}
@@ -155,6 +156,7 @@ func (s *Server) deleteMachine(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !manages {
+			s.refuseUnread(r, authz.ActionConnectorDelete, "connector", id, store.ErrNotFound)
 			writeMachineErr(w, store.ErrNotFound)
 			return
 		}

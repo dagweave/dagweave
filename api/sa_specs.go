@@ -101,6 +101,7 @@ func (s *Server) saSpecFor(w http.ResponseWriter, r *http.Request, act authz.Act
 	owner := s.ownerID(r)
 	sp, obj, err := store.OwnedSASpec(specs, r.PathValue("specId"), owner)
 	if err != nil {
+		s.refuseUnread(r, act, saSpecObjectType, r.PathValue("specId"), err)
 		// Another team's spec reads as absent, so an id cannot be probed.
 		writeError(w, http.StatusNotFound, errors.New("run identity spec not found"))
 		return store.SASpec{}, false
