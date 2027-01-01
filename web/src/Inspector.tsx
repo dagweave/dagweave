@@ -168,7 +168,14 @@ export function Inspector(props: Props) {
           {(
             <div className="config-form insp-config">
               {tab === "step" && selectedNode ? (
-                <h3>{selectedNode.data.label}</h3>
+                <div className="insp-step-head">
+                  <h3>{selectedNode.data.label}</h3>
+                  {!readOnly && props.onDuplicate && (
+                    <button type="button" onClick={props.onDuplicate}>
+                      Duplicate step
+                    </button>
+                  )}
+                </div>
               ) : (
                 <>
                   <h3>Workflow</h3>

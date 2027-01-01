@@ -804,8 +804,9 @@ export const api = {
   },
 
   // Reverse: a WorkflowTemplate YAML (raw text) -> reconstructed IR.
-  async decompile(yaml: string): Promise<IR> {
-    const res = await fetch(`${BASE}/api/decompile`, {
+  // dropped names the keys the workflow doesn't keep; null when the server couldn't tell.
+  async decompile(yaml: string): Promise<{ ir: IR; dropped: string[] | null }> {
+    const res = await fetch(`${BASE}/api/decompile?dropped=1`, {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "text/plain", [CSRF_HEADER]: CSRF_VALUE },
@@ -821,7 +822,8 @@ export const api = {
       }
       throw new Error(message);
     }
-    return drawableIR(await res.json());
+    const { droppedKeys = [], ...ir } = (await res.json()) as { droppedKeys?: string[] | null };
+    return { ir: drawableIR(ir), dropped: droppedKeys };
   },
 
   // Bulk import: a multi-document Argo YAML paste (or the concatenation of

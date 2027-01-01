@@ -5,6 +5,7 @@ import {
   Handle,
   Position,
   useReactFlow,
+  useEdgesStore,
   type NodeProps,
 } from "@xyflow/react";
 import type { WorkflowNodeData } from "./types";
@@ -22,6 +23,7 @@ import {
 } from "./graph";
 import { NodeIcon, nodeCategory } from "./nodeIcons";
 import { useCanvasActions } from "./canvasActions";
+import { REFERENCE_EDGE_TYPE } from "./referenceEdges";
 import { useNodeRunOverlay, useRunBlock } from "./runOverlay";
 
 const REPO_IN = "Repository files, optional. Connect a checkout step here.";
@@ -84,6 +86,8 @@ function WorkflowNodeCard({ id, data, selected }: NodeProps<RFNode>) {
   const d = data as WorkflowNodeData;
   const { inputs, outputs } = d.ports;
   const { deleteElements } = useReactFlow();
+  // The end of a branch keeps its + on show, as the trigger does. A drawn reference line is not a link.
+  const isEnd = useEdgesStore((s) => !s.edges.some((e) => e.source === id && e.type !== REFERENCE_EDGE_TYPE));
   const { onAddStep, onEnterSubflow, onOpenWorkflowTemplate, isWorkflowTemplateOpen, readOnly } =
     useCanvasActions();
   const hasPorts = inputs.length > 0 || outputs.length > 0;
@@ -142,7 +146,7 @@ function WorkflowNodeCard({ id, data, selected }: NodeProps<RFNode>) {
     <div
       className={`wf-node${selected ? " selected" : ""}${focused ? " wf-node-focus" : ""}${
         waiting ? " wf-node-waiting" : ""
-      }${blocked ? " wf-node-blocked" : ""}${isSubflow ? " wf-node-subflow" : ""}`}
+      }${blocked ? " wf-node-blocked" : ""}${isSubflow ? " wf-node-subflow" : ""}${isEnd ? " wf-node-end" : ""}`}
       data-cat={cat}
       data-run-phase={runState?.phase}
     >
@@ -353,7 +357,7 @@ function WorkflowNodeCard({ id, data, selected }: NodeProps<RFNode>) {
           {!readOnly && <button
             className="wf-node-add"
             title="Add the next step"
-            aria-label="Add step"
+            aria-label={`Add step after ${title}`}
             onClick={(e) => {
               e.stopPropagation();
               onAddStep(id);

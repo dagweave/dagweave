@@ -9,6 +9,7 @@ package fidelity
 
 import (
 	"encoding/json"
+	"slices"
 	"sort"
 	"strings"
 
@@ -109,14 +110,9 @@ func Assess(manifest []byte) Report {
 		return failed(err)
 	}
 
-	lost, err := decompiler.LostPaths(manifest, out)
+	rep.LostPaths, err = lostPaths(manifest, out)
 	if err != nil {
 		return failed(err)
-	}
-	for _, p := range lost {
-		if !serverOwned(p) {
-			rep.LostPaths = append(rep.LostPaths, p)
-		}
 	}
 	rep.ReadOnlyTemplates = readOnlyTemplates(wf)
 	if err := compiler.ValidateArgoAccepts(out); err != nil {
@@ -132,6 +128,33 @@ func Assess(manifest []byte) Report {
 		rep.Grade = GradeReadOnly
 	}
 	return rep
+}
+
+// lostPaths is decompiler.DroppedPaths without the fields the API server writes.
+func lostPaths(manifest, out []byte) ([]string, error) {
+	lost, err := decompiler.DroppedPaths(manifest, out)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(lost, serverOwned), nil
+}
+
+// Dropped names the manifest paths wf, just decompiled from it, no longer
+// carries. It errors when wf doesn't compile, which leaves nothing to compare.
+func Dropped(manifest []byte, wf *ir.Workflow) ([]string, error) {
+	named := *wf
+	if named.Name == "" && named.GenerateName == "" {
+		named.Name = "untitled" // The canvas names it, so a missing name hides nothing.
+	}
+	irJSON, err := json.Marshal(named)
+	if err != nil {
+		return nil, err
+	}
+	out, err := compiler.Compile(irJSON)
+	if err != nil {
+		return nil, err
+	}
+	return lostPaths(manifest, out)
 }
 
 // readOnlyTemplates names every template the import carries verbatim. A raw node

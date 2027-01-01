@@ -471,9 +471,16 @@ type manifestKind struct {
 // the compiler re-emits the same manifest kind on the round-trip. An empty/absent
 // kind defaults to WorkflowTemplate.
 func extractManifest(data []byte) (*metav1.ObjectMeta, *wfv1.WorkflowSpec, string, *ir.CronConfig, error) {
+	if _, err := yaml.YAMLToJSON(data); err != nil {
+		return nil, nil, "", nil, yamlSyntaxError{err}
+	}
 	var kind manifestKind
 	if err := yaml.Unmarshal(data, &kind); err != nil {
-		return nil, nil, "", nil, fmt.Errorf("parse manifest YAML: %w", err)
+		var te *json.UnmarshalTypeError
+		if errors.As(err, &te) && te.Field == "" {
+			return nil, nil, "", nil, fmt.Errorf("the manifest has to be %s, not %s", jsonShape["object"], jsonShape[te.Value])
+		}
+		return nil, nil, "", nil, parseError("parse manifest YAML", err)
 	}
 	data, err := upgradeLegacySynchronization(data)
 	if err != nil {
@@ -500,6 +507,15 @@ func extractManifest(data []byte) (*metav1.ObjectMeta, *wfv1.WorkflowSpec, strin
 		return nil, nil, "", nil, parseError("parse workflow YAML", err)
 	}
 	return &w.ObjectMeta, &w.Spec, k, nil, nil
+}
+
+// yamlSyntaxError is text that isn't YAML at all, said in words with the parser's own message last, since that names the line.
+type yamlSyntaxError struct{ err error }
+
+func (e yamlSyntaxError) Unwrap() error { return e.err }
+
+func (e yamlSyntaxError) Error() string {
+	return "This isn't valid YAML. Check the indentation, colons and quotes, starting at the line in the parser's message or the one above it: " + strings.TrimPrefix(e.err.Error(), "yaml: ")
 }
 
 // parseError says which field has the wrong shape in words, not as Go's JSON type error.

@@ -7,9 +7,12 @@ package decompiler
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
+	wfv1 "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"sigs.k8s.io/yaml"
 )
 
@@ -54,6 +57,122 @@ func LostPaths(orig, roundTripped []byte) ([]string, error) {
 	}
 	sort.Strings(lost)
 	return lost, nil
+}
+
+// DroppedPaths is LostPaths plus every key Argo has no field for that roundTripped
+// lacks, whatever its value. LostPaths passes over an empty or false value, because
+// a known key goes missing that way for good reason; an unknown one never does.
+func DroppedPaths(orig, roundTripped []byte) ([]string, error) {
+	lost, err := LostPaths(orig, roundTripped)
+	if err != nil {
+		return nil, err
+	}
+	before, err := manifestTree(orig)
+	if err != nil {
+		return nil, err
+	}
+	after, err := manifestTree(roundTripped)
+	if err != nil {
+		return nil, err
+	}
+	t := reflect.TypeFor[wfv1.Workflow]()
+	if before["kind"] == "CronWorkflow" {
+		t = reflect.TypeFor[wfv1.CronWorkflow]()
+	}
+	unknown, kept := map[string]bool{}, map[string]bool{}
+	unknownKeys("", before, t, unknown)
+	allKeys("", after, kept)
+	for k := range unknown {
+		if kept[k] {
+			continue
+		}
+		// The key stands for everything under it.
+		lost = slices.DeleteFunc(lost, func(p string) bool {
+			return p == k || strings.HasPrefix(p, k+".") || strings.HasPrefix(p, k+"[]")
+		})
+		lost = append(lost, k)
+	}
+	sort.Strings(lost)
+	return lost, nil
+}
+
+// manifestTree reads a manifest as a generic tree, the way the importer does.
+func manifestTree(data []byte) (map[string]any, error) {
+	data, err := upgradeLegacySynchronization(data)
+	if err != nil {
+		return nil, err
+	}
+	var doc map[string]any
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return nil, fmt.Errorf("parse manifest YAML: %w", err)
+	}
+	return doc, nil
+}
+
+// unknownKeys records the path of every key v has and t has no field for. A type
+// that decodes itself is not looked into: its fields don't say what it accepts.
+func unknownKeys(prefix string, v any, t reflect.Type, out map[string]bool) {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t == reflect.TypeFor[wfv1.ParallelSteps]() {
+		t = reflect.TypeFor[[]wfv1.WorkflowStep]() // A group of steps is written as a plain list.
+	}
+	if reflect.PointerTo(t).Implements(reflect.TypeFor[json.Unmarshaler]()) {
+		return
+	}
+	switch v := v.(type) {
+	case []any:
+		if t.Kind() == reflect.Slice {
+			for _, e := range v {
+				unknownKeys(prefix+"[]", e, t.Elem(), out)
+			}
+		}
+	case map[string]any:
+		for k, child := range v {
+			p := strings.TrimPrefix(prefix+"."+k, ".")
+			switch t.Kind() {
+			case reflect.Map:
+				unknownKeys(p, child, t.Elem(), out)
+			case reflect.Struct:
+				if ft := jsonField(t, k); ft != nil {
+					unknownKeys(p, child, ft, out)
+				} else {
+					out[p] = true
+				}
+			}
+		}
+	}
+}
+
+// jsonField is the type of the field encoding/json would decode key into, or nil.
+func jsonField(t reflect.Type, key string) reflect.Type {
+	for _, f := range reflect.VisibleFields(t) {
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if name == "" && !f.Anonymous {
+			name = f.Name
+		}
+		if f.IsExported() && name != "" && name != "-" && strings.EqualFold(name, key) {
+			return f.Type
+		}
+	}
+	return nil
+}
+
+// allKeys records the path of every key in v, whatever its value.
+func allKeys(prefix string, v any, out map[string]bool) {
+	switch v := v.(type) {
+	case []any:
+		for _, e := range v {
+			allKeys(prefix+"[]", e, out)
+		}
+	case map[string]any:
+		for k, child := range v {
+			p := strings.TrimPrefix(prefix+"."+k, ".")
+			out[p] = true
+			allKeys(p, child, out)
+		}
+	}
 }
 
 // flattenPaths walks a generic tree and records a dotted path per value-bearing leaf.

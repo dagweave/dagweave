@@ -12,7 +12,8 @@ type Props = {
   compiling: boolean;
   compileBusy: string | null;
   dark: boolean;
-  onApply: (yaml: string) => Promise<void>;
+  // Answers with the keys the workflow didn't keep, or null when that can't be told.
+  onApply: (yaml: string) => Promise<string[] | null>;
   // Someone who may read the YAML but not change the workflow.
   readOnly?: boolean;
   // Fetches the versioned-WorkflowTemplate export bundle (mode=registry). It
@@ -51,6 +52,7 @@ export function CodeModal({
   const [dirty, setDirty] = useState(false);
   const [copied, setCopied] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
+  const [dropped, setDropped] = useState<string[] | null>([]);
   const timer = useRef<number | undefined>(undefined);
   // The YAML before the first edit, and whether any edit has been sent to the canvas.
   const baseline = useRef<string | null>(null);
@@ -107,7 +109,10 @@ export function CodeModal({
     timer.current = window.setTimeout(() => {
       applied.current = true;
       onApply(v)
-        .then(() => setApplyError(null))
+        .then((keys) => {
+          setApplyError(null);
+          setDropped(keys);
+        })
         .catch((e) =>
           setApplyError(e instanceof Error ? e.message : String(e)),
         );
@@ -120,6 +125,7 @@ export function CodeModal({
     window.clearTimeout(timer.current);
     const before = baseline.current ?? yaml;
     setApplyError(null);
+    setDropped([]);
     setText(before);
     setDirty(false);
     if (!applied.current) return;
@@ -208,6 +214,14 @@ export function CodeModal({
           <p className="code-hint">
             Edits apply to the canvas as you type. Ctrl-F to search.
             {compiling ? " Compiling…" : ""}
+          </p>
+        )}
+
+        {!versioned && !applyError && (dropped === null || dropped.length > 0) && (
+          <p className="modal-notice" role="status">
+            {dropped === null
+              ? "Applied, but it doesn't compile yet, so Dagweave couldn't check that every key was kept."
+              : `Applied, but Dagweave doesn't keep these keys, so they're gone from the workflow: ${dropped.join(", ")}`}
           </p>
         )}
 

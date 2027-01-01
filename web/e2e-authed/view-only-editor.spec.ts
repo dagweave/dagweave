@@ -112,7 +112,7 @@ test("a viewer gets a read-only canvas, inspector and YAML, and nothing is saved
   await page.getByRole("button", { name: "Workflow actions" }).click();
   const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitem", { name: "Runs for this workflow" })).toBeVisible();
-  for (const name of ["Publish as WorkflowTemplate", "Push to Git"]) {
+  for (const name of ["Publish as WorkflowTemplate", "Push to Git", "Share"]) {
     await expect(menu.getByRole("menuitem", { name })).toHaveCount(0);
   }
 
