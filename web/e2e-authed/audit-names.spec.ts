@@ -37,7 +37,7 @@ test("a grant names its Argo instance, and an older token row finds the token's 
 
   const log = await openLog(page);
   for (const instance of ["blue", "green"]) {
-    await expect(log.locator(".audit-row", { hasText: `prod / ${instance} / team-ns` })).toHaveCount(1);
+    await expect(log.locator(".audit-row", { hasText: new RegExp(`dispatch to prod .*${instance}`) })).toHaveCount(1);
   }
   await expect(log.locator(".audit-row", { hasText: "apitoken.update" })).toContainText("ci poller");
 });

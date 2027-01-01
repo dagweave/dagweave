@@ -322,7 +322,6 @@ func runAuditTrail(t *testing.T, s AuditStore) {
 	})
 }
 
-// The memory half of the table, in `go test ./store/...` with no tag.
 // runAuditNames is shared with the Postgres store, as runAuditTrail is.
 func runAuditNames(t *testing.T, s AuditStore) {
 	t.Helper()
@@ -353,6 +352,7 @@ func TestMemoryAuditNames(t *testing.T) {
 	runAuditNames(t, NewMemory())
 }
 
+// The memory half of the table, in `go test ./store/...` with no tag.
 func TestMemoryAuditTrail(t *testing.T) {
 	runAuditTrail(t, NewMemory())
 }

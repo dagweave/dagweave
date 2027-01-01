@@ -123,8 +123,6 @@ func (p *Postgres) ListAuditActions(f AuditFilter) ([]string, error) {
 	return out, nil
 }
 
-// auditPruneBatch bounds one DELETE, so a sweep that is behind never holds a
-// lock over millions of rows at once.
 // auditRecordedName is the name a row recorded, looked for where AuditEvent.objectMatches looks.
 const auditRecordedName = `COALESCE(NULLIF(details #>> '{name}', ''),
 	NULLIF(details #>> '{objectName}', ''),
@@ -157,6 +155,8 @@ func (p *Postgres) ListAuditNames(owner string, ids []string) (map[string]map[st
 	return out, rows.Err()
 }
 
+// auditPruneBatch bounds one DELETE, so a sweep that is behind never holds a
+// lock over millions of rows at once.
 const auditPruneBatch = 10000
 
 func (p *Postgres) ListAuditObjects(owner string) (map[string]map[string]bool, error) {
