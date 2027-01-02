@@ -1555,6 +1555,7 @@ test("workflow volumes compile into the manifest via the Storage editor", async 
   // Add a ConfigMap volume with a reference name.
   await storage.getByRole("button", { name: "Add volume" }).click();
   const cfgRow = volRows.nth(1);
+  await expect(cfgRow.locator(".params-name")).toBeFocused();
   await cfgRow.locator(".params-name").fill("cfg");
   await cfgRow.locator("select").selectOption("configMap");
   await cfgRow.locator(".params-value").fill("app-config");
@@ -1652,6 +1653,7 @@ test("workflow metadata labels and artifact GC compile into the manifest", async
     .filter({ hasText: "Pod labels" });
   await podLabels.getByRole("button", { name: "+ Add" }).click();
   const row = podLabels.locator(".params-row").first();
+  await expect(row.locator(".params-name")).toBeFocused();
   await row.locator(".params-name").fill("team");
   await row.locator(".params-value").fill("platform");
 
@@ -1673,6 +1675,8 @@ test("a parameter marked Required compiles with no default at all", async ({ pag
   const section = page.locator("#sec-params");
   await section.getByRole("button", { name: "Add parameter", exact: true }).click();
   const row = section.locator(".params-row").last();
+  // Add focuses the name box a frame later, which can land in the middle of the next fill.
+  await expect(row.locator(".params-name")).toBeFocused();
   await row.locator(".params-name").fill("env");
   await row.locator(".params-value").fill("prod");
 

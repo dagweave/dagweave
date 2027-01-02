@@ -76,6 +76,7 @@ async function addWorkflowParam(page: Page, name: string, value: string) {
     .filter({ has: page.locator(".insp-section-title", { hasText: /^Parameters$/ }) });
   await section.getByRole("button", { name: "Add parameter", exact: true }).click();
   const row = section.locator(".params-row").last();
+  await expect(row.locator(".params-name")).toBeFocused();
   await row.locator(".params-name").fill(name);
   await row.locator(".params-value").fill(value);
 }
