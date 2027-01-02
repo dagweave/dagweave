@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -65,5 +66,32 @@ spec:
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestPlannedSteps(t *testing.T) {
+	const dag = `
+spec:
+  entrypoint: main
+  templates:
+  - name: main
+    dag:
+      tasks:
+      - {name: publish, depends: "approve.Succeeded", template: job}
+      - {name: approve, depends: build, template: gate}
+      - {name: build, template: job}
+  - {name: gate, suspend: {}}
+  - {name: job, container: {image: alpine}}
+`
+	steps, open := PlannedSteps(dag)
+	want := []PlannedStep{{Name: "build"}, {Name: "approve", Pause: true}, {Name: "publish"}}
+	if open || !slices.Equal(steps, want) {
+		t.Fatalf("steps = %+v, open = %v", steps, open)
+	}
+	if _, open := PlannedSteps(strings.Replace(dag, "name: build, template: job", `name: build, template: job, when: "false"`, 1)); !open {
+		t.Fatal("a condition leaves the total unknown")
+	}
+	if steps, _ := PlannedSteps("spec: {entrypoint: job, templates: [{name: job, container: {image: alpine}}]}"); steps != nil {
+		t.Fatalf("a single container names no steps, got %+v", steps)
 	}
 }

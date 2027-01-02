@@ -2823,6 +2823,10 @@ type runDetail struct {
 	AfterApprovalSteps []compiler.Step `json:"afterApprovalSteps,omitempty"`
 	// WorkflowDescription is the workflow's own description while the run waits, left out for the same caller.
 	WorkflowDescription string `json:"workflowDescription,omitempty"`
+	// PlannedSteps names the entrypoint's steps while the run is not finished, read from the submitted manifest.
+	PlannedSteps []compiler.PlannedStep `json:"plannedSteps,omitempty"`
+	// StepsOpen says the run may have more or fewer steps than PlannedSteps names.
+	StepsOpen bool `json:"stepsOpen,omitempty"`
 	// Approvals is who let the run past a step, oldest first.
 	Approvals []store.RunDecision `json:"approvals,omitempty"`
 	// Rejection is who rejected the run and at which step, when that is how it ended.
@@ -2986,6 +2990,9 @@ func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(run.Nodes) > 0 {
 		_ = json.Unmarshal(run.Nodes, &detail.Nodes)
+	}
+	if run.Phase == "QUEUED" || run.Phase == "PENDING" || run.Phase == "RUNNING" {
+		detail.PlannedSteps, detail.StepsOpen = compiler.PlannedSteps(run.Manifest)
 	}
 	if len(run.Artifacts) > 0 {
 		_ = json.Unmarshal(run.Artifacts, &detail.Artifacts)

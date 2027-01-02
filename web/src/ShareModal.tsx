@@ -20,8 +20,8 @@ type Props = {
 // Only a workflow has a run relation (authz/model.fga).
 function relationsFor(objType: Props["objType"]): GrantRelation[] {
   return objType === "workflow"
-    ? ["viewer", "runner", "editor", "deleter"]
-    : ["viewer", "editor", "deleter"];
+    ? ["viewer", "runner", "deleter", "editor"]
+    : ["viewer", "deleter", "editor"];
 }
 
 export const RELATION_LABEL: Record<GrantRelation, string> = {
@@ -52,6 +52,13 @@ function relationHint(r: GrantRelation, objType: Props["objType"]): string {
         : "Can delete: delete it, but not change it.";
   }
 }
+
+// What team roles give before anything is shared by name.
+const ROLE_ACCESS: Record<Props["objType"], string> = {
+  workflow: "everyone can view it, and editors, admins and owners can also change and run it.",
+  template: "everyone can view it, and editors, admins and owners can also change it.",
+  connector: "everyone on the team can see this cluster.",
+};
 
 // Said when the roster read fails. A team holds at least the caller, so an empty
 // picker is always a failed read, and it must not look like a team with nobody
@@ -244,9 +251,11 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
           <a href={routePath({ page: "settings", pane: "people" })}>Invite someone in People</a>
         </p>
 
+        <p className="modal-hint">Your team&apos;s roles already give access: {ROLE_ACCESS[objType]}</p>
+
         {grants.length === 0 && !error ? (
           <p className="modal-hint">
-            Not shared with anyone yet. Add a teammate or a group below.
+            Not shared with anyone by name yet. Add a teammate or a group below.
           </p>
         ) : (
           <ul className="workflow-list team-member-list">

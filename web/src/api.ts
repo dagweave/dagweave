@@ -36,6 +36,7 @@ import type {
   IR,
   MarketplaceListing,
   MemberRemoval,
+  MemberShare,
   NodeLogRange,
   NodeLogResult,
   NodeType,
@@ -758,6 +759,20 @@ function encodeAssertion(cred: PublicKeyCredential) {
 // age.
 let reposInFlight: Promise<GitRepoList> | null = null;
 
+// A cluster can be what was not found, so a 404 asks whether the workflow still reads.
+function orWorkflowGone<T>(id: string, sent: Promise<T>): Promise<T> {
+  return sent.catch(async (e: unknown) => {
+    if (e instanceof ApiError && e.status === 404) {
+      const gone = await api.getWorkflow(id).then(
+        () => false,
+        (again) => again instanceof ApiError && again.status === 404,
+      );
+      if (gone) throw new ApiError(404, WORKFLOW_GONE, undefined, e.serverText);
+    }
+    throw e;
+  });
+}
+
 export const api = {
   base: BASE,
 
@@ -819,13 +834,15 @@ export const api = {
     });
     if (!res.ok) {
       let message = statusSentence(res.status);
+      let detail: string | undefined;
       try {
-        const body = (await res.json()) as { error?: string };
+        const body = (await res.json()) as { error?: string; detail?: string };
+        detail = body.detail;
         if (body.error) message = body.error;
       } catch {
         // non-JSON error body; keep status text
       }
-      throw new Error(message);
+      throw new ApiError(res.status, message, detail);
     }
     const { droppedKeys = [], ...ir } = (await res.json()) as { droppedKeys?: string[] | null };
     return { ir: drawableIR(ir), dropped: droppedKeys };
@@ -1370,31 +1387,21 @@ export const api = {
 
   // key makes a retry of the same press answer with the run it already started.
   runWorkflow(id: string, body: RunWorkflowRequest, key?: string): Promise<{ runId: string }> {
-    return req<{ runId: string }>(
+    return orWorkflowGone(id, req<{ runId: string }>(
       `/api/workflows/${encodeURIComponent(id)}/run`,
       {
         method: "POST",
         body: JSON.stringify(body),
         headers: key ? { "Idempotency-Key": key } : undefined,
       },
-    ).catch(async (e: unknown) => {
-      // A cluster can be what was not found, so ask whether the workflow still reads.
-      if (e instanceof ApiError && e.status === 404) {
-        const gone = await api.getWorkflow(id).then(
-          () => false,
-          (again) => again instanceof ApiError && again.status === 404,
-        );
-        if (gone) throw new ApiError(404, WORKFLOW_GONE, undefined, e.serverText);
-      }
-      throw e;
-    });
+    ));
   },
 
   // Clusters to rank, unavailable ones included with their reason.
   listRunClusters(id: string): Promise<{ clusters: RunClusterOption[] }> {
-    return req<{ clusters: RunClusterOption[] }>(
+    return orWorkflowGone(id, req<{ clusters: RunClusterOption[] }>(
       `/api/workflows/${encodeURIComponent(id)}/clusters`,
-    );
+    ));
   },
 
   // Deploy a saved CronWorkflow document to a connector-served cluster: applies its
@@ -1824,6 +1831,13 @@ export const api = {
   // their workspace server-side.
   listTeams(): Promise<{ teams: Team[]; activeTeamId: string }> {
     return req<{ teams: Team[]; activeTeamId: string }>("/api/teams");
+  },
+
+  // What is shared with a group, which deleting it takes away.
+  getGroupAccess(teamId: string, groupId: string): Promise<{ shares: MemberShare[] }> {
+    return req<{ shares: MemberShare[] }>(
+      `/api/teams/${encodeURIComponent(teamId)}/groups/${encodeURIComponent(groupId)}/access`,
+    );
   },
 
   // The caller's notices that somebody else took them off a team, until dismissed.

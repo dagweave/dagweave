@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import "./runsList.css";
 import { api, AuthError, type RunListFilter } from "./api";
 import { elapsedSpan, fmtDuration as fmtSpan } from "./runOverlay";
@@ -24,7 +24,7 @@ import type { Strip, StripState } from "./workflowHealth";
 import { LocalMachine, LocalTag } from "./localRun";
 import { HistoryGlyph } from "./TopBar";
 import { causeMessage } from "./causeMessage";
-import { actorWords, fmtAt, phaseTitle, phaseWord, sourceWord, noNameWords, withToken } from "./runWords";
+import { actorWords, decidedBy, fmtAt, phaseTitle, phaseWord, sourceWord, noNameWords, withToken, type Viewer } from "./runWords";
 import { ViewOnlyNote } from "./ViewOnlyNote";
 import { NoWorkflowName } from "./NoWorkflowName";
 import type {
@@ -132,7 +132,18 @@ const PHASE_PARAM: Record<Filter, string | undefined> = {
 const RUNNING: RunPhase[] = ["RUNNING", "PENDING"];
 
 // Runs, two screens off one prop.
-export function ExecutionsModal({
+// Who is reading, so a run they rejected says "you".
+const ViewerContext = createContext<Viewer>({ status: "disabled" });
+
+export function ExecutionsModal({ me, ...props }: Parameters<typeof Executions>[0] & { me: Viewer }) {
+  return (
+    <ViewerContext.Provider value={me}>
+      <Executions {...props} />
+    </ViewerContext.Provider>
+  );
+}
+
+function Executions({
   workflowId,
   workflowName,
   onClose,
@@ -1143,6 +1154,7 @@ function GlobalRunRow({
   retry?: RetryState;
   onRetry: () => void;
 }) {
+  const me = useContext(ViewerContext);
   useTick(15_000);
   // Retry turns into the Retried link: a keyboard user who pressed the button keeps their place on the new control.
   const retriedRef = useRef<HTMLAnchorElement>(null);
@@ -1165,7 +1177,7 @@ function GlobalRunRow({
   return (
     <li
       role="row"
-      className={`workflow-name exec-row exec-row-${run.rejection ? "SUPERSEDED" : run.phase} exec-row-global runs-row`}
+      className={`workflow-name exec-row exec-row-${run.rejection ? "SUPERSEDED" : run.phase} exec-row-global runs-row${run.rejection ? " runs-rejected" : ""}`}
       onClick={(e) => {
         if (!(e.target as HTMLElement).closest("a,button")) onOpen();
       }}
@@ -1202,7 +1214,7 @@ function GlobalRunRow({
         title={run.rejection ? undefined : failed ? cause : queued || running ? run.message : undefined}
       >
         {run.rejection ? (
-          `Rejected at ${run.rejection.steps}`
+          `${decidedBy("Rejected", run.rejection, me)} at ${run.rejection.steps}`
         ) : failed ? (
           cause && (
             <>
@@ -2287,6 +2299,7 @@ function RunRow({
   global: boolean;
   onOpen: () => void;
 }) {
+  const me = useContext(ViewerContext);
   useTick(15_000);
   const failed = run.phase === "FAILED" || run.phase === "ERROR";
   const waiting = (run.phase === "RUNNING" || run.phase === "PENDING") && !!run.awaitingStep && !run.rejection;
@@ -2323,6 +2336,11 @@ function RunRow({
         <span className="exec-dur">
           {elapsedSpan(run.startedAt, run.finishedAt) ?? ""}
         </span>
+        {run.rejection && (
+          <span className="exec-cause exec-why-note">
+            {decidedBy("Rejected", run.rejection, me)} at {run.rejection.steps}
+          </span>
+        )}
         {failed && !run.rejection && (run.rootCauseNode || run.rootCauseMessage) && (
           <span className="exec-cause">
             {run.rootCauseNode && <strong>{run.rootCauseNode}: </strong>}

@@ -18,6 +18,7 @@ export type TimelineBar = {
   id: string;
   name: string;
   phase: RunPhase;
+  startMs: number;
   offsetPct: number;
   widthPct: number;
   durationMs: number;
@@ -269,6 +270,7 @@ export function buildTimeline(
       id: node.id,
       name: node.name || node.id,
       phase: node.phase,
+      startMs: start,
       // A floored bar at the far right gets nudged back inside, by under a percent.
       offsetPct: Math.min(((start - windowStart) / windowMs) * 100, 100 - widthPct),
       widthPct,
@@ -331,7 +333,8 @@ export type BarSort = "run" | "duration";
 // Row order only. Nothing here touches offsetPct or widthPct, so switching the
 // sort re-stacks the rows and leaves every bar where the clock put it.
 export function sortBars(bars: TimelineBar[], sort: BarSort): TimelineBar[] {
-  if (sort === "run") return [...bars].sort((a, b) => a.offsetPct - b.offsetPct || a.name.localeCompare(b.name));
+  // By the start itself: offsetPct is clamped at the right edge, where different starts tie.
+  if (sort === "run") return [...bars].sort((a, b) => a.startMs - b.startMs || a.name.localeCompare(b.name));
   // Equal-length steps fall back to start order so the list holds still.
   return [...bars].sort((a, b) => b.durationMs - a.durationMs || a.offsetPct - b.offsetPct);
 }

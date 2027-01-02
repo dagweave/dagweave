@@ -1,5 +1,6 @@
 "use client";
 
+import { focusNewRow } from "./focusNewRow";
 import { useState } from "react";
 import type { FieldProps } from "@rjsf/utils";
 
@@ -83,6 +84,7 @@ export function KeyValueField({
         <button
           type="button"
           className="kv-add"
+          onClickCapture={(e) => focusNewRow(e.currentTarget.parentElement)}
           onClick={() => push([...entries, { k: "", v: "" }])}
         >
           + Add

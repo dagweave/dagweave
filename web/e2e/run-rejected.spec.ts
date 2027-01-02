@@ -37,7 +37,7 @@ test("a rejected run names who rejected it and is not shown as failed", async ({
   await expect(head).not.toContainText("strategy 'Terminate'");
   await page.goto("/runs");
   const row = page.locator(".runs-row").first();
-  await expect(row).toContainText("Rejected at approve-prod");
+  await expect(row).toContainText("Rejected by priya@example.com at approve-prod");
   await expect(row).not.toContainText("Failed");
 });
 
@@ -87,5 +87,15 @@ test.describe("on a phone", () => {
     const row = page.locator(".exec-row").first();
     await expect(row).toHaveClass(/exec-row-SUPERSEDED/);
     await expect(row).not.toContainText("strategy 'Terminate'");
+    await expect(row).toContainText("Rejected by priya@example.com at approve-prod");
+  });
+
+  test("the Runs list does not show the starter as the rejecter", async ({ page }) => {
+    await mock(page, { ...rejected, actorEmail: "demo@example.com" });
+    await page.goto("/runs");
+    const row = page.locator(".runs-row").first();
+    await expect(row).toContainText("Rejected by priya@example.com at approve-prod");
+    const label = await row.locator(".runs-col-by").evaluate((e) => getComputedStyle(e, "::before").content);
+    expect(label).toBe('"Started: "');
   });
 });

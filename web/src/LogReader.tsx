@@ -5,6 +5,7 @@ import type { NodeLogRange, RunNode } from "./types";
 import { unstartedOrder } from "./runTimeline";
 import { groupSteps } from "./stepGroups";
 import {
+  isArgoLine,
   COPY_MAX,
   FALLBACK_LINES,
   HOTKEYS,
@@ -101,6 +102,7 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
   const [found, setFound] = useState<{ lines: number[]; total: number; bad: boolean } | null>(null);
   const [cur, setCur] = useState(0);
   const [onlyErrors, setOnlyErrors] = useState(false);
+  const [showArgo, setShowArgo] = useState(false);
   const [openGaps, setOpenGaps] = useState<number[]>([]);
   const [showTs, setShowTs] = useState(false);
   const [wrap, setWrap] = useState(true);
@@ -647,7 +649,12 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onlyErrors]);
 
+  const argoCount = useMemo(() => lines.filter((l) => isArgoLine(l.text)).length, [lines]);
+  // A line asked for by link or search is shown whoever printed it.
+  const folded = (l: LogLine) => !showArgo && isArgoLine(l.text) && l.n !== currentLine && l.n !== anchor;
+
   const row = (l: LogLine) => {
+    if (folded(l)) return null;
     const isHit = hitNums.has(l.n);
     const capped = capLine(l.text);
     const more = expanded.includes(l.n);
@@ -821,6 +828,11 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
           <button className="rp-btn" aria-pressed={onlyErrors} onClick={() => setOnlyErrors((v) => !v)}>
             Errors only
           </button>
+          {argoCount > 0 && (
+            <button className="rp-btn" aria-pressed={showArgo} onClick={() => setShowArgo((v) => !v)}>
+              Argo lines ({argoCount.toLocaleString()})
+            </button>
+          )}
           <button className="rp-btn" aria-pressed={showTs} onClick={() => setShowTs((v) => !v)}>
             Timestamps
           </button>
@@ -944,6 +956,9 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
               Load earlier
             </button>
           </p>
+        )}
+        {lines.length > 0 && lines.every(folded) && (
+          <p className="rp-empty">Only Argo&apos;s own lines here. Press Argo lines to read them.</p>
         )}
         {view
           ? view.map((v) => {

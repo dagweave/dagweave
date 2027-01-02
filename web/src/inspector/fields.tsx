@@ -1,5 +1,6 @@
 "use client";
 
+import { focusNewRow } from "../focusNewRow";
 import { useEffect, useState } from "react";
 import type { ResourceClaim } from "../types";
 
@@ -116,6 +117,7 @@ export function ResourceClaimRows({
       )}
       <button
         className="insp-add-param"
+        onClickCapture={(e) => focusNewRow(e.currentTarget.parentElement)}
         onClick={() =>
           onChange([...claims, { name: "", resourceClaimTemplateName: "" }])
         }
@@ -191,6 +193,7 @@ export function MapRows({
       ))}
       <button
         className="insp-add-param"
+        onClickCapture={(e) => focusNewRow(e.currentTarget.parentElement)}
         onClick={() => push([...rows, { k: "", v: "" }])}
       >
         + Add
@@ -235,6 +238,7 @@ export function StringList({
       ))}
       <button
         className="insp-add-param"
+        onClickCapture={(e) => focusNewRow(e.currentTarget.parentElement)}
         onClick={() => set([...items, ""])}
       >
         + Add

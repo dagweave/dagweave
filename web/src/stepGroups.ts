@@ -3,6 +3,8 @@ import type { RunNode } from "./types";
 // Argo names the pods of a fan-out "scan-images(0:alpine)" and the tries of a retried step "build(0)", "build(1)".
 const FAN_OUT = /^(.+)\(\d+:.*\)$/;
 const ATTEMPT = /^(.+)\((\d+)\)$/;
+// The server lists nodes in no order, so tries go by their own number.
+const byAttempt = (a: RunNode, b: RunNode) => Number(ATTEMPT.exec(a.name || a.id)?.[2]) - Number(ATTEMPT.exec(b.name || b.id)?.[2]);
 
 export type StepEntry =
   | { kind: "step"; node: RunNode }
@@ -13,7 +15,7 @@ export function stepTitle(nodes: RunNode[], n: RunNode): string {
   const name = n.name || n.id;
   const a = ATTEMPT.exec(name);
   if (!a) return name;
-  const tries = nodes.filter((m) => ATTEMPT.exec(m.name || m.id)?.[1] === a[1]);
+  const tries = nodes.filter((m) => ATTEMPT.exec(m.name || m.id)?.[1] === a[1]).sort(byAttempt);
   return tries.length < 2 ? name : a[1] + ", attempt " + (tries.findIndex((m) => m.id === n.id) + 1) + " of " + tries.length;
 }
 
@@ -64,6 +66,7 @@ export function groupSteps(nodes: RunNode[]): StepEntry[] {
     }
     if (done.has(key)) continue;
     done.add(key);
+    if (b.what === "attempts") members.sort(byAttempt);
     const failed = members.filter(isFailedNode).length;
     const label =
       b.what === "attempts"
@@ -77,4 +80,16 @@ export function groupSteps(nodes: RunNode[]): StepEntry[] {
 // A running Suspend step waits for a person unless it has a duration, when it only waits on a timer.
 export function awaitsApproval(n: RunNode): boolean {
   return n.type === "Suspend" && n.phase === "RUNNING" && !n.suspendDuration;
+}
+
+// The steps a run names but has not reached. A fan-out or retry is reached once one of "name(...)" exists.
+export function pendingSteps<T extends { name: string }>(planned: T[], nodes: RunNode[]): T[] {
+  return planned.filter((p) => !nodes.some((n) => n.name === p.name || n.name.startsWith(p.name + "(")));
+}
+
+// Argo's count is of the steps it has created, so the ones still to come are added when their number is known.
+export function progressLabel(progress: string | undefined, pending: { pause?: boolean }[], open: boolean): string {
+  const [done, made] = (progress || "0/0").split("/").map(Number);
+  if (open) return plural(done, "step", "steps") + " done, more may start";
+  return done + "/" + (made + pending.filter((p) => !p.pause).length) + " steps";
 }

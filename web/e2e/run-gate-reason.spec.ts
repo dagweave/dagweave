@@ -71,3 +71,23 @@ test("a runnable Run keeps the accent", async ({ page }) => {
   expect(main.bg).not.toBe(blocked.bg);
   expect(main.style).not.toBe("dashed");
 });
+
+test("Run on a workflow that is gone says so, with no cluster in the team", async ({ page, request }) => {
+  const node = { id: "n0", typeId: "run-container", config: { image: "alpine:3.20" } };
+  const res = await request.post("/api/workflows", {
+    data: { name: `gone-${Date.now()}`, kind: "WorkflowTemplate", nodes: [node], edges: [] },
+  });
+  const { id } = await res.json();
+  await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
+  await page.route("**/api/connectors", (route) => route.fulfill({ json: [] }));
+  await page.goto(`/workflows/${id}`);
+  await expect(page.locator(".react-flow__node")).toHaveCount(1);
+  await page.waitForLoadState("networkidle");
+
+  const gone = { status: 404, json: { error: "not found" } };
+  await page.route(`**/api/workflows/${id}/clusters`, (route) => route.fulfill(gone));
+  await page.route(`**/api/workflows/${id}`, (route) => (route.request().method() === "GET" ? route.fulfill(gone) : route.fallback()));
+  await page.locator(".tb-cta-main").click();
+  await expect(page.getByText("This workflow is no longer open to you.")).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/workflows/${id}`));
+});

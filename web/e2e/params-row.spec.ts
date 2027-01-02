@@ -131,3 +131,13 @@ test("Enter on Remove removes the row and focuses the next row's name, then Add 
   await expect(names).toHaveCount(0);
   await expect(section.getByRole("button", { name: "Add parameter", exact: true })).toBeFocused();
 });
+
+test("Add parameter puts the cursor in the new name box", async ({ page }) => {
+  await prepare(page, "light", VIEWPORTS[0]);
+  await oneParam(page);
+  const section = page
+    .locator(".insp-section")
+    .filter({ has: page.locator(".insp-section-title", { hasText: /^Parameters$/ }) });
+  await section.getByRole("button", { name: "Add parameter", exact: true }).click();
+  await expect(section.locator(".params-row--param .params-name").nth(1)).toBeFocused();
+});

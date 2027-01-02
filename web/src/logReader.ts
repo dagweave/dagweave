@@ -119,6 +119,10 @@ export function parseLines(raw: string, first = 1, step?: string): LogLine[] {
   });
 }
 
+// Argo's executor talks in every step's log. Its lines carry argo=true; its warnings and errors stay in view.
+export const isArgoLine = (text: string) =>
+  /^(?:time=\S+\s+)?level=(?:info|debug)\b/i.test(text) && /\sargo=true(?:\s|$)/.test(text);
+
 // A stack trace's lines carry no level of their own: they take the one before them.
 export function withContinuations(lines: LogLine[]): LogLine[] {
   let prev: LogLine["level"] = "";

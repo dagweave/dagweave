@@ -3,7 +3,7 @@
 import { useDialog } from "./useDialog";
 import { useEffect, useRef, useState } from "react";
 import { useCan } from "./useCan";
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import type { BulkImportResponse } from "./api";
 import {
   repoLoadFailedNotice,
@@ -83,8 +83,10 @@ export function ImportModal({
   const [replaceAsked, setReplaceAsked] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   // An error or a replace question is about the input as it was, so changing any of it takes both away.
+  const [errorDetail, setErrorDetail] = useState<string | null>(null);
   function edited() {
     setError(null);
+    setErrorDetail(null);
     setReplaceAsked(false);
   }
 
@@ -240,10 +242,12 @@ export function ImportModal({
     }
     setBusy(true);
     setError(null);
+    setErrorDetail(null);
     try {
       await onImport(yaml);
       onClose();
     } catch (e) {
+      setErrorDetail(e instanceof ApiError ? (e.detail ?? null) : null);
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
@@ -662,6 +666,12 @@ export function ImportModal({
           </p>
         )}
         {error && <p className="modal-error" role="alert">{error}</p>}
+        {error && errorDetail && (
+          <details className="raw-detail">
+            <summary>Details</summary>
+            <pre>{errorDetail}</pre>
+          </details>
+        )}
       </div>
     </div>
   );

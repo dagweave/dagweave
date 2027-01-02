@@ -88,7 +88,8 @@ test("sharing offers Undo for the latest add only, and keeps it when Undo fails"
   await share.getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "Actions for shared-flow" }).click();
   await page.getByRole("menuitem", { name: /Share/ }).click();
-  await expect(share).toContainText("Not shared with anyone yet.");
+  await expect(share).toContainText("Not shared with anyone by name yet.");
+  await expect(share).toContainText("Your team's roles already give access");
   await shareAgain();
   // Nor when the list cannot be read, since it is then unknown whether the share is new.
   await page.route(

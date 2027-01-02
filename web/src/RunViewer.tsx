@@ -19,7 +19,7 @@ import { RunTree } from "./RunTree";
 import { LogReader } from "./LogReader";
 import { RerunDrawer } from "./RerunDrawer";
 import { StepList } from "./StepList";
-import { awaitsApproval, failedStepCount, stepTitle } from "./stepGroups";
+import { awaitsApproval, failedStepCount, pendingSteps, progressLabel, stepTitle } from "./stepGroups";
 import { timeAgo } from "./timeAgo";
 import { StepExtras } from "./StepExtras";
 
@@ -337,7 +337,9 @@ export function RunViewer({
   const [approving, setApproving] = useState(false);
   // The step the last approval named, shown in a toast until it is dismissed.
   const [approved, setApproved] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState<Confirmation | null>(null);
+  // asks names what the open dialog is about, so it can close when that stops being true.
+  const [confirming, setConfirming] = useState<(Confirmation & { asks: string }) | null>(null);
+  const sending = useRef(false);
   // Minted on the click, not per artifact up front: a capability lasts minutes.
   const [viewing, setViewing] = useState<{ key: string; url: string } | null>(null);
   const [viewError, setViewError] = useState<string | null>(null);
@@ -405,6 +407,7 @@ export function RunViewer({
   // there is nothing left to look at and the viewer closes on success.
   const askCancel = () =>
     setConfirming({
+      asks: "cancel",
       title: "Cancel this queued run?",
       body: "It hasn't reached a cluster yet. It comes out of the queue and won't count against this month's runs.",
       action: "Cancel run",
@@ -457,6 +460,7 @@ export function RunViewer({
 
   const askStop = () =>
     setConfirming({
+      asks: "stop",
       title: "Stop this run?",
       body: "Steps in progress are stopped and the run is marked Failed. Exit handlers still run. You can re-run it afterwards.",
       action: "Stop run",
@@ -764,6 +768,15 @@ export function RunViewer({
       .then(setRun)
       .catch(() => undefined);
   };
+  // A frame names the waiting step but not what approving it runs, which only the detail carries.
+  const awaiting = run?.awaitingStep;
+  useEffect(() => {
+    if (!awaiting) return;
+    void api
+      .getRun(runId)
+      .then(setRun)
+      .catch(() => undefined);
+  }, [awaiting, runId]);
   // Once the reader's decision is answered the buttons that had the focus go, so it moves to what replaced them.
   const answered = useRef(false);
   useEffect(() => {
@@ -821,16 +834,20 @@ export function RunViewer({
   ) : null;
   const about = waiting && run?.workflowDescription ? <p className="rp-about">{run.workflowDescription}</p> : null;
   const runParams = Object.entries(run?.params ?? {});
+  // Read at each draw, so an open dialog picks up the step names when they arrive.
+  const approveWords = {
+    details: (about || afterList) && (
+      <div className="confirm-details" tabIndex={0} role="group" aria-label="What approving does">
+        {about}
+        {afterList}
+      </div>
+    ),
+    body: (afterList ? "" : (afterLine || "The run goes on past this step and starts the steps after it.") + " ") + "This can't be undone. Your name is recorded as the approver.",
+  };
   const askApprove = () =>
     setConfirming({
+      asks: "approve " + approveName,
       title: approveCount > 1 ? "Approve " + approveCount + " steps?" : "Approve " + approveName + "?",
-      details: (about || afterList) && (
-        <div className="confirm-details" tabIndex={0} role="group" aria-label="What approving does">
-          {about}
-          {afterList}
-        </div>
-      ),
-      body: (afterList ? "" : (afterLine || "The run goes on past this step and starts the steps after it.") + " ") + "This can't be undone. Your name is recorded as the approver.",
       action: "Approve",
       dismiss: "Not yet",
       focusDismiss: true,
@@ -843,6 +860,7 @@ export function RunViewer({
   }, [runId]);
   const askReject = () =>
     setConfirming({
+      asks: "reject " + approveName,
       title: "Reject and end this run?",
       body: "The run is marked Rejected and ends as soon as the cluster has stopped its steps. You can re-run it afterwards. The reason is shown on the run to everyone who can see it.",
       field: { label: "Reason (optional)", hint: "Up to 500 characters", maxLength: 500, initial: unsentReason.current },
@@ -854,6 +872,7 @@ export function RunViewer({
         const reason = typed.trim() || undefined;
         unsentReason.current = typed;
         setActionError(null);
+        sending.current = true;
         try {
           await api.terminateRun(runId, steps, reason);
           unsentReason.current = "";
@@ -862,10 +881,39 @@ export function RunViewer({
           answered.current = true;
         } catch (e) {
           if (!alreadyDecided(e)) setActionError(`Couldn't reject the run: ${e instanceof Error ? e.message : String(e)}`);
+        } finally {
+          sending.current = false;
         }
       },
     });
   const rejection = run?.rejection;
+  const rejected = !!rejection && live;
+  // Somebody or something else can settle what the dialog asks while it is open.
+  const asks = confirming?.asks;
+  const stale =
+    !!run &&
+    !!asks &&
+    (asks === "cancel"
+      ? run.phase !== "QUEUED"
+      : asks === "stop"
+        ? rejected || (run.phase !== "PENDING" && run.phase !== "RUNNING")
+        : !waiting || !asks.endsWith(" " + approveName));
+  useEffect(() => {
+    // An answer already on its way is the server's to settle.
+    if (!stale || sending.current || approving) return;
+    setConfirming(null);
+    if (asks === "stop") return;
+    if (asks === "cancel") {
+      if (run?.phase !== "PENDING" && run?.phase !== "RUNNING") return;
+      setActionError("The run has started, so it was not cancelled. Use Stop run.");
+    } else setActionError("This step is no longer waiting for approval. Nothing was sent.");
+    window.requestAnimationFrame(() => actionErrorRef.current?.focus());
+  }, [stale, asks, approving, run?.phase]);
+  // Argo's own count once the run is over, and when the workflow's steps are not known.
+  const pending = live ? pendingSteps(run?.plannedSteps ?? [], run?.nodes ?? []) : [];
+  const progress = live && run?.plannedSteps ? progressLabel(run.progress, pending, !!run.stepsOpen) : run?.progress && run.progress + " steps";
+  const waitedSince = (run?.nodes ?? []).filter(awaitsApproval).map((n) => n.startedAt ?? "").filter(Boolean).sort()[0];
+  const waited = elapsedSpan(waitedSince, undefined);
   // Who let a finished run past its approvals. A rejection says its own line.
   const approvals = !live && !rejection ? (run?.approvals ?? []) : [];
   const stripText = !run
@@ -873,13 +921,13 @@ export function RunViewer({
     : rejection
       ? decidedBy("Rejected", rejection, me) + " at " + rejection.steps + "." + (live ? " The run ends as soon as the cluster has stopped its steps." : retryReason ? " " + retryReason : "")
     : waiting
-      ? "Waiting for approval at " + approveName + (durationLabel ? ", " + durationLabel : "") + "."
+      ? "Waiting for approval at " + approveName + (waited ? ", " + waited : "") + "."
       : run.phase === "QUEUED"
       ? "Queued. It is waiting in Dagweave's queue and has not reached a cluster."
       : run.phase === "PENDING"
         ? "Waiting for the cluster to start the first step."
         : run.phase === "RUNNING"
-          ? "Running, " + (durationLabel ?? "just started") + (run.progress ? ", " + run.progress + " steps" : "")
+          ? "Running, " + (durationLabel ?? "just started") + (progress ? ", " + progress : "")
           : run.phase === "SUCCEEDED"
             ? "Succeeded" + (durationLabel ? " in " + durationLabel : "") + ". " + retryReason
             : run.phase === "SUPERSEDED"
@@ -1004,7 +1052,7 @@ export function RunViewer({
                 Archived
               </span>
             )}
-            {run && !run.adopted && (run.phase === "PENDING" || run.phase === "RUNNING") && (
+            {run && !run.adopted && !run.rejection && (run.phase === "PENDING" || run.phase === "RUNNING") && (
               <>
                 <button
                   onClick={() => {
@@ -1080,7 +1128,7 @@ export function RunViewer({
                 Cancel run
               </button>
             )}
-            {run && !run.adopted && (run.phase === "PENDING" || run.phase === "RUNNING") && (
+            {run && !run.adopted && !run.rejection && (run.phase === "PENDING" || run.phase === "RUNNING") && (
               <button
                 className="run-stop-btn danger rp-primary"
                 onClick={viewOnly ? undefined : askStop}
@@ -1296,8 +1344,10 @@ export function RunViewer({
       )}
       {run && (
         <div className="rp-body">
-          {stepNodes.length > 0 ? (
+          {stepNodes.length > 0 || pending.length > 0 ? (
             <StepList
+              pending={pending.map((p) => p.name)}
+              rejected={rejected}
               nodes={stepNodes}
               selectedId={selectedStep}
               onSelect={pickStep}
@@ -1337,7 +1387,12 @@ export function RunViewer({
                 <p className="rp-empty">There is no log yet because no step has started.</p>
               ) : selectedNode?.type === "Suspend" ? (
                 <div className="rp-empty">
-                  <p>This step has no log. It pauses the run {selectedNode.suspendDuration ? "for a set time" : "until someone approves it"}.</p>
+                  <p>
+                    This step has no log.{" "}
+                    {rejected && awaitsApproval(selectedNode)
+                      ? "The run was rejected here."
+                      : "It pauses the run " + (selectedNode.suspendDuration ? "for a set time." : "until someone approves it.")}
+                  </p>
                   {selectedNode.message && <p>Message from the workflow: {selectedNode.message}</p>}
                 </div>
               ) : selectedNode && !selectedNode.phase ? (
@@ -1378,7 +1433,7 @@ export function RunViewer({
             )}
             <p className="modal-hint">
               <span className="run-mono">{run.id}</span>
-              {run.progress ? ` · ${run.progress}` : ""}
+              {live && run.plannedSteps ? ` · ${progress}` : run.progress ? ` · ${run.progress}` : ""}
             </p>
             {(run.approvals ?? []).map((a, i) => (
               <p key={i} className="modal-hint run-approved">
@@ -1464,7 +1519,7 @@ export function RunViewer({
                 />
               )}
 
-            <RunTree runId={run.id} onOpenRun={onOpenRun} />
+            <RunTree runId={run.id} rev={run.phase + (run.nodes?.length ?? 0)} onOpenRun={onOpenRun} />
 
             <RunGraph nodes={run.nodes ?? []} onSelect={toggleOpen} />
 
@@ -1482,6 +1537,7 @@ export function RunViewer({
                 runFinishedAt={TERMINAL.includes(run.phase) ? run.finishedAt : undefined}
                 events={!!run.podEvents}
                 retryLockedBy={lockedBy}
+                rejected={rejected}
                 onRetryStep={
                   !run.adopted && !run.archived && !run.controlsUnavailable && (run.phase === "FAILED" || run.phase === "ERROR")
                     ? (nodeId) => retryWith("retry the step", () => api.retryRunNode(runId, nodeId))
@@ -1618,7 +1674,12 @@ export function RunViewer({
           </div>
         </div>
       )}
-      {confirming && <ConfirmDialog confirmation={confirming} onClose={() => setConfirming(null)} />}
+      {confirming && (
+        <ConfirmDialog
+          confirmation={confirming.asks.startsWith("approve ") ? { ...confirming, ...approveWords } : confirming}
+          onClose={() => setConfirming(null)}
+        />
+      )}
     </div>
   );
 }
@@ -1770,6 +1831,7 @@ function RunSteps({
   events,
   onRetryStep,
   retryLockedBy,
+  rejected,
 }: {
   runId: string;
   nodes: RunNode[] | undefined;
@@ -1786,6 +1848,7 @@ function RunSteps({
   // Set when a failed step of this run can be retried on its own.
   onRetryStep?: (nodeId: string) => void;
   retryLockedBy?: string;
+  rejected?: boolean;
 }) {
   const [now, setNow] = useState(() => Date.now());
   const [sort, setSort] = useState<BarSort>("run");
@@ -1987,6 +2050,7 @@ function RunSteps({
               local={local}
               events={events}
               retryLockedBy={retryLockedBy}
+              rejected={rejected}
               onRetry={
                 onRetryStep && (node.phase === "FAILED" || node.phase === "ERROR")
                   ? () => onRetryStep(node.id)
@@ -2613,6 +2677,7 @@ function RunStepRow({
   events,
   onRetry,
   retryLockedBy,
+  rejected,
 }: {
   runId: string;
   node: RunNode;
@@ -2626,6 +2691,7 @@ function RunStepRow({
   events: boolean;
   onRetry?: () => void;
   retryLockedBy?: string;
+  rejected?: boolean;
 }) {
   const row = useRef<HTMLLIElement>(null);
   const [result, setResult] = useState<NodeLogResult | null>(null);
@@ -2763,7 +2829,7 @@ function RunStepRow({
         {/* Shape says the phase, colour sharpens it, and the word still reads aloud. */}
         <span className={`phase-mark phase-mark-${node.phase}`}>
           <span aria-hidden="true">{PHASE_MARK[node.phase]}</span>
-          <span className="sr-only">{awaitsApproval(node) ? "Waiting for approval" : phaseWord(node.phase)}</span>
+          <span className="sr-only">{awaitsApproval(node) ? (rejected ? "Rejected" : "Waiting for approval") : phaseWord(node.phase)}</span>
         </span>
         <span className="rtl-name">{name}</span>
         <span className="rtl-track">
