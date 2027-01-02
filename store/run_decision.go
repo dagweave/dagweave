@@ -15,6 +15,7 @@ const (
 	RunApproved = "approved"
 	RunRejected = "rejected"
 	// RunRetried follows a rejection, so a later failure of the retried run reads as one.
+	// Nothing writes it since a rejected run can't be retried, but existing rows hold it.
 	RunRetried = "retried"
 )
 
@@ -101,8 +102,8 @@ func (r Run) Rejection() *RunDecision {
 }
 
 // failedByRejection reports whether the failure r holds was a rejection, which nobody was
-// alerted to. A retry of it is recorded before or after the cluster reports the run going
-// again, so one recorded since the failure is looked past.
+// alerted to. A retry of it, in rows from when that was allowed, was recorded before or after
+// the cluster reported the run going again, so one recorded since the failure is looked past.
 func (r Run) failedByRejection() bool {
 	ds := r.DecisionList()
 	if n := len(ds); n > 0 && ds[n-1].Kind == RunRetried && (r.FinishedAt == nil || ds[n-1].At.After(*r.FinishedAt)) {

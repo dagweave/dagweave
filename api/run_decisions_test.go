@@ -66,7 +66,10 @@ func TestRunKeepsWhoDecided(t *testing.T) {
 				return
 			}
 			// Retried, it can fail for a real reason, and that is a failure.
-			postStatus(t, h.http.URL+"/api/runs/"+id+"/retry", nil, http.StatusNoContent)
+			// Rows written when a rejected run could still be retried hold this.
+			if err := h.store.AddRunDecision(id, run.OwnerID, store.RunDecision{Kind: store.RunRetried, Steps: "approve-prod"}); err != nil {
+				t.Fatal(err)
+			}
 			report("RUNNING", "RUNNING")
 			report("FAILED", "FAILED")
 			var retried runDetail

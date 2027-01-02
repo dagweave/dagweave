@@ -117,6 +117,9 @@ func (s *Server) retryRunNode(w http.ResponseWriter, r *http.Request) {
 	nodeID := r.PathValue("nodeId")
 	s.commandRun(w, r, auditActionRunRetry, "retry the step", "retry",
 		func(run store.Run) error {
+			if run.Rejection() != nil {
+				return errRunRejected
+			}
 			if run.Phase != "FAILED" && run.Phase != "ERROR" {
 				return errRunNotRetryable
 			}

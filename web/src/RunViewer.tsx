@@ -925,7 +925,7 @@ export function RunViewer({
   const stripText = !run
     ? ""
     : rejection
-      ? decidedBy("Rejected", rejection, me) + " at " + rejection.steps + "." + (live ? " The run ends as soon as the cluster has stopped its steps." : retryReason ? " " + retryReason : "")
+      ? decidedBy("Rejected", rejection, me) + " at " + rejection.steps + "." + (live ? " The run ends as soon as the cluster has stopped its steps." : "")
     : waiting
       ? "Waiting for approval at " + approveName + (waited ? ", " + waited : "") + "."
       : run.phase === "QUEUED"
@@ -1088,7 +1088,7 @@ export function RunViewer({
                 )}
               </>
             )}
-            {run && !run.adopted && (run.phase === "FAILED" || run.phase === "ERROR" || run.phase === "SUCCEEDED") && (
+            {run && !run.adopted && !run.rejection && (run.phase === "FAILED" || run.phase === "ERROR" || run.phase === "SUCCEEDED") && (
               <button
                 className={run.phase === "SUCCEEDED" ? "rp-off" : "rp-primary"}
                 aria-disabled={retryReason || viewOnly ? true : undefined}
@@ -1109,7 +1109,7 @@ export function RunViewer({
             )}
             {onRerun && run && !run.adopted && (
               <button
-                className={"run-rerun-btn" + (run.phase === "SUCCEEDED" || run.phase === "SUPERSEDED" ? " rp-primary" : "")}
+                className={"run-rerun-btn" + (run.rejection || run.phase === "SUCCEEDED" || run.phase === "SUPERSEDED" ? " rp-primary" : "")}
                 ref={rerunButton}
                 onClick={() => {
                   if (!viewOnly) setRerunOpen(true);
@@ -1197,7 +1197,7 @@ export function RunViewer({
           </button>
         </div>
       )}
-        {failed && onRerun && !run?.adopted && (
+        {failed && !rejection && onRerun && !run?.adopted && (
           <p className="modal-hint run-retry-hint">
             Retry failed steps runs only the failed steps again, with the same inputs and the workflow as it was when this run started. Re-run starts a new run from step one with the workflow as it is saved now.
           </p>
@@ -1359,7 +1359,7 @@ export function RunViewer({
               onSelect={pickStep}
               retryLockedBy={lockedBy}
               onRetry={
-                !run.adopted && !run.archived && !run.controlsUnavailable && (run.phase === "FAILED" || run.phase === "ERROR")
+                !run.adopted && !run.archived && !run.rejection && !run.controlsUnavailable && (run.phase === "FAILED" || run.phase === "ERROR")
                   ? (nodeId) => retryWith("retry the step", () => api.retryRunNode(runId, nodeId))
                   : undefined
               }
@@ -1545,7 +1545,7 @@ export function RunViewer({
                 retryLockedBy={lockedBy}
                 rejected={rejected}
                 onRetryStep={
-                  !run.adopted && !run.archived && !run.controlsUnavailable && (run.phase === "FAILED" || run.phase === "ERROR")
+                  !run.adopted && !run.archived && !run.rejection && !run.controlsUnavailable && (run.phase === "FAILED" || run.phase === "ERROR")
                     ? (nodeId) => retryWith("retry the step", () => api.retryRunNode(runId, nodeId))
                     : undefined
                 }
