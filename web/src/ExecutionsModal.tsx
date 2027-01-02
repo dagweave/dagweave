@@ -1171,7 +1171,7 @@ function GlobalRunRow({
   const queued = run.phase === "QUEUED" || run.phase === "PENDING";
   const waiting = (run.phase === "RUNNING" || run.phase === "PENDING") && !!run.awaitingStep && !run.rejection;
   const running = run.phase === "RUNNING" && !waiting;
-  const canRetry = failed && !run.adopted && !run.archived && run.canRun !== false;
+  const canRetry = failed && !run.rejection && !run.adopted && !run.archived && run.canRun !== false;
   const source = run.archived ? "Archived" : run.local ? run.local.machine : sourceLabel(run);
   const took = elapsedSpan(run.startedAt, run.finishedAt) ?? "";
   return (

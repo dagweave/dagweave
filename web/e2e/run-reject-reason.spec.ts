@@ -88,7 +88,8 @@ for (const size of [
     }
     // The strip grows around the line and does not cut it.
     expect(await page.locator(".rp-strip").evaluate((e) => e.scrollHeight <= e.clientHeight + 1)).toBe(true);
-    await page.locator(".rp-strip-reason").scrollIntoViewIfNeeded();
+    // Not scrollIntoViewIfNeeded: it leaves a line cut by a fraction of a pixel where it is.
+    await page.locator(".rp-strip-reason").evaluate((e) => e.scrollIntoView({ block: "center" }));
     await expect(page.locator(".rp-strip-reason")).toBeInViewport({ ratio: 1 });
   });
 }
