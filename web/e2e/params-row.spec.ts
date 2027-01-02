@@ -119,6 +119,7 @@ test("Enter on Remove removes the row and focuses the next row's name, then Add 
     .filter({ has: page.locator(".insp-section-title", { hasText: /^Parameters$/ }) });
   await section.getByRole("button", { name: "Add parameter", exact: true }).click();
   const names = section.locator(".params-name");
+  await expect(names.nth(1)).toBeFocused();
   await names.nth(0).fill("alpha");
   await names.nth(1).fill("beta");
   await first.getByRole("button", { name: "Remove parameter" }).focus();

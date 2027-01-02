@@ -287,6 +287,7 @@ test("the workflow can claim a device for every pod it runs", async ({ page }) =
 
   await section.getByRole("button", { name: "Add resource claim" }).click();
   const row = section.locator(".params-row").first();
+  await expect(row.locator(".params-name")).toBeFocused();
   await row.locator(".params-name").fill("accelerator");
   await row.locator("select").selectOption("existing");
   await row.locator(".params-value").fill("shared-accelerator");
@@ -325,6 +326,7 @@ test("a workflow device no step asks for says so, and stops once one does", asyn
   const section = await openWorkflowClaims(page);
   await section.getByRole("button", { name: "Add resource claim" }).click();
   const row = section.locator(".params-row").first();
+  await expect(row.locator(".params-name")).toBeFocused();
   await row.locator(".params-name").fill("accelerator");
   await row.locator(".params-value").fill("example-device-claim-template");
 
