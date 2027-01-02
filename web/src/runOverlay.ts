@@ -142,11 +142,10 @@ export function useNodeRunOverlay(id: string): NodeRunOverlay {
   return useSyncExternalStore(store.subscribe, read, read);
 }
 
-// The nodes a blocked run attempt named, keyed by canvas node id -> a short inline
-// hint ("Add image"). Populated only while a run/test attempt is blocked by a
-// required-field validity error (App gates it): the same nodes the top run-error
-// pill names, but painted on their cards so the offending step is obvious on a big
-// canvas.
+// The nodes missing a required field while a run attempt is blocked, keyed by canvas
+// node id -> a short inline hint ("Add image"). App gates it. They stay marked when
+// the top run-error banner shows a compile error that names no step, so the
+// offending step is obvious on a big canvas.
 // Kept in context, not node.data, for the same reason as the run overlay: a data
 // mutation would re-fire the debounced compile / autosave / draft effects.
 export type RunBlock = Record<string, string>;

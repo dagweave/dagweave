@@ -1,11 +1,11 @@
 // Author-facing required-field validation.
 //
-// The live compiler only rejects structural problems: cycles, duplicate ids,
-// unknown edge refs. A workflow that compiles but leaves a node's required field
-// empty (a container step with no image) produces no compile error, so the author
-// gets no warning before Run. This module derives the missing-required signal from
-// each node type's config schema, so the canvas validity pill and pre-run block
-// can name the offending step and field.
+// The live compiler rejects structural problems (cycles, duplicate ids, unknown
+// edge refs) and some empty fields (a container step with no image), but its error
+// arrives late and maps to no node; other empty required fields may raise nothing.
+// This module derives the missing-required signal from each node type's config
+// schema, so the canvas validity pill and pre-run block can name the offending
+// step and field.
 //
 // A field counts as required when the node's config schema says so: it is listed
 // in the schema's `required` array, or the property declares `minLength >= 1`
