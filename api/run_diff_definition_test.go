@@ -51,3 +51,110 @@ func TestRunDiffShowsHowTheDefinitionChanged(t *testing.T) {
 		t.Fatalf("definition change = %+v (ok=%v), want two equal definitions", c, ok)
 	}
 }
+
+// stepsOf names what the definition change between two manifests lists.
+func stepsOf(t *testing.T, before, after string) string {
+	t.Helper()
+	d := diffRuns(store.Run{IRHash: "a", Manifest: before}, store.Run{IRHash: "b", Manifest: after})
+	c, ok := changeFor(d, "definition", "workflow definition")
+	if !ok {
+		t.Fatalf("no definition change in %+v", d.Changes)
+	}
+	out := []string{}
+	for _, s := range c.Steps {
+		out = append(out, s.Change+" "+s.Name)
+	}
+	return strings.Join(out, ", ")
+}
+
+func TestRunDiffNamesTheChangedSteps(t *testing.T) {
+	// Two steps share one leaf template, as the compiler emits them, and "group" nests a dag.
+	base := `spec:
+  entrypoint: main
+  templates:
+  - name: main
+    dag:
+      tasks:
+      - name: extract
+        template: extract
+      - name: load
+        template: shared
+        arguments: {parameters: [{name: table, value: users}]}
+      - name: other
+        template: shared
+        arguments: {parameters: [{name: table, value: orders}]}
+      - name: cleanup
+        template: extract
+      - name: group
+        template: group
+      - name: sub
+        template: sub
+      - name: remote
+        templateRef: {name: lib, template: one}
+  - name: extract
+    script: {image: bash, source: echo one}
+  - name: shared
+    inputs: {parameters: [{name: table}]}
+    container: {image: bash, args: ["{{inputs.parameters.table}}"]}
+  - name: group
+    steps:
+    - - name: first
+        template: inner
+      - name: twin
+        template: inner
+    - - name: second
+        template: inner2
+  - name: inner
+    script: {image: bash, source: echo in}
+  - name: inner2
+    script: {image: bash, source: echo in2}
+  - name: sub
+    dag:
+      tasks:
+      - name: deep
+        template: deep
+  - name: deep
+    script: {image: bash, source: echo deep}
+`
+	for _, tc := range []struct{ name, old, new, want string }{
+		{"script", "source: echo one", "source: echo two", "changed cleanup, changed extract"},
+		{"argument", "value: users", "value: people", "changed load"},
+		{"added and removed", "- name: cleanup", "- name: notify", "removed cleanup, added notify"},
+		{"nested", "echo in2", "echo other", "changed group.second"},
+		{"nested dag", "echo deep", "echo deeper", "changed sub.deep"},
+		{"nested dag task added", "        template: deep\n", "        template: deep\n      - name: more\n        template: deep\n", "added sub.more"},
+		{"parallel steps reordered", "name: first\n        template: inner\n      - name: twin", "name: twin\n        template: inner\n      - name: first", ""},
+		{"templateRef", "template: one}", "template: two}", "changed remote"},
+		{"group's own task", "template: group\n", "template: group\n        when: \"false\"\n", "changed group"},
+		{"renamed template", "shared", "shared-2", ""},
+		{"regrouped", "    - - name: second", "      - name: second", "changed group.second"},
+	} {
+		after := strings.ReplaceAll(base, tc.old, tc.new)
+		if got := stepsOf(t, base, after); got != tc.want {
+			t.Errorf("%s: steps = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	// A step added on its own, and one whose manifest cannot be read.
+	added := strings.Replace(base, "      - name: remote", "      - name: notify\n        template: extract\n      - name: remote", 1)
+	if got := stepsOf(t, base, added); got != "added notify" {
+		t.Errorf("added: steps = %q", got)
+	}
+	if got := stepsOf(t, "", added); got != "" {
+		t.Errorf("no earlier manifest: steps = %q, want none", got)
+	}
+}
+
+func TestRunDiffOfAnUneditedWorkflowNamesNothing(t *testing.T) {
+	manifest := func(run string) string {
+		return "metadata:\n  name: " + run + "\n  labels: {run: " + run + "}\nspec:\n  entrypoint: main\n  serviceAccountName: sa-" + run +
+			"\n  podMetadata: {labels: {run: " + run + "}}\n  arguments: {parameters: [{name: env, value: " + run + "}]}\n" +
+			"  templates:\n  - name: main\n    script: {image: bash, source: \"echo {{workflow.parameters.env}}\"}\n"
+	}
+	same := diffRuns(store.Run{IRHash: "a", Manifest: manifest("one")}, store.Run{IRHash: "a", Manifest: manifest("two")})
+	if c, ok := changeFor(same, "definition", "workflow definition"); ok {
+		t.Fatalf("equal hashes report %+v", c)
+	}
+	if got := stepsOf(t, manifest("one"), manifest("two")); got != "" {
+		t.Fatalf("per-run differences name %q", got)
+	}
+}

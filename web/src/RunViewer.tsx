@@ -2324,6 +2324,14 @@ function RunChanges({ runId, onOpenRun }: { runId: string; onOpenRun?: (runId: s
         .map((c) => (
           <div className="run-diff-definition" key={c.kind}>
             <h4 className="run-section">Workflow definition changed</h4>
+            {(["changed", "added", "removed"] as const).map((change) => {
+              const names = (c.steps ?? []).filter((s) => s.change === change).map((s) => s.name);
+              return names.length === 0 ? null : (
+                <p className="run-diff-steps" key={change}>
+                  {change[0].toUpperCase() + change.slice(1)}: {names.join(", ")}
+                </p>
+              );
+            })}
             {c.before && c.before === c.after ? (
               <p className="modal-hint">Its steps are the same. Only its layout or settings changed.</p>
             ) : c.before && c.after ? (

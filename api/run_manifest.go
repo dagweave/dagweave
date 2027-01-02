@@ -10,8 +10,11 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -31,6 +34,9 @@ type manifestSpec struct {
 	// is the templateRef case: the manifest points at a WorkflowTemplate living
 	// on the cluster, so that step's image was never in the bytes we sent.
 	Unresolved []string
+	// Definitions is everything the manifest says each step does, as one comparison
+	// key: the task that calls it and the template it runs, without template names.
+	Definitions map[string]string
 }
 
 // stepSpec is one step's comparable surface. Empty strings mean the manifest did
@@ -66,6 +72,7 @@ func parseManifest(raw string) (manifestSpec, bool) {
 		templates: map[string]map[string]any{},
 		wfParams:  paramMap(sliceAt(mapAt(spec, "arguments"), "parameters")),
 		out:       map[string]stepSpec{},
+		defs:      map[string]string{},
 	}
 	for _, t := range sliceAt(spec, "templates") {
 		tm, _ := t.(map[string]any)
@@ -84,6 +91,7 @@ func parseManifest(raw string) (manifestSpec, bool) {
 		NodeSelector:   canonical(spec["nodeSelector"]),
 		Tolerations:    canonical(spec["tolerations"]),
 		Unresolved:     w.unresolved,
+		Definitions:    w.defs,
 	}, true
 }
 
@@ -93,6 +101,7 @@ type manifestWalk struct {
 	templates  map[string]map[string]any
 	wfParams   map[string]string
 	out        map[string]stepSpec
+	defs       map[string]string
 	unresolved []string
 }
 
@@ -125,8 +134,33 @@ func (w *manifestWalk) visit(tmplName, prefix string, args map[string]string, pa
 	_, hasDag := tmpl["dag"]
 	_, hasSteps := tmpl["steps"]
 	if !hasDag && !hasSteps {
+		w.defs[key] += definition(tmpl, "name")
 		w.out[key] = w.leaf(tmpl, args)
 		return
+	}
+
+	// A nested group's own settings belong to its step, its tasks to theirs. A steps
+	// template orders by group, so each task also records the group it waits for.
+	if prefix != "" {
+		body := without(tmpl, "name", "steps")
+		if hasDag {
+			body["dag"] = without(mapAt(tmpl, "dag"), "tasks")
+		}
+		w.defs[key] += definition(body)
+	}
+	after := map[string]string{}
+	var previous []string
+	for _, group := range sliceAt(tmpl, "steps") {
+		g, _ := group.([]any)
+		names := []string{}
+		for _, ti := range g {
+			task, _ := ti.(map[string]any)
+			name := strAt(task, "name")
+			after[name] = strings.Join(previous, ",")
+			names = append(names, name)
+		}
+		slices.Sort(names)
+		previous = names
 	}
 
 	for _, ti := range tasks {
@@ -139,6 +173,7 @@ func (w *manifestWalk) visit(tmplName, prefix string, args map[string]string, pa
 		if prefix != "" {
 			childPrefix = prefix + "." + name
 		}
+		w.defs[childPrefix] += definition(task, "name", "template") + after[name]
 		// A task argument may itself reference the parent's scope, so resolve it there.
 		childArgs := paramMap(sliceAt(mapAt(task, "arguments"), "parameters"))
 		for k, v := range childArgs {
@@ -152,6 +187,23 @@ func (w *manifestWalk) visit(tmplName, prefix string, args map[string]string, pa
 		}
 		w.visit(child, childPrefix, childArgs, path)
 	}
+}
+
+// without is a shallow copy of m lacking keys.
+func without(m map[string]any, keys ...string) map[string]any {
+	out := maps.Clone(m)
+	for _, k := range keys {
+		delete(out, k)
+	}
+	return out
+}
+
+// definition renders m, lacking keys, as one comparison key. Unlike canonical it
+// keeps list order, which matters in a command's arguments.
+func definition(m map[string]any, keys ...string) string {
+	// m came out of a YAML document, so it always encodes.
+	b, _ := json.Marshal(without(m, keys...))
+	return string(b)
 }
 
 // leaf reads the comparable fields off a container/script template, resolving
