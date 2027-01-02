@@ -47,7 +47,7 @@ func toMachineView(c store.Connector) machineView {
 }
 
 // managesMachines reports whether the caller may see and revoke every machine in
-// teamID. A personal team has nobody else's machines to manage.
+// teamID. In a personal team of one there are no machines but the caller's own.
 func (s *Server) managesMachines(r *http.Request, teamID, userID string) (bool, error) {
 	ts, ok := s.teamStore()
 	if !ok {
@@ -67,7 +67,14 @@ func (s *Server) managesMachines(r *http.Request, teamID, userID string) (bool, 
 	if err != nil {
 		return false, err
 	}
-	return !team.Personal, nil
+	if !team.Personal {
+		return true, nil
+	}
+	members, err := ts.ListMembers(r.Context(), teamID)
+	if err != nil {
+		return false, err
+	}
+	return len(members) > 1, nil
 }
 
 func (s *Server) listMachines(w http.ResponseWriter, r *http.Request) {
