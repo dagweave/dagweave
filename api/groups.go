@@ -368,7 +368,7 @@ func (s *Server) addGroupMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordAudit(r, g.TeamID, auditActionGroupMemberAdd, store.AuditOutcomeSuccess, "group", g.ID,
-		map[string]string{"userId": userID, "email": s.actorEmail(r.Context(), userID), "name": g.Name})
+		map[string]string{"userId": userID, "name": g.Name})
 	w.WriteHeader(http.StatusOK)
 }
 
@@ -385,8 +385,7 @@ func (s *Server) addGroupInvite(w http.ResponseWriter, r *http.Request, g auth.G
 		writeError(w, http.StatusServiceUnavailable, storeUnavailable("adding an invite to a group: reading the invites", err))
 		return
 	}
-	at := slices.IndexFunc(pending, func(inv auth.TeamInvite) bool { return inv.ID == inviteID })
-	if at < 0 {
+	if !slices.ContainsFunc(pending, func(inv auth.TeamInvite) bool { return inv.ID == inviteID }) {
 		s.recordAudit(r, g.TeamID, auditActionGroupMemberAdd, store.AuditOutcomeDenied, "group", g.ID,
 			map[string]string{"inviteId": inviteID, "reason": "not_a_pending_invite", "name": g.Name})
 		writeError(w, http.StatusNotFound, errors.New("that invite is not pending on this team"))
@@ -397,7 +396,7 @@ func (s *Server) addGroupInvite(w http.ResponseWriter, r *http.Request, g auth.G
 		return
 	}
 	s.recordAudit(r, g.TeamID, auditActionGroupMemberAdd, store.AuditOutcomeSuccess, "group", g.ID,
-		map[string]string{"inviteId": inviteID, "email": pending[at].Email, "name": g.Name})
+		map[string]string{"inviteId": inviteID, "name": g.Name})
 	w.WriteHeader(http.StatusOK)
 }
 
@@ -416,18 +415,12 @@ func (s *Server) removeGroupInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	inviteID := r.PathValue("inviteId")
-	details := map[string]string{"inviteId": inviteID, "name": g.Name}
-	// The address is for the row alone, so a failed read costs it that and not the removal.
-	if waiting, err := is.ListGroupInvites(r.Context(), g.ID); err != nil {
-		log.Printf("audit: naming a group invite: %v", err)
-	} else if at := slices.IndexFunc(waiting, func(inv auth.TeamInvite) bool { return inv.ID == inviteID }); at >= 0 {
-		details["email"] = waiting[at].Email
-	}
 	if err := is.RemoveInviteFromGroup(r.Context(), inviteID, g.ID); err != nil {
 		writeSentinelErr(w, err)
 		return
 	}
-	s.recordAudit(r, g.TeamID, auditActionGroupMemberRemove, store.AuditOutcomeSuccess, "group", g.ID, details)
+	s.recordAudit(r, g.TeamID, auditActionGroupMemberRemove, store.AuditOutcomeSuccess, "group", g.ID,
+		map[string]string{"inviteId": inviteID, "name": g.Name})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -441,18 +434,12 @@ func (s *Server) removeGroupMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userID := r.PathValue("userId")
-	details := map[string]string{"userId": userID, "name": g.Name}
-	// Removing somebody who is not in the group succeeds too, and the id may be another team's, so only a member is named.
-	if members, err := gs.ListGroupMembers(r.Context(), g.ID); err != nil {
-		log.Printf("audit: naming a group member: %v", err)
-	} else if slices.ContainsFunc(members, func(m auth.GroupMember) bool { return m.UserID == userID }) {
-		details["email"] = s.actorEmail(r.Context(), userID)
-	}
 	if err := gs.RemoveGroupMember(r.Context(), g.ID, userID); err != nil {
 		writeSentinelErr(w, err)
 		return
 	}
-	s.recordAudit(r, g.TeamID, auditActionGroupMemberRemove, store.AuditOutcomeSuccess, "group", g.ID, details)
+	s.recordAudit(r, g.TeamID, auditActionGroupMemberRemove, store.AuditOutcomeSuccess, "group", g.ID,
+		map[string]string{"userId": userID, "name": g.Name})
 	w.WriteHeader(http.StatusNoContent)
 }
 

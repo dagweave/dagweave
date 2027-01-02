@@ -80,7 +80,6 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [self, setSelf] = useState("");
   const [groups, setGroups] = useState<Group[]>([]);
-  const [groupsRead, setGroupsRead] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The instance has no grants route: sharing needs teams, which an admin turns on.
   const [unavailable, setUnavailable] = useState(false);
@@ -125,7 +124,6 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
       setSelf(me?.status === "authed" ? me.user.email.toLowerCase() : "");
       try {
         setGroups(await api.listGroups(activeTeamId));
-        setGroupsRead(true);
       } catch (e) {
         // Unmounted without a group store, and the mux's 404 does mean none here.
         if (!(e instanceof ApiError && e.status === 404)) throw e;
@@ -181,7 +179,7 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
   // Resolve a grant to something readable, falling back to the raw id.
   const labelFor = (g: Grant) =>
     g.groupId
-      ? groups.find((x) => x.id === g.groupId)?.name ?? (groupsRead ? "Deleted group" : g.groupId)
+      ? groups.find((x) => x.id === g.groupId)?.name ?? g.groupId
       : members.find((m) => m.userId === g.userId)?.email ?? g.userId ?? "";
 
   // Submitting disabled the Share button, which drops the keyboard's focus to the page behind. After a

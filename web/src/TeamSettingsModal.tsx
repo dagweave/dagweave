@@ -269,8 +269,6 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
   // Groups. Built here, with or without an identity provider behind them.
   const [groups, setGroups] = useState<Group[]>([]);
   const [openGroupId, setOpenGroupId] = useState("");
-  // The team whose groups were read, so a group missing from the list is known to be deleted.
-  const [groupsTeam, setGroupsTeam] = useState("");
   const [groupMembers, setGroupMembers] = useState<GroupEntry[]>([]);
   const [newGroupName, setNewGroupName] = useState("");
   // The group whose name is being edited in its header, and the name so far.
@@ -392,7 +390,6 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
     setGroupError(null);
     try {
       setGroups(await api.listGroups(teamId));
-      setGroupsTeam(teamId);
     } catch (e) {
       setGroups([]);
       setGroupError(e instanceof Error ? e.message : String(e));
@@ -1131,8 +1128,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
   function specSubjectLabel(sp: SASpec): string {
     if (sp.subjectType === "team") return "everyone on the team";
     if (sp.subjectType === "group") {
-      const group = groups.find((g) => g.id === sp.subjectId);
-      return group?.name ?? (groupsTeam === selectedId ? "Deleted group" : (sp.subjectId ?? ""));
+      return groups.find((g) => g.id === sp.subjectId)?.name ?? (sp.subjectId ?? "");
     }
     return members.find((m) => m.userId === sp.subjectId)?.email ?? (sp.subjectId ?? "");
   }
@@ -1141,9 +1137,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
   function granteeLabel(g: Grant): string {
     if (g.role) return DISPATCH_ROLE_LABEL[g.role];
     if (g.groupId) {
-      const group = groups.find((x) => x.id === g.groupId);
-      if (!group && groupsTeam === selectedId) return "Deleted group";
-      return `${group?.name ?? g.groupId} (group)`;
+      return `${groups.find((x) => x.id === g.groupId)?.name ?? g.groupId} (group)`;
     }
     const email = members.find((m) => m.userId === g.userId)?.email;
     if (email) return email;

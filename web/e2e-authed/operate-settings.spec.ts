@@ -35,17 +35,13 @@ test("an open group says what it gives access to, and deleting it leaves no id b
   await expect(pane).not.toContainText(id);
 });
 
-test("a share for a group that is gone is named, and Can run does not ask for Can view", async ({ context, page }) => {
+test("sharing as Can run does not ask for Can view as well", async ({ context, page }) => {
   await asNewOwner(context, page, "Share Words");
   await call(context.request, "post", "/api/workflows", { name: "shared-one", nodes: [], edges: [] });
-  await page.route("**/grants", (route) =>
-    route.request().method() === "GET" ? route.fulfill({ json: [{ groupId: "0f0f0f0f", relation: "runner" }] }) : route.fallback(),
-  );
   await page.goto("/workflows");
   await page.getByRole("button", { name: /^Actions for / }).first().click();
   await page.getByRole("menuitem", { name: /Share/ }).click();
   const dialog = page.locator(".modal", { has: page.getByRole("heading", { name: /^Share/ }) });
-  await expect(dialog.locator(".team-member-email")).toHaveText("Deleted group");
   await dialog.locator(".team-add select").nth(1).selectOption("runner");
   await expect(dialog).toContainText("Can run: start runs, but not change it.");
   await expect(dialog).not.toContainText("Give Can view");
