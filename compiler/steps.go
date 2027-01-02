@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	wfv1 "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/dagweave/dagweave/ir"
@@ -30,22 +31,44 @@ func rewriteTaskScope(s string) string {
 	return rewriteExprTags(taskScopeToken.ReplaceAllString(s, "{{${1}steps."))
 }
 
-// repoRead matches a read of a step's "repo" files, {{tasks.NAME.outputs.artifacts.repo}}
-// or the same path in a fromExpression. Capture group: the step.
-var repoRead = regexp.MustCompile(`\b(?:tasks|steps)(?:\.([-\w]+)|\[\s*(?:'|\\")([-\w]+)(?:'|\\")\s*\])\.outputs\.artifacts\.repo\b`)
-
 // declareReadFiles takes noFiles off every step whose files are read where no edge
-// shows it: in the enclosing template (its shell or outputs) or another step's arguments.
+// shows it: in the enclosing template (its shell or outputs), or another step's
+// arguments or hooks. An expression can spell that read many ways, so any string that
+// mentions artifacts counts for each step it names. At worst a step keeps files it could drop.
 func declareReadFiles(nodes []ir.Node, enclosing json.RawMessage) []ir.Node {
 	read := map[string]bool{}
+	var walk func(any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case string:
+			words := strings.FieldsFunc(x, func(r rune) bool {
+				return r != '-' && r != '_' && !unicode.IsLetter(r) && !unicode.IsDigit(r)
+			})
+			if slices.Contains(words, "artifacts") {
+				for _, w := range words {
+					read[w] = true
+				}
+			}
+		case []any:
+			for _, e := range x {
+				walk(e)
+			}
+		case map[string]any:
+			for _, e := range x {
+				walk(e)
+			}
+		}
+	}
 	find := func(raw []byte) {
-		for _, m := range repoRead.FindAllSubmatch(raw, -1) {
-			read[string(m[1])+string(m[2])] = true
+		var v any
+		if json.Unmarshal(raw, &v) == nil {
+			walk(v)
 		}
 	}
 	find(enclosing)
 	for _, n := range nodes {
 		find(n.Arguments)
+		find(n.Hooks)
 	}
 	if len(read) == 0 {
 		return nodes

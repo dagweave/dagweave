@@ -8,7 +8,7 @@
     "image": {
       "type": "string",
       "title": "Image",
-      "description": "Container image to run against the working tree at /work",
+      "description": "Container image to run. Files passed in from another step are at /work",
       "minLength": 1
     },
     "command": {
