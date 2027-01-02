@@ -163,8 +163,8 @@ func TestNestedWorkflowOutputsReachATypedStep(t *testing.T) {
 }
 
 // A raw producer into typed consumers, on the names that could be bound wrongly:
-// a value and a file both called repo, a value the consumer already holds, and an
-// output or port that does not exist.
+// a value and a file both called repo, a value the consumer already holds, a
+// templateRef step that names no inputs, and an output or port that does not exist.
 func TestRawOutputsBindByLaneAndOnce(t *testing.T) {
 	const doc = `{
 	  "name": "w",
@@ -173,8 +173,8 @@ func TestRawOutputsBindByLaneAndOnce(t *testing.T) {
 	      "outputs": {"artifacts": [{"name": "tree", "path": "/w"}], "parameters": [{"name": "url", "valueFrom": {"path": "/u"}}]}}},
 	    {"id": "param", "typeId": "run-container", "config": {"image": "alpine", "params": ["repo"]}},
 	    {"id": "both", "typeId": "run-container", "config": {"image": "alpine", "params": ["repo"]}},
-	    {"id": "held", "typeId": "catalog-ref", "config": {"wftName": "t", "template": "m", "params": {"url": "kept"},
-	      "inputs": {"parameters": [{"name": "url"}]}}}
+	    {"id": "held", "typeId": "catalog-ref", "config": {"wftName": "t", "template": "m", "params": {"url": "kept"}}},
+	    {"id": "ref", "typeId": "catalog-ref", "config": {"wftName": "t", "template": "m"}}
 	  ],
 	  "edges": [
 	    {"id": "1", "kind": "data", "from": {"nodeId": "make", "port": "url"}, "to": {"nodeId": "param", "port": "repo"}},
@@ -183,7 +183,10 @@ func TestRawOutputsBindByLaneAndOnce(t *testing.T) {
 	    {"id": "4", "kind": "data", "from": {"nodeId": "make", "port": "url"}, "to": {"nodeId": "held", "port": "url"}},
 	    {"id": "5", "kind": "data", "from": {"nodeId": "make", "port": "gone"}, "to": {"nodeId": "param", "port": "repo"}},
 	    {"id": "6", "kind": "data", "from": {"nodeId": "make", "port": "url"}, "to": {"nodeId": "param", "port": "nope"}},
-	    {"id": "7", "kind": "data", "from": {"nodeId": "make", "port": "tree"}, "to": {"nodeId": "both", "port": "repo"}}
+	    {"id": "7", "kind": "data", "from": {"nodeId": "make", "port": "tree"}, "to": {"nodeId": "both", "port": "repo"}},
+	    {"id": "8", "kind": "data", "from": {"nodeId": "make", "port": "url"}, "to": {"nodeId": "ref", "port": "url"}},
+	    {"id": "9", "kind": "data", "from": {"nodeId": "make", "port": "tree"}, "to": {"nodeId": "ref", "port": "repo"}},
+	    {"id": "10", "kind": "data", "from": {"nodeId": "make", "port": "gone"}, "to": {"nodeId": "ref", "port": "nope"}}
 	  ]
 	}`
 	out, err := compiler.Compile([]byte(doc))
@@ -214,6 +217,7 @@ func TestRawOutputsBindByLaneAndOnce(t *testing.T) {
 		"param": {"repo={{tasks.make.outputs.parameters.url}}"},
 		"both":  {"repo={{tasks.make.outputs.artifacts.tree}}", "repo={{tasks.make.outputs.parameters.url}}"},
 		"held":  {"url=kept"},
+		"ref":   {"repo={{tasks.make.outputs.artifacts.tree}}", "url={{tasks.make.outputs.parameters.url}}"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("arguments = %v, want %v", got, want)

@@ -1522,19 +1522,11 @@ func bindDataEdge(args *wfv1.Arguments, e ir.Edge, nodes map[string]ir.Node, tas
 
 // bindFromUntyped binds an edge out of a raw or subflow producer into a typed
 // consumer. The edge carries a file or a value as the consumer's input port and
-// the producer's declared output agree, since one name can be both.
+// the producer's declared output agree, since one name can be both. A catalog-ref
+// consumer's config does not name its inputs, so there the output alone decides.
 func bindFromUntyped(args *wfv1.Arguments, e ir.Edge, producer, consumer ir.Node, producerTask string) error {
-	var inputs []registry.Port
-	switch consumer.TypeID {
-	case registry.RawTemplateTypeID, registry.SubflowTypeID:
+	if consumer.TypeID == registry.RawTemplateTypeID || consumer.TypeID == registry.SubflowTypeID {
 		return nil
-	case registry.CatalogRefTypeID:
-	default:
-		bp, err := registry.Get(consumer.TypeID)
-		if err != nil {
-			return err
-		}
-		inputs = bp.Ports().Inputs
 	}
 	body := producer.Raw
 	if producer.TypeID == registry.SubflowTypeID {
@@ -1546,7 +1538,21 @@ func bindFromUntyped(args *wfv1.Arguments, e ir.Edge, producer, consumer ir.Node
 	}
 	// A template body declares its outputs in the shape DeclaredPorts reads.
 	outputs := registry.DeclaredPorts(body).Outputs
-	for _, p := range append(inputs, registry.DeclaredPorts(consumer.Config).Inputs...) {
+	var inputs []registry.Port
+	if consumer.TypeID == registry.CatalogRefTypeID {
+		for _, o := range outputs {
+			if o.Name == e.From.Port {
+				inputs = append(inputs, registry.Port{Name: e.To.Port, Type: o.Type})
+			}
+		}
+	} else {
+		bp, err := registry.Get(consumer.TypeID)
+		if err != nil {
+			return err
+		}
+		inputs = append(bp.Ports().Inputs, registry.DeclaredPorts(consumer.Config).Inputs...)
+	}
+	for _, p := range inputs {
 		if p.Name != e.To.Port || !slices.Contains(outputs, registry.Port{Name: e.From.Port, Type: p.Type}) {
 			continue
 		}
