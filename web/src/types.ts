@@ -960,6 +960,8 @@ export type RunDiffChange = {
   // The two YAML definitions of a "definition" change, absent when either run kept none.
   before?: string;
   after?: string;
+  // The steps a "definition" change touched, absent when none can be named.
+  steps?: { name: string; change: "added" | "removed" | "changed" }[];
 };
 
 // What changed since the last successful run of the same workflow. Three answers, kept

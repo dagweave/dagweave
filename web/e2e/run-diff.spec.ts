@@ -166,3 +166,33 @@ test("the last successful run is named and opens", async ({ page }) => {
   await expect(page).toHaveURL(/\/runs\/older-run$/);
   await expect(page.locator(".rp-crumb")).toContainText("older-ru");
 });
+
+test("the changed steps are named", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const long = "load-dimensions-".repeat(6);
+  await openRun(page, "diff-steps", {
+    previousRunId: "older-run",
+    compared: ["the workflow definition"],
+    changes: [
+      {
+        kind: "definition",
+        name: "workflow definition",
+        from: "aaa",
+        to: "bbb",
+        before: "a: 1\n",
+        after: "a: 2\n",
+        steps: [
+          { name: "cleanup", change: "removed" },
+          { name: long, change: "changed" },
+          { name: "notify", change: "added" },
+          { name: "transform", change: "changed" },
+        ],
+      },
+    ],
+    unknown: [],
+  });
+
+  const steps = page.locator(".run-diff-steps");
+  await expect(steps).toHaveText([`Changed: ${long}, transform`, "Added: notify", "Removed: cleanup"]);
+  expect(await steps.first().evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});

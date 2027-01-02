@@ -5311,6 +5311,12 @@ button.exec-stat-approval {
   min-width: 0;
 }
 
+.run-diff-steps {
+  margin: 0 0 var(--sp-3);
+  font-size: var(--fs-md);
+  overflow-wrap: anywhere;
+}
+
 .run-diff-definition .wft-diff {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

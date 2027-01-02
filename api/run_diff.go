@@ -35,6 +35,15 @@ type runDiffChange struct {
 	// when either run kept none.
 	Before string `json:"before,omitempty"`
 	After  string `json:"after,omitempty"`
+	// Steps names the steps a "definition" change touched, sorted by name. Absent when
+	// either manifest cannot be read, or no step differs.
+	Steps []runDiffStep `json:"steps,omitempty"`
+}
+
+// runDiffStep is one step the later run added, removed or changed.
+type runDiffStep struct {
+	Name   string `json:"name"`
+	Change string `json:"change"`
 }
 
 // runDiff is GET /api/runs/{id}/diff. It keeps three answers apart:
@@ -172,7 +181,30 @@ func diffDefinition(prev, run store.Run) ([]runDiffChange, bool, string) {
 		// cluster never sees, such as where a step sits. The run view says so.
 		c.Before, c.After = before, after
 	}
+	prevSpec, prevOK := parseManifest(prev.Manifest)
+	runSpec, runOK := parseManifest(run.Manifest)
+	if prevOK && runOK {
+		c.Steps = diffSteps(prevSpec.Definitions, runSpec.Definitions)
+	}
 	return []runDiffChange{c}, true, ""
+}
+
+// diffSteps names the steps whose definition differs between two manifests.
+func diffSteps(a, b map[string]string) []runDiffStep {
+	out := []runDiffStep{}
+	for _, name := range unionKeys(a, b) {
+		before, okA := a[name]
+		after, okB := b[name]
+		switch {
+		case !okA:
+			out = append(out, runDiffStep{name, "added"})
+		case !okB:
+			out = append(out, runDiffStep{name, "removed"})
+		case before != after:
+			out = append(out, runDiffStep{name, "changed"})
+		}
+	}
+	return out
 }
 
 // definitionYAML is a run's manifest without what differs from one run to the next

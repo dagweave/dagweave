@@ -870,7 +870,7 @@ var mcpToolset = []mcpTool{
 	},
 	{
 		name:     "dagweave_get_run_diff",
-		desc:     "What changed between a run and the last successful run of the same workflow before it: params, images, resources, pod spec, target and definition.",
+		desc:     "What changed between a run and the last successful run of the same workflow before it: params, images, resources, pod spec, target and definition. A definition change lists the steps added, removed or changed.",
 		route:    "/api/v1/runs/{id}/diff",
 		pathArgs: []mcpPathArg{argRunID},
 	},
