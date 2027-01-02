@@ -312,11 +312,11 @@ kubectl -n dagweave scale deploy/dagweave-server --replicas=0 &&
   pg_restore -f /dev/null dagweave.dump &&
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;' &&
   pg_restore --no-owner --exit-on-error -d "$DATABASE_URL" dagweave.dump &&
-  kubectl -n dagweave apply -f dagweave-secrets.yaml &&
+  grep -vE '^ +(resourceVersion|uid): ' dagweave-secrets.yaml | kubectl -n dagweave apply -f - &&
   kubectl -n dagweave scale deploy/dagweave-server --replicas=1
 ```
 
-Remove `resourceVersion` and `uid` from the saved Secrets before you apply them to a new cluster.
+The `grep` leaves out the saved Secrets' `resourceVersion` and `uid`. With them, Kubernetes refuses a Secret that an upgrade has changed since the backup, or one saved from another cluster.
 
 The chart runs one server replica, because the boot-time seeding and the schedulers were tested on one. A restart or an upgrade makes the app and the API unavailable until the new pod is ready. Runs carry on, because Argo Workflows runs them. The connector inside the server holds a lease, so a new pod starts running workflows only after the old one lets go. A run that finishes during the gap is recorded by the new pod. A client that polls the API during the gap gets a 503, so `helm test` fails if it runs during a restart.
 
