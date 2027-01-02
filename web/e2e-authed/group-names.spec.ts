@@ -23,8 +23,15 @@ async function twoGroups(request: APIRequestContext, teamId: string) {
   return { live: live.id, gone: gone.id };
 }
 
-const drop = (request: APIRequestContext, teamId: string, groupId: string) =>
-  send(request, "delete", `/api/teams/${teamId}/groups/${groupId}`);
+// Deleting a group takes its grants too, and one is left only when that clean-up fails. So the grant stays and the
+// group is left out of the list.
+const hideGroup = (page: Page, groupId: string) =>
+  page.route(/\/api\/teams\/[^/]+\/groups$/, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const groups: { id: string }[] = await response.json();
+    await route.fulfill({ response, json: groups.filter((g) => g.id !== groupId) });
+  });
 
 async function openShare(page: Page, workflow: string) {
   await page.goto("/");
@@ -91,7 +98,7 @@ test("the Share dialog says a group was deleted, and its grant can be revoked", 
   const workflow = await newWorkflow(request, "shared-to-groups");
   await send(request, "post", `/api/workflow/${workflow}/grants`, { groupId: live, relation: "editor" });
   await send(request, "post", `/api/workflow/${workflow}/grants`, { groupId: gone, relation: "viewer" });
-  await drop(request, teamId, gone);
+  await hideGroup(page, gone);
 
   const dialog = await openShare(page, "shared-to-groups");
   const labels = dialog.locator(".team-member-email");
@@ -134,7 +141,7 @@ test("Dispatch scoping and Run identity say a group was deleted", async ({ conte
     send(request, "post", "/api/dispatch-scopes/grants", { connectorId, namespace, groupId });
   await grant(live, "team-ns");
   await grant(gone, "team-ns");
-  await drop(request, teamId, gone);
+  await hideGroup(page, gone);
   await withGroupIdentities(page, [live, gone]);
 
   await page.reload();
