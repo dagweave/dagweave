@@ -76,8 +76,16 @@ test("sharing offers Undo for the latest add only, and keeps it when Undo fails"
   // Sharing what is already shared adds nothing, so there is no Undo that would take the access they had.
   const shareAgain = async () => {
     const again = page.waitForResponse((r) => r.url().endsWith("/grants") && r.request().method() === "POST");
+    // The dialog reads its list again after the share. Left in flight, that read would take the next one-time route.
+    let shared = false;
+    const reread = page.waitForResponse((r) => {
+      if (!r.url().endsWith("/grants")) return false;
+      if (r.request().method() === "POST") shared = true;
+      return shared && r.request().method() === "GET";
+    });
     await add("Can view");
     expect((await again).status()).toBe(200);
+    await reread;
     await expect(who).toHaveValue("");
     await expect(line).toBeEmpty();
     await expect(rows).toHaveCount(1);
