@@ -923,9 +923,11 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
     setConfirming({
       title: `Remove ${connectorLabel(sc.connectorId)} / ${sc.namespace || "the whole cluster"} from the list?`,
       body:
-        scopingMode === "enforce" && wholeClusterGrants(sc).length > 0
-          ? "People allowed on the whole cluster can still run there. Triggers there stop."
-          : "Nobody holds a grant on it, so nothing that runs today changes.",
+        wholeClusterGrants(sc).length === 0
+          ? "Nobody holds a grant on it, so nothing that runs today changes."
+          : scopingMode === "enforce"
+            ? "People allowed on the whole cluster can still run there. Triggers there stop."
+            : "This namespace has no permission of its own, so nothing that runs today changes.",
       action: "Remove",
       run: () => runScopeAction(() => api.deleteDispatchScope(sc.id)),
     });
@@ -2214,51 +2216,55 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                       </p>
                     ) : (
                       <ul className="team-roster">
-                        {scopes.map((sc) => (
-                          <li key={sc.id} className="team-card">
-                            <div className="team-card-head">
-                              <span className="team-card-name">{scopePlace(sc)}</span>
-                            </div>
-                            {sc.grants.length === 0 ? (
-                              <span className="team-card-meta">
-                                Nobody yet.
-                                {!sc.ephemeral && (
-                                  <button
-                                    className="team-danger"
-                                    disabled={scopeBusy}
-                                    onClick={() => removeScope(sc)}
-                                  >
-                                    Remove
-                                  </button>
-                                )}
-                              </span>
-                            ) : (
-                              <div className="team-grants">
-                                {sc.grants.map((g) => (
-                                  <span
-                                    key={`${g.userId ?? ""}${g.groupId ?? ""}${g.role ?? ""}`}
-                                    className="team-grant"
-                                  >
-                                    {granteeLabel(g)}
-                                    {isViewer(g.userId) && <span>{VIEWER_GRANT_NOTE}</span>}
-                                    {coveredBy(sc, g) && <span>already covered by {coveredBy(sc, g)}</span>}
-                                    {!heldForTrigger(sc, g) && (
-                                      <button
-                                        className="team-grant-x"
-                                        aria-label={`Revoke ${granteeLabel(g)} from ${scopePlace(sc)}`}
-                                        title={`Revoke ${granteeLabel(g)} from ${scopePlace(sc)}`}
-                                        disabled={scopeBusy}
-                                        onClick={() => revokeGrant(sc, g)}
-                                      >
-                                        ✕
-                                      </button>
-                                    )}
-                                  </span>
-                                ))}
+                        {scopes.map((sc) => {
+                          const wide = sc.grants.length === 0 ? wholeClusterGrants(sc) : [];
+                          return (
+                            <li key={sc.id} className="team-card">
+                              <div className="team-card-head">
+                                <span className="team-card-name">{scopePlace(sc)}</span>
                               </div>
-                            )}
-                          </li>
-                        ))}
+                              {sc.grants.length === 0 ? (
+                                <span className="team-card-meta">
+                                  {wide.length > 0 ? `${wide.map(granteeLabel).join(", ")} on the whole cluster` : "Nobody yet."}
+                                  {wide.some((g) => isViewer(g.userId)) && <span>. {VIEWER_GRANT_NOTE}</span>}
+                                  {!sc.ephemeral && (
+                                    <button
+                                      className="team-danger"
+                                      disabled={scopeBusy}
+                                      onClick={() => removeScope(sc)}
+                                    >
+                                      Remove
+                                    </button>
+                                  )}
+                                </span>
+                              ) : (
+                                <div className="team-grants">
+                                  {sc.grants.map((g) => (
+                                    <span
+                                      key={`${g.userId ?? ""}${g.groupId ?? ""}${g.role ?? ""}`}
+                                      className="team-grant"
+                                    >
+                                      {granteeLabel(g)}
+                                      {isViewer(g.userId) && <span>{VIEWER_GRANT_NOTE}</span>}
+                                      {coveredBy(sc, g) && <span>already covered by {coveredBy(sc, g)}</span>}
+                                      {!heldForTrigger(sc, g) && (
+                                        <button
+                                          className="team-grant-x"
+                                          aria-label={`Revoke ${granteeLabel(g)} from ${scopePlace(sc)}`}
+                                          title={`Revoke ${granteeLabel(g)} from ${scopePlace(sc)}`}
+                                          disabled={scopeBusy}
+                                          onClick={() => revokeGrant(sc, g)}
+                                        >
+                                          ✕
+                                        </button>
+                                      )}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </li>
+                          );
+                        })}
                       </ul>
                     )}
                   </div>

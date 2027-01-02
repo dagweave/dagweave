@@ -77,13 +77,17 @@ test("two run permissions on a cluster that reports no Argo instance keep their 
 
 test("a run permission that a wider one covers says so", async ({ context, page }) => {
   const person = freshEmail("covered");
+  const viewer = freshEmail("covered-viewer");
   const { email: owner, teamId } = await asNewOwner(context, page, `covered-${Date.now()}`);
   await signUp(context.request, person);
+  await signUp(context.request, viewer);
   await signIn(context.request, owner);
   await switchTeam(context.request, teamId);
   await addMember(context.request, teamId, person, "editor");
+  await addMember(context.request, teamId, viewer, "viewer");
   const members = await call<{ userId: string; email: string }[]>(context.request, "get", `/api/teams/${teamId}/members`);
   const userId = members.find((m) => m.email === person)!.userId;
+  const viewerId = members.find((m) => m.email === viewer)!.userId;
   await withClusters(page, [{ name: "prod" }, { name: "other" }]);
   await grant(page, "prod", { argoInstanceId: "", namespace: "", role: "editor" });
   await grant(page, "prod", { argoInstanceId: "local", namespace: "argo", role: "admin" });
@@ -118,7 +122,42 @@ test("a run permission that a wider one covers says so", async ({ context, page 
     await ask.getByRole("button", { name: "Revoke" }).click();
     await expect(ask).toHaveCount(0);
   }
-  await expect(card("prod / argo")).toContainText("Nobody yet.");
+  const empty = card("prod / argo");
+  await expect(empty).toContainText("Editors and above on the whole cluster");
+  await expect(empty).not.toContainText("Nobody yet.");
+  await expect(empty).not.toContainText("Viewer:");
+  await grant(page, "prod", { argoInstanceId: "", namespace: "", userId: viewerId });
+  await page.reload();
+  // The server lists the two in no fixed order.
+  await expect(empty).toContainText(
+    new RegExp(`(${viewer}, Editors and above|Editors and above, ${viewer}) on the whole cluster`),
+  );
+  await expect(empty).toContainText("on the whole cluster. Viewer: can only start workflows shared with them as Can run.");
+
+  // The dialog says nobody holds a grant only when that is so.
+  const remove = empty.getByRole("button", { name: "Remove" });
+  const says = async (text: string) => {
+    await remove.click();
+    await expect(ask).toContainText(text);
+    await ask.getByRole("button", { name: "Cancel" }).click();
+  };
+  await says("People allowed on the whole cluster can still run there. Triggers there stop.");
+  await refuse.click();
+  await expect(refuse).not.toBeChecked();
+  await says("This namespace has no permission of its own, so nothing that runs today changes.");
+  await refuse.click();
+  await ask.getByRole("button", { name: "Turn on" }).click();
+  await expect(refuse).toBeChecked();
+
+  for (const who of [viewer, "Editors and above"]) {
+    await page.getByRole("button", { name: `Revoke ${who} from prod / the whole cluster`, exact: true }).click();
+    await ask.getByRole("button", { name: "Revoke" }).click();
+    await expect(ask).toHaveCount(0);
+  }
+  await expect(card("prod / the whole cluster")).toHaveCount(0);
+  await expect(empty).toContainText("Nobody yet.");
+  await expect(empty).not.toContainText("on the whole cluster");
+  await says("Nobody holds a grant on it, so nothing that runs today changes.");
 });
 
 test("the cluster button says what it waits for, in words, at laptop width", async ({ context, page }) => {
