@@ -61,8 +61,12 @@ func PlannedSteps(manifest string) (steps []PlannedStep, open bool) {
 			}
 			for _, task := range ready {
 				placed[task.Name] = true
+				// A step that waits for a failure may never run.
+				onFailure := slices.ContainsFunc(manifestDependsName.FindAllString(task.Depends, -1), func(n string) bool {
+					return n == "Failed" || n == "Errored" || n == "AllFailed" || n == "Omitted"
+				})
 				add(task.Name, task.Template, task.TemplateRef, task.Inline,
-					task.When != "" || task.WithParam != "" || len(task.WithItems) > 0 || task.WithSequence != nil || len(task.Hooks) > 0 || task.OnExit != "")
+					onFailure || task.When != "" || task.WithParam != "" || len(task.WithItems) > 0 || task.WithSequence != nil || len(task.Hooks) > 0 || task.OnExit != "")
 			}
 			left = waiting
 		}

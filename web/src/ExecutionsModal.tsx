@@ -131,7 +131,6 @@ const PHASE_PARAM: Record<Filter, string | undefined> = {
 
 const RUNNING: RunPhase[] = ["RUNNING", "PENDING"];
 
-// Runs, two screens off one prop.
 // Who is reading, so a run they rejected says "you".
 const ViewerContext = createContext<Viewer>({ status: "disabled" });
 
@@ -143,6 +142,7 @@ export function ExecutionsModal({ me, ...props }: Parameters<typeof Executions>[
   );
 }
 
+// Runs, two screens off one prop.
 function Executions({
   workflowId,
   workflowName,

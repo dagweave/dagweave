@@ -897,7 +897,7 @@ export function RunViewer({
       ? run.phase !== "QUEUED"
       : asks === "stop"
         ? rejected || (run.phase !== "PENDING" && run.phase !== "RUNNING")
-        : !waiting || !asks.endsWith(" " + approveName));
+        : !waiting || asks.slice(asks.indexOf(" ") + 1) !== approveName);
   useEffect(() => {
     // An answer already on its way is the server's to settle.
     if (!stale || sending.current || approving) return;
@@ -906,9 +906,14 @@ export function RunViewer({
     if (asks === "cancel") {
       if (run?.phase !== "PENDING" && run?.phase !== "RUNNING") return;
       setActionError("The run has started, so it was not cancelled. Use Stop run.");
-    } else setActionError("This step is no longer waiting for approval. Nothing was sent.");
+    } else
+      setActionError(
+        waiting
+          ? "The steps waiting for approval have changed. Nothing was sent."
+          : "This step is no longer waiting for approval. Nothing was sent.",
+      );
     window.requestAnimationFrame(() => actionErrorRef.current?.focus());
-  }, [stale, asks, approving, run?.phase]);
+  }, [stale, asks, approving, waiting, run?.phase]);
   // Argo's own count once the run is over, and when the workflow's steps are not known.
   const pending = live ? pendingSteps(run?.plannedSteps ?? [], run?.nodes ?? []) : [];
   const progress = live && run?.plannedSteps ? progressLabel(run.progress, pending, !!run.stepsOpen) : run?.progress && run.progress + " steps";

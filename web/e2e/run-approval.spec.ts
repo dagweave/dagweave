@@ -599,6 +599,17 @@ test.describe("a run page left open", () => {
     });
   }
 
+  test("an open Approve dialog for two steps closes once one of them is settled", async ({ page }) => {
+    const gate = (name: string, phase = "RUNNING") => ({ id: "pod-" + name, name, type: "Suspend", phase });
+    const live = await openLive(page, { awaitingStep: "approve-eu, approve-us", nodes: [gate("approve-eu"), gate("approve-us")] });
+    await page.getByRole("button", { name: "Approve 2 steps" }).click();
+    await expect(page.getByRole("alertdialog")).toBeVisible();
+    await live.send({ awaitingStep: "approve-us", nodes: [gate("approve-eu", "SUCCEEDED"), gate("approve-us")] });
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    await expect(page.locator(".rp > .modal-error")).toHaveText("The steps waiting for approval have changed. Nothing was sent.");
+    expect(live.m.resumes).toBe(0);
+  });
+
   test("an open Cancel dialog closes when the queued run starts", async ({ page }) => {
     const live = await openLive(page, { phase: "QUEUED", awaitingStep: "", nodes: [] });
     await page.getByRole("button", { name: "Cancel run" }).click();
