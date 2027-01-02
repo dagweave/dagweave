@@ -12,9 +12,11 @@ package compiler
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 
 	wfv1 "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/dagweave/dagweave/ir"
 	"github.com/expr-lang/expr/ast"
 	"github.com/expr-lang/expr/parser"
 	"k8s.io/apimachinery/pkg/util/intstr"
@@ -26,6 +28,44 @@ var taskScopeToken = regexp.MustCompile(`\{\{(\s*)tasks\.`)
 // rewriteTaskScope puts {{tasks.NAME...}} references back into the steps scope.
 func rewriteTaskScope(s string) string {
 	return rewriteExprTags(taskScopeToken.ReplaceAllString(s, "{{${1}steps."))
+}
+
+// repoRead matches a read of a step's "repo" files, {{tasks.NAME.outputs.artifacts.repo}}
+// or the same path in a fromExpression. Capture group: the step.
+var repoRead = regexp.MustCompile(`\b(?:tasks|steps)(?:\.([-\w]+)|\[\s*(?:'|\\")([-\w]+)(?:'|\\")\s*\])\.outputs\.artifacts\.repo\b`)
+
+// declareReadFiles takes noFiles off every step whose files are read where no edge
+// shows it: in the enclosing template (its shell or outputs) or another step's arguments.
+func declareReadFiles(nodes []ir.Node, enclosing json.RawMessage) []ir.Node {
+	read := map[string]bool{}
+	find := func(raw []byte) {
+		for _, m := range repoRead.FindAllSubmatch(raw, -1) {
+			read[string(m[1])+string(m[2])] = true
+		}
+	}
+	find(enclosing)
+	for _, n := range nodes {
+		find(n.Arguments)
+	}
+	if len(read) == 0 {
+		return nodes
+	}
+	names := taskNameMap(nodes)
+	out := slices.Clone(nodes)
+	for i, n := range out {
+		if (n.TypeID != "run-script" && n.TypeID != "run-container") || !read[names[n.ID]] {
+			continue
+		}
+		var config map[string]json.RawMessage
+		if json.Unmarshal(n.Config, &config) != nil || config["noFiles"] == nil {
+			continue
+		}
+		delete(config, "noFiles")
+		if b, err := json.Marshal(config); err == nil {
+			out[i].Config = b
+		}
+	}
+	return out
 }
 
 // rewriteExprTags rescopes each {{=...}} body. A regex cannot, because tasks.

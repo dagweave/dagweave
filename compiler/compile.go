@@ -358,7 +358,7 @@ func build(raw []byte, opts Options) (*buildResult, error) {
 
 	renamed := map[string]string{}
 	prefer := map[string]leafPref{}
-	byName, nameOrder, tasks, sourced, err := processGraph(graphNodes, wf.Edges, renamed, wf.TemplateExtras, epName, prefer)
+	byName, nameOrder, tasks, sourced, err := processGraph(declareReadFiles(graphNodes, wf.EntrypointOutputs), wf.Edges, renamed, wf.TemplateExtras, epName, prefer)
 	if err != nil {
 		return nil, err
 	}
@@ -721,7 +721,7 @@ func reconstructSubflow(n ir.Node, renamed map[string]string, extras map[string]
 	}
 	// Argo's template list is flat, so an inner leaf's rename belongs to the whole spec.
 	// An inner name is not a candidate for the outer entrypoint, so sourced is dropped.
-	byName, nameOrder, tasks, _, err := processGraph(cfg.Nodes, cfg.Edges, renamed, extras, epName, prefer)
+	byName, nameOrder, tasks, _, err := processGraph(declareReadFiles(cfg.Nodes, cfg.Shell), cfg.Edges, renamed, extras, epName, prefer)
 	if err != nil {
 		return wfv1.Template{}, nil, fmt.Errorf("node %q: reconstruct subflow: %w", n.ID, err)
 	}
