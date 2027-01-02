@@ -28,6 +28,9 @@ spec:
       {{- if $embedded }}
       # The connector in this process acts with the connector chart's RBAC.
       serviceAccountName: {{ include "connector.serviceAccountName" $cx }}
+      {{- else }}
+      # Explicit, because a field left out keeps the deleted connector account on upgrade.
+      serviceAccountName: default
       {{- end }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
