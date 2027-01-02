@@ -25,9 +25,10 @@ spec:
         # The server reads these at boot only.
         checksum/values: {{ toJson .Values | sha256sum }}
     spec:
-      # The connector in this process acts with the connector chart's RBAC. Without it the name is
-      # still written: left out, an upgrade keeps the old one, which Helm has just deleted.
-      serviceAccountName: {{ if $embedded }}{{ include "connector.serviceAccountName" $cx }}{{ else }}default{{ else }}
+      {{- if $embedded }}
+      # The connector in this process acts with the connector chart's RBAC.
+      serviceAccountName: {{ include "connector.serviceAccountName" $cx }}
+      {{- else }}
       # Explicit, because a field left out keeps the deleted connector account on upgrade.
       serviceAccountName: default
       {{- end }}
