@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// E2E for "what changed since the previous run". Three answers stay apart on
+// E2E for "what changed since the last successful run". Three answers stay apart on
 // screen: here is what moved, nothing we can compare moved, and we could not
 // tell. dagweave keeps the manifest each run was submitted with, so the third
 // answer is usually absent entirely, and its absence is part of the contract.
@@ -146,8 +146,8 @@ test("a run predating stored manifests names only that as uncompared", async ({ 
   await expect(caveat).toContainText("the earlier run is too old to compare");
 });
 
-// "Since the previous run" links to the run it compared against.
-test("the previous run is named and opens", async ({ page }) => {
+// "The last successful run was" links to the run it compared against.
+test("the last successful run is named and opens", async ({ page }) => {
   await page.route("**/api/runs/older-run", (route) =>
     route.fulfill({ json: { id: "older-run", workflowId: "wf", connectorId: "c1", phase: "FAILED", nodes: [] } }),
   );

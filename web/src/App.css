@@ -5263,7 +5263,7 @@ button.exec-stat-approval {
   gap: var(--sp-3);
 }
 
-/* ---- What changed since the previous run (run detail) ---- */
+/* ---- What changed since the last successful run (run detail) ---- */
 /* The detail column scrolls, so its lists keep their own height instead of being squeezed. */
 .run-detail > .workflow-list {
   flex: none;

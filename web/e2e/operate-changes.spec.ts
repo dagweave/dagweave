@@ -101,9 +101,17 @@ test("two Script steps added with + pass no files", async ({ page }) => {
     await first.locator(".wf-node-add").click();
   }, "second");
 
+  // Its settings accept the step as it is, and an edit there keeps it passing no files.
+  await page.locator(".react-flow__node").filter({ hasText: "second" }).click();
+  const settings = page.locator("aside.inspector");
+  const language = settings.getByRole("combobox", { name: "Language" });
+  await language.selectOption({ label: "python" });
+  await expect(language.locator("option:checked")).toHaveText("python");
+  await expect(settings.locator(".rjsf-errors")).toHaveCount(0);
+
   await expect(page).toHaveURL(/\/workflows\/[^/]+$/);
   const url = `/api/workflows/${page.url().split("/").pop()}`;
-  await expect.poll(async () => (await (await page.request.get(url)).json()).nodes.length).toBe(2);
+  await expect.poll(async () => (await (await page.request.get(url)).json()).nodes[1]?.config.language).toBe("python");
   const res = await page.request.post("/api/compile", { data: await (await page.request.get(url)).json() });
   const { yaml } = (await res.json()) as { yaml: string };
   expect(yaml).toContain("echo second");

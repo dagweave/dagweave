@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/dagweave/dagweave/store"
 )
@@ -71,5 +72,39 @@ func TestRunKeepsWhoStoppedIt(t *testing.T) {
 	postStatus(t, h.http.URL+"/api/runs/"+id+"/retry", nil, http.StatusNoContent)
 	if after, _ := h.store.GetRun(id, store.GlobalOwner); after.StopRequested || after.Stop() != nil {
 		t.Fatalf("a retried run is still stopped: %+v", after.Stop())
+	}
+}
+
+// A retry the cluster never confirmed may have landed, so a later failure is not put down to the earlier stop.
+func TestARetryNobodyConfirmedForgetsTheStop(t *testing.T) {
+	old := applyAckTimeout
+	applyAckTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { applyAckTimeout = old })
+	h := newQueueHarness(t, 5)
+	id := startRunning(t, h)
+	sub := h.dispatcher.Subscribe(h.connID)
+	h.dispatcher.MarkControlsRuns(h.connID, sub, true)
+	t.Cleanup(func() { h.dispatcher.Unsubscribe(h.connID, sub) })
+	run, err := h.store.GetRun(id, store.GlobalOwner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.store.MarkRunStopRequested(id, run.OwnerID, "dana@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	report := func(phase string) {
+		t.Helper()
+		if _, err := h.store.UpdateRunStatus(store.RunStatusUpdate{
+			OwnerID: run.OwnerID, ConnectorID: run.ConnectorID, CommandID: run.CommandID, Phase: phase,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report("FAILED")
+	postStatus(t, h.http.URL+"/api/runs/"+id+"/retry", nil, http.StatusGatewayTimeout)
+	report("RUNNING")
+	report("FAILED")
+	if after, _ := h.store.GetRun(id, store.GlobalOwner); after.Phase != "FAILED" || after.Stop() != nil {
+		t.Fatalf("after a retry that landed: phase %s stop %+v", after.Phase, after.Stop())
 	}
 }

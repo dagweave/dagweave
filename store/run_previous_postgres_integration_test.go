@@ -8,7 +8,7 @@ import (
 )
 
 // An archived run is written back after a newer live one, so its created_at is the latest although
-// it ran first. PreviousRun must order by when a run started, as the Memory store does.
+// it ran first. PreviousSuccess must order by when a run started, as the Memory store does.
 func TestPostgresPreviousRunOrdersByWhenARunRan(t *testing.T) {
 	p := startPostgres(t)
 	owner, _ := newID()
