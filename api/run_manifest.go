@@ -173,7 +173,7 @@ func (w *manifestWalk) visit(tmplName, prefix string, args map[string]string, pa
 		if prefix != "" {
 			childPrefix = prefix + "." + name
 		}
-		w.defs[childPrefix] += definition(task, "name", "template") + after[name]
+		w.defs[childPrefix] += w.taskDefinition(task, path) + after[name]
 		// A task argument may itself reference the parent's scope, so resolve it there.
 		childArgs := paramMap(sliceAt(mapAt(task, "arguments"), "parameters"))
 		for k, v := range childArgs {
@@ -187,6 +187,33 @@ func (w *manifestWalk) visit(tmplName, prefix string, args map[string]string, pa
 		}
 		w.visit(child, childPrefix, childArgs, path)
 	}
+}
+
+// taskDefinition renders a task as one comparison key, with what its exit handler
+// and hooks run in place of the template names they give.
+func (w *manifestWalk) taskDefinition(task map[string]any, path map[string]bool) string {
+	runs := func(tmplName string) map[string]string {
+		h := &manifestWalk{templates: w.templates, out: map[string]stepSpec{}, defs: map[string]string{}}
+		h.visit(tmplName, "hook", nil, path)
+		return h.defs
+	}
+	body := without(task, "name", "template")
+	if name := strAt(task, "onExit"); name != "" {
+		body["onExit"] = runs(name)
+	}
+	if hooks := mapAt(task, "hooks"); hooks != nil {
+		resolved := map[string]any{}
+		for event, v := range hooks {
+			h, _ := v.(map[string]any)
+			hook := without(h)
+			if name := strAt(h, "template"); name != "" {
+				hook["template"] = runs(name)
+			}
+			resolved[event] = hook
+		}
+		body["hooks"] = resolved
+	}
+	return definition(body)
 }
 
 // without is a shallow copy of m lacking keys.

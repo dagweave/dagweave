@@ -89,6 +89,8 @@ func TestRunDiffNamesTheChangedSteps(t *testing.T) {
         template: group
       - name: sub
         template: sub
+        onExit: note
+        hooks: {running: {template: alert, expression: "true"}}
       - name: remote
         templateRef: {name: lib, template: one}
   - name: extract
@@ -115,6 +117,14 @@ func TestRunDiffNamesTheChangedSteps(t *testing.T) {
         template: deep
   - name: deep
     script: {image: bash, source: echo deep}
+  - name: note
+    script: {image: bash, source: echo bye}
+  - name: alert
+    steps:
+    - - name: ping
+        template: ping
+  - name: ping
+    script: {image: bash, source: echo ping}
 `
 	for _, tc := range []struct{ name, old, new, want string }{
 		{"script", "source: echo one", "source: echo two", "changed cleanup, changed extract"},
@@ -127,6 +137,10 @@ func TestRunDiffNamesTheChangedSteps(t *testing.T) {
 		{"templateRef", "template: one}", "template: two}", "changed remote"},
 		{"group's own task", "template: group\n", "template: group\n        when: \"false\"\n", "changed group"},
 		{"renamed template", "shared", "shared-2", ""},
+		{"exit handler", "echo bye", "echo goodbye", "changed sub"},
+		{"nested hook", "echo ping", "echo pong", "changed sub"},
+		{"hook expression", "expression: \"true\"", "expression: \"false\"", "changed sub"},
+		{"renamed exit handler", "note", "note-2", ""},
 		{"regrouped", "    - - name: second", "      - name: second", "changed group.second"},
 	} {
 		after := strings.ReplaceAll(base, tc.old, tc.new)
