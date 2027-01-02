@@ -1469,11 +1469,11 @@ func buildSequence(s *ir.Sequence) *wfv1.Sequence {
 // it into the consumer's arguments under the consuming port's name.
 func bindDataEdge(args *wfv1.Arguments, e ir.Edge, nodes map[string]ir.Node, taskNames map[string]string) error {
 	producer := nodes[e.From.NodeID]
-	// A raw passthrough or subflow producer has no blueprint ports to resolve; the
-	// token reference already lives in the consumer's arguments (or is a control-only
-	// dependency), so there is nothing to bind here.
+	// A raw passthrough or subflow producer has no blueprint ports to resolve. A
+	// raw or subflow consumer already holds the token reference in its own node
+	// arguments, but a typed consumer's reference survives only as this edge.
 	if producer.TypeID == registry.RawTemplateTypeID || producer.TypeID == registry.SubflowTypeID {
-		return nil
+		return bindFromUntyped(args, e, producer, nodes[e.To.NodeID], taskNames[producer.ID])
 	}
 	var outPort registry.Port
 	var ok bool
@@ -1516,6 +1516,56 @@ func bindDataEdge(args *wfv1.Arguments, e ir.Edge, nodes map[string]ir.Node, tas
 		args.Parameters = append(args.Parameters, wfv1.Parameter{Name: e.To.Port, Value: wfv1.AnyStringPtr(token)})
 	default:
 		return fmt.Errorf("edge %q: unknown port type %q", e.ID, outPort.Type)
+	}
+	return nil
+}
+
+// bindFromUntyped binds an edge out of a raw or subflow producer into a typed
+// consumer. The edge carries a file or a value as the consumer's input port and
+// the producer's declared output agree, since one name can be both. A catalog-ref
+// consumer's config does not name its inputs, so there the output alone decides.
+func bindFromUntyped(args *wfv1.Arguments, e ir.Edge, producer, consumer ir.Node, producerTask string) error {
+	if consumer.TypeID == registry.RawTemplateTypeID || consumer.TypeID == registry.SubflowTypeID {
+		return nil
+	}
+	body := producer.Raw
+	if producer.TypeID == registry.SubflowTypeID {
+		var cfg ir.SubflowConfig
+		if err := json.Unmarshal(producer.Config, &cfg); err != nil {
+			return fmt.Errorf("node %q: unmarshal subflow config: %w", producer.ID, err)
+		}
+		body = cfg.Shell
+	}
+	// A template body declares its outputs in the shape DeclaredPorts reads.
+	outputs := registry.DeclaredPorts(body).Outputs
+	var inputs []registry.Port
+	if consumer.TypeID == registry.CatalogRefTypeID {
+		for _, o := range outputs {
+			if o.Name == e.From.Port {
+				inputs = append(inputs, registry.Port{Name: e.To.Port, Type: o.Type})
+			}
+		}
+	} else {
+		bp, err := registry.Get(consumer.TypeID)
+		if err != nil {
+			return err
+		}
+		inputs = append(bp.Ports().Inputs, registry.DeclaredPorts(consumer.Config).Inputs...)
+	}
+	for _, p := range inputs {
+		if p.Name != e.To.Port || !slices.Contains(outputs, registry.Port{Name: e.From.Port, Type: p.Type}) {
+			continue
+		}
+		switch {
+		case p.Type == registry.PortArtifact && args.GetArtifactByName(p.Name) == nil:
+			token := fmt.Sprintf("{{tasks.%s.outputs.artifacts.%s}}", producerTask, e.From.Port)
+			args.Artifacts = append(args.Artifacts, wfv1.Artifact{Name: p.Name, From: token})
+			return nil
+		case p.Type == registry.PortParameter && args.GetParameterByName(p.Name) == nil:
+			token := fmt.Sprintf("{{tasks.%s.outputs.parameters.%s}}", producerTask, e.From.Port)
+			args.Parameters = append(args.Parameters, wfv1.Parameter{Name: p.Name, Value: wfv1.AnyStringPtr(token)})
+			return nil
+		}
 	}
 	return nil
 }
