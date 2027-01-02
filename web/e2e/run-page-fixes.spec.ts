@@ -12,7 +12,7 @@ const LONG = Array.from({ length: 3000 }, (_, i) =>
   i === 59 ? "10:00:59 ERROR row 60 failed validation" : "10:00:" + String(i % 60).padStart(2, "0") + " INFO processed batch " + i,
 ).join("\n");
 
-type State = { phase: string; nodes?: { id: string; name: string; phase: string; [more: string]: unknown }[] };
+type State = { phase: string; progress?: string; plannedSteps?: { name: string }[]; nodes?: { id: string; name: string; phase: string; [more: string]: unknown }[] };
 
 async function mock(page: Page, state: State, logFor: (node: string) => string = () => LONG) {
   const hits = { run: 0 };
@@ -27,6 +27,8 @@ async function mock(page: Page, state: State, logFor: (node: string) => string =
         workflowName: "ci-pipeline",
         connectorId: "c1",
         phase: state.phase,
+        progress: state.progress,
+        plannedSteps: state.plannedSteps,
         nodes: state.nodes ?? [
           { id: "pod-1", name: "package", phase: "SUCCEEDED" },
           { id: "pod-2", name: "unit-tests", phase: live ? "RUNNING" : failed ? "FAILED" : "SUCCEEDED", startedAt: new Date(Date.now() - 60000).toISOString() },
@@ -361,4 +363,24 @@ test("a step the run's end caught before its pod says it never started", async (
   await page.goto("/runs/" + RUN_ID + "?step=pod-9");
   await expect(page.getByText("This step never started, so it has no log.")).toBeVisible();
   await expect(page.getByText("doesn't send step logs")).toHaveCount(0);
+});
+
+test("a retried step counts once in the run page's step total", async ({ page }) => {
+  const nodes = [
+    { id: "r", name: "build", phase: "RUNNING", type: "Retry", children: ["t0", "t1"] },
+    { id: "t0", name: "build(0)", phase: "FAILED", type: "Pod" },
+    { id: "t1", name: "build(1)", phase: "RUNNING", type: "Pod" },
+  ];
+  const state: State = { phase: "RUNNING", progress: "0/2", plannedSteps: [{ name: "build" }], nodes };
+  await mock(page, state);
+  await page.goto("/runs/" + RUN_ID);
+  const strip = page.locator(".rp-strip-text");
+  await expect(strip).toContainText("0/1 steps");
+  await page.getByRole("link", { name: "Overview" }).click();
+  const line = page.locator(".run-detail .modal-hint", { hasText: RUN_ID });
+  await expect(line).toHaveText(RUN_ID + " · 0/1 steps");
+  // Without the workflow's steps, and once it is over, the page prints the count with no word or "steps" after it.
+  state.plannedSteps = undefined;
+  await expect(line).toHaveText(RUN_ID + " · 0/1");
+  await expect(strip).toContainText("0/1 steps");
 });
