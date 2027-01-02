@@ -270,19 +270,6 @@ func (s *Server) unconfirmRunDecision(r *http.Request, run store.Run, d store.Ru
 	}
 }
 
-// addRunDecision records who decided something about the steps, and nothing when there are none.
-func (s *Server) addRunDecision(r *http.Request, run store.Run, kind, steps string) {
-	ds, ok := s.Runs.(store.RunDecisionStore)
-	if !ok || steps == "" {
-		return
-	}
-	d := store.RunDecision{Kind: kind, At: time.Now().UTC(), Steps: steps}
-	d.By = decider(r)
-	if err := ds.AddRunDecision(run.ID, s.ownerID(r), d); err != nil {
-		log.Printf("run %s: record it was %s: %v", run.ID, kind, err)
-	}
-}
-
 // refusal is a refusal runToControl has worked out the answer to, and how to write it.
 type refusal struct{ write func(http.ResponseWriter) }
 

@@ -73,7 +73,7 @@ test("a rejected run offers no jump to a failure", async ({ page }) => {
 });
 
 test("a rejected run offers no Retry, only Re-run", async ({ page }) => {
-  // With a dependent step, as a retry would have needed one to be worth offering.
+  // With a dependent step: that is the run Argo's whole-run retry does not reset.
   const nodes = [...rejected.nodes, { id: "pod-3", name: "deploy", type: "Pod", phase: "OMITTED" }];
   const retry = page.getByRole("button", { name: /retry/i });
   const head = page.getByTestId("run-page");

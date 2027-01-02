@@ -134,7 +134,7 @@ func TestRetryRefusesAnUnreachableConnector(t *testing.T) {
 	}
 }
 
-// A rejected step can't be reset by Argo's retry, and recording one would hide the rejection.
+// Argo's whole-run retry does not reset a rejected step that another step depends on, and recording a retry would hide the rejection.
 func TestRetryRefusesARejectedRun(t *testing.T) {
 	h := newQueueHarness(t, 5)
 	seen := answerControls(t, h, true)
