@@ -600,6 +600,19 @@ test("a step missing a required field blocks Run and names the offending step (f
   await expect(blockedNode).toHaveCount(1);
   await expect(blockedNode.locator(".wf-node-error")).toContainText("Add image");
 
+  // The banner still offers the way to the step, and it selects it and pans there.
+  await page.locator(".react-flow__pane").click({ position: { x: 12, y: 12 } });
+  await expect(page.locator(".react-flow__node.selected")).toHaveCount(0);
+  const pane = (await page.locator(".react-flow__pane").boundingBox())!;
+  await page.mouse.move(pane.x + 12, pane.y + pane.height - 12);
+  await page.mouse.down();
+  await page.mouse.move(pane.x + 12, pane.y + pane.height - 3012, { steps: 5 });
+  await page.mouse.up();
+  await expect(blockedNode).not.toBeInViewport();
+  await banner.getByRole("button", { name: "Show step" }).click();
+  await expect(blockedNode).toBeInViewport();
+  await expect(page.locator(".react-flow__node.selected .wf-node-blocked")).toHaveCount(1);
+
   // Filling the image back in clears the validity error: the pill and the
   // validity-origin banner both retract on their own, with no manual dismiss
   // needed. The node-card badge retracts with them.
@@ -2052,6 +2065,8 @@ test("an invalid workflow shows the pre-run validation error, not the connect mo
   await expect(banner).toBeVisible();
   await expect(banner).toContainText("run this workflow yet");
   await expect(banner).toContainText("has no image");
+  // No required field is empty, so there is no step to offer.
+  await expect(banner.getByRole("button", { name: "Show step" })).toHaveCount(0);
 
   // The connect-your-cluster modal must NOT be shown.
   await expect(

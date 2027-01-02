@@ -185,6 +185,27 @@ test("first available: a test run goes to the second namespace, and the panel sa
   expect(sent[0].clusters).toEqual(ORDER);
 });
 
+test("first available: a run the server refused offers no Show step, also once a required field is emptied", async ({ page }) => {
+  await openRunnable(page, { available: [true, true] });
+  await page.route("**/api/workflows/*/run", (route) => route.fulfill({ status: 400, json: { error: "input is not wired" } }));
+  await page.locator(".tb-cta-main").click();
+  const banner = page.locator(".run-error-banner");
+  const showStep = banner.getByRole("button", { name: "Show step" });
+  await expect(banner).toContainText("input is not wired");
+  await expect(showStep).toHaveCount(0);
+
+  await page.locator(".react-flow__node").last().click();
+  const refused = page.waitForResponse((r) => r.url().includes("/api/compile") && r.status() === 400);
+  await page.locator("#sec-config #root_image").fill("");
+  await refused;
+  await expect(banner).toContainText("input is not wired");
+  await expect(showStep).toHaveCount(0);
+
+  // The workflow really was invalid at that point.
+  await banner.getByRole("button", { name: "Dismiss" }).click();
+  await expect(page.locator(".canvas-validity")).toBeVisible();
+});
+
 // A workflow that takes a file, served back from the app's own autosaved IR.
 async function openWithFile(page: Page, state: { available: boolean[] }) {
   await mockCluster(page, state);

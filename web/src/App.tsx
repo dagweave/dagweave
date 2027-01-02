@@ -4212,7 +4212,7 @@ export function FlowEditor({
                 <div className="run-error-body">
                   <strong>{runErrorAsked ? "What needs fixing" : "Can't run this workflow yet"}</strong>
                   <div className="run-error-msg">{runError}</div>
-                  {runErrorFromValidity && !yamlError && missingRequired[0] && (
+                  {runErrorFromValidity && missingRequired[0] && (
                     <div className="draft-error-actions">
                       <button onClick={() => showStep(missingRequired[0].nodeId)}>Show step</button>
                     </div>
