@@ -432,7 +432,7 @@ var mcpToolset = []mcpTool{
 		desc: "Retry a run that Failed or Errored, the way Retry run in the run view does. The same run goes on from " +
 			"its failed steps: steps that succeeded are kept, the failed ones run again, and the run returns to " +
 			"Running. This is not dagweave_rerun_run, which starts a new run from the beginning. A run that has not " +
-			"failed is refused, and so is one whose connector is too old to retry. The run id comes from dagweave_list_runs.",
+			"failed is refused, and so is one that was rejected or whose connector is too old to retry. The run id comes from dagweave_list_runs.",
 		method:   http.MethodPost,
 		route:    "/api/v1/runs/{id}/retry",
 		pathArgs: []mcpPathArg{{mcpArg{"runId", "string", "The run id to retry, as returned in the id field by dagweave_list_runs."}, "id"}},
