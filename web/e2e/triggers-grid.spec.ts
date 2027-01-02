@@ -399,7 +399,7 @@ test("an S3 trigger is named as S3, and the new-trigger form doesn't offer it", 
     },
   ]);
   const row = modal.locator(".trigger-row");
-  await expect(row.locator(".trigger-detail")).toHaveText("raw-uploads");
+  await expect(row.locator(".trigger-detail")).toHaveText("s3://raw-uploads");
 
   await row.getByRole("button", { name: "Edit" }).click();
   await expect(modal.getByLabel("Type").locator("option:checked")).toHaveText("AWS S3");
