@@ -12,7 +12,7 @@ import (
 
 var (
 	errRunNotRetryable = errors.New("This run hasn't failed, so there's nothing to retry. Re-run it to start a new run.")
-	errRunRejected     = errors.New("This run was rejected. Re-run it to ask for approval again.")
+	errRunRejected     = errors.New("This run was rejected, so it can't be retried. Re-run it to start a new run that asks for approval again.")
 	errRunNotResumable = errors.New("This run isn't running, so there's nothing to resume.")
 	// Said in the run view next to the disabled button, and as the refusal when the button is bypassed.
 	errConnectorCannotControl = errors.New("This connector is too old to retry or resume runs. Update the connector to turn them on.")
@@ -25,6 +25,9 @@ var (
 func (s *Server) retryRun(w http.ResponseWriter, r *http.Request) {
 	s.commandRun(w, r, auditActionRunRetry, "retry the run", "retry",
 		func(run store.Run) error {
+			if run.Rejection() != nil {
+				return errRunRejected
+			}
 			if run.Phase != "FAILED" && run.Phase != "ERROR" {
 				return errRunNotRetryable
 			}
@@ -63,10 +66,6 @@ func (s *Server) commandRun(w http.ResponseWriter, r *http.Request, audit, failV
 	run, err := s.runToControl(r)
 	if err != nil {
 		writeRefusal(w, err)
-		return
-	}
-	if audit == auditActionRunRetry && run.Rejection() != nil {
-		writeError(w, http.StatusConflict, errRunRejected)
 		return
 	}
 	var claim store.RunDecision

@@ -65,9 +65,19 @@ func TestRunKeepsWhoDecided(t *testing.T) {
 			if !c.rejected {
 				return
 			}
-			// A rejection is final: a retry would skip asking again.
-			postStatus(t, h.http.URL+"/api/runs/"+id+"/retry", nil, http.StatusConflict)
-			postStatus(t, h.http.URL+"/api/runs/"+id+"/nodes/s1/retry", nil, http.StatusConflict)
+			// Retried, it can fail for a real reason, and that is a failure.
+			// Rows written when a rejected run could still be retried hold this.
+			if err := h.store.AddRunDecision(id, run.OwnerID, store.RunDecision{Kind: store.RunRetried, Steps: "approve-prod"}); err != nil {
+				t.Fatal(err)
+			}
+			report("RUNNING", "RUNNING")
+			report("FAILED", "FAILED")
+			var retried runDetail
+			getJSON(t, h.http.URL+"/api/runs/"+id, &retried)
+			m, err = h.store.OwnerMetrics(run.OwnerID, run.CreatedAt.Add(-1))
+			if err != nil || retried.Rejection != nil || m.Failed != 1 {
+				t.Fatalf("after retry: phase %s rejection %+v failed %d (%v), want a plain failure", retried.Phase, retried.Rejection, m.Failed, err)
+			}
 		})
 	}
 }

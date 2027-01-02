@@ -258,3 +258,61 @@ type unnamedAudit struct{ store.AuditStore }
 func (unnamedAudit) ListAuditNames(string, []string) (map[string]map[string]string, error) {
 	return nil, errors.New("down")
 }
+
+func TestGroupMemberRowsCarryTheEmail(t *testing.T) {
+	s, mem, as := groupsServer(t)
+	id := createGroupAs(t, s, "alice", "acme", "Platform")
+	if _, err := as.CreateInvite(context.Background(), auth.TeamInvite{ID: "inv1", TeamID: "acme", Email: "new@test", Role: auth.RoleEditor,
+		TokenHash: "h", CreatedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	add := func(body string) {
+		s.addGroupMember(httptest.NewRecorder(), groupReq(http.MethodPost, body, "alice", "acme", id, ""))
+	}
+	add(`{"userId":"bob"}`)
+	add(`{"userId":"carol"}`)
+	add(`{"inviteId":"inv1"}`)
+	r := groupReq(http.MethodDelete, "", "alice", "acme", id, "")
+	r.SetPathValue("inviteId", "inv1")
+	s.removeGroupInvite(httptest.NewRecorder(), r)
+	s.removeGroupMember(httptest.NewRecorder(), groupReq(http.MethodDelete, "", "alice", "acme", id, "bob"))
+	// Nor is a pending invite that was never in the group said to have left it.
+	if _, err := as.CreateInvite(context.Background(), auth.TeamInvite{ID: "inv2", TeamID: "acme", Email: "elsewhere@test", Role: auth.RoleEditor,
+		TokenHash: "h2", CreatedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	r = groupReq(http.MethodDelete, "", "alice", "acme", id, "")
+	r.SetPathValue("inviteId", "inv2")
+	s.removeGroupInvite(httptest.NewRecorder(), r)
+	// Removing somebody who was never in the group succeeds, and must not show this team their address.
+	s.removeGroupMember(httptest.NewRecorder(), groupReq(http.MethodDelete, "", "alice", "acme", id, "carol"))
+
+	events, err := mem.ListAudit(store.AuditFilter{OwnerID: "acme", Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for _, e := range events {
+		if e.Action != auditActionGroupMemberAdd && e.Action != auditActionGroupMemberRemove {
+			continue
+		}
+		var d map[string]string
+		if err := json.Unmarshal(e.Details, &d); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, strings.Join([]string{e.Action, string(e.Outcome), d["userId"] + d["inviteId"], d["email"]}, " "))
+	}
+	slices.Sort(got)
+	want := []string{
+		"group.member.add denied carol ",
+		"group.member.add success bob bob@test",
+		"group.member.add success inv1 new@test",
+		"group.member.remove success bob bob@test",
+		"group.member.remove success carol ",
+		"group.member.remove success inv1 new@test",
+		"group.member.remove success inv2 ",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("rows = %q, want %q", got, want)
+	}
+}

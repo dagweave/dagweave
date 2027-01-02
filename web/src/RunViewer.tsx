@@ -939,7 +939,7 @@ export function RunViewer({
   const stripText = !run
     ? ""
     : rejection
-      ? decidedBy("Rejected", rejection, me) + " at " + rejection.steps + "." + (live ? " The run ends as soon as the cluster has stopped its steps." : retryReason ? " " + retryReason : "")
+      ? decidedBy("Rejected", rejection, me) + " at " + rejection.steps + "." + (live ? " The run ends as soon as the cluster has stopped its steps." : "")
     : waiting
       ? "Waiting for approval at " + approveName + (waited ? ", " + waited : "") + "."
       : suspended
@@ -1129,7 +1129,7 @@ export function RunViewer({
             )}
             {onRerun && run && !run.adopted && (
               <button
-                className={"run-rerun-btn" + (run.phase === "SUCCEEDED" || run.phase === "SUPERSEDED" ? " rp-primary" : "")}
+                className={"run-rerun-btn" + (run.rejection || run.phase === "SUCCEEDED" || run.phase === "SUPERSEDED" ? " rp-primary" : "")}
                 ref={rerunButton}
                 onClick={() => {
                   if (!viewOnly) setRerunOpen(true);
@@ -1217,7 +1217,7 @@ export function RunViewer({
           </button>
         </div>
       )}
-        {failed && onRerun && !run?.adopted && (
+        {failed && !rejection && onRerun && !run?.adopted && (
           <p className="modal-hint run-retry-hint">
             Retry failed steps runs only the failed steps again, with the same inputs and the workflow as it was when this run started. Re-run starts a new run from step one with the workflow as it is saved now.
           </p>

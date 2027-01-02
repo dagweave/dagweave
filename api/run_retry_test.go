@@ -1,7 +1,9 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -129,6 +131,62 @@ func TestRetryRefusesAnUnreachableConnector(t *testing.T) {
 	postStatus(t, h.http.URL+"/api/runs/"+id+"/retry", nil, http.StatusServiceUnavailable)
 	if n := len(h.dispatcher.drain(h.connID)); n != 0 {
 		t.Fatalf("an unreachable retry left %d commands queued, want 0", n)
+	}
+}
+
+// Argo's whole-run retry does not reset a rejected step that another step depends on, and recording a retry would hide the rejection.
+func TestRetryRefusesARejectedRun(t *testing.T) {
+	h := newQueueHarness(t, 5)
+	seen := answerControls(t, h, true)
+	id := startRunning(t, h)
+	run, err := h.store.GetRun(id, store.GlobalOwner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := func(phase, node string) {
+		t.Helper()
+		if _, err := h.store.UpdateRunStatus(store.RunStatusUpdate{OwnerID: run.OwnerID, ConnectorID: run.ConnectorID,
+			CommandID: run.CommandID, Phase: phase,
+			Nodes: json.RawMessage(`[{"id":"s1","name":"approve-prod","phase":"` + node + `","type":"Suspend"}]`)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report("RUNNING", "RUNNING")
+	postStatus(t, h.http.URL+"/api/runs/"+id+"/terminate", nil, http.StatusNoContent)
+	report("FAILED", "FAILED")
+	var before runDetail
+	getJSON(t, h.http.URL+"/api/runs/"+id, &before)
+	if before.Rejection == nil {
+		t.Fatal("the run was not recorded as rejected")
+	}
+	stored, _ := h.store.GetRun(id, store.GlobalOwner)
+	*seen = nil
+
+	for _, route := range []string{"/retry", "/nodes/s1/retry"} {
+		var body struct {
+			Error string `json:"error"`
+		}
+		postJSON(t, h.http.URL+"/api/runs/"+id+route, nil, http.StatusConflict, &body)
+		if body.Error != errRunRejected.Error() || !strings.Contains(body.Error, "Re-run") {
+			t.Fatalf("%s refused with %q, want the message naming Re-run", route, body.Error)
+		}
+	}
+	if len(*seen) != 0 {
+		t.Fatalf("a rejected run was sent %d commands, want none", len(*seen))
+	}
+	var after runDetail
+	getJSON(t, h.http.URL+"/api/runs/"+id, &after)
+	if after.Rejection == nil || after.Rejection.By != before.Rejection.By || after.Rejection.Steps != "approve-prod" {
+		t.Fatalf("rejection = %+v, want %+v", after.Rejection, before.Rejection)
+	}
+	if now, _ := h.store.GetRun(id, store.GlobalOwner); len(now.DecisionList()) != len(stored.DecisionList()) {
+		t.Fatalf("decisions went from %v to %v", stored.DecisionList(), now.DecisionList())
+	}
+
+	failed := startFailed(t, h)
+	postStatus(t, h.http.URL+"/api/runs/"+failed+"/retry", nil, http.StatusNoContent)
+	if len(*seen) != 1 || (*seen)[0].GetRetryWorkflow() == nil {
+		t.Fatalf("an ordinary failed run's retry sent %v, want one RetryWorkflow", *seen)
 	}
 }
 
