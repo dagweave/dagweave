@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// E2E for "what changed since the previous run". Three answers stay apart on
+// E2E for "what changed since the last successful run". Three answers stay apart on
 // screen: here is what moved, nothing we can compare moved, and we could not
 // tell. dagweave keeps the manifest each run was submitted with, so the third
 // answer is usually absent entirely, and its absence is part of the contract.
@@ -102,7 +102,7 @@ test("nothing changed says what it compared, and claims nothing it could not", a
   await expect(page.locator(".run-diff-unknown")).toHaveCount(0);
 });
 
-test("a run with nothing behind it draws no section rather than one saying so", async ({
+test("a run with nothing behind it says there is nothing to compare with", async ({
   page,
 }) => {
   // Registered before the goto, so the absence below is read after the answer lands.
@@ -115,7 +115,7 @@ test("a run with nothing behind it draws no section rather than one saying so", 
   await answered;
 
   const body = page.locator(".rp");
-  await expect(body).not.toContainText("Changes since the previous run");
+  await expect(body).toContainText("No earlier successful run to compare with.");
   await expect(body).not.toContainText("No change in");
 });
 
@@ -124,7 +124,7 @@ test("a diff body with none of its arrays renders instead of throwing", async ({
   await openRun(page, "diff-no-arrays", { previousRunId: "older-run" });
 
   const body = page.locator(".rp");
-  await expect(body).toContainText("Changes since the previous run");
+  await expect(body).toContainText("Changes since the last successful run");
   // The run view itself, not the boundary standing in for it.
   await expect(body).not.toContainText("couldn't be shown");
   await expect(page.locator(".name-input")).toBeVisible();
@@ -146,8 +146,8 @@ test("a run predating stored manifests names only that as uncompared", async ({ 
   await expect(caveat).toContainText("the earlier run is too old to compare");
 });
 
-// "Since the previous run" links to the run it compared against.
-test("the previous run is named and opens", async ({ page }) => {
+// "The last successful run was" links to the run it compared against.
+test("the last successful run is named and opens", async ({ page }) => {
   await page.route("**/api/runs/older-run", (route) =>
     route.fulfill({ json: { id: "older-run", workflowId: "wf", connectorId: "c1", phase: "FAILED", nodes: [] } }),
   );
@@ -161,7 +161,7 @@ test("the previous run is named and opens", async ({ page }) => {
   });
 
   const previous = page.locator(".run-diff-previous");
-  await expect(previous).toContainText("The previous run was #older-ru");
+  await expect(previous).toContainText("The last successful run was #older-ru");
   await previous.getByRole("button", { name: "#older-ru" }).click();
   await expect(page).toHaveURL(/\/runs\/older-run$/);
   await expect(page.locator(".rp-crumb")).toContainText("older-ru");

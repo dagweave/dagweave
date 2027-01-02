@@ -1542,7 +1542,7 @@ export const api = {
     return req<Analysis>(`/api/analysis?${q}`);
   },
 
-  // What changed between this run and the previous run of the same workflow.
+  // What changed between this run and the last successful run of the same workflow before it.
   runDiff(runId: string): Promise<RunDiff> {
     return req<RunDiff>(`/api/runs/${encodeURIComponent(runId)}/diff`).then(withDiffArrays);
   },

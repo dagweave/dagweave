@@ -29,7 +29,6 @@ func (m *Memory) PruneAdoptedRuns(_ context.Context, succeededBefore, failedBefo
 	for id, r := range m.runs {
 		if adoptedRunExpired(r, succeededBefore, failedBefore) {
 			delete(m.runs, id)
-			delete(m.stopRequested, id)
 			n++
 		}
 	}

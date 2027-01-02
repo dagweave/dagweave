@@ -15,7 +15,7 @@ import (
 )
 
 // The payload columns, which a list must not carry.
-var runListDropped = []string{"Nodes", "Artifacts", "Logs", "Resources", "Params", "InputArtifacts", "UploadArtifacts", "Manifest", "Placement", "Annotations", "Outputs", "GitSource"}
+var runListDropped = []string{"Nodes", "Artifacts", "Logs", "Resources", "Params", "InputArtifacts", "UploadArtifacts", "Manifest", "Placement", "Annotations", "Outputs", "GitSource", "NodeStarts"}
 
 // The transient signals UpdateRunStatus raises; no column holds any of them.
 var runNeverStored = []string{"JustFailed", "JustTerminal", "JustOverturned", "JustUnfailed", "JustAwaiting"}
@@ -53,6 +53,10 @@ func runRunListColumns(t *testing.T, s RunStore) {
 		RootCauseMessage: "exit code 1",
 		AwaitingStep:     "approve-prod",
 		Decisions:        json.RawMessage(`[{"kind":"approved","steps":"approve-prod"}]`),
+		StopRequested:    true,
+		StoppedBy:        "dana@example.com",
+		Suspended:        true,
+		NodeStarts:       json.RawMessage(`{"s1":["2026-01-01T00:00:00Z"]}`),
 		Params:           json.RawMessage(`{"shards":"64"}`),
 		InputArtifacts:   json.RawMessage(`{"rows.csv":"a,b\n1,2\n"}`),
 		UploadArtifacts:  json.RawMessage(`{"fixture.png":"iVBORw0KGgo="}`),

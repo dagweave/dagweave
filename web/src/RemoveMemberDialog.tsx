@@ -31,8 +31,18 @@ function rowsOf({ blocking, shares }: MemberRemoval): { required: Row[]; others:
   return { required: blocking, others: shares.filter((s) => !required.has(keyOf(s))) };
 }
 
-// What deleting a group takes away. Delete stays usable if this can't be read.
-export function GroupAccess({ teamId, groupId }: { teamId: string; groupId: string }) {
+// What a group gives access to, which deleting it takes away. Delete stays usable if this can't be read.
+export function GroupAccess({
+  teamId,
+  groupId,
+  title = "This group gives access to:",
+  empty = "Nothing is shared with this group.",
+}: {
+  teamId: string;
+  groupId: string;
+  title?: string;
+  empty?: string;
+}) {
   const [shares, setShares] = useState<MemberShare[] | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -43,7 +53,7 @@ export function GroupAccess({ teamId, groupId }: { teamId: string; groupId: stri
   }, [teamId, groupId]);
   if (!shares?.length) {
     let text = "Checking what this group gives access to…";
-    if (shares) text = "Nothing is shared with this group.";
+    if (shares) text = empty;
     if (failed) text = "Couldn't read what this group gives access to.";
     return (
       <p className="confirm-body" role="status">
@@ -53,7 +63,7 @@ export function GroupAccess({ teamId, groupId }: { teamId: string; groupId: stri
   }
   return (
     <div className="confirm-details">
-      <p className="confirm-body">This group gives access to:</p>
+      <p className="confirm-body">{title}</p>
       <ul>
         {shares.map((s) => (
           <li key={keyOf(s)}>

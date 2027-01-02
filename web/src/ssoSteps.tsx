@@ -57,10 +57,11 @@ export function RedirectAddresses({ provider }: { provider?: SSOProvider }) {
   if (!provider?.redirects?.length) return null;
   return (
     <div className="sso-redirects">
-      <p className="sso-step-note">Register these redirect addresses with {provider.name}:</p>
+      <p className="sso-step-note">Redirect addresses to register with {provider.name}:</p>
       <ul>
         {provider.redirects.map((url, i) => {
           const label = provider.id === "saml" ? (i === 0 ? "ACS URL" : "Metadata URL") : "";
+          const what = provider.id === "saml" ? (i === 0 ? "ACS URL" : "metadata URL") : `${i === 0 ? "sign-in" : "test"} redirect address`;
           const action = copied === url ? "Copied" : failed === url ? "Couldn't copy" : "Copy";
           return (
             <li key={url}>
@@ -68,7 +69,7 @@ export function RedirectAddresses({ provider }: { provider?: SSOProvider }) {
               <code>{url}</code>
               <button
                 type="button"
-                aria-label={`${action} ${url}`}
+                aria-label={`${action} ${what}`}
                 onClick={() => void copy(url)}
               >
                 {action}

@@ -94,6 +94,8 @@ var shipped = map[string]string{
 	"0118_a_removed_member_is_told_once.sql":                           "a6f1c034bfa4bb28c083a66c2d9592ad116dd907caf21a62337c1dc8b92e263c",
 	"0119_a_trigger_remembers_its_last_event.sql":                      "51202913c4feb1e6f223da24a6ccc54190fe996b8c9cbb5980fc85945729a865",
 	"0120_a_session_ended_by_required_sign_on_says_so.sql":             "39449eafbe639f231854fd4d359372cb84a3683977fcd41178af193c4bfcaeb9",
+	"0121_a_run_keeps_who_stopped_it_and_that_it_is_suspended.sql":     "16841a429e4b3dd618c87e7bbc064607aee476c15370feb39e249541f2f7a968",
+	"0122_a_deleted_group_takes_its_grants_with_it.sql":                "b763c69339c1d7cbd7c18595b2a03d5a9dd6e4dd58fda2d2be8fe655d0d20b93",
 }
 
 // The runtime check in Migrate is the backstop for the same mistake, but it only fires on a boot against a database that already recorded the old hash, which is nobody's laptop.

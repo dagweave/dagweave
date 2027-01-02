@@ -123,19 +123,20 @@ test("a run permission that a wider one covers says so", async ({ context, page 
     await expect(ask).toHaveCount(0);
   }
   const empty = card("prod / argo");
-  await expect(empty).toContainText("Editors and above on the whole cluster");
+  await expect(empty).toContainText("Editors and above, from the whole cluster");
   await expect(empty).not.toContainText("Nobody yet.");
   await expect(empty).not.toContainText("Viewer:");
   await grant(page, "prod", { argoInstanceId: "", namespace: "", userId: viewerId });
   await page.reload();
   // The server lists the two in no fixed order.
   await expect(empty).toContainText(
-    new RegExp(`(${viewer}, Editors and above|Editors and above, ${viewer}) on the whole cluster`),
+    new RegExp(`(${viewer}, Editors and above|Editors and above, ${viewer}), from the whole cluster`),
   );
-  await expect(empty).toContainText("on the whole cluster. Viewer: can only start workflows shared with them as Can run.");
+  await expect(empty).toContainText("from the whole cluster. Viewer: can only start workflows shared with them as Can run.");
 
   // The dialog says nobody holds a grant only when that is so.
-  const remove = empty.getByRole("button", { name: "Remove" });
+  const remove = empty.getByRole("button", { name: /^Remove( namespace)?$/ });
+  await expect(remove).toHaveText("Remove namespace");
   const says = async (text: string) => {
     await remove.click();
     await expect(ask).toContainText(text);
@@ -156,7 +157,8 @@ test("a run permission that a wider one covers says so", async ({ context, page 
   }
   await expect(card("prod / the whole cluster")).toHaveCount(0);
   await expect(empty).toContainText("Nobody yet.");
-  await expect(empty).not.toContainText("on the whole cluster");
+  await expect(empty).not.toContainText("from the whole cluster");
+  await expect(remove).toHaveText("Remove");
   await says("Nobody holds a grant on it, so nothing that runs today changes.");
 });
 

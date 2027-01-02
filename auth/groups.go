@@ -23,7 +23,7 @@ type GroupStore interface {
 	ListGroups(ctx context.Context, teamID string) ([]Group, error)
 	// RenameGroup renames a group. ErrGroupNotFound if absent, ErrGroupExists on a collision.
 	RenameGroup(ctx context.Context, id, name string) error
-	// DeleteGroup drops a group and, by cascade, its membership.
+	// DeleteGroup drops a group, its membership and every grant naming it, all at once.
 	DeleteGroup(ctx context.Context, id string) error
 	// AddGroupMember puts a user in a group. Idempotent, matching AddMember.
 	AddGroupMember(ctx context.Context, m GroupMember) error
@@ -103,6 +103,11 @@ func (m *MemoryStore) DeleteGroup(_ context.Context, id string) error {
 		return ErrGroupNotFound
 	}
 	delete(m.groups, id)
+	for k := range m.tuples {
+		if k.subjectType == subjectTypeGroup && k.subjectID == id {
+			delete(m.tuples, k)
+		}
+	}
 	for k, gm := range m.groupMembers {
 		if gm.GroupID == id {
 			delete(m.groupMembers, k)

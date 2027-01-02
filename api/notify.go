@@ -396,6 +396,9 @@ func runFailedSlackText(wfName string, run store.Run, link string) string {
 // failureDetail prefers the denormalised root-cause message, falling back to the
 // run-level message.
 func failureDetail(run store.Run) string {
+	if stop := run.Stop(); stop != nil {
+		return stop.Words()
+	}
 	if run.RootCauseMessage != "" {
 		return run.RootCauseMessage
 	}

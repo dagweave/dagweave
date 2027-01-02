@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -31,14 +32,15 @@ func (p *Postgres) CreateRun(r Run) (string, error) {
 		`INSERT INTO runs (`+runColumns+`)
 		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,
 		         $20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,
-		         COALESCE(NULLIF($35, ''), `+localOwnerOf("$3")+`), $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46)`,
+		         COALESCE(NULLIF($35, ''), `+localOwnerOf("$3")+`), $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49, $50)`,
 		r.ID, r.OwnerID, r.ConnectorID, r.WorkflowID, r.TriggerID, r.CommandID,
 		r.ArgoNamespace, r.ArgoName, r.ArgoUID, r.ArgoInstanceID, r.Phase, r.Message,
 		r.Progress, r.Nodes, r.Artifacts, r.Logs, r.StartedAt, r.FinishedAt, r.CreatedAt,
 		r.Source, r.ActorID, r.Resources, r.RootCauseNode, r.RootCauseMessage, r.Params, r.Test,
 		r.Manifest, r.Adopted, r.IRHash, r.TeamIDs, r.DispatchedAt, r.Placement,
 		r.InputArtifacts, r.UploadArtifacts, r.LocalOwnerUserID, r.SharedAt, r.TraceID,
-		r.TriggeredBy, r.Annotations, r.Outputs, r.GitSource, r.Archived, r.ParentRunID, r.StartFingerprint, r.AwaitingStep, r.Decisions)
+		r.TriggeredBy, r.Annotations, r.Outputs, r.GitSource, r.Archived, r.ParentRunID, r.StartFingerprint, r.AwaitingStep, r.Decisions,
+		r.StopRequested, r.StoppedBy, r.Suspended, r.NodeStarts)
 	if err != nil {
 		return "", err
 	}
@@ -570,11 +572,11 @@ func (p *Postgres) WorkflowsRunSeries(ownerID string, since time.Time, bucket ti
 	return out, nil
 }
 
-func (p *Postgres) PreviousRun(ownerID, workflowID string, before time.Time) (Run, error) {
+func (p *Postgres) PreviousSuccess(ownerID, workflowID string, before time.Time) (Run, error) {
 	row := p.pool.QueryRow(context.Background(),
 		`SELECT `+runColumns+` FROM runs
 		 WHERE owner_id = $1 AND workflow_id = $2 AND COALESCE(started_at, created_at) < $3 AND NOT test AND NOT adopted
-		   AND upper(phase) <> 'QUEUED' AND `+sqlNotLocalPrivate+`
+		   AND upper(phase) = 'SUCCEEDED' AND `+sqlNotLocalPrivate+`
 		 ORDER BY COALESCE(started_at, created_at) DESC, created_at DESC LIMIT 1`,
 		ownerID, workflowID, before)
 	r, err := scanRun(row)
@@ -776,9 +778,8 @@ func (p *Postgres) ClaimQueuedRun(id, ownerID, commandID string, at time.Time, t
 	return r, err
 }
 
-func (p *Postgres) MarkRunStopRequested(id, ownerID string) error {
-	tag, err := p.pool.Exec(context.Background(),
-		`UPDATE runs SET stop_requested = true WHERE id = $1 AND owner_id = $2`, id, ownerID)
+func (p *Postgres) changeRunControl(set string, args ...any) error {
+	tag, err := p.pool.Exec(context.Background(), `UPDATE runs SET `+set+` WHERE id = $1 AND owner_id = $2`, args...)
 	if err != nil {
 		return err
 	}
@@ -786,6 +787,18 @@ func (p *Postgres) MarkRunStopRequested(id, ownerID string) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+func (p *Postgres) MarkRunStopRequested(id, ownerID, by string) error {
+	return p.changeRunControl(`stop_requested = true, stopped_by = $3, suspended = false`, id, ownerID, by)
+}
+
+func (p *Postgres) ClearRunStop(id, ownerID string) error {
+	return p.changeRunControl(`stop_requested = false, stopped_by = '', suspended = false`, id, ownerID)
+}
+
+func (p *Postgres) SetRunSuspended(id, ownerID string, suspended bool) error {
+	return p.changeRunControl(`suspended = $3`, id, ownerID, suspended)
 }
 
 func (p *Postgres) RunStopRequested(id, ownerID string) (bool, error) {
@@ -872,19 +885,22 @@ func (p *Postgres) patchRun(u RunStatusUpdate) (Run, error) {
 	// leaves prevPhase empty; the UPDATE below then returns ErrNotFound.
 	var prevPhase, prevUID string
 	var prevNodes []byte
+	var prevStarts json.RawMessage
 	var prev Run
 	// Any other error would patch blind and lose the once-only edge, so the connector redelivers instead.
 	if err := p.pool.QueryRow(context.Background(),
-		`SELECT phase, argo_uid, nodes, finished_at, decisions FROM runs WHERE `+matchCol+` = $1 AND owner_id = $2 AND connector_id = $3`,
-		matchVal, u.OwnerID, u.ConnectorID).Scan(&prevPhase, &prevUID, &prevNodes, &prev.FinishedAt, &prev.Decisions); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		`SELECT phase, argo_uid, nodes, finished_at, decisions, node_starts FROM runs WHERE `+matchCol+` = $1 AND owner_id = $2 AND connector_id = $3`,
+		matchVal, u.OwnerID, u.ConnectorID).Scan(&prevPhase, &prevUID, &prevNodes, &prev.FinishedAt, &prev.Decisions, &prevStarts); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return Run{}, err
 	}
 	prev.Phase = prevPhase
 	if strings.EqualFold(prevPhase, PhaseSuperseded) {
 		u.Phase, u.Message, u.FinishedAt = "", "", nil
 	}
+	var starts json.RawMessage
 	if u.Nodes != nil {
 		u.Nodes = carryPodTimes(prevNodes, u.Nodes)
+		starts = addNodeStarts(prevStarts, u.Nodes)
 	}
 	// Non-empty exactly when this report overturns a terminal verdict, which is how $16 reads below.
 	overturn := overturnedMessage(prevPhase, u.Phase)
@@ -912,13 +928,14 @@ func (p *Postgres) patchRun(u RunStatusUpdate) (Run, error) {
 		 finished_at = CASE WHEN $16 <> '' THEN $13::timestamptz ELSE COALESCE($13::timestamptz, finished_at) END,
 		 root_cause_node = CASE WHEN $16 <> '' THEN '' ELSE root_cause_node END,
 		 root_cause_message = CASE WHEN $16 <> '' THEN '' ELSE root_cause_message END,
+		 node_starts = COALESCE($21::jsonb, node_starts),
 		 trace_id = CASE WHEN $19 = '' THEN trace_id ELSE $19 END
 		 WHERE `+matchCol+` = $1 AND owner_id = $14 AND connector_id = $15
 		 RETURNING `+runColumns,
 		matchVal, u.Phase, u.Message, u.Progress,
 		u.SetArgoUID, u.SetArgoName, u.SetArgoNamespace, u.SetArgoInstance,
 		u.Nodes, u.Artifacts, u.Logs, u.StartedAt, u.FinishedAt,
-		u.OwnerID, u.ConnectorID, overturn, ended, overturnNote, u.TraceID, u.Outputs)
+		u.OwnerID, u.ConnectorID, overturn, ended, overturnNote, u.TraceID, u.Outputs, starts)
 	r, err := scanRun(row)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Run{}, ErrNotFound

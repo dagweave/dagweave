@@ -500,8 +500,8 @@ function ReadHistory({
             <span>Endpoint</span>
             <span className="calls">Calls</span>
             <span>Refused</span>
-            <span>First</span>
-            <span>Last</span>
+            <span>First (UTC)</span>
+            <span>Last (UTC)</span>
           </li>
           {rows.map((r) => (
             <li className="data-row" key={`${r.tokenId}/${r.endpoint}`}>

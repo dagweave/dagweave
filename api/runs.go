@@ -2266,10 +2266,13 @@ type runSummary struct {
 	// AwaitingStep names the Suspend steps a live run waits at for an approval; empty when there are none.
 	AwaitingStep string `json:"awaitingStep,omitempty"`
 	// Rejection is set when the run ended because somebody rejected it.
-	Rejection  *store.RunDecision `json:"rejection,omitempty"`
-	StartedAt  *time.Time         `json:"startedAt"`
-	FinishedAt *time.Time         `json:"finishedAt"`
-	CreatedAt  time.Time          `json:"createdAt"`
+	Rejection *store.RunDecision `json:"rejection,omitempty"`
+	// Suspended says the run was suspended and not resumed, and Stopped who stopped it, when that is how it ended.
+	Suspended  bool           `json:"suspended,omitempty"`
+	Stopped    *store.RunStop `json:"stopped,omitempty"`
+	StartedAt  *time.Time     `json:"startedAt"`
+	FinishedAt *time.Time     `json:"finishedAt"`
+	CreatedAt  time.Time      `json:"createdAt"`
 
 	// Adopted says dagweave did not start this run, and source is empty beside it
 	// because what fired it happened on a cluster we were only watching. The two
@@ -2309,6 +2312,8 @@ func toRunSummary(run store.Run, workflowName string) runSummary {
 		RootCauseMessage: run.RootCauseMessage,
 		AwaitingStep:     run.Waiting(),
 		Rejection:        run.Rejection(),
+		Suspended:        run.IsSuspended(),
+		Stopped:          run.Stop(),
 		StartedAt:        run.StartedAt,
 		FinishedAt:       run.FinishedAt,
 		CreatedAt:        run.CreatedAt,
@@ -2831,9 +2836,12 @@ type runDetail struct {
 	Approvals []store.RunDecision `json:"approvals,omitempty"`
 	// Rejection is who rejected the run and at which step, when that is how it ended.
 	Rejection *store.RunDecision `json:"rejection,omitempty"`
-	Nodes     []runNode          `json:"nodes"`
-	Artifacts []runArtifact      `json:"artifacts"`
-	Logs      []runLog           `json:"logs"`
+	// Suspended says the run was suspended and not resumed, and Stopped who stopped it, when that is how it ended.
+	Suspended bool           `json:"suspended,omitempty"`
+	Stopped   *store.RunStop `json:"stopped,omitempty"`
+	Nodes     []runNode      `json:"nodes"`
+	Artifacts []runArtifact  `json:"artifacts"`
+	Logs      []runLog       `json:"logs"`
 	// CreatedAt is the only clock a run that has not started yet has. The list
 	// endpoint has always carried it; this one did not, so the viewer could not
 	// say how long a PENDING run had been waiting and showed nothing at all.
@@ -3056,6 +3064,7 @@ func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {
 	detail.Params = runParamsView(run.Params)
 	detail.Approvals = approvalsOf(run)
 	detail.Rejection = run.Rejection()
+	detail.Suspended, detail.Stopped = run.IsSuspended(), run.Stop()
 	if err := s.attachRecommendations(r, run, detail.Nodes); err != nil {
 		writeError(w, http.StatusServiceUnavailable, storeUnavailable("run: the workflow a recommendation applies to", err))
 		return

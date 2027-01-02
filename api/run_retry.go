@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 
 	connectorv1 "github.com/dagweave/connector/gen/dagweave/connector/v1"
@@ -77,6 +78,10 @@ func (s *Server) commandRun(w http.ResponseWriter, r *http.Request, audit, failV
 	if status, err := s.sendRunCommand(run, failVerb, noAck, phaseOK, build); err != nil {
 		if status == http.StatusGatewayTimeout {
 			s.unconfirmRunDecision(r, run, claim)
+			// A retry that was never confirmed may still have landed.
+			if audit == auditActionRunRetry {
+				s.clearRunStop(run)
+			}
 		} else {
 			s.dropRunDecision(r, run, claim)
 		}
@@ -91,8 +96,23 @@ func (s *Server) commandRun(w http.ResponseWriter, r *http.Request, audit, failV
 	if audit == auditActionRunResume {
 		details["steps"] = claim.Steps
 	}
+	switch audit {
+	case auditActionRunRetry:
+		s.clearRunStop(run)
+	case auditActionRunResume:
+		s.setRunSuspended(run, false)
+	}
 	s.recordAudit(r, s.ownerID(r), audit, store.AuditOutcomeSuccess, "run", run.ID, details)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// clearRunStop forgets a stop once the run goes on, as it no longer says anything about how the run ends.
+func (s *Server) clearRunStop(run store.Run) {
+	if rs, ok := s.Runs.(store.RunStopStore); ok {
+		if err := rs.ClearRunStop(run.ID, run.OwnerID); err != nil {
+			log.Printf("run %s: forget the stop: %v", run.ID, err)
+		}
+	}
 }
 
 // sendRunCommand sends the command and waits for the connector's ack. A zero status means map the error with writeDispatchErr.

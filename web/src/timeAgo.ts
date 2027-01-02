@@ -16,7 +16,7 @@ export function timeAgo(iso: string, now: number = Date.now()): string {
   return new Date(iso).toLocaleDateString();
 }
 
-// Absolute local time, compact: "Jul 14, 13:52", for a trigger's next fire.
+// Absolute local time with its zone, compact: "Jul 14, 13:52 BST", for a trigger's next fire.
 export function fmtWhen(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
@@ -25,5 +25,6 @@ export function fmtWhen(iso: string): string {
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    timeZoneName: "short",
   });
 }

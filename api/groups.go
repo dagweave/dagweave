@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"slices"
 	"strings"
@@ -255,7 +256,7 @@ func (s *Server) updateGroup(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, v)
 }
 
-// deleteGroup drops the group and its membership. Grants naming it stop resolving.
+// deleteGroup drops the group, its membership and the grants naming it.
 // On a mapped group this is how a wrong mapping is taken back, since nothing edits
 // one in place.
 func (s *Server) deleteGroup(w http.ResponseWriter, r *http.Request) {
@@ -263,9 +264,28 @@ func (s *Server) deleteGroup(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// DeleteGroup drops the grants auth stores. Those held in OpenFGA are out of its reach,
+	// so they are read first: a failed read leaves the group to be deleted again.
+	objects, err := s.teamObjects(r.Context(), g.TeamID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
 	if err := gs.DeleteGroup(r.Context(), g.ID); err != nil {
 		writeSentinelErr(w, err)
 		return
+	}
+	// The group is gone now, so the clean-up outlives a caller who hangs up.
+	ctx := context.WithoutCancel(r.Context())
+	for _, o := range objects {
+		for _, held := range o.grants {
+			if held.GroupID != g.ID {
+				continue
+			}
+			if err := s.revokeShare(ctx, o.obj, held.Relation, held.Subject()); err != nil {
+				log.Printf("delete group %s: revoke %s on %s %s: %v", g.ID, held.Relation, o.obj.Type, o.obj.Label(), err)
+			}
+		}
 	}
 	s.recordAudit(r, g.TeamID, auditActionGroupDelete, store.AuditOutcomeSuccess, "group", g.ID,
 		map[string]string{"name": g.Name})

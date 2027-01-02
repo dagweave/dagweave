@@ -118,10 +118,13 @@ func (s *Server) controlRun(w http.ResponseWriter, r *http.Request, c runControl
 	// An ack that never came may still have landed, so it counts as asked.
 	if c.marksStopping && (err == nil || status == http.StatusGatewayTimeout) {
 		if rs, ok := s.Runs.(store.RunStopStore); ok {
-			if merr := rs.MarkRunStopRequested(run.ID, s.ownerID(r)); merr != nil {
+			if merr := rs.MarkRunStopRequested(run.ID, s.ownerID(r), decider(r)); merr != nil {
 				log.Printf("run %s: remember the stop: %v", run.ID, merr)
 			}
 		}
+	}
+	if c.audit == auditActionRunSuspend && (err == nil || status == http.StatusGatewayTimeout) {
+		s.setRunSuspended(run, true)
 	}
 	if err != nil {
 		if status == 0 {
@@ -267,6 +270,23 @@ func (s *Server) unconfirmRunDecision(r *http.Request, run store.Run, d store.Ru
 	}
 	if err := ds.UnconfirmRunDecision(run.ID, s.ownerID(r), d); err != nil {
 		log.Printf("run %s: mark that it was %s unconfirmed: %v", run.ID, d.Kind, err)
+	}
+}
+
+// setRunSuspended records the suspend or its end and tells open views, as Argo reports neither.
+func (s *Server) setRunSuspended(run store.Run, suspended bool) {
+	rs, ok := s.Runs.(store.RunStopStore)
+	if !ok {
+		return
+	}
+	if err := rs.SetRunSuspended(run.ID, run.OwnerID, suspended); err != nil {
+		log.Printf("run %s: remember that suspended is %t: %v", run.ID, suspended, err)
+		return
+	}
+	if s.Events != nil {
+		if updated, err := s.Runs.GetRun(run.ID, run.OwnerID); err == nil {
+			s.Events.PublishRun(s.Runs, updated)
+		}
 	}
 }
 

@@ -148,6 +148,7 @@ a.tb-approval-pill {
 }
 /* The button is only the pill's hit area, so a phone can make it a full-size target. */
 a.tb-runs-badge {
+  text-decoration: none;
   position: absolute;
   right: 6px;
   top: 50%;
@@ -3517,9 +3518,9 @@ a.tb-runs-badge {
 }
 
 /* state · cluster · fingerprint · versions · last seen · actions. Only the name grows with the data.
-   Actions fit "Hide logs", so opening a row's logs moves no column. The modal is the one scroller. */
+   Actions fit "Hide logs" and "Replace key" on one line, so opening a row's logs moves no column. The modal is the one scroller. */
 .connector-list {
-  --cols: 5.5rem minmax(0, 1fr) 6rem 9rem 5rem 12.5rem;
+  --cols: 5.5rem minmax(0, 1fr) 6rem 9rem 5rem 20rem;
   max-height: none;
   overflow: visible;
 }
@@ -3548,6 +3549,23 @@ a.tb-runs-badge {
 /* state · target · source · spec · last run · next run · actions */
 .trigger-list {
   --cols: 5.5rem minmax(0, 1.15fr) 4rem minmax(0, 1fr) 5rem 7rem 9.5rem;
+}
+
+/* The spec tells one trigger from the next, so it wraps in full and the row grows. */
+.workflow-list li.trigger-row {
+  grid-template-rows: minmax(2.25rem, auto);
+}
+.workflow-list li.trigger-row > .trigger-detail {
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  padding: var(--sp-2) 0;
+}
+/* The zone makes the next run wider than its column. */
+.workflow-list li.trigger-row > .trigger-next {
+  white-space: normal;
+  line-height: 1.4;
 }
 
 /* A trigger that failed to fire gets its own line under the row. */
@@ -5245,7 +5263,7 @@ button.exec-stat-approval {
   gap: var(--sp-3);
 }
 
-/* ---- What changed since the previous run (run detail) ---- */
+/* ---- What changed since the last successful run (run detail) ---- */
 /* The detail column scrolls, so its lists keep their own height instead of being squeezed. */
 .run-detail > .workflow-list {
   flex: none;
@@ -5285,6 +5303,32 @@ button.exec-stat-approval {
 .run-diff-name,
 .run-diff-to {
   color: var(--text);
+}
+
+/* The diff scrolls with the tab, not in a box of its own inside it. */
+.run-diff-definition {
+  flex: none;
+  min-width: 0;
+}
+
+.run-diff-definition .wft-diff {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  /* Four columns squeeze the values to nothing here, so each change stacks and wraps. */
+  .run-diff-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-1);
+    padding: var(--sp-3) 0;
+    line-height: 1.4;
+  }
+
+  .run-diff-row > * {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 /* What we could not look at, said plainly and not left as a gap. */
@@ -6544,7 +6588,8 @@ textarea.confirm-field {
 .tb-dot[data-health="online"] {
   background: var(--success);
 }
-.tb-dot[data-health="pending"] {
+.tb-dot[data-health="pending"],
+.tb-dot[data-health="unresponsive"] {
   background: var(--warn);
 }
 .tb-dot[data-health="offline"] {
@@ -12004,4 +12049,35 @@ button.rp-primary[aria-disabled="true"] {
 .run-download button[aria-disabled="true"] {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+/* A cluster that has stopped answering: amber, never the red of a failure. */
+.cluster-note {
+  margin: var(--sp-2) 0;
+  padding: var(--sp-2) var(--sp-3);
+  color: var(--warn-text);
+  background: color-mix(in srgb, var(--warn-text) 10%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--warn-text) 40%, transparent);
+  border-radius: var(--r-md);
+  overflow-wrap: anywhere;
+}
+/* When a stopped duration was last true. */
+.dur-at {
+  display: block;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* A long address gets a line of its own on a phone, with the role and buttons under it. */
+@media (max-width: 640px) {
+  .team-person {
+    flex-wrap: wrap;
+  }
+  .team-person-text {
+    flex-basis: calc(100% - 4rem);
+  }
+  .team-person-email {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }

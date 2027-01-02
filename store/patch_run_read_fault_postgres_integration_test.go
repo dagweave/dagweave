@@ -16,7 +16,7 @@ import (
 type dropsPriorRead struct{ dropped atomic.Int32 }
 
 func (d *dropsPriorRead) TraceQueryStart(ctx context.Context, conn *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
-	if strings.HasPrefix(data.SQL, "SELECT phase, argo_uid, nodes, finished_at, decisions FROM runs") {
+	if strings.HasPrefix(data.SQL, "SELECT phase, argo_uid, nodes, finished_at, decisions") {
 		d.dropped.Add(1)
 		_ = conn.PgConn().Conn().Close()
 	}

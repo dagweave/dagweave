@@ -5,6 +5,7 @@
 // organisation admin may take.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api";
+import { routePath } from "./route";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { useLeaveGuard } from "./settingsGuard";
 import { MachineSignInLimit, RedirectAddresses, SsoStepHead, SsoTestResult, changeSignOn, requireSignOn, useSsoTest } from "./ssoSteps";
@@ -14,9 +15,10 @@ type Props = {
   team: Team;
   // The team list carries each team's organisation, so it is reloaded after a change.
   onChanged: () => void;
+  instanceAdmin: boolean;
 };
 
-export function OrganisationPane({ team, onChanged }: Props) {
+export function OrganisationPane({ team, onChanged, instanceAdmin }: Props) {
   const [state, setState] = useState<OrganisationState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -118,7 +120,7 @@ export function OrganisationPane({ team, onChanged }: Props) {
 
           {/* The routes act for the active team, so nothing is shown while the answer is still another team's. */}
           {org.admin && state?.teamId === team.id && (
-            <OrganisationSignOn key={org.id} id={org.id} name={org.name} onChanged={load} onUnsaved={setSsoUnsaved} />
+            <OrganisationSignOn key={org.id} id={org.id} name={org.name} onChanged={load} onUnsaved={setSsoUnsaved} instanceAdmin={instanceAdmin} />
           )}
 
           {owner && (
@@ -205,7 +207,7 @@ type SignOnProps = {
 
 // The organisation's single sign-on, for its admins: the steps a team has, without the group
 // mapping, which stays each team's own.
-function OrganisationSignOn({ id, name, onChanged, onUnsaved }: SignOnProps) {
+function OrganisationSignOn({ id, name, onChanged, onUnsaved, instanceAdmin }: SignOnProps & { instanceAdmin: boolean }) {
   const [sso, setSso] = useState<SSOConnection | null>(null);
   // The provider picked here and not yet saved, "" for none.
   const [picked, setPicked] = useState("");
@@ -313,7 +315,12 @@ function OrganisationSignOn({ id, name, onChanged, onUnsaved }: SignOnProps) {
     <section data-testid="organisation-sso" aria-label="Organisation single sign-on">
       <h5>Single sign-on for every team</h5>
       {loadError && <p className="modal-error">{loadError}</p>}
-      {sso && providers.length === 0 && <p className="modal-hint">Single sign-on isn&apos;t set up on this server.</p>}
+      {sso && providers.length === 0 && (
+        <p className="modal-hint">
+          Single sign-on isn&apos;t set up on this server.{" "}
+          {instanceAdmin && <a href={routePath({ page: "settings", pane: "setup" })}>Set it up in Setup</a>}
+        </p>
+      )}
       {sso && providers.length > 0 && (
         <>
           <p className="modal-hint">

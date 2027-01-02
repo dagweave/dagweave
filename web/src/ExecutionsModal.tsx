@@ -24,10 +24,11 @@ import type { Strip, StripState } from "./workflowHealth";
 import { LocalMachine, LocalTag } from "./localRun";
 import { HistoryGlyph } from "./TopBar";
 import { causeMessage } from "./causeMessage";
-import { actorWords, decidedBy, fmtAt, phaseTitle, phaseWord, sourceWord, noNameWords, withToken, type Viewer } from "./runWords";
+import { actorWords, decidedBy, stoppedBy, fmtAt, phaseTitle, phaseWord, sourceWord, noNameWords, withToken, type Viewer } from "./runWords";
 import { ViewOnlyNote } from "./ViewOnlyNote";
 import { NoWorkflowName } from "./NoWorkflowName";
 import type {
+  Connector,
   RunDayBucket,
   RunEvent,
   RunMetrics,
@@ -37,6 +38,7 @@ import type {
   WorkflowsHealth,
 } from "./types";
 import { timeAgo } from "./timeAgo";
+import { ClustersContext, listNote, seenAt, troubleOf, waitingWords } from "./clusterState";
 
 type Props = {
   // The workflow whose runs we show, or null/absent for the GLOBAL view.
@@ -134,10 +136,16 @@ const RUNNING: RunPhase[] = ["RUNNING", "PENDING"];
 // Who is reading, so a run they rejected says "you".
 const ViewerContext = createContext<Viewer>({ status: "disabled" });
 
-export function ExecutionsModal({ me, ...props }: Parameters<typeof Executions>[0] & { me: Viewer }) {
+export function ExecutionsModal({
+  me,
+  clusters,
+  ...props
+}: Parameters<typeof Executions>[0] & { me: Viewer; clusters: Connector[] }) {
   return (
     <ViewerContext.Provider value={me}>
-      <Executions {...props} />
+      <ClustersContext.Provider value={clusters}>
+        <Executions {...props} />
+      </ClustersContext.Provider>
     </ViewerContext.Provider>
   );
 }
@@ -1017,6 +1025,7 @@ function RecentRuns({
               </button>
             )}
           </p>
+          <ClusterListNote runs={shown} />
           <div
             role="table"
             aria-label="Runs"
@@ -1170,10 +1179,16 @@ function GlobalRunRow({
   const cause = [run.rootCauseNode ? `${run.rootCauseNode}: ` : "", causeMsg].join("");
   const queued = run.phase === "QUEUED" || run.phase === "PENDING";
   const waiting = (run.phase === "RUNNING" || run.phase === "PENDING") && !!run.awaitingStep && !run.rejection;
-  const running = run.phase === "RUNNING" && !waiting;
+  const suspended = !!run.suspended && !waiting && (run.phase === "RUNNING" || run.phase === "PENDING");
+  const stopped = failed && run.stopped ? stoppedBy(run.stopped, me) : "";
+  const running = run.phase === "RUNNING" && !waiting && !suspended;
   const canRetry = failed && !run.rejection && !run.adopted && !run.archived && run.canRun !== false;
   const source = run.archived ? "Archived" : run.local ? run.local.machine : sourceLabel(run);
-  const took = elapsedSpan(run.startedAt, run.finishedAt) ?? "";
+  const { trouble, took, asOf } = useHeld(run);
+  const stuck = !!trouble && run.phase === "PENDING" && !run.startedAt;
+  // A person's token run: two lines that wrap, so the token name can be read.
+  const byToken =
+    !run.archived && !run.local && !run.adopted && (run.source || "manual") === "manual" && !!withToken(run.actorEmail, run.actorToken);
   return (
     <li
       role="row"
@@ -1184,10 +1199,10 @@ function GlobalRunRow({
     >
       <span
         role="cell"
-        className={`phase-tag phase-tag-${waiting ? "APPROVAL" : run.rejection ? "SUPERSEDED" : run.phase}`}
+        className={`phase-tag phase-tag-${waiting || suspended ? "APPROVAL" : run.rejection ? "SUPERSEDED" : run.phase}`}
         title={waiting ? "The run is paused at " + run.awaitingStep + " until someone approves it." : run.rejection ? undefined : phaseTitle(run.phase)}
       >
-        {waiting ? "Needs approval" : run.rejection ? "Rejected" : phaseWord(run.phase)}
+        {waiting ? "Needs approval" : run.rejection ? "Rejected" : suspended ? "Suspended" : phaseWord(run.phase)}
       </span>
       <span role="cell" className="runs-name">
         <span className="exec-wf" title={label}>
@@ -1211,10 +1226,12 @@ function GlobalRunRow({
       <span
         role="cell"
         className={failed && !run.rejection ? "exec-cause" : "exec-cause exec-why-note"}
-        title={run.rejection ? undefined : failed ? cause : queued || running ? run.message : undefined}
+        title={run.rejection ? undefined : failed ? stopped || cause : queued || running ? run.message : undefined}
       >
         {run.rejection ? (
           `${decidedBy("Rejected", run.rejection, me)} at ${run.rejection.steps}`
+        ) : stopped ? (
+          stopped
         ) : failed ? (
           cause && (
             <>
@@ -1227,6 +1244,20 @@ function GlobalRunRow({
             Waiting for approval at {run.awaitingStep}.{" "}
             <a href={href} onClick={(e) => openLink(e, onOpen)}>
               Review
+            </a>
+          </>
+        ) : trouble && stuck ? (
+          <>
+            {waitingWords(trouble)}.{" "}
+            <a href={href} onClick={(e) => openLink(e, onOpen)}>
+              Details
+            </a>
+          </>
+        ) : trouble && (running || run.phase === "PENDING") ? (
+          <>
+            Last known: {phaseWord(run.phase).toLowerCase()}{" "}
+            <a href={href} onClick={(e) => openLink(e, onOpen)}>
+              Logs
             </a>
           </>
         ) : running ? (
@@ -1245,13 +1276,18 @@ function GlobalRunRow({
           </>
         ) : null}
       </span>
-      <span role="cell" className="exec-source-cell runs-col-by" title={source}>
+      <span role="cell" className={`exec-source-cell runs-col-by${byToken ? " runs-by-token" : ""}`} title={source}>
         {run.archived ? (
           <span className="archived-badge" title="Read from Argo's workflow archive. Its cluster no longer holds it.">
             Archived
           </span>
         ) : run.local ? (
           <LocalMachine local={run.local} />
+        ) : byToken && run.actorEmail ? (
+          <>
+            {actorWords(run.actorEmail)}
+            <span className="runs-token">token {run.actorToken}</span>
+          </>
         ) : (
           source
         )}
@@ -1262,6 +1298,7 @@ function GlobalRunRow({
       </span>
       <span role="cell" className="exec-dur" title={took}>
         {took}
+        {asOf && <span className="dur-at">{asOf}</span>}
       </span>
       <span role="cell" className="runs-col-act">
         {canRetry &&
@@ -1831,6 +1868,8 @@ function WorkflowExecutions({
             phase: ev.phase,
             awaitingStep: ev.awaitingStep,
             rejection: ev.rejection ?? next[i].rejection,
+            suspended: ev.suspended,
+            stopped: ev.stopped,
             startedAt: ev.startedAt ?? next[i].startedAt,
             finishedAt: ev.finishedAt ?? next[i].finishedAt,
             rootCauseNode: ev.rootCauseNode ?? next[i].rootCauseNode,
@@ -1852,6 +1891,8 @@ function WorkflowExecutions({
           connectorId: "",
           phase: ev.phase,
           awaitingStep: ev.awaitingStep,
+          suspended: ev.suspended,
+          stopped: ev.stopped,
           rootCauseNode: ev.rootCauseNode,
           rootCauseMessage: ev.rootCauseMessage,
           startedAt: ev.startedAt,
@@ -1965,11 +2006,14 @@ function WorkflowExecutions({
               : `No ${filter} runs.`}
           </p>
         ) : (
-          <ul className="workflow-list exec-list">
-            {runs.map((r) => (
-              <RunRow key={r.id} run={r} global={false} onOpen={() => onOpenRun(r.id)} />
-            ))}
-          </ul>
+          <>
+            <ClusterListNote runs={runs} />
+            <ul className="workflow-list exec-list">
+              {runs.map((r) => (
+                <RunRow key={r.id} run={r} global={false} onOpen={() => onOpenRun(r.id)} />
+              ))}
+            </ul>
+          </>
         )}
 
         {hasMore && (
@@ -2301,16 +2345,18 @@ function RunRow({
 }) {
   const me = useContext(ViewerContext);
   useTick(15_000);
+  const { took, asOf } = useHeld(run);
   const failed = run.phase === "FAILED" || run.phase === "ERROR";
   const waiting = (run.phase === "RUNNING" || run.phase === "PENDING") && !!run.awaitingStep && !run.rejection;
+  const suspended = !!run.suspended && !waiting && (run.phase === "RUNNING" || run.phase === "PENDING");
   return (
     <li>
       <button
         className={`workflow-name exec-row exec-row-${run.rejection ? "SUPERSEDED" : run.phase}${global ? " exec-row-global" : ""}`}
         onClick={onOpen}
       >
-        <span className={`phase-tag phase-tag-${waiting ? "APPROVAL" : run.rejection ? "SUPERSEDED" : run.phase}`} title={waiting || run.rejection ? undefined : phaseTitle(run.phase)}>
-          {waiting ? "Needs approval" : run.rejection ? "Rejected" : phaseWord(run.phase)}
+        <span className={`phase-tag phase-tag-${waiting || suspended ? "APPROVAL" : run.rejection ? "SUPERSEDED" : run.phase}`} title={waiting || suspended || run.rejection ? undefined : phaseTitle(run.phase)}>
+          {waiting ? "Needs approval" : run.rejection ? "Rejected" : suspended ? "Suspended" : phaseWord(run.phase)}
         </span>
         {global && (
           <span className="exec-wf">
@@ -2334,14 +2380,16 @@ function RunRow({
           {relTime(run)}
         </span>
         <span className="exec-dur">
-          {elapsedSpan(run.startedAt, run.finishedAt) ?? ""}
+          {took}
+          {asOf && <span className="dur-at">{asOf}</span>}
         </span>
         {run.rejection && (
           <span className="exec-cause exec-why-note">
             {decidedBy("Rejected", run.rejection, me)} at {run.rejection.steps}
           </span>
         )}
-        {failed && !run.rejection && (run.rootCauseNode || run.rootCauseMessage) && (
+        {failed && run.stopped && <span className="exec-cause">{stoppedBy(run.stopped, me)}</span>}
+        {failed && !run.rejection && !run.stopped && (run.rootCauseNode || run.rootCauseMessage) && (
           <span className="exec-cause">
             {run.rootCauseNode && <strong>{run.rootCauseNode}: </strong>}
             {causeMessage(run.rootCauseNode, run.rootCauseMessage)}
@@ -2353,6 +2401,23 @@ function RunRow({
 }
 
 // --- formatting helpers -------------------------------------------------
+
+// A run's duration, stopped at its cluster's last message while that cluster is not answering.
+function useHeld(run: RunSummary) {
+  const trouble = troubleOf(useContext(ClustersContext), run.finishedAt ? undefined : run.connectorId);
+  const seen = run.startedAt && (run.phase === "RUNNING" || run.phase === "PENDING") ? trouble?.lastSeenAt : undefined;
+  const took = elapsedSpan(run.startedAt, run.finishedAt ?? seen) ?? "";
+  return { trouble, took, asOf: seen && took ? "at " + seenAt(seen) : "" };
+}
+
+function ClusterListNote({ runs }: { runs: RunSummary[] }) {
+  const note = listNote(useContext(ClustersContext), runs);
+  return note ? (
+    <p className="cluster-note" role="status">
+      {note}
+    </p>
+  ) : null;
+}
 
 function shortId(id: string): string {
   return id.length > 8 ? id.slice(0, 8) : id;

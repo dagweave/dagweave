@@ -48,6 +48,8 @@ type Props = {
   // Bumped by "Jump to first error" so the reader scrolls to it again.
   jumpTick: number;
   onStep: (delta: number) => void;
+  // "<cluster> isn't responding" or "is offline", when nothing more can come from it.
+  silent?: string;
 };
 
 // Splits a line's text at the matches of the search, so they can be drawn as mark elements.
@@ -74,7 +76,7 @@ function marked(text: string, re: RegExp | null, current: boolean) {
   return out;
 }
 
-export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep }: Props) {
+export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep, silent }: Props) {
   const single = nodes.length === 1 ? nodes[0] : null;
   // The run is polled and hands down new node objects each time: what reloads the log keys on the id, not the object.
   const sid = single?.id;
@@ -760,7 +762,7 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
     if (result.kind === "collecting")
       return (
         <>
-          {retries < LOG_MAX_RETRIES ? "Logs are still arriving." : "No logs yet."}{" "}
+          {silent ? `${silent}, so no new log lines can arrive.` : retries < LOG_MAX_RETRIES ? "Logs are still arriving." : "No logs yet."}{" "}
           <button
             className="rp-btn"
             onClick={() => {

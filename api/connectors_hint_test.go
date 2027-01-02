@@ -99,6 +99,9 @@ func TestUnservedClusterSaysWhy(t *testing.T) {
 				}
 			}
 			v := list()
+			if v.Bundled != tc.seeded {
+				t.Errorf("bundled = %v, want %v", v.Bundled, tc.seeded)
+			}
 			if v.UnservedReason != tc.want {
 				t.Errorf("reason = %q, want %q", v.UnservedReason, tc.want)
 			}

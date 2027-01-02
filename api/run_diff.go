@@ -1,4 +1,4 @@
-// What changed between two consecutive runs of one workflow. dagweave keeps the
+// What changed between a run and the last successful one before it. dagweave keeps the
 // manifest each run was submitted with, so a past run's images, declared
 // resources and pod spec are still readable, alongside the parameters we
 // dispatched, the target we sent it to, and the per-node resources the connector
@@ -18,9 +18,10 @@ import (
 
 	"github.com/dagweave/dagweave/authz"
 	"github.com/dagweave/dagweave/store"
+	"sigs.k8s.io/yaml"
 )
 
-// runDiffChange is one difference between a run and the one before it.
+// runDiffChange is one difference between a run and the last success before it.
 type runDiffChange struct {
 	// Kind is "param", "image", "requests", "limits", "podspec", "target" or "definition".
 	Kind string `json:"kind"`
@@ -30,6 +31,10 @@ type runDiffChange struct {
 	// key was absent from that run, which is a difference, not a missing value.
 	From string `json:"from"`
 	To   string `json:"to"`
+	// Before and After are the two YAML definitions of a "definition" change, absent
+	// when either run kept none.
+	Before string `json:"before,omitempty"`
+	After  string `json:"after,omitempty"`
 }
 
 // runDiff is GET /api/runs/{id}/diff. It keeps three answers apart:
@@ -38,8 +43,8 @@ type runDiffChange struct {
 // Unknown is empty for two runs that both kept their manifest, which is why the
 // run view renders it only when it has something in it.
 type runDiff struct {
-	// PreviousRunID is empty when this is the oldest run we hold for the
-	// workflow, which is the "nothing to compare against" answer.
+	// PreviousRunID is empty when we hold no earlier success for the workflow,
+	// which is the "nothing to compare against" answer.
 	PreviousRunID string     `json:"previousRunId,omitempty"`
 	PreviousAt    *time.Time `json:"previousAt,omitempty"`
 	// Compared names the dimensions actually examined, so "nothing changed" is
@@ -66,7 +71,7 @@ func (s *Server) runDiffHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	prev, err := s.Runs.PreviousRun(owner, run.WorkflowID, store.RunTime(run))
+	prev, err := s.Runs.PreviousSuccess(owner, run.WorkflowID, store.RunTime(run))
 	if failedToAsk(err, store.ErrNotFound) {
 		writeError(w, http.StatusServiceUnavailable, storeUnavailable("run diff: reading the previous run", err))
 		return
@@ -142,8 +147,7 @@ func diffRuns(prev, run store.Run) runDiff {
 // runs, from the IR hash each stamped at dispatch. Nothing else can answer it:
 // workflows.ir is overwritten in place, and the manifest carries each run's own
 // name, labels, parameters and service account, so it differs even when nobody
-// edited anything. Two hashes say the definitions differ, never how. Saying how
-// would need both graphs, and only the later one still exists.
+// edited anything. How they differ is read from the two manifests without those.
 //
 // The bool is false when either run predates the hash. A missing hash is not
 // evidence that nothing was edited, so the reason is all there is to say.
@@ -158,10 +162,38 @@ func diffDefinition(prev, run store.Run) ([]runDiffChange, bool, string) {
 	case prev.IRHash == run.IRHash:
 		return []runDiffChange{}, true, ""
 	}
-	return []runDiffChange{{
+	c := runDiffChange{
 		Kind: "definition", Name: "workflow definition",
 		From: shortHash(prev.IRHash), To: shortHash(run.IRHash),
-	}}, true, ""
+	}
+	before, after := definitionYAML(prev.Manifest), definitionYAML(run.Manifest)
+	if before != "" && after != "" {
+		// Equal documents still mean an edit, to something definitionYAML leaves out or the
+		// cluster never sees, such as where a step sits. The run view says so.
+		c.Before, c.After = before, after
+	}
+	return []runDiffChange{c}, true, ""
+}
+
+// definitionYAML is a run's manifest without what differs from one run to the next
+// of the same workflow. Empty when it holds no templates to show.
+func definitionYAML(manifest string) string {
+	var doc map[string]any
+	if yaml.Unmarshal([]byte(manifest), &doc) != nil {
+		return ""
+	}
+	spec := mapAt(doc, "spec")
+	if len(sliceAt(spec, "templates")) == 0 {
+		return ""
+	}
+	for _, k := range []string{"arguments", "serviceAccountName", "podMetadata"} {
+		delete(spec, k)
+	}
+	out, err := yaml.Marshal(spec)
+	if err != nil {
+		return ""
+	}
+	return string(out)
 }
 
 // shortHash trims a content hash to the 12 hex chars the rest of the codebase

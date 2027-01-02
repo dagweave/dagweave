@@ -760,7 +760,7 @@ func (s *Server) browserMux() *http.ServeMux {
 		// Slowest and flaky steps, failure clusters, p95 regressions and the runs-by-steps grid.
 		mux.HandleFunc("GET /api/analysis", protect(s.analysis))
 
-		// What changed since the previous run of the same workflow.
+		// What changed since the last successful run of the same workflow.
 		mux.HandleFunc("GET /api/runs/{id}/diff", protect(s.runDiffHandler))
 
 		// A new download link for an artifact whose signed one has run out; the connector signs it, so it needs no artifact origin.
@@ -2163,7 +2163,7 @@ func (s *Server) duplicateWorkflow(w http.ResponseWriter, r *http.Request) {
 	}
 	name = strings.TrimSpace(name + " copy")
 	// In the document too: every save names the row from it, so a copy saved unchanged would lose " copy".
-	ir, err = withName(ir, name)
+	ir, err = withOwnName(ir, name)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return

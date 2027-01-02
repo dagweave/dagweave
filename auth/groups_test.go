@@ -144,6 +144,47 @@ func tupleSubjectKinds(t *testing.T, tuples authz.TupleStore) {
 	}
 }
 
+// A deleted group takes every grant naming it, and nobody else's.
+func groupDeleteDropsGrants(t *testing.T, ts TeamStore, gs GroupStore, tuples authz.TupleStore) {
+	t.Helper()
+	ctx := context.Background()
+	if err := ts.CreateTeam(ctx, Team{ID: "t-drop", Name: "drop", CreatedAt: time.Now()}); err != nil {
+		t.Fatalf("CreateTeam: %v", err)
+	}
+	for _, id := range []string{"g-gone", "g-kept"} {
+		if err := gs.CreateGroup(ctx, Group{ID: id, TeamID: "t-drop", Name: id, Source: GroupSourceManual, CreatedAt: time.Now()}); err != nil {
+			t.Fatalf("CreateGroup %s: %v", id, err)
+		}
+	}
+	objs := []authz.Object{{Type: "workflow", ID: "wf-drop"}, {Type: "connector", ID: "conn-drop"}}
+	for _, obj := range objs {
+		for _, sub := range []authz.Subject{{GroupID: "g-gone"}, {GroupID: "g-kept"}, {UserID: "g-gone"}} {
+			if err := tuples.Put(ctx, obj, "runner", sub); err != nil {
+				t.Fatalf("Put: %v", err)
+			}
+		}
+	}
+	if err := gs.DeleteGroup(ctx, "g-gone"); err != nil {
+		t.Fatalf("DeleteGroup: %v", err)
+	}
+	for _, obj := range objs {
+		grants, err := tuples.ListForObject(ctx, obj)
+		if err != nil || len(grants) != 2 {
+			t.Fatalf("%s grants after delete = %+v, %v; want the other group's and the user's", obj.Type, grants, err)
+		}
+		for _, g := range grants {
+			if g.GroupID == "g-gone" {
+				t.Fatalf("%s still grants the deleted group: %+v", obj.Type, grants)
+			}
+		}
+	}
+}
+
+func TestMemoryDeleteGroupDropsGrants(t *testing.T) {
+	st := NewMemoryStore()
+	groupDeleteDropsGrants(t, st, st, st)
+}
+
 func TestMemoryGroupStoreCRUD(t *testing.T) {
 	st := NewMemoryStore()
 	groupStoreCRUD(t, st, st, st)

@@ -189,12 +189,12 @@ func TestPreviousRunSkipsAQueuedRun(t *testing.T) {
 	real, _ := m.CreateRun(Run{OwnerID: GlobalOwner, WorkflowID: "wf", Phase: "SUCCEEDED", CreatedAt: now.Add(-2 * time.Hour)})
 	m.CreateRun(Run{OwnerID: GlobalOwner, WorkflowID: "wf", Phase: PhaseQueued, CreatedAt: now.Add(-time.Hour)})
 
-	prev, err := m.PreviousRun(GlobalOwner, "wf", now)
+	prev, err := m.PreviousSuccess(GlobalOwner, "wf", now)
 	if err != nil {
-		t.Fatalf("PreviousRun: %v", err)
+		t.Fatalf("PreviousSuccess: %v", err)
 	}
 	if prev.ID != real {
-		t.Fatalf("PreviousRun = %s, want the dispatched run %s", prev.ID, real)
+		t.Fatalf("PreviousSuccess = %s, want the dispatched run %s", prev.ID, real)
 	}
 }
 
@@ -211,17 +211,17 @@ func TestPreviousRunOrdersByWhenARunRan(t *testing.T) {
 	// No StartedAt: falls back to CreatedAt.
 	noStart, _ := m.CreateRun(Run{OwnerID: GlobalOwner, WorkflowID: "wf", Phase: "SUCCEEDED", CreatedAt: now.Add(-30 * time.Minute)})
 
-	prev, err := m.PreviousRun(GlobalOwner, "wf", now)
+	prev, err := m.PreviousSuccess(GlobalOwner, "wf", now)
 	if err != nil || prev.ID != noStart {
-		t.Fatalf("PreviousRun before now = %s, %v; want the run with no start time, %s", prev.ID, err, noStart)
+		t.Fatalf("PreviousSuccess before now = %s, %v; want the run with no start time, %s", prev.ID, err, noStart)
 	}
-	prev, err = m.PreviousRun(GlobalOwner, "wf", RunTime(Run{CreatedAt: now.Add(-30 * time.Minute)}))
+	prev, err = m.PreviousSuccess(GlobalOwner, "wf", RunTime(Run{CreatedAt: now.Add(-30 * time.Minute)}))
 	if err != nil || prev.ID != live {
-		t.Fatalf("PreviousRun = %s, %v; want the live run %s, not the archived one that was written back later", prev.ID, err, live)
+		t.Fatalf("PreviousSuccess = %s, %v; want the live run %s, not the archived one that was written back later", prev.ID, err, live)
 	}
-	prev, err = m.PreviousRun(GlobalOwner, "wf", ranSecond)
+	prev, err = m.PreviousSuccess(GlobalOwner, "wf", ranSecond)
 	if err != nil || prev.ID != archived {
-		t.Fatalf("PreviousRun before the second run = %s, %v; want the archived run %s", prev.ID, err, archived)
+		t.Fatalf("PreviousSuccess before the second run = %s, %v; want the archived run %s", prev.ID, err, archived)
 	}
 }
 

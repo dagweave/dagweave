@@ -253,7 +253,7 @@ func TestRunDiffEndpointComparesAgainstThePreviousRun(t *testing.T) {
 
 type previousRunDown struct{ *store.Memory }
 
-func (previousRunDown) PreviousRun(string, string, time.Time) (store.Run, error) {
+func (previousRunDown) PreviousSuccess(string, string, time.Time) (store.Run, error) {
 	return store.Run{}, driverOutage
 }
 

@@ -445,6 +445,7 @@ func (s *ConnectorService) ReportStatus(ctx context.Context, stream *connect.Cli
 		u.ConnectorID = id
 		// The watcher is cluster-wide, so a report with no command id is the user's own traffic; adopt it and do not drop it.
 		u.Adopt = true
+		claimOwnRun(s.runs, &u)
 		run, err := s.runs.UpdateRunStatus(u)
 		// A connector files a workflow's reports under the id of the stop applied to it; that apply's own PENDING echo stays out.
 		if errors.Is(err, store.ErrNotFound) && u.CommandID != "" && u.ArgoUID != "" && u.Phase != "PENDING" {

@@ -105,6 +105,7 @@ func (s *Server) syncArchive(w http.ResponseWriter, r *http.Request) {
 			u := statusUpdateToPatch(msg)
 			u.OwnerID, u.ConnectorID, u.Adopt, u.Archived = c.OwnerID, id, true, true
 			u.CommandID = ""
+			claimOwnRun(s.Runs, &u)
 			run, err := s.Runs.UpdateRunStatus(u)
 			if err != nil && !errors.Is(err, store.ErrNotFound) {
 				writeError(w, http.StatusInternalServerError, err)

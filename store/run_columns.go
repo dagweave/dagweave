@@ -72,6 +72,10 @@ var runFields = []runField{
 	{"start_fingerprint", func(r *Run) any { return &r.StartFingerprint }, onList},
 	{"awaiting_step", func(r *Run) any { return &r.AwaitingStep }, onList},
 	{"decisions", func(r *Run) any { return &r.Decisions }, onList},
+	{"stop_requested", func(r *Run) any { return &r.StopRequested }, onList},
+	{"stopped_by", func(r *Run) any { return &r.StoppedBy }, onList},
+	{"suspended", func(r *Run) any { return &r.Suspended }, onList},
+	{"node_starts", func(r *Run) any { return &r.NodeStarts }, offList},
 }
 
 // The two columns that hold a list with one entry per run node, and the key each

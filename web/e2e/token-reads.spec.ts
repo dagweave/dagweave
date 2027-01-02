@@ -78,12 +78,12 @@ test("each token's endpoints stay together, busiest first", () => {
 
 test("says the hours a token read between, in the hours the counter was kept in", () => {
   const polling = read("status-dashboard", "GET /api/v1/runs");
-  expect(polling?.first).toBe("3 Aug 09:00");
-  expect(polling?.last).toBe("5 Aug 22:00");
+  expect(polling?.first).toBe("3 Aug, 09:00 to 10:00");
+  expect(polling?.last).toBe("5 Aug, 22:00 to 23:00");
   // One hour of it, so both ends are the same hour and not an open range.
   const logs = read("status-dashboard", "GET /api/v1/runs/{id}/logs");
-  expect(logs?.first).toBe("4 Aug 02:00");
-  expect(logs?.last).toBe("4 Aug 02:00");
+  expect(logs?.first).toBe("4 Aug, 02:00 to 03:00");
+  expect(logs?.last).toBe("4 Aug, 02:00 to 03:00");
 });
 
 test("what was turned away is named beside the total, not folded into it", () => {
@@ -97,5 +97,5 @@ test("what was turned away is named beside the total, not folded into it", () =>
 test("a revoked token still says what it read, under the name it read as", () => {
   const gone = read("platform-cli", "GET /api/v1/workflows");
   expect(gone?.calls).toBe(9);
-  expect(gone?.first).toBe("1 Aug 11:00");
+  expect(gone?.first).toBe("1 Aug, 11:00 to 12:00");
 });

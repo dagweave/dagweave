@@ -39,6 +39,7 @@ import {
 } from "./ConfirmDialog";
 import { NameDialog } from "./NameDialog";
 import { AttachInputsDialog } from "./AttachInputsDialog";
+import { runNote } from "./clusterState";
 import { launchFields } from "./launchParams";
 import { ReferenceEdge } from "./ReferenceEdge";
 import { referenceEdges, REFERENCE_EDGE_TYPE } from "./referenceEdges";
@@ -2367,8 +2368,15 @@ export function FlowEditor({
   const onRenameWorkflow = useCallback(
     async (id: string, newName: string) => {
       const ir = await api.getWorkflow(id);
-      const version = await api.updateWorkflow(id, { ...ir, name: newName });
-      if (id === workflowId) setName(newName);
+      // An imported generateName would keep the runs under the old name. A CronWorkflow keeps
+      // it: that names the object a trigger has deployed.
+      const renamed = { ...ir, name: newName };
+      if (ir.kind !== "CronWorkflow" && ir.name !== newName) delete renamed.generateName;
+      const version = await api.updateWorkflow(id, renamed);
+      if (id === workflowId) {
+        setName(newName);
+        setGenerateName(renamed.generateName ?? "");
+      }
       // Our own write, so the open canvas saves on top of it and does not call it a conflict.
       if (serverCopyRef.current?.id === id) noteServerCopy({ ...serverCopyRef.current, version });
       await refreshWorkflows();
@@ -2697,6 +2705,14 @@ export function FlowEditor({
     if (list) setConnectors(list);
     const mine = await api.listMachines().catch(() => null);
     if (mine) setMachines(mine.mine);
+  }, []);
+
+  // A cluster can stop answering while any page is open, so ask again about once a heartbeat. A refusal keeps what was there.
+  useEffect(() => {
+    const h = window.setInterval(() => {
+      if (document.visibilityState === "visible") void api.listConnectors().then(setConnectors).catch(() => {});
+    }, 30_000);
+    return () => window.clearInterval(h);
   }, []);
 
   const onCreateConnector = useCallback(
@@ -3634,7 +3650,7 @@ export function FlowEditor({
         runsFailedWindow={windowLabel(RUNS_WINDOW_DAYS)}
         onRankClusters={() => setShowClusterRank(true)}
         runWhere={runWhere}
-        clusters={clusters.map((c) => ({ id: c.id, name: c.name, status: c.status }))}
+        clusters={clusters.map((c) => ({ id: c.id, name: c.name, status: c.status, unresponsive: c.unresponsive }))}
         activeClusterId={activeClusterId}
         onPickCluster={pickCluster}
         onConnectorsClick={openClusters}
@@ -3651,7 +3667,10 @@ export function FlowEditor({
       <EditorBar
         inert={viewingRunId !== null}
         name={name}
-        onNameChange={setName}
+        onNameChange={(next) => {
+          setName(next);
+          if (kind !== "CronWorkflow") setGenerateName("");
+        }}
         viewOnly={readOnlyEditor}
         mayRun={!viewOnly}
         saveState={saveState}
@@ -3832,6 +3851,7 @@ export function FlowEditor({
           >
           <ExecutionsModal
             me={me}
+            clusters={clusters}
             onClose={() => leave({ page: "editor" })}
             onOpenRun={openRun}
             onAnalysis={() => navigate({ page: "analysis" })}
@@ -4602,6 +4622,7 @@ export function FlowEditor({
         >
         <ExecutionsModal
           me={me}
+          clusters={clusters}
           workflowId={executionsFor.id}
           workflowName={executionsFor.name}
           onClose={() => setExecutionsFor(null)}
@@ -4945,6 +4966,7 @@ export function FlowEditor({
             </div>
           ) : (
           <RunViewer
+            clusters={clusters}
             onMissing={() => setMissingRun(viewingRunId)}
             runId={viewingRunId}
             me={me}
@@ -5054,6 +5076,7 @@ export function FlowEditor({
           names={runArtifactNames}
           fields={pendingTest ? undefined : runFields}
           where={pendingTest ? undefined : runWhere}
+          note={pendingTest ? undefined : runNote(clusters, runPlace?.connectorId)}
           onChangeWhere={() => setShowClusterRank(true)}
           onConnect={() => {
             setAttachingInputs(false);

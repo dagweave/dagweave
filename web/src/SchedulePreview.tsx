@@ -6,10 +6,13 @@ export function SchedulePreview({
   spec,
   timezone,
   className,
+  off,
 }: {
   spec: string;
   timezone: string;
   className: string;
+  // Why nothing will fire; said in place of the next runs. A bad spec is still named.
+  off?: string;
 }) {
   const [text, setText] = useState("");
 
@@ -34,9 +37,10 @@ export function SchedulePreview({
             minute: "2-digit",
           });
           setText(
-            next.length === 0
-              ? "This schedule never runs."
-              : `Next runs (${tz || "UTC"}): ${next.map((t) => fmt.format(new Date(t))).join("; ")}`,
+            off ??
+              (next.length === 0
+                ? "This schedule never runs."
+                : `Next runs (${tz || "UTC"}): ${next.map((t) => fmt.format(new Date(t))).join("; ")}`),
           );
         },
         (e: unknown) => {
@@ -50,7 +54,7 @@ export function SchedulePreview({
       live = false;
       clearTimeout(timer);
     };
-  }, [spec, timezone]);
+  }, [spec, timezone, off]);
 
   if (!text) return null;
   return (

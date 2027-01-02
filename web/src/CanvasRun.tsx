@@ -8,7 +8,7 @@ import type { RunEvent, RunNode, RunPhase, RunQueueWait, RunDecision } from "./t
 import { TRIGGER_NODE_TYPE, WORKFLOW_TEMPLATE_REF_TYPE, type RFNode } from "./graph";
 import { mapRunNodes, type RunOverlay } from "./runOverlay";
 import { abandonedNodeIds, countRetriesOnce } from "./stepGroups";
-import { phaseTitle, phaseWord, startedBy, type Viewer } from "./runWords";
+import { phaseTitle, phaseWord, startedBy, stoppedBy, type Viewer } from "./runWords";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { causeMessage } from "./causeMessage";
 import { VIEW_ONLY_NOTE } from "./useCan";
@@ -56,6 +56,7 @@ type LiveRun = {
   rootCauseMessage?: string;
   etaSeconds?: number;
   rejection?: RunDecision;
+  stopped?: { by: string };
 };
 
 const TERMINAL: RunPhase[] = ["SUCCEEDED", "FAILED", "ERROR", "SUPERSEDED"];
@@ -123,6 +124,7 @@ export function CanvasRun({
               startedAt: r.startedAt,
               finishedAt: r.finishedAt,
               rejection: r.rejection,
+              stopped: r.stopped,
             });
             if (isTerminal(r.phase)) {
               stopped = true;
@@ -270,7 +272,7 @@ export function CanvasRun({
   const etaLabel = !terminal && run?.etaSeconds != null ? fmtClock(run.etaSeconds) : null;
   const failedNode = run?.nodes?.find((n) => n.phase === "FAILED" || n.phase === "ERROR");
   const causeNode = run?.rootCauseNode || failedNode?.name;
-  const causeMsg = causeMessage(causeNode, run?.rootCauseMessage || failedNode?.message);
+  const causeMsg = run?.stopped ? stoppedBy(run.stopped, me) : causeMessage(causeNode, run?.rootCauseMessage || failedNode?.message);
 
   return (
     <>
@@ -331,7 +333,7 @@ export function CanvasRun({
             <span className="crr-cause-mark" aria-hidden="true">
               ✗
             </span>
-            {causeNode &&
+            {causeNode && !run?.stopped &&
               (focusId ? (
                 // Click the failing node's name to jump the canvas to it.
                 <button

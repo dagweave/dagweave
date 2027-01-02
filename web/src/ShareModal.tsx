@@ -39,7 +39,7 @@ function relationHint(r: GrantRelation, objType: Props["objType"]): string {
         ? "Can view: see this cluster and its health. Everyone on the team can already do this."
         : "Can view: see it, but not change it.";
     case "runner":
-      return "Can run: start runs, but not change it. Give Can view as well if they should see it.";
+      return "Can run: start runs, but not change it.";
     case "editor":
       return objType === "workflow"
         ? "Can edit: change it. Includes Can view, Can run and Can delete."
