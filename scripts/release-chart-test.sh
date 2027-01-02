@@ -35,6 +35,7 @@ expect fail "branch name as tag" env DIST="$tmp/d" scripts/release-chart.sh rele
 
 # The server names its ServiceAccount both ways: with the field left out, an upgrade to installConnector=false
 # keeps the connector's deleted account on the live Deployment.
+# shellcheck disable=SC2329 # expect calls it
 sa() {
   got=$(helm template dagweave "$tmp/ok/dagweave-v0.1.4.tgz" -s templates/server.yaml \
     --set appUrl=https://app.example.com --set artifactUrl=https://artifacts.example.com \
