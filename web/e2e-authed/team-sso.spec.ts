@@ -4,6 +4,7 @@ import {
   apiFetch,
   asNewOwner,
   call,
+  createTeam,
   freshEmail,
   openTeamPane,
   signIn,
@@ -157,6 +158,43 @@ test("a mapping whose groups can't be read again says so on this pane", async ({
   );
   await pane.getByRole("button", { name: "Map group" }).click();
   await expect(pane.locator(".modal-error")).toContainText("groups unread");
+});
+
+test("a mapping saved after a switch leaves the other team its own groups", async ({ context, page }) => {
+  const { teamId } = await asNewOwner(context, page, "Mapped and left");
+  const elsewhere = await createTeam(context.request, "Elsewhere");
+  await call(context.request, "post", `/api/teams/${elsewhere}/groups`, { name: "Outsiders" });
+  await switchTeam(context.request, teamId);
+  await page.reload();
+  const domain = freshDomain();
+  const pane = await openSignIn(page);
+  await pane.getByLabel("Workspace domain").fill(domain);
+  await pane.getByRole("button", { name: "Save domain" }).click();
+  await pane.getByLabel("Google group").fill(`ops@${domain}`);
+  await pane.getByLabel("Fills the Dagweave group").fill("Ops");
+
+  // The read after the save is held until the other team is on screen.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const path = `/api/teams/${teamId}/groups`;
+  await page.route(`**${path}`, async (route) => {
+    if (route.request().method() === "GET") await held;
+    await route.fallback();
+  });
+  const reread = page.waitForRequest((r) => r.url().endsWith(path) && r.method() === "GET");
+  await pane.getByRole("button", { name: "Map group" }).click();
+  await reread;
+  await openTeamPane(page, "Team");
+  await page.locator(".team-rail .team-nav-item", { hasText: "Elsewhere" }).click();
+  await openTeamPane(page, "Groups");
+  await expect(pane.locator(".team-group-name")).toHaveText(/Outsiders/);
+
+  const late = page.waitForResponse((r) => r.url().endsWith(path) && r.request().method() === "GET");
+  release();
+  await (await late).finished();
+  // Long enough for the answer to be drawn, were it going to be.
+  await page.waitForTimeout(500);
+  await expect(pane.locator(".team-group-name")).toHaveText(/Outsiders/);
 });
 
 // DELETE /api/teams/{id}/sso frees the domain for another team, and a mapping row can go.

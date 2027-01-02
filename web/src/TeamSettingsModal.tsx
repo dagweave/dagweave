@@ -2911,10 +2911,12 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                               setMapIdpGroup("");
                               setMapGroupName("");
                               const list = await api.listGroups(selectedTeam.id);
+                              if (selectedRef.current !== selectedTeam.id) return;
                               setGroups(list);
                               setGroupsFor(selectedTeam.id);
                               setSsoError(null);
                             } catch (err) {
+                              if (selectedRef.current !== selectedTeam.id) return;
                               setSsoError(err instanceof Error ? err.message : String(err));
                             }
                           })();
