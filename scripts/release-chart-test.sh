@@ -33,5 +33,18 @@ expect pass "working tree chart packages and checks" scripts/release-chart.sh ci
 expect fail "tag with no v" env DIST="$tmp/d" scripts/release-chart.sh release 0.1.4
 expect fail "branch name as tag" env DIST="$tmp/d" scripts/release-chart.sh release main
 
+# The server names its ServiceAccount both ways: with the field left out, an upgrade to installConnector=false
+# keeps the connector's deleted account on the live Deployment.
+# shellcheck disable=SC2329 # expect calls it
+sa() {
+  got=$(helm template dagweave "$tmp/ok/dagweave-v0.1.4.tgz" -s templates/server.yaml \
+    --set appUrl=https://app.example.com --set artifactUrl=https://artifacts.example.com \
+    --set server.admin.email=a@example.com --set connector.connectorConfig.dagweaveEndpoint=https://app.example.com \
+    --set installConnector="$1" | sed -n 's/^      serviceAccountName: //p')
+  [ "$got" = "$2" ] || { echo "serviceAccountName: '$got', want '$2'"; return 1; }
+}
+expect pass "server without the connector runs as default" sa false default
+expect pass "server with the connector runs as its ServiceAccount" sa true dagweave-connector
+
 [ "$fail" = 0 ] && echo "release-chart-test: ok"
 exit "$fail"
