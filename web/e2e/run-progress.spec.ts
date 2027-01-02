@@ -44,6 +44,19 @@ test("a run without retries reads as before", () => {
   expect(countRetriesOnce("2/4", undefined)).toBe("2/4");
 });
 
+test("an exit handler or hook under a retried step is not taken for its last try", () => {
+  const hooked = (...tries: RunNode[]) => [
+    node("c", "Retry", "SUCCEEDED", [...tries.map((t) => t.id), "c.hooks.done", "c.onExit"]),
+    ...tries,
+    node("c.hooks.done", "Pod", "SUCCEEDED"),
+    node("c.onExit", "Pod", "SUCCEEDED", ["next"]),
+    node("next", "Pod", "RUNNING"),
+  ];
+  // The step, its hook, its exit handler and the step after them.
+  expect(both("3/4", hooked(node("c(0)", "Pod", "SUCCEEDED")))).toEqual(["3/4 steps", "3/4 steps"]);
+  expect(both("3/5", hooked(node("c(0)", "Pod", "FAILED"), node("c(1)", "Pod", "SUCCEEDED")))).toEqual(["3/4 steps", "3/4 steps"]);
+});
+
 test("a retried group drops its first attempt's inner steps, and keeps what follows the last", () => {
   const nodes = [
     node("g", "Retry", "SUCCEEDED", ["g(0)", "g(1)"]),

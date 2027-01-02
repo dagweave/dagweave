@@ -163,9 +163,9 @@ test("the live panel counts steps still to come, suspends and skipped ones, and 
       phase: "RUNNING",
       progress: "0/2",
       nodes: [
-        { id: a, name: a, phase: "RUNNING", type: "Retry", children: ["t0", "t1"] },
-        pod("t0", "FAILED"),
-        pod("t1", "RUNNING"),
+        { id: a, name: a, phase: "RUNNING", type: "Retry", children: [`${a}(0)`, `${a}(1)`] },
+        pod(`${a}(0)`, "FAILED"),
+        pod(`${a}(1)`, "RUNNING"),
       ],
       want: "0/3 steps",
     },

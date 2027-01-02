@@ -90,7 +90,8 @@ export function pendingSteps<T extends { name: string }>(planned: T[], nodes: Ru
 const EXECUTABLE = new Set(["Pod", "HTTP", "Plugin", "Container", "Suspend"]);
 
 // The nodes only an earlier try of a retried step led to. A Retry node's children are its tries, in order, and the
-// last one is the try that counts. A try that is a group holds its steps further down the same children links.
+// last one is the try that counts. The step's exit handler and hooks are children too, without a try's number.
+// A try that is a group holds its steps further down the same children links.
 export function abandonedNodeIds(nodes: RunNode[]): Set<string> {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const reach = (ids: string[]) => {
@@ -100,9 +101,10 @@ export function abandonedNodeIds(nodes: RunNode[]): Set<string> {
   };
   const out = new Set<string>();
   for (const n of nodes) {
-    if (n.type !== "Retry" || !n.children || n.children.length < 2) continue;
-    const kept = reach(n.children.slice(-1));
-    for (const id of reach(n.children.slice(0, -1))) if (!kept.has(id)) out.add(id);
+    if (n.type !== "Retry") continue;
+    const tries = (n.children ?? []).filter((id) => ATTEMPT.test(byId.get(id)?.name || id));
+    const kept = reach(tries.slice(-1));
+    for (const id of reach(tries.slice(0, -1))) if (!kept.has(id)) out.add(id);
   }
   return out;
 }
