@@ -134,3 +134,59 @@ test("the editor's menu shares a saved workflow, and says why an unsaved one can
   await share.click();
   await expect(page.getByRole("heading", { name: /^Share · steps-/ })).toBeVisible();
 });
+
+const script = (id: string, y = 0, config: Record<string, unknown> = {}) => ({
+  id,
+  typeId: "run-script",
+  config: { language: "sh", source: "ls", ...config },
+  position: { x: 0, y },
+});
+
+// Adds a Script step with the card's + button, as a user does.
+async function addScript(page: Page, from: string, name: string, param?: string) {
+  await card(page, from).click();
+  await card(page, from).locator(".wf-node-add").click();
+  await page.locator(".node-picker-name").filter({ hasText: /^Script$/ }).click();
+  const dialog = page.locator(".node-config");
+  await dialog.getByRole("textbox", { name: "Step name" }).fill(name);
+  await dialog.locator("#root_source").fill("ls");
+  if (param) {
+    await dialog.locator("#root_params .rjsf-array-item-add").click();
+    await dialog.locator("#root_params_0").fill(param);
+  }
+  await dialog.getByRole("button", { name: "Add step" }).click();
+  await expect(card(page, name)).toBeVisible();
+}
+
+test("an input declared while adding a step is on its card straight away", async ({ page }) => {
+  await open(page, [script("first")]);
+  await addScript(page, "first", "second", "msg");
+  await expect(card(page, "second").locator(".wf-port-label").getByText("msg", { exact: true })).toBeVisible();
+});
+
+test("adding an input to a step puts the cursor in its box", async ({ page }) => {
+  await open(page, [script("first")]);
+  await card(page, "first").click();
+  await card(page, "first").locator(".wf-node-add").click();
+  await page.locator(".node-picker-name").filter({ hasText: /^Script$/ }).click();
+  await page.locator(".node-config #root_params .rjsf-array-item-add").click();
+  await expect(page.locator(".node-config #root_params_0")).toBeFocused();
+});
+
+const kinds = async (page: Page, id: string) => (await stored(page, id)).edges.map((e) => (e as { kind?: string }).kind).sort();
+
+test("+ after a script with no files only orders the steps", async ({ page }) => {
+  const id = await open(page, [script("first")]);
+  await addScript(page, "first", "second");
+  await expect.poll(async () => (await stored(page, id)).nodes.length).toBe(2);
+  expect(await kinds(page, id)).toEqual(["control"]);
+});
+
+test("+ still hands files on from a checkout, through one script to the next", async ({ page }) => {
+  const checkout = { id: "checkout", typeId: "git-checkout", config: { url: "https://example.com/r.git" }, position: { x: 0, y: 0 } };
+  const id = await open(page, [checkout]);
+  await addScript(page, "checkout", "build");
+  await addScript(page, "build", "publish");
+  await expect.poll(async () => (await stored(page, id)).nodes.length).toBe(3);
+  expect(await kinds(page, id)).toEqual(["control", "control", "data", "data"]);
+});

@@ -6,6 +6,7 @@ import { placeRun, rankedTargets } from "./ClusterRankModal";
 import { ErrorState } from "./ErrorState";
 import { useDialog } from "./useDialog";
 import { useCan } from "./useCan";
+import { WORKFLOW_GONE } from "./statusSentence";
 import { LaunchFieldList } from "./LaunchFieldList";
 import { launchDefaults, launchError, launchFields, launchValues, type LaunchField } from "./launchParams";
 import type { Connector, RunWorkflowRequest, Trigger, WorkflowSummary } from "./types";
@@ -89,7 +90,11 @@ export function StartRun({ clusters, blockedReason, onStarted, onClose }: Props)
 
   // The same target the editor's Run picks: the first of the team's order that can take it, else the first cluster online.
   const target = async (id: string): Promise<RunWorkflowRequest | null> => {
-    const options = (await api.listRunClusters(id).catch(() => null))?.clusters ?? [];
+    const listed = await api.listRunClusters(id).catch((e) => {
+      if (e instanceof Error && e.message === WORKFLOW_GONE) throw e;
+      return null;
+    });
+    const options = listed?.clusters ?? [];
     const order = rankedTargets(options);
     if (order) return { ...(placeRun(order, options).first ?? order[0]), clusters: order };
     const online = clusters.find((c) => c.status === "online");

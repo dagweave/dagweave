@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { test, expect, type Page } from "@playwright/test";
 
 // What the editor shows as Saved is what a reload reads back.
@@ -195,4 +196,28 @@ test("Back to another workflow asks before dropping an unsaved edit", async ({ p
   await ask.getByRole("button", { name: "Leave" }).click();
   await expect(page.locator(".name-input")).toHaveValue("the-other");
   await expect(page).toHaveURL(new RegExp(`/workflows/${first}$`));
+});
+
+test("Download to run saves a Workflow, and waits for unapplied YAML edits", async ({ page }) => {
+  await openBlank(page);
+  await addContainer(page, "extract");
+  await page.getByRole("button", { name: "YAML", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Workflow YAML" });
+  await expect(drawer).toContainText("This is a WorkflowTemplate, which dagweave run can't run.");
+  const download = page.waitForEvent("download");
+  await drawer.getByRole("button", { name: "Download to run" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/-run\.yaml$/);
+  expect(await readFile(await file.path(), "utf8")).toMatch(/^kind: Workflow$/m);
+  await expect(drawer).toContainText(`Run it with: dagweave run ${file.suggestedFilename()}`);
+
+  await drawer.getByRole("button", { name: "Open full editor" }).click();
+  const code = page.locator(".modal.code");
+  const run = code.getByRole("button", { name: "Download to run" });
+  await expect(run).not.toHaveAttribute("aria-disabled", "true");
+  await code.locator(".cm-content").click();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.insertText("a: b\nc: d: e\n");
+  await expect(run).toHaveAttribute("aria-disabled", "true");
+  await expect(code).toContainText("Apply your changes first.");
 });

@@ -246,7 +246,7 @@ export function isArgoNoise(text: string): boolean {
       return false;
     }
   }
-  if (!text.startsWith("level=")) return false;
+  if (!/^(?:time=\S+\s+)?level=/.test(text)) return false;
   const f = logfmt(text.trimEnd());
   return !!f && f.get("argo") === "true" && quiet(f.get("level")) && f.has("msg");
 }

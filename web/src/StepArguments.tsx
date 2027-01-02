@@ -3,6 +3,7 @@
 // The values one step passes to the template it runs: Argo's task arguments.
 // A raw or subflow step keeps them verbatim on the node, a reference step with
 // no schema keeps its literal ones in config.params.
+import { focusNewRow } from "./focusNewRow";
 import { stringify as stringifyYaml } from "yaml";
 import { ExpressionField } from "./ExpressionField";
 import type { PastRun } from "./pastRunValues";
@@ -130,6 +131,7 @@ export function StepArguments({
           className="insp-add-param"
           disabled={unnamed}
           title={unnamed ? "Name the empty argument first" : undefined}
+          onClickCapture={(e) => focusNewRow(e.currentTarget.parentElement)}
           onClick={() => onChange([...params, { name: "", value: "" }])}
         >
           Add argument

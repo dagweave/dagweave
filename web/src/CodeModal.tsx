@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { RunDownload } from "./RunDownload";
+import { ApiError } from "./api";
+import type { WorkflowKind } from "./types";
 import { copyText, downloadYaml, yamlFilename } from "./yamlActions";
 import { useDialog } from "./useDialog";
 import { CodeEditor } from "./CodeEditor";
@@ -16,6 +19,8 @@ type Props = {
   onApply: (yaml: string) => Promise<string[] | null>;
   // Someone who may read the YAML but not change the workflow.
   readOnly?: boolean;
+  kind: WorkflowKind;
+  onCompileToRun: () => Promise<string>;
   // Fetches the versioned-WorkflowTemplate export bundle (mode=registry). It
   // writes vN rows server-side, so it is only called on demand: when this modal opens
   // in the default "versioned" view or the user toggles back to it, never on the
@@ -43,6 +48,8 @@ export function CodeModal({
   dark,
   onApply,
   readOnly,
+  kind,
+  onCompileToRun,
   onDecompose,
   onClose,
 }: Props) {
@@ -52,6 +59,10 @@ export function CodeModal({
   const [dirty, setDirty] = useState(false);
   const [copied, setCopied] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
+  const [applyDetail, setApplyDetail] = useState<string | null>(null);
+  // True from a keystroke until the canvas holds it.
+  const [unapplied, setUnapplied] = useState(false);
+  const edits = useRef(0);
   const [dropped, setDropped] = useState<string[] | null>([]);
   const timer = useRef<number | undefined>(undefined);
   // The YAML before the first edit, and whether any edit has been sent to the canvas.
@@ -101,21 +112,27 @@ export function CodeModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, yamlError]);
 
+  function failed(e: unknown) {
+    setApplyError(e === null ? null : e instanceof Error ? e.message : String(e));
+    setApplyDetail(e instanceof ApiError ? (e.detail ?? null) : null);
+  }
+
   function onEdit(v: string) {
     if (!dirty) baseline.current = yaml;
     setText(v);
     setDirty(true);
+    setUnapplied(true);
+    const edit = ++edits.current;
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
       applied.current = true;
       onApply(v)
         .then((keys) => {
-          setApplyError(null);
+          failed(null);
           setDropped(keys);
+          if (edit === edits.current) setUnapplied(false);
         })
-        .catch((e) =>
-          setApplyError(e instanceof Error ? e.message : String(e)),
-        );
+        .catch(failed);
     }, 600);
   }
 
@@ -124,15 +141,15 @@ export function CodeModal({
   function revert() {
     window.clearTimeout(timer.current);
     const before = baseline.current ?? yaml;
-    setApplyError(null);
+    edits.current++;
+    setUnapplied(false);
+    failed(null);
     setDropped([]);
     setText(before);
     setDirty(false);
     if (!applied.current) return;
     applied.current = false;
-    onApply(before).catch((e) =>
-      setApplyError(e instanceof Error ? e.message : String(e)),
-    );
+    onApply(before).catch(failed);
   }
 
   const versioned = view === "versioned";
@@ -186,6 +203,14 @@ export function CodeModal({
           </div>
         </div>
 
+        <RunDownload
+          name={name}
+          kind={kind}
+          compile={onCompileToRun}
+          ready={!!yaml && !yamlError}
+          blocked={unapplied ? "Apply your changes first." : undefined}
+        />
+
         {versioned ? (
           decomposeError ? (
             <p className="modal-error">
@@ -204,7 +229,15 @@ export function CodeModal({
             </p>
           )
         ) : applyError ? (
-          <p className="modal-error">Can't apply edits: {applyError}</p>
+          <div className="modal-error">
+            <p>Can't apply edits: {applyError}</p>
+            {applyDetail && (
+              <details className="raw-detail">
+                <summary>Details</summary>
+                <pre>{applyDetail}</pre>
+              </details>
+            )}
+          </div>
         ) : yamlError ? (
           <p className="modal-error">
             This is the last valid YAML. Fix the error on the canvas to edit it

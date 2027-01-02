@@ -4,7 +4,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, ApiError } from "./api";
 import { RELATION_LABEL } from "./ShareModal";
-import { DependentTriggers, runPlace, shareTaker, TakerOptions, takersFrom, type Taker } from "./ShareTaker";
+import { DependentTriggers, runPlace, shareTaker, TakerOptions, takersFrom, ViewerNote, type Taker } from "./ShareTaker";
+import { routePath } from "./route";
 import type { DependentTrigger, MemberRemoval, MemberShare, TeamMember } from "./types";
 import { useDialog } from "./useDialog";
 
@@ -28,6 +29,42 @@ function keyOf(s: MemberShare): string {
 function rowsOf({ blocking, shares }: MemberRemoval): { required: Row[]; others: Row[] } {
   const required = new Set(blocking.map(keyOf));
   return { required: blocking, others: shares.filter((s) => !required.has(keyOf(s))) };
+}
+
+// What deleting a group takes away. Delete stays usable if this can't be read.
+export function GroupAccess({ teamId, groupId }: { teamId: string; groupId: string }) {
+  const [shares, setShares] = useState<MemberShare[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    api.getGroupAccess(teamId, groupId).then(
+      (got) => setShares(got.shares),
+      () => setFailed(true),
+    );
+  }, [teamId, groupId]);
+  if (!shares?.length) {
+    let text = "Checking what this group gives access to…";
+    if (shares) text = "Nothing is shared with this group.";
+    if (failed) text = "Couldn't read what this group gives access to.";
+    return (
+      <p className="confirm-body" role="status">
+        {text}
+      </p>
+    );
+  }
+  return (
+    <div className="confirm-details">
+      <p className="confirm-body">This group gives access to:</p>
+      <ul>
+        {shares.map((s) => (
+          <li key={keyOf(s)}>
+            {s.relation === "dispatcher"
+              ? `${runPlace(s)} · Permission to run`
+              : `${s.name} · ${TYPE_WORD[s.objectType]} · ${RELATION_LABEL[s.relation]}`}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 // Removing somebody deletes what was shared with them by name, so this shows all of it first. A run
@@ -192,6 +229,7 @@ export function RemoveMemberDialog({
             <TakerOptions takers={loaded!.takers} />
           </select>
         )}
+        {run && <ViewerNote taker={loaded!.takers.find((t) => t.value === value)} triggers={!!r.triggers} />}
       </li>
     );
   }
@@ -218,6 +256,13 @@ export function RemoveMemberDialog({
         <h3 className="confirm-title">Remove {member.email}?</h3>
         <p className="confirm-body" id={`${id}-body`}>
           They lose access to this team&apos;s workflows right away. They also leave this team&apos;s groups.
+        </p>
+        <p className="confirm-body">
+          Triggers belong to the team, so any they created stay on. You can pause or delete them on the{" "}
+          <a href={routePath({ page: "triggers" })} target="_blank" rel="noreferrer">
+            Triggers page
+          </a>
+          .
         </p>
         {listed + tokens.length > 0 && (
           <div className="confirm-details">

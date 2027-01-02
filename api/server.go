@@ -541,6 +541,7 @@ func (s *Server) browserMux() *http.ServeMux {
 			mux.HandleFunc("POST /api/teams/{id}/groups", s.requireAuth(s.requireNotImpersonating(s.createGroup)))
 			mux.HandleFunc("PATCH /api/teams/{id}/groups/{groupId}", s.requireAuth(s.requireNotImpersonating(s.updateGroup)))
 			mux.HandleFunc("DELETE /api/teams/{id}/groups/{groupId}", s.requireAuth(s.requireNotImpersonating(s.deleteGroup)))
+			mux.HandleFunc("GET /api/teams/{id}/groups/{groupId}/access", s.requireAuth(s.getGroupAccess))
 			mux.HandleFunc("GET /api/teams/{id}/groups/{groupId}/members", s.requireAuth(s.listGroupMembers))
 			mux.HandleFunc("POST /api/teams/{id}/groups/{groupId}/members", s.requireAuth(s.requireNotImpersonating(s.addGroupMember)))
 			mux.HandleFunc("DELETE /api/teams/{id}/groups/{groupId}/members/{userId}", s.requireAuth(s.requireNotImpersonating(s.removeGroupMember)))

@@ -1157,6 +1157,18 @@ a.tb-runs-badge {
   font-size: var(--fs-sm);
 }
 
+/* Its own line under the name, and wrapped so a column stays narrow. */
+.run-graph-node:has(.run-graph-after) {
+  flex-wrap: wrap;
+}
+.run-graph-after {
+  flex-basis: 100%;
+  max-width: 20ch;
+  white-space: normal;
+  text-align: left;
+  color: var(--text-muted);
+}
+
 .run-graph-open {
   background: none;
   border: none;
@@ -8348,6 +8360,7 @@ button.workspace-meta {
 }
 
 .verify-banner-btn {
+  flex-shrink: 0;
   padding: 3px 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -10376,6 +10389,16 @@ button.workspace-meta {
   .trigger-list li.data-row > div {
     flex: 1 1 100%;
   }
+  .trigger-list li.data-row > .trigger-last::before,
+  .trigger-list li.data-row > .trigger-next::before {
+    color: var(--text-muted);
+  }
+  .trigger-list li.data-row > .trigger-last::before {
+    content: "Last run ";
+  }
+  .trigger-list li.data-row > .trigger-next::before {
+    content: "Next run ";
+  }
 
   /* Tokens: the seven-column table is a card per token, each cell with its own label. */
   .token-list li.data-head {
@@ -11000,6 +11023,12 @@ button.rp-primary[aria-disabled="true"] {
   flex-wrap: wrap;
   gap: var(--sp-3);
 }
+/* Messages above the strip sit in from the edge like the strip's own words. */
+.rp > .modal-error,
+.rp > .modal-hint {
+  margin: 0;
+  padding: var(--sp-3) var(--sp-5);
+}
 .rp-strip-viewonly,
 .rp-strip-reason {
   display: block;
@@ -11146,6 +11175,10 @@ button.rp-primary[aria-disabled="true"] {
 .rp-step[aria-current="step"] {
   background: var(--accent-subtle);
   border-color: var(--accent);
+}
+.rp-pending {
+  cursor: default;
+  color: var(--text-muted);
 }
 .rp-step-name {
   flex: 1 1 12ch;
@@ -11618,6 +11651,10 @@ button.rp-primary[aria-disabled="true"] {
     min-height: 40px;
     padding: var(--sp-3) var(--sp-4);
   }
+  .rp > .modal-error,
+  .rp > .modal-hint {
+    padding: var(--sp-3) var(--sp-4);
+  }
   .rp-strip-text {
     flex: none;
     overflow: visible;
@@ -11948,4 +11985,23 @@ button.rp-primary[aria-disabled="true"] {
 .sso-redirects code {
   overflow-wrap: anywhere;
   min-width: 0;
+}
+
+.run-download {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-4) var(--sp-6);
+  font-size: var(--fs-md);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.run-download p {
+  margin: 0;
+  flex-basis: 100%;
+}
+.run-download button[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
 }

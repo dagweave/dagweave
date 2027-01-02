@@ -36,6 +36,8 @@ test("a connector can be shared, and it asks the connector's own grants route", 
   await expect(page.locator(".modal.code")).toContainText(CONNECTOR.name);
   expect(asked).toContain(`/api/connector/${CONNECTOR.id}/grants`);
   expect(asked.some((p) => p.startsWith("/api/workflow/"))).toBe(false);
+  // Can edit takes in Can delete, so it comes last.
+  await expect(page.locator(".modal.code select").last().locator("option")).toHaveText(["Can view", "Can delete", "Can edit"]);
 });
 
 test("a pending connector offers no Share, because nothing reaches it yet", async ({ page }) => {

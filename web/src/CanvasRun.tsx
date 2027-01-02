@@ -195,7 +195,8 @@ export function CanvasRun({
     }
   }, [run, onOverlay, centerOn]);
 
-  const [confirming, setConfirming] = useState<Confirmation | null>(null);
+  // asks names what the open dialog is about, so it can close when that stops being true.
+  const [confirming, setConfirming] = useState<(Confirmation & { asks: "cancel" | "stop" }) | null>(null);
   const [stopSent, setStopSent] = useState(false);
   const [stopError, setStopError] = useState<string | null>(null);
 
@@ -214,6 +215,7 @@ export function CanvasRun({
   }, [queued, runId]);
   const askCancel = () =>
     setConfirming({
+      asks: "cancel",
       title: "Cancel this queued run?",
       body: "It hasn't reached a cluster yet. It comes out of the queue and won't count against this month's runs.",
       action: "Cancel run",
@@ -231,6 +233,7 @@ export function CanvasRun({
   // Same words as the Stop run button in RunViewer, so stopping from here needs no trip into Logs.
   const askStop = () =>
     setConfirming({
+      asks: "stop",
       title: "Stop this run?",
       body: "Steps in progress are stopped and the run is marked Failed. Exit handlers still run. You can re-run it afterwards.",
       action: "Stop run",
@@ -248,6 +251,15 @@ export function CanvasRun({
 
   const phase: RunPhase = run?.phase ?? "PENDING";
   const failed = phase === "FAILED" || phase === "ERROR";
+  const stoppable = !run?.rejection && (phase === "PENDING" || phase === "RUNNING");
+  const asks = confirming?.asks;
+  const stale = asks === "cancel" ? !queued : asks === "stop" && !stoppable;
+  useEffect(() => {
+    if (!stale) return;
+    setConfirming(null);
+    if (asks === "cancel" && (phase === "PENDING" || phase === "RUNNING"))
+      setStopError("The run has started, so it was not cancelled. Use Stop run.");
+  }, [stale, asks, phase]);
   const elapsedSec = run?.startedAt
     ? ((run.finishedAt ? new Date(run.finishedAt).getTime() : nowTs) -
         new Date(run.startedAt).getTime()) /
@@ -294,7 +306,7 @@ export function CanvasRun({
               Cancel run
             </button>
           )}
-          {run && (phase === "PENDING" || phase === "RUNNING") && (
+          {run && stoppable && (
             <button
               className="crr-detail danger"
               onClick={viewOnly ? undefined : askStop}

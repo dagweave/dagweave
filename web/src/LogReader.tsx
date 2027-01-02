@@ -852,12 +852,6 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
           <button className="rp-btn" aria-pressed={onlyErrors} onClick={() => setOnlyErrors((v) => !v)}>
             Errors only
           </button>
-          <button className="rp-btn" aria-pressed={showTs} onClick={() => setShowTs((v) => !v)}>
-            Timestamps
-          </button>
-          <button className="rp-btn" aria-pressed={wrap} onClick={() => setWrap((v) => !v)}>
-            Wrap
-          </button>
           {argoCount > 0 && (
             <button
               className="rp-btn"
@@ -865,9 +859,15 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
               disabled={showsAll}
               onClick={() => setShowArgo((v) => !v)}
             >
-              Show Argo messages ({argoCount.toLocaleString()})
+              Argo lines ({argoCount.toLocaleString()})
             </button>
           )}
+          <button className="rp-btn" aria-pressed={showTs} onClick={() => setShowTs((v) => !v)}>
+            Timestamps
+          </button>
+          <button className="rp-btn" aria-pressed={wrap} onClick={() => setWrap((v) => !v)}>
+            Wrap
+          </button>
           {running && (
             <label className="rp-follow">
               <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> Follow
@@ -987,7 +987,7 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
           </p>
         )}
         {lines.length > 0 && shown.length === 0 && (
-          <p className="rp-empty">Only Argo messages here. Turn on Show Argo messages to read them.</p>
+          <p className="rp-empty">Only Argo&apos;s own lines here. Press Argo lines to read them.</p>
         )}
         {view
           ? view.map((v) => {

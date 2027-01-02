@@ -102,3 +102,19 @@ test("somebody who leaves a team by choice is told nothing", async ({ browser, c
   await expect(notices(theirs.page)).toHaveCount(0);
   await theirs.context.close();
 });
+
+test("Dismiss fits inside its button on a phone", async ({ browser, context, page }) => {
+  const member = freshEmail("narrow");
+  await signUp(context.request, member);
+  const { teamId } = await asNewOwner(context, page, "Narrow Co");
+  await addMember(context.request, teamId, member, "viewer");
+  await removeFrom(context, teamId, member);
+
+  const phone = await freshBrowser(browser, member);
+  await phone.page.setViewportSize({ width: 390, height: 844 });
+  await visit(phone.page);
+  const button = notices(phone.page).getByRole("button", { name: "Dismiss" });
+  await expect(button).toBeVisible();
+  expect(await button.evaluate((b) => b.scrollWidth - b.clientWidth)).toBeLessThanOrEqual(0);
+  await phone.context.close();
+});

@@ -207,6 +207,7 @@ test("the live panel counts steps still to come, suspends and skipped ones, and 
 test("only Argo's own info and debug lines are taken for noise", () => {
   for (const line of [
     'level=INFO msg="capturing logs" argo=true',
+    'time=2027-01-01T10:00:00.000Z level=INFO msg="capturing logs" argo=true',
     "level=debug msg=ok argo=true error=<nil>",
     '{"level":"info","msg":"m","argo":true}',
   ])
@@ -268,7 +269,7 @@ test("Argo's messages are folded away behind a counted toggle, and the script's 
   await expect(text.nth(0)).toContainText("hello argo=true");
   await expect(page.locator(".rp-log")).not.toContainText("capturing logs");
   await expect(page.locator(".rp-log")).not.toContainText("executor ready");
-  const toggle = page.getByRole("button", { name: "Show Argo messages (2)" });
+  const toggle = page.getByRole("button", { name: "Argo lines (2)" });
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
@@ -289,7 +290,7 @@ test("a link to a line shows the log whole", async ({ context, page }) => {
   await page.goto(`/runs/${RUN}?step=pod-1#L2`);
 
   await expect(page.locator(".rp-text")).toHaveCount(2);
-  await expect(page.getByRole("button", { name: "Show Argo messages (1)" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Argo lines (1)" })).toBeDisabled();
 });
 
 test("a log that is all Argo messages says how to read them", async ({ context, page }) => {
@@ -299,7 +300,7 @@ test("a log that is all Argo messages says how to read them", async ({ context, 
   await mockRunLogs(page, RUN, () => "level=info msg=x argo=true");
   await page.goto(`/runs/${RUN}?step=pod-1`);
 
-  await expect(page.locator(".rp-log")).toContainText("Only Argo messages here.");
+  await expect(page.locator(".rp-log")).toContainText("Only Argo's own lines here.");
 });
 
 test("a cluster that sends no logs says so for all steps and names the three values", async ({ context, page }) => {

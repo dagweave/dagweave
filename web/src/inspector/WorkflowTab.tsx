@@ -1,5 +1,6 @@
 "use client";
 
+import { focusNewRow } from "../focusNewRow";
 import { type ReactNode } from "react";
 import type {
   CronConfig,
@@ -304,6 +305,7 @@ export function buildWorkflowSections(env: InspectorEnv): ReactNode[] {
           )}
           <button
             className="insp-add-param"
+            onClickCapture={(e) => focusNewRow(e.currentTarget.parentElement)}
             onClick={() =>
               onParamsChange([
                 ...params,
@@ -377,6 +379,7 @@ export function buildWorkflowSections(env: InspectorEnv): ReactNode[] {
               ))}
               <button
                 className="insp-add-param"
+                onClickCapture={(e) => focusNewRow(e.currentTarget.parentElement)}
                 onClick={() => patch({ imagePullSecrets: [...secrets, ""] })}
               >
                 + Add secret
@@ -727,6 +730,7 @@ export function buildWorkflowSections(env: InspectorEnv): ReactNode[] {
           )}
           <button
             className="insp-add-param"
+            onClickCapture={(e) => focusNewRow(e.currentTarget.parentElement)}
             onClick={() =>
               setVols([...vols, { name: "", source: { emptyDir: {} } }])
             }
@@ -798,6 +802,7 @@ export function buildWorkflowSections(env: InspectorEnv): ReactNode[] {
           )}
           <button
             className="insp-add-param"
+            onClickCapture={(e) => focusNewRow(e.currentTarget.parentElement)}
             onClick={() =>
               setVcts([
                 ...vcts,
@@ -1097,6 +1102,7 @@ export function buildWorkflowSections(env: InspectorEnv): ReactNode[] {
               })}
               <button
                 className="insp-add-param"
+                onClickCapture={(e) => focusNewRow(e.currentTarget.parentElement)}
                 onClick={() =>
                   patch({ hooks: [...(s.hooks ?? []), { event: "" }] })
                 }

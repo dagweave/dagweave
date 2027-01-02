@@ -39,3 +39,18 @@ test("run order is start time, then dependencies, then name", async ({ page }) =
   await page.goto("/runs/" + ID + "?tab=overview");
   await expect(page.locator(".rtl-name")).toHaveText(["alpha", "zeta", "pack", "aardvark"]);
 });
+
+// Short steps at the end of a long run are all drawn against the right edge, and keep their start order.
+test("the Overview run order matches the Steps list when the bars crowd one edge", async ({ page }) => {
+  const at = (s: number) => new Date(Date.now() - 3600_000 + s * 1000).toISOString();
+  const step = (name: string, s: number) => ({ id: "id-" + name, name, phase: "SUCCEEDED", startedAt: at(s), finishedAt: at(s + 1) });
+  await open(page, {
+    phase: "SUCCEEDED",
+    startedAt: at(0),
+    finishedAt: at(3600),
+    nodes: [step("apple", 3597), step("lint", 3590), step("unit", 3595)],
+  });
+  await expect(page.locator(".rp-step-name")).toHaveText(["All steps", "lint", "unit", "apple"]);
+  await page.goto("/runs/" + ID + "?tab=overview");
+  await expect(page.locator(".rtl-name")).toHaveText(["lint", "unit", "apple"]);
+});

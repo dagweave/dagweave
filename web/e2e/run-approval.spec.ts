@@ -433,7 +433,7 @@ test.describe("a decision somebody else can beat", () => {
     await expect(page.locator("#rp-strip-text")).toContainText("at approve-prod. The run ends as soon as the cluster has stopped its steps.");
     await expect(page.locator(".rp-strip")).toBeFocused();
     await expect(page.getByRole("button", { name: /^(Approve|Reject)/ })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Stop run" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Stop run" })).toHaveCount(0);
     expect(m.approved).toBe(false);
   });
 
@@ -488,3 +488,168 @@ test("a finished run says on its strip who approved it", async ({ page }) => {
   await expect(page.locator(".rp-strip-approved")).toContainText(/^Approved by dana@example\.com at approve-prod, \d/);
   await expect(page.locator(".rp-strip-approved")).toBeInViewport({ ratio: 1 });
 });
+
+test.describe("a run page left open", () => {
+  test("a step that starts waiting brings what approving runs, and the related runs, at once", async ({ page }) => {
+    const { m } = await mock(page);
+    let waiting = false;
+    const idle = () => ({ ...runBody(m), awaitingStep: "", nodes: [{ id: "pod-1", name: "build", phase: "RUNNING" }] });
+    await page.route("**/api/runs/" + RUN_ID, (route) =>
+      route.fulfill({
+        json: waiting
+          ? { ...runBody(m), afterApproval: ["deploy"], afterApprovalSteps: [{ name: "deploy", image: "alpine:3.20" }] }
+          : idle(),
+      }),
+    );
+    await page.route("**/api/runs/" + RUN_ID + "/tree", (route) => {
+      const row = (id: string, workflowName: string) => ({ id, workflowName, phase: "RUNNING", parentRunId: id === RUN_ID ? undefined : RUN_ID });
+      return route.fulfill({
+        json: { rootId: RUN_ID, runs: [row(RUN_ID, "release-with-approval"), ...(waiting ? [row("child", "child-flow")] : [])] },
+      });
+    });
+    // A stream the test writes to, so no poll stands in for the frame.
+    await page.addInitScript(() => {
+      const w = window as unknown as { frame: (data: unknown) => void };
+      window.EventSource = class extends EventTarget {
+        static OPEN = 1;
+        readyState = 1;
+        constructor() {
+          super();
+          w.frame = (data) => this.dispatchEvent(new MessageEvent("run", { data: JSON.stringify(data) }));
+        }
+        close() {}
+      } as unknown as typeof EventSource;
+    });
+    await page.goto("/runs/" + RUN_ID + "?tab=overview");
+    await expect(page.locator(".rp-strip")).toContainText("Running");
+    waiting = true;
+    await page.evaluate(
+      (nodes) => (window as unknown as { frame: (d: unknown) => void }).frame({ phase: "RUNNING", awaitingStep: "approve-prod", nodes }),
+      runBody(m).nodes,
+    );
+    await expect(page.locator(".rp-strip")).toContainText("After approval, these steps run:", { timeout: 5000 });
+    await expect(page.getByTestId("run-tree")).toContainText("child-flow", { timeout: 5000 });
+  });
+
+  // The run as the test wants it to be at each fetch, over a stream the test writes to.
+  async function openLive(page: Page, first: Record<string, unknown>) {
+    const { m } = await mock(page);
+    let now = { ...runBody(m), ...first };
+    await page.route("**/api/runs/" + RUN_ID, (route) => route.fulfill({ json: now }));
+    await page.addInitScript(() => {
+      const w = window as unknown as { frame: (data: unknown) => void };
+      window.EventSource = class extends EventTarget {
+        static OPEN = 1;
+        readyState = 1;
+        constructor() {
+          super();
+          w.frame = (data) => this.dispatchEvent(new MessageEvent("run", { data: JSON.stringify(data) }));
+        }
+        close() {}
+      } as unknown as typeof EventSource;
+    });
+    await page.goto("/runs/" + RUN_ID);
+    return {
+      m,
+      send: async (next: Record<string, unknown>) => {
+        now = { ...now, ...next };
+        await page.evaluate((d) => (window as unknown as { frame: (d: unknown) => void }).frame(d), now);
+      },
+    };
+  }
+
+  test("the bar counts the steps still to come and lists them as not started", async ({ page }) => {
+    const plan = [{ name: "build" }, { name: "test" }, { name: "deploy" }];
+    const live = await openLive(page, {
+      awaitingStep: "",
+      progress: "0/1",
+      plannedSteps: plan,
+      nodes: [{ id: "pod-1", name: "build", phase: "RUNNING" }],
+    });
+    await expect(page.locator("#rp-strip-text")).toContainText("0/3 steps");
+    await expect(page.locator(".rp-pending")).toHaveText(["testNot started", "deployNot started"]);
+    await live.send({ progress: "1/2", nodes: [{ id: "pod-1", name: "build", phase: "SUCCEEDED" }, { id: "pod-2", name: "test", phase: "RUNNING" }] });
+    await expect(page.locator("#rp-strip-text")).toContainText("1/3 steps");
+    await expect(page.locator(".rp-pending")).toHaveText(["deployNot started"]);
+  });
+
+  test("the bar does not invent a total for a run with loops or conditions", async ({ page }) => {
+    await openLive(page, { awaitingStep: "", progress: "1/2", plannedSteps: [{ name: "scan" }], stepsOpen: true });
+    await expect(page.locator("#rp-strip-text")).toContainText("1 step done, more may start");
+  });
+
+  test("the waiting time is the step's wait, not the run's age", async ({ page }) => {
+    const ago = (s: number) => new Date(Date.now() - s * 1000).toISOString();
+    await openLive(page, {
+      startedAt: ago(600),
+      nodes: [{ id: "pod-2", name: "approve-prod", type: "Suspend", phase: "RUNNING", startedAt: ago(20) }],
+    });
+    await expect(page.locator("#rp-strip-text")).toHaveText(/^Waiting for approval at approve-prod, [2-5]\ds\.$/);
+  });
+
+  for (const answer of ["Approve", "Reject"]) {
+    test(`an open ${answer} dialog closes once the step stops waiting`, async ({ page }) => {
+      const live = await openLive(page, {});
+      await page.getByRole("button", { name: answer === "Approve" ? "Approve approve-prod" : "Reject" }).click();
+      await expect(page.getByRole("alertdialog")).toBeVisible();
+      await live.send({ awaitingStep: "", rejection: { by: "marco@example.com", at: new Date().toISOString(), steps: "approve-prod" } });
+      await expect(page.getByRole("alertdialog")).toHaveCount(0);
+      await expect(page.locator(".rp > .modal-error")).toHaveText("This step is no longer waiting for approval. Nothing was sent.");
+      expect(live.m.resumes + live.m.terminates).toBe(0);
+    });
+  }
+
+  test("an open Approve dialog for two steps closes once one of them is settled", async ({ page }) => {
+    const gate = (name: string, phase = "RUNNING") => ({ id: "pod-" + name, name, type: "Suspend", phase });
+    const live = await openLive(page, { awaitingStep: "approve-eu, approve-us", nodes: [gate("approve-eu"), gate("approve-us")] });
+    await page.getByRole("button", { name: "Approve 2 steps" }).click();
+    await expect(page.getByRole("alertdialog")).toBeVisible();
+    await live.send({ awaitingStep: "approve-us", nodes: [gate("approve-eu", "SUCCEEDED"), gate("approve-us")] });
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    await expect(page.locator(".rp > .modal-error")).toHaveText("The steps waiting for approval have changed. Nothing was sent.");
+    expect(live.m.resumes).toBe(0);
+  });
+
+  test("an open Cancel dialog closes when the queued run starts", async ({ page }) => {
+    const live = await openLive(page, { phase: "QUEUED", awaitingStep: "", nodes: [] });
+    await page.getByRole("button", { name: "Cancel run" }).click();
+    await expect(page.getByRole("alertdialog")).toBeVisible();
+    // A queued run is polled and sends no frames.
+    await live.send({ phase: "RUNNING" });
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    await expect(page.locator(".rp > .modal-error")).toHaveText("The run has started, so it was not cancelled. Use Stop run.");
+  });
+
+  test("a rejected run that is still ending offers no Stop and waits for nobody", async ({ page }) => {
+    const live = await openLive(page, {});
+    await expect(page.getByRole("button", { name: "Stop run" })).toBeVisible();
+    await live.send({ awaitingStep: "", rejection: { by: "marco@example.com", at: new Date().toISOString(), steps: "approve-prod" } });
+    await expect(page.locator(".rp-step").filter({ hasText: "approve-prod" })).toContainText("Rejected");
+    await expect(page.getByRole("button", { name: /^(Stop|Suspend) run/ })).toHaveCount(0);
+  });
+});
+
+for (const size of [
+  { width: 390, height: 844 },
+  { width: 1366, height: 768 },
+]) {
+  test(`a refused approval is said clear of the screen edge at ${size.width}px`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const { m } = await mock(page);
+    m.resumeStatus = 409;
+    await page.goto("/runs/" + RUN_ID);
+    await page.getByRole("button", { name: "Approve approve-prod" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: /Approve/ }).click();
+    const message = page.locator(".rp > .modal-error");
+    await expect(message).toBeVisible();
+    // The box spans the page, so measure where the words are.
+    const edges = await message.evaluate((e) => {
+      const r = document.createRange();
+      r.selectNodeContents(e);
+      const b = r.getBoundingClientRect();
+      return { left: b.left, right: window.innerWidth - b.right };
+    });
+    expect(edges.left).toBeGreaterThanOrEqual(8);
+    expect(edges.right).toBeGreaterThanOrEqual(8);
+  });
+}

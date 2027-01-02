@@ -6,7 +6,7 @@ import { argoInstance, DISPATCH_ROLE_LABEL } from "./auditSentence";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { LogStorageCard } from "./LogStorageCard";
 import { OrganisationPane } from "./OrganisationPane";
-import { RemoveMemberDialog } from "./RemoveMemberDialog";
+import { GroupAccess, RemoveMemberDialog } from "./RemoveMemberDialog";
 import { takersFrom } from "./ShareTaker";
 import { whoseTeam } from "./TeamMenu";
 import { usePane } from "./useDialog";
@@ -831,6 +831,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
   function deleteGroup(g: Group) {
     setConfirming({
       title: `Delete ${g.name}?`,
+      details: <GroupAccess teamId={selectedId} groupId={g.id} />,
       body:
         g.source === "idp"
           ? `Grants made through this group stop applying, and ${g.idpGroupId} no longer adds people to it. Its members leave the team unless another mapping keeps them in.`

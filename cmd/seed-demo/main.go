@@ -327,7 +327,16 @@ func writeSQL(path string, rs []seeded) error {
 	var b strings.Builder
 	for _, r := range rs {
 		m := int(r.HoursAgo * 60)
-		fmt.Fprintf(&b, "UPDATE runs SET created_at = created_at - interval '%d minutes', started_at = started_at - interval '%d minutes', finished_at = finished_at - interval '%d minutes' WHERE id = '%s';\n", m, m, m, r.Run)
+		back := fmt.Sprintf(" - interval '%d minutes'", m)
+		// The run page measures the steps against the run, so their times move too.
+		var step []string
+		for _, f := range []string{"startedAt", "finishedAt", "containerStartedAt", "podCreatedAt", "podScheduledAt"} {
+			step = append(step, fmt.Sprintf("'%s', (n->>'%s')::timestamptz%s", f, f, back))
+		}
+		fmt.Fprintf(&b, "UPDATE runs SET created_at = created_at%s, started_at = started_at%s, finished_at = finished_at%s, "+
+			"nodes = CASE WHEN jsonb_typeof(nodes) = 'array' THEN (SELECT COALESCE(jsonb_agg(n || jsonb_strip_nulls(jsonb_build_object(%s)) ORDER BY i), '[]'::jsonb) "+
+			"FROM jsonb_array_elements(nodes) WITH ORDINALITY AS t(n, i)) ELSE nodes END WHERE id = '%s';\n",
+			back, back, back, strings.Join(step, ", "), r.Run)
 	}
 	return os.WriteFile(path, []byte(b.String()), 0o600)
 }

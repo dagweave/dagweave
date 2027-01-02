@@ -51,6 +51,23 @@ function levels(nodes: RunNode[], parentId: string): RunNode[][] {
   return cols.filter(Boolean).map((c) => c.sort((a, b) => a.name.localeCompare(b.name)));
 }
 
+// Columns cannot say which of the steps before this one it waited for, so a step with several says them.
+function afterWords(nodes: RunNode[], id: string): string {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const before = (to: string, seen = new Set<string>()): RunNode[] =>
+    nodes
+      .filter((n) => !seen.has(n.id) && n.children?.includes(to))
+      .flatMap((n) => {
+        seen.add(n.id);
+        if (HIDDEN.has(n.type ?? "")) return before(n.id, seen);
+        return n.parentId === byId.get(id)?.parentId ? [n] : [];
+      });
+  const names = before(id).map((n) => shortName(n.name)).sort((a, b) => a.localeCompare(b));
+  if (names.length < 2) return "";
+  if (names.length > 3) return `after ${names[0]}, ${names[1]} and ${names.length - 2} more`;
+  return `after ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
 function shortName(name: string): string {
   // The root is named after the run; everything below it by its task.
   return name.includes(".") ? name.slice(name.lastIndexOf(".") + 1) : name;
@@ -94,6 +111,7 @@ function Scope({ nodes, parentId, onSelect }: Props & { parentId: string }) {
                 >
                   <span className={`phase-mark phase-mark-${n.phase}`} aria-hidden="true" />
                   {shortName(n.name)}
+                  {afterWords(nodes, n.id) && <span className="run-graph-after">{afterWords(nodes, n.id)}</span>}
                 </button>
                 {nested(n.id) && (
                   <button

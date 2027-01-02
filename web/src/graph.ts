@@ -180,6 +180,7 @@ export function edgesForNewStep(
   targetId: string,
   sourcePorts: Ports | undefined,
   targetPorts: Ports | undefined,
+  skip?: Set<string>,
 ): RFEdge[] {
   const join = (kind: EdgeKind, from: string, to: string): RFEdge => ({
     id: genId("edge"),
@@ -191,12 +192,25 @@ export function edgesForNewStep(
     ...edgeVisual(kind),
   });
   const edges = [join("control", CONTROL_HANDLE, CONTROL_HANDLE)];
-  const produced = (sourcePorts?.outputs ?? []).filter((p) => p.type === "artifact");
+  const produced = (sourcePorts?.outputs ?? []).filter((p) => p.type === "artifact" && !skip?.has(p.name));
   const wanted = (targetPorts?.inputs ?? []).filter((p) => p.type === "artifact");
   if (produced.length === 1 && wanted.length === 1) {
     edges.push(join("data", produced[0].name, wanted[0].name));
   }
   return edges;
+}
+
+// The outputs a step only hands on from an input of the same name that nothing feeds (a
+// script's repo with no checkout before it), so there are no files to wire to the next step.
+// An output the config declares is the author's own and always counts.
+export function passThroughPorts(node: RFNode | undefined, typePorts: Ports | undefined, edges: RFEdge[]): Set<string> {
+  if (!node) return new Set();
+  const fed = incidentPortNames(edges, node.id).inputs;
+  const declared = new Set(declaredPortsFromConfig(node.data.config).outputs.map((p) => p.name));
+  const inputs = new Set((typePorts?.inputs ?? []).map((p) => p.name));
+  return new Set(
+    (typePorts?.outputs ?? []).map((p) => p.name).filter((n) => inputs.has(n) && !fed.has(n) && !declared.has(n)),
+  );
 }
 
 // Look up the data type of a handle on a node. Returns undefined for the
