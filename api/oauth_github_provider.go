@@ -215,3 +215,6 @@ func fetchJSON(ctx context.Context, client *http.Client, url string, out any) er
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
 }
+
+// The test callback sits beneath the registered one, which is all a GitHub OAuth app takes.
+func (g *githubProvider) redirects() []string { return []string{g.cfg.RedirectURL} }

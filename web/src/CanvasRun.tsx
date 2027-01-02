@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { useReactFlow } from "@xyflow/react";
 import { api } from "./api";
 import type { RunEvent, RunNode, RunPhase, RunQueueWait, RunDecision } from "./types";
-import type { RFNode } from "./graph";
+import { TRIGGER_NODE_TYPE, WORKFLOW_TEMPLATE_REF_TYPE, type RFNode } from "./graph";
 import { mapRunNodes, type RunOverlay } from "./runOverlay";
 import { phaseTitle, phaseWord, startedBy, type Viewer } from "./runWords";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
@@ -22,6 +22,8 @@ type Props = {
   me: Viewer;
   // The live canvas nodes, so a status frame can be projected onto the right cards.
   nodes: RFNode[];
+  // The whole workflow's nodes, whichever level is on screen, for the step total.
+  steps: RFNode[];
   // Lifts the projected per-node phases up to the editor, which feeds them to the
   // node cards through RunOverlayContext. Must be stable (useCallback).
   onOverlay: (overlay: RunOverlay) => void;
@@ -70,6 +72,7 @@ export function CanvasRun({
   me,
   viewOnly,
   nodes,
+  steps,
   onOverlay,
   onClose,
   onOpenDetail,
@@ -250,7 +253,7 @@ export function CanvasRun({
         new Date(run.startedAt).getTime()) /
       1000
     : 0;
-  const progressLabel = run?.progress || nodeProgress(run?.nodes);
+  const progressLabel = progressOf(run?.progress || nodeProgress(run?.nodes), steps, run?.nodes, !terminal);
   const etaLabel = !terminal && run?.etaSeconds != null ? fmtClock(run.etaSeconds) : null;
   const failedNode = run?.nodes?.find((n) => n.phase === "FAILED" || n.phase === "ERROR");
   const causeNode = run?.rootCauseNode || failedNode?.name;
@@ -358,7 +361,30 @@ function queueLine(wait: RunQueueWait | undefined): string {
 function nodeProgress(nodes: RunNode[] | undefined): string {
   if (!nodes || nodes.length === 0) return "";
   const done = nodes.filter((n) => n.phase === "SUCCEEDED").length;
-  return `${done}/${nodes.length} steps`;
+  return `${done}/${nodes.length}`;
+}
+
+// Argo counts a step once it has started (pods and suspends alike) and never a
+// skipped one, so add both: the total then stays put or grows while a run is live.
+const GROUP_TYPES = new Set(["DAG", "Steps", "StepGroup", "TaskGroup", "Retry"]);
+
+function progressOf(progress: string, steps: RFNode[], nodes: RunNode[] | undefined, live: boolean): string {
+  const m = /^(\d+)\/(\d+)$/.exec(progress);
+  if (!m) return progress;
+  const skipped = (nodes ?? []).filter((n) => n.type === "Skipped");
+  const omitted = skipped.filter((n) => n.message?.startsWith("omitted")).length;
+  const started = mapRunNodes(steps, nodes).phaseByNodeId;
+  // A group that has no child yet counts nothing in Argo's total.
+  const empty = new Set((nodes ?? []).filter((n) => GROUP_TYPES.has(n.type ?? "") && !n.children?.length).map((n) => n.id));
+  // A template reference is a picture of steps this canvas does not hold.
+  const toCome = live
+    ? steps.filter((n) => {
+        if (n.type === TRIGGER_NODE_TYPE || n.data.typeId === WORKFLOW_TEMPLATE_REF_TYPE) return false;
+        const s = started[n.id];
+        return !s || empty.has(s.runNodeId ?? "");
+      }).length
+    : 0;
+  return `${Number(m[1]) + skipped.length - omitted}/${Number(m[2]) + skipped.length + toCome} steps`;
 }
 
 // mm:ss from seconds (h:mm:ss past an hour), for the elapsed + ETA readouts.

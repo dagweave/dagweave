@@ -15,6 +15,7 @@ type Props = {
     oidcName?: string;
     samlName?: string;
     emailVerification?: boolean;
+    emailSetUp?: boolean;
     webauthnEnabled?: boolean;
     signupOpen?: boolean;
   };
@@ -28,6 +29,8 @@ type Props = {
   onSignedIn?: () => void;
   // Opens on Forgot your password, for the reset page's expired link.
   startInReset?: boolean;
+  // Why the session ended, when a sign-on requirement ended it.
+  signedOut?: { provider: string; organisation: boolean };
 };
 
 // Map an auth failure to a friendly, non-leaky message. Login uses a generic
@@ -106,6 +109,7 @@ export function AuthScreen({
   device,
   onSignedIn,
   startInReset = false,
+  signedOut,
 }: Props) {
   const router = useRouter();
   // On success this refreshes the route; the server re-resolves to 'authed' and
@@ -165,9 +169,15 @@ export function AuthScreen({
   const signup = mode === "signup";
   const reset = mode === "reset";
 
+  // The provider this address signs in with, which the screen says before leaving for it.
+  const [elsewhere, setElsewhere] = useState<"google" | "oidc" | "saml" | null>(null);
+  // No server mail, so a reset form would promise a link that never arrives.
+  const noMail = !configFailed && initialConfig?.emailSetUp === false;
+
   // A press with nothing usable in a field says so beside the field, and sends nothing.
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
+  const continueRef = useRef<HTMLAnchorElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
   const [fieldError, setFieldError] = useState<{ field: "email" | "password" | "code"; text: string } | null>(null);
   const emailError = fieldError?.field === "email" ? fieldError.text : null;
@@ -178,6 +188,10 @@ export function AuthScreen({
   useEffect(() => {
     if (method === "password") passwordRef.current?.focus();
   }, [method]);
+
+  useEffect(() => {
+    continueRef.current?.focus();
+  }, [elsewhere]);
 
   function emailProblem(): string | null {
     if (!email.trim()) return "Enter your email address.";
@@ -206,9 +220,15 @@ export function AuthScreen({
     setSsoRequired(null);
     try {
       if (reset) {
-        // Always resolves: the server never reveals whether the email exists.
-        await api.requestPasswordReset(email);
-        setResetSent(true);
+        // Discover answers by domain, so this says nothing about whether the account exists.
+        const found = await api.discoverLoginMethod(email);
+        if (found !== "password") {
+          setElsewhere(found);
+        } else {
+          // Always resolves: the server never reveals whether the email exists.
+          await api.requestPasswordReset(email);
+          setResetSent(true);
+        }
       } else if (signup) {
         // No session comes back, so nothing refreshes; the screen has to say so.
         await auth.signup(email, password);
@@ -221,7 +241,7 @@ export function AuthScreen({
       } else if (method === null) {
         const found = await api.discoverLoginMethod(email);
         if (found !== "password") {
-          window.location.href = `${api.base}${ssoPath[found]}${inviteQuery}`;
+          setElsewhere(found);
           return;
         }
         setMethod("password");
@@ -305,6 +325,7 @@ export function AuthScreen({
     setSignupSent(false);
     setResent(false);
     setSsoRequired(null);
+    setElsewhere(null);
     setFieldError(null);
   }
 
@@ -393,6 +414,39 @@ export function AuthScreen({
 
   const mailOn = configFailed ? null : (initialConfig?.emailVerification ?? false);
 
+  if (elsewhere || (reset && noMail)) {
+    const domain = email.slice(email.indexOf("@"));
+    return (
+      <div className="auth-screen">
+        <div className="modal auth-card">
+          <div className="auth-brand">
+            <Logo className="brand-logo" />
+            <span>dagweave</span>
+          </div>
+          <p className="auth-hint" role="status">
+            {!elsewhere
+              ? "This server can't send email, so it can't send a reset link. Ask your Dagweave administrator for help signing in."
+              : reset
+                ? `${email.trim()} signs in with ${ssoLabel(elsewhere)}, so there is no Dagweave password to reset.`
+                : `${domain.trim()} addresses sign in with ${ssoLabel(elsewhere)}, not with a Dagweave password.`}
+          </p>
+          {elsewhere && (
+            <a className="primary auth-submit" ref={continueRef} href={`${api.base}${ssoPath[elsewhere]}${inviteQuery}`}>
+              Continue with {ssoLabel(elsewhere)}
+            </a>
+          )}
+          <button
+            type="button"
+            className="auth-link"
+            onClick={() => switchMode("login")}
+          >
+            {!reset ? "Use a different email" : "Back to sign in"}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   // The filled-in form stayed up after signup, so it read as though nothing had happened.
   if (signup && signupSent) {
     return (
@@ -438,6 +492,14 @@ export function AuthScreen({
         </div>
 
         {configFailed && <SignInOptionsUnknown onRetry={() => router.refresh()} />}
+
+        {signedOut && !reset && (
+          <p className="auth-hint" role="status">
+            You were signed out when {signedOut.organisation ? "your organisation" : "your team"} started requiring{" "}
+            {signedOut.provider === "github" ? "GitHub" : ssoLabel((signedOut.provider || "google") as "google" | "oidc" | "saml")}{" "}
+            sign-in.
+          </p>
+        )}
 
         {!reset && !invite && (
           <>

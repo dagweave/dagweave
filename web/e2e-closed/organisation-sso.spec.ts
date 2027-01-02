@@ -96,15 +96,30 @@ test("an organisation requires one sign-on for its teams", async ({ browser }, t
     await expect(sso).toContainText("Verified as acme.example.");
     await expect(sso).toContainText("Engineers, Sales");
 
+    // A member on the domain, signed in before the rule.
+    const memberEmail = `member-${testInfo.retry}@acme.example`;
+    const memberInvite = await call<{ link: string }>(admin.request, "post", `/api/teams/${teamId}/invites`, { email: memberEmail, role: "editor" });
+    const member = await open(browser);
+    const memberMark = mailMark();
+    const memberToken = new URL(memberInvite.link).searchParams.get("token");
+    await call(member.request, "post", "/api/invites/signup", { token: memberToken });
+    await member.goto(await linkSince(memberEmail, memberMark));
+    await expect(member.locator("body")).toContainText("you're signed in", { timeout: 20_000 });
+    await call(member.request, "post", "/api/invites/accept", { token: memberToken });
+
     // Requiring can be answered with a failure after it took hold: the box then shows what the server holds.
     await admin.route("**/api/organisation/sso/enforced", async (route) => {
       await route.fetch();
       await route.fulfill({ status: 503, json: { error: "we couldn't sign everyone else out" } });
     });
     await required.click();
+    await admin.getByRole("alertdialog").getByRole("button", { name: "Require and sign out" }).click();
     await expect(sso).toContainText("we couldn't sign everyone else out");
     await expect(required).toBeChecked();
     await admin.unroute("**/api/organisation/sso/enforced");
+    await member.goto("/");
+    await expect(member.locator(".auth-card")).toContainText("You were signed out when your organisation started requiring Acme ID sign-in.");
+    await member.context().close();
 
     // A read that was asked for before a change and answers after it does not undo the change on screen.
     let answer = () => {};

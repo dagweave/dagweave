@@ -302,6 +302,8 @@ export type InviteLookup = {
   teamName: string;
   account: boolean;
   direct: boolean;
+  // Set when a password won't join this team; provider "" means Google.
+  sso?: { provider: string; org?: string };
 };
 
 export type RemovalNotice = { id: string; teamName: string };
@@ -1772,7 +1774,8 @@ export const api = {
   // returned once in the reply; a new secret on a signed trigger answers 400 instead.
   updateTrigger(
     id: string,
-    body: Partial<CreateTriggerRequest>,
+    // An empty prefix or suffix clears it; s3 triggers are made through the API, so only edited here.
+    body: Partial<CreateTriggerRequest> & { s3Bucket?: string; s3Prefix?: string; s3Suffix?: string },
     rotate?: "secret" | "signingKey",
   ): Promise<CreateTriggerResult> {
     const q = rotate === "secret" ? "?rotateSecret=1" : rotate === "signingKey" ? "?rotateSigningKey=1" : "";

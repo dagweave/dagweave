@@ -445,11 +445,12 @@ func main() {
 			if err != nil {
 				log.Fatalf("CONNECTOR_ENROLMENT_TOKEN needs ADMIN_EMAIL to name the account that owns the connector: %v", err)
 			}
-			id, owner, created, err := seeder.SeedConnector(admin.ID, "in-cluster", token)
+			id, owner, created, err := seeder.SeedConnector(admin.ID, api.BundledConnectorName, token)
 			if err != nil {
 				log.Fatal(err)
 			}
 			installTeam = owner
+			srv.BundledConnector = true
 			if created {
 				log.Printf("seeded connector %s from CONNECTOR_ENROLMENT_TOKEN", id)
 			}

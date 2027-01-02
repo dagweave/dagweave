@@ -1,7 +1,7 @@
 /* The runs list (ExecutionsModal, global view): one grid shared by the header row and every run. */
 
 .exec-table {
-  --runs-cols: 132px minmax(10rem, 1.2fr) minmax(0, 2fr) 9rem 5rem 5rem 8.5rem;
+  --runs-cols: 132px minmax(10rem, 1.2fr) minmax(0, 2fr) minmax(9rem, 1.6fr) 5rem 5rem 8.5rem;
 }
 
 .exec-table .exec-head,

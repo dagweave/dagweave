@@ -21,7 +21,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
   if (boot.mode === "anon") {
     // /reset sends an expired link here with ?forgot=1, straight to asking for a new one.
     const forgot = (await searchParams).forgot !== undefined;
-    return <AuthScreen initialConfig={boot.config} configFailed={boot.configFailed} startInReset={forgot} />;
+    return <AuthScreen initialConfig={boot.config} configFailed={boot.configFailed} startInReset={forgot} signedOut={boot.signedOut} />;
   }
 
   // The editor is a client-only island (React Flow + CodeMirror measure the DOM

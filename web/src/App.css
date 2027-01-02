@@ -3544,6 +3544,16 @@ a.tb-runs-badge {
   color: var(--danger);
 }
 
+/* What an sns or s3 trigger listens to and last heard; wraps rather than cutting the reason off. */
+.trigger-event {
+  font: 400 var(--fs-xs) / 1.3 var(--font-mono);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.trigger-event.refused {
+  color: var(--danger);
+}
+
 /* A schedule that skips or replaces says so under its row. */
 .trigger-policy {
   font: 400 var(--fs-xs) / 1.3 var(--font-sans);
@@ -6923,8 +6933,9 @@ textarea.confirm-field {
 }
 
 .token-scopes {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
+  align-items: start;
   gap: var(--sp-2) var(--sp-5);
 }
 
@@ -6932,7 +6943,7 @@ textarea.confirm-field {
 .token-scopes label {
   display: flex;
   flex-direction: row;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--sp-2);
   font-size: var(--fs-sm);
   color: var(--text);
@@ -6940,12 +6951,14 @@ textarea.confirm-field {
 }
 
 .token-scopes-note {
-  flex-basis: 100%;
+  grid-column: 1 / -1;
   margin: 0;
 }
 
 .token-scope-hint {
   margin: 0;
+  /* Lines up under the label's text, past the checkbox. */
+  padding-left: calc(13px + var(--sp-2));
   color: var(--text-muted);
 }
 
@@ -11198,6 +11211,7 @@ button.rp-primary[aria-disabled="true"] {
   min-height: 0;
 }
 .rp-empty {
+  overflow-wrap: anywhere;
   padding: var(--sp-5);
   color: var(--text-muted);
   margin: 0;
@@ -11915,4 +11929,23 @@ button.rp-primary[aria-disabled="true"] {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   margin: 0;
+}
+
+.sso-redirects ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sso-redirects li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+
+.sso-redirects code {
+  overflow-wrap: anywhere;
+  min-width: 0;
 }

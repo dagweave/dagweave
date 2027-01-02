@@ -219,3 +219,34 @@ export function isTextField(el: EventTarget | null): boolean {
   if (!e || !e.tagName) return false;
   return e.tagName === "INPUT" || e.tagName === "TEXTAREA" || e.tagName === "SELECT" || e.isContentEditable;
 }
+
+const LOGFMT_PAIR = /([^\s="]+)=("(?:[^"\\]|\\.)*"|[^\s"]*)(?:\s+|$)/y;
+
+// The fields of a line that is logfmt from end to end, quotes kept so a bare value can be told apart.
+function logfmt(text: string): Map<string, string> | null {
+  const out = new Map<string, string>();
+  LOGFMT_PAIR.lastIndex = 0;
+  while (LOGFMT_PAIR.lastIndex < text.length) {
+    const m = LOGFMT_PAIR.exec(text);
+    if (!m) return null;
+    out.set(m[1], m[2]);
+  }
+  return out;
+}
+
+// Whether Argo's executor wrote this info or debug line. Read from the parsed fields, so a line
+// that only mentions argo=true stays the user's. Warnings and errors are never Argo noise.
+export function isArgoNoise(text: string): boolean {
+  const quiet = (level: unknown) => typeof level === "string" && /^(info|debug)$/i.test(level);
+  if (text.startsWith("{")) {
+    try {
+      const o = JSON.parse(text);
+      return o.argo === true && quiet(o.level) && typeof o.msg === "string";
+    } catch {
+      return false;
+    }
+  }
+  if (!text.startsWith("level=")) return false;
+  const f = logfmt(text.trimEnd());
+  return !!f && f.get("argo") === "true" && quiet(f.get("level")) && f.has("msg");
+}

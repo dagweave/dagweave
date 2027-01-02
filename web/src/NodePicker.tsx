@@ -98,7 +98,10 @@ export function NodePicker({ title, placeholder, items, onPick, onClose }: Props
           className="node-picker-search"
           value={query}
           placeholder={placeholder ?? "Search…"}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setActive(0);
+          }}
         />
         <ul className="node-picker-list">
           {filtered.length === 0 && (
@@ -114,7 +117,8 @@ export function NodePicker({ title, placeholder, items, onPick, onClose }: Props
                 className={
                   `node-picker-item${i === active ? " active" : ""}`
                 }
-                onMouseEnter={() => setActive(i)}
+                // Move, not enter: filtering slides a row under a resting pointer.
+                onMouseMove={() => setActive(i)}
                 onClick={() => onPick(it)}
               >
                 {it.icon && (

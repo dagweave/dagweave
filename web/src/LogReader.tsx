@@ -11,6 +11,7 @@ import {
   capLine,
   copyText,
   errorsOnly,
+  isArgoNoise,
   findHits,
   firstErrorIndex,
   ansiParts,
@@ -103,6 +104,9 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
   const [onlyErrors, setOnlyErrors] = useState(false);
   const [openGaps, setOpenGaps] = useState<number[]>([]);
   const [showTs, setShowTs] = useState(false);
+  const [showArgo, setShowArgo] = useState(false);
+  // The server's words when the merged stream is empty because a cluster ships no logs here.
+  const [notHosted, setNotHosted] = useState<string | null>(null);
   const [wrap, setWrap] = useState(true);
   const [follow, setFollow] = useState(false);
   const [pausedAt, setPausedAt] = useState<number | null>(null);
@@ -187,6 +191,7 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
             );
           });
           setMerged(all);
+          setNotHosted(rs.find((r) => r?.notHosted)?.message ?? null);
         })
         .finally(() => setLoading(false));
     },
@@ -199,6 +204,7 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
   useEffect(() => {
     setResult(null);
     setMerged(null);
+    setNotHosted(null);
     setError(null);
     setRetries(0);
     setPausedAt(null);
@@ -253,6 +259,26 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
     return withContinuations(parseLines(result.content ?? "", first));
   }, [result, merged, first]);
   const total = single ? (result?.total ?? 0) : lines.length;
+  // A search or a #L link names lines by number, so nothing is left out then.
+  const showsAll = !!query || anchor !== null;
+  const argoCount = useMemo(() => lines.filter((l) => isArgoNoise(l.text)).length, [lines]);
+  const shown = useMemo(
+    () => (showArgo || showsAll ? lines : lines.filter((l) => !isArgoNoise(l.text))),
+    [lines, showArgo, showsAll],
+  );
+  // Where each step that has earlier lines unloaded says so: above its first line on screen.
+  const earlierAbove = useMemo(() => {
+    const cutSteps = new Set<string>();
+    const seen = new Set<string>();
+    for (const l of lines) {
+      if (!l.from || seen.has(l.from.stepId)) continue;
+      seen.add(l.from.stepId);
+      if (l.from.n > 1) cutSteps.add(l.from.stepId);
+    }
+    const out = new Set<number>();
+    for (const l of shown) if (l.from && cutSteps.delete(l.from.stepId)) out.add(l.n);
+    return out;
+  }, [lines, shown]);
   const lastLoaded = lines.length ? lines[lines.length - 1].n : 0;
   // In the merged stream: some step's earlier lines are not held.
   const cut = !single && lines.some((l) => (l.from?.n ?? 1) > 1);
@@ -340,7 +366,7 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
   useLayoutEffect(() => {
     const n = pendingLine.current;
     if (n !== null && scrollToLine(n)) pendingLine.current = null;
-  }, [lines, scrollToLine]);
+  }, [lines, anchor, scrollToLine]);
 
   const firstErrorLine = single ? (result?.firstError?.line ?? null) : (() => {
     const i = firstErrorIndex(lines);
@@ -384,7 +410,8 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
     // A bare #L<n> says no step, so it names no line in the merged stream.
     if (single && deep !== null && deep >= 1) {
       setAnchor(deep);
-      if (deep >= first && deep <= lastLoaded) scrollToLine(deep);
+      // A line left out until the anchor shows it is scrolled to on the next draw.
+      if (deep >= first && deep <= lastLoaded) pendingLine.current = scrollToLine(deep) ? null : deep;
       else {
         pendingLine.current = deep;
         void fetchRange({ from: Math.max(1, deep - Math.floor(LOG_WINDOW / 2)), limit: LOG_WINDOW }, allContainers);
@@ -632,7 +659,7 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
     }
   };
 
-  const view = useMemo(() => (onlyErrors ? errorsOnly(lines, CONTEXT_ROWS) : null), [onlyErrors, lines]);
+  const view = useMemo(() => (onlyErrors ? errorsOnly(shown, CONTEXT_ROWS) : null), [onlyErrors, shown]);
 
   const sawErrorsToggle = useRef(false);
   useEffect(() => {
@@ -683,13 +710,22 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
 
   // A row of the merged stream, under a note when it is the first one held of a step that printed more before it.
   const noted = (l: LogLine) => [
-    l.from && l.from.n > 1 && lines[l.n - 2]?.from?.stepId !== l.from.stepId && (
+    earlierAbove.has(l.n) && (
       <p key={"earlier" + l.n} className="rp-earlier">
         Earlier lines of {l.step} are not loaded. Open {l.step} to read them.
       </p>
     ),
     row(l),
   ];
+
+  const hostedHelp = (message: string | undefined) => (
+    <>
+      {message}{" "}
+      <a href={HOSTED_LOGS_DOCS} target="_blank" rel="noreferrer">
+        How to send step logs to your Dagweave server
+      </a>
+    </>
+  );
 
   const empty = (() => {
     if (notStarted) return <>This step has not started. Its log appears here when it does.</>;
@@ -703,20 +739,15 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
         </>
       );
     if (loading && !result && !merged) return <>Loading logs…</>;
-    if (merged && merged.length === 0) return <>No step has printed anything yet.</>;
+    if (merged && merged.length === 0) {
+      if (notHosted && !nodes.some((n) => n.phase === "RUNNING" || n.phase === "PENDING")) return hostedHelp(notHosted);
+      return <>No step has printed anything yet.</>;
+    }
     if (!result) return null;
     // Only a finished step that ran a pod can be missing its log for good.
     if (result.notHosted && single && !(ended(single) && single.hasPod !== false)) return <>Logs are on the way.</>;
     if (single && neverStarted(single)) return <>This step never started, so it has no log.</>;
-    if (result.notHosted)
-      return (
-        <>
-          {result.message}{" "}
-          <a href={HOSTED_LOGS_DOCS} target="_blank" rel="noreferrer">
-            How to send step logs to your Dagweave server
-          </a>
-        </>
-      );
+    if (result.notHosted) return hostedHelp(result.message);
     if (result.reason === "printed-nothing" && result.kind !== "content")
       return (
         <>
@@ -827,6 +858,16 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
           <button className="rp-btn" aria-pressed={wrap} onClick={() => setWrap((v) => !v)}>
             Wrap
           </button>
+          {argoCount > 0 && (
+            <button
+              className="rp-btn"
+              aria-pressed={showArgo || showsAll}
+              disabled={showsAll}
+              onClick={() => setShowArgo((v) => !v)}
+            >
+              Show Argo messages ({argoCount.toLocaleString()})
+            </button>
+          )}
           {running && (
             <label className="rp-follow">
               <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> Follow
@@ -945,10 +986,13 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
             </button>
           </p>
         )}
+        {lines.length > 0 && shown.length === 0 && (
+          <p className="rp-empty">Only Argo messages here. Turn on Show Argo messages to read them.</p>
+        )}
         {view
           ? view.map((v) => {
               if (v.kind === "line") return noted(v.line);
-              const gap = lines.filter((l) => l.n >= v.from && l.n <= v.to);
+              const gap = shown.filter((l) => l.n >= v.from && l.n <= v.to);
               if (openGaps.includes(v.from)) return gap.map(noted);
               return [
                 // A step that starts inside the fold still says its earlier lines are missing.
@@ -959,7 +1003,7 @@ export function LogReader({ runId, nodes, label, failedStepId, jumpTick, onStep 
                 </button>,
               ];
             })
-          : lines.map(noted)}
+          : shown.map(noted)}
         {lines.length > 0 && single && !running && lastLoaded < total && (
           <p className="rp-later">
             Lines {(lastLoaded + 1).toLocaleString()} to {total.toLocaleString()} are not loaded.{" "}

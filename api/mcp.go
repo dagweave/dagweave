@@ -492,13 +492,15 @@ var mcpToolset = []mcpTool{
 	{
 		name: "dagweave_list_triggers",
 		desc: "List the team's triggers: what each one runs, where, its type (manual, cron, webhook, github, " +
-			"sns, s3), whether it is enabled, and when it last fired and with what error.",
+			"sns, s3), whether it is enabled, when it last fired and with what error, and for sns and s3 what " +
+			"came of the last message received.",
 		route: "/api/v1/triggers",
 	},
 	{
 		name: "dagweave_create_trigger",
 		desc: "Create a trigger that runs a workflow on a connector and namespace. Webhook triggers can only " +
-			"be created in the UI. A trigger is created disabled unless enabled is true.",
+			"be created in the UI. A trigger is created disabled unless enabled is true. While it is disabled, " +
+			"SNS subscriptions are still confirmed and events are refused.",
 		method: http.MethodPost,
 		route:  "/api/v1/triggers",
 		args: []mcpArg{
@@ -526,8 +528,8 @@ var mcpToolset = []mcpTool{
 	{
 		name: "dagweave_update_trigger",
 		desc: "Edit a trigger. namespace, argoInstanceId, enabled and cronSpec are replaced, so send each as it " +
-			"should end up, reading the current values from dagweave_list_triggers. paths, pathsIgnore and " +
-			"concurrencyPolicy are kept when left out. rotateSecret or rotateSigningKey gives a webhook trigger a " +
+			"should end up, reading the current values from dagweave_list_triggers. paths, pathsIgnore, " +
+			"concurrencyPolicy, snsTopicArn, s3Bucket, s3Prefix and s3Suffix are kept when left out. rotateSecret or rotateSigningKey gives a webhook trigger a " +
 			"new credential, returned once: the old one stops working and a retry with the same idempotency key " +
 			"does not show the new one again, so ask first and pass it straight to the person.",
 		method:   http.MethodPut,
@@ -541,6 +543,10 @@ var mcpToolset = []mcpTool{
 			{"concurrencyPolicy", "string", "cron only. Allow, Forbid or Replace."},
 			{"paths", "array", "github push only. An empty list clears the filter."},
 			{"pathsIgnore", "array", "github push only. An empty list clears it."},
+			{"snsTopicArn", "string", "sns and s3 only. The SNS topic allowed to fire it."},
+			{"s3Bucket", "string", "s3 only. The bucket whose events fire it."},
+			{"s3Prefix", "string", "s3 only. Only object keys starting with this. Empty clears it."},
+			{"s3Suffix", "string", "s3 only. Only object keys ending with this. Empty clears it."},
 			{"rotateSecret", "boolean", "webhook only, unsigned. Replace the bearer secret."},
 			{"rotateSigningKey", "boolean", "webhook only. Replace the signing key, or start signing an unsigned webhook."},
 			argIdempotency,

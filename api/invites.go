@@ -339,6 +339,14 @@ type inviteLookupView struct {
 	Account bool `json:"account"`
 	// Direct means a password typed on the page makes the account and joins.
 	Direct bool `json:"direct"`
+	// SSO is set when a password won't join this team, so the page offers the provider instead.
+	SSO *inviteSSO `json:"sso,omitempty"`
+}
+
+type inviteSSO struct {
+	Provider string `json:"provider"`
+	// Org is the GitHub organisation to sign in through.
+	Org string `json:"org,omitempty"`
 }
 
 // lookupInvite tells the invite page who a token is for and what it can do. Only a
@@ -373,12 +381,29 @@ func (s *Server) lookupInvite(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, storeUnavailable("invite lookup: reading the account", err))
 		return
 	}
-	writeJSON(w, http.StatusOK, inviteLookupView{
+	view := inviteLookupView{
 		Email:    inv.Email,
 		TeamName: team.Name,
 		Account:  err == nil && hasWayIn(existing),
 		Direct:   s.provesMailbox(inv, hash),
-	})
+	}
+	conn, err := s.connectionInForce(r.Context(), inv.TeamID)
+	// An account already there is asked only where the rule binds it, as on the sign-in page.
+	need := err == nil && conn.Enforced
+	if need && view.Account {
+		need, err = s.ssoBinds(r.Context(), existing, conn)
+	}
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, signInUnavailable("invite lookup: reading the team's sign-in rule", err))
+		return
+	}
+	if need {
+		view.SSO = &inviteSSO{Provider: conn.Provider}
+		if conn.Provider == auth.ProviderGitHub {
+			view.SSO.Org = conn.HDDomain
+		}
+	}
+	writeJSON(w, http.StatusOK, view)
 }
 
 // hasWayIn is an account somebody has signed into or can: verified, or with a password.

@@ -36,6 +36,7 @@ type Store interface {
 
 // MemoryStore is a concurrency-safe in-memory Store for tests and local runs.
 type MemoryStore struct {
+	ended   map[string]endedSession
 	mu      sync.RWMutex
 	users   map[string]User   // id -> user
 	byEmail map[string]string // email -> id

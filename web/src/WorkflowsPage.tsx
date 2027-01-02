@@ -566,7 +566,7 @@ export function WorkflowsPage({
               {sibling && (
                 <div className="ws-empty-team">
                   <p className="ws-empty-hint">
-                    {sibling.current.personal ? "This is your personal team. " : `This is ${sibling.current.name}. `}
+                    {sibling.current.yours ? "This is your personal team. " : `This is ${sibling.current.name}. `}
                     You are also in {sibling.others[0].name}
                     {sibling.others.length > 1 ? ` and ${sibling.others.length - 1} more in the team menu` : ""}.
                   </p>

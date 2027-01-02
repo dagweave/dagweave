@@ -18,7 +18,7 @@ type State =
   | { kind: "joined" }
   | { kind: "create"; invite: InviteLookup }
   | { kind: "signin"; invite: InviteLookup }
-  | { kind: "otherAccount"; message: string }
+  | { kind: "otherAccount"; message: string; me?: string; invited?: string }
   | { kind: "error"; message: string };
 
 // A personal team is called after its owner's address until somebody renames it.
@@ -51,7 +51,13 @@ function InviteContent() {
       land();
     } catch (e) {
       if (e instanceof ApiError && e.status === 403) {
-        setState({ kind: "otherAccount", message: message(e) });
+        const said = message(e);
+        try {
+          const [me, invite] = await Promise.all([api.me(), api.lookupInvite(token)]);
+          setState({ kind: "otherAccount", message: said, me: me.status === "authed" ? me.user.email : undefined, invited: invite.email });
+        } catch {
+          setState({ kind: "otherAccount", message: said });
+        }
         return;
       }
       if (!(e instanceof AuthError)) {
@@ -72,7 +78,9 @@ function InviteContent() {
     api.config().then(setConfig, () => setConfig(null));
   }, [accept]);
 
-  if (state.kind === "signin" && token) {
+  const card = (state.kind === "create" || state.kind === "signin") && state.invite.sso;
+
+  if (state.kind === "signin" && token && !card) {
     return (
       <AuthScreen
         initialConfig={config ?? undefined}
@@ -95,14 +103,21 @@ function InviteContent() {
 
         {state.kind === "joined" && <p className="auth-hint">You're in. Taking you to the team…</p>}
 
-        {state.kind === "create" && token && (
+        {card && token && (state.kind === "create" || state.kind === "signin") && (
+          <UseProvider token={token} invite={state.invite} config={config} />
+        )}
+
+        {state.kind === "create" && token && !card && (
           <CreateAccount token={token} invite={state.invite} config={config} onJoined={land} />
         )}
 
         {state.kind === "otherAccount" && (
           <>
-            <p className="modal-error">{state.message}</p>
-            <p className="auth-hint">Sign out, then open the invite link again to use the address it was sent to.</p>
+            <p className="modal-error">
+              {state.me && state.invited
+                ? `You're signed in as ${state.me}. This invite was sent to ${state.invited}. Sign out, then sign in or create an account with that address.`
+                : state.message}
+            </p>
             <button
               type="button"
               className="primary auth-submit"
@@ -122,6 +137,36 @@ function InviteContent() {
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+// The team takes no password for this address, so the provider is the one way in.
+function UseProvider({ token, invite, config }: { token: string; invite: InviteLookup; config: Config | null }) {
+  const team = teamLabel(invite.teamName);
+  const sso = invite.sso!;
+  const back = `invite=${encodeURIComponent(token)}`;
+  const [name, href] =
+    sso.provider === "github"
+      ? ["GitHub", `${api.base}/api/auth/github?org=${encodeURIComponent(sso.org ?? "")}&${back}`]
+      : sso.provider === "oidc"
+        ? [config?.oidcName || "your identity provider", `${api.base}/api/auth/oidc?${back}`]
+        : sso.provider === "saml"
+          ? [config?.samlName || "your identity provider", `${api.base}/api/auth/saml?${back}`]
+          : ["Google", `${api.base}/api/auth/google?${back}`];
+  return (
+    <div className="auth-invite">
+      <p className="auth-title">{invite.account ? `Join ${team}` : `Create your account to join ${team}`}</p>
+      <label>
+        Email
+        <input type="email" readOnly value={invite.email} />
+      </label>
+      <p className="auth-hint">
+        {team} signs in with {name}.
+      </p>
+      <a className="primary auth-submit" href={href}>
+        Continue with {name}
+      </a>
     </div>
   );
 }

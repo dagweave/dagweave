@@ -9,10 +9,12 @@
 package api
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -76,21 +78,24 @@ func s3ObjectKey(raw string) string {
 	return unescaped
 }
 
-// s3RecordMatches reports whether a record satisfies the trigger's
-// bucket/prefix/suffix config. Bucket is required at create time, so a record from
-// another bucket never fires.
-func s3RecordMatches(cfg map[string]string, rec s3EventRecord) bool {
+// s3Ignored says why a record starts nothing, or "" when it is an upload the
+// trigger's bucket, prefix and suffix take.
+func s3Ignored(cfg map[string]string, rec s3EventRecord) string {
 	if want := cfg["bucket"]; want != "" && want != rec.S3.Bucket.Name {
-		return false
+		return "Bucket " + clip(rec.S3.Bucket.Name) + " is not " + clip(want)
+	}
+	// A delete or a lifecycle move names a key with nothing new to read.
+	if !strings.HasPrefix(rec.EventName, "ObjectCreated:") {
+		return clip(cmp.Or(rec.EventName, "An event with no name")) + " is not an upload"
 	}
 	key := s3ObjectKey(rec.S3.Object.Key)
 	if prefix := cfg["prefix"]; prefix != "" && !strings.HasPrefix(key, prefix) {
-		return false
+		return "Key " + clip(key) + " does not start with " + clip(prefix)
 	}
 	if suffix := cfg["suffix"]; suffix != "" && !strings.HasSuffix(key, suffix) {
-		return false
+		return "Key " + clip(key) + " does not end with " + clip(suffix)
 	}
-	return true
+	return ""
 }
 
 // s3RecordParams turns a matched record into the run's runtime parameters,
@@ -139,27 +144,31 @@ func s3DedupKey(triggerID, snsMessageID string, rec s3EventRecord) string {
 }
 
 // dispatchS3Records fires one run per matching record, deduplicated through the
-// idempotency store, and reports how many runs it started.
+// idempotency store, and reports what came of them.
 //
 // Dedup is why this is not a plain loop over dispatchRun. S3-to-SNS and SNS-to-us
 // are both at-least-once, so one event can arrive twice and on two replicas at
 // once. Every fire claims the event's key first: the winner dispatches, and every
 // later arrival loses the claim and returns without dispatching. The claim is
 // atomic in both backends, so this is a cross-replica guard, not a local one.
-func (s *Server) dispatchS3Records(t store.Trigger, msg snsMessage, records []s3EventRecord) (fired, failed int) {
+func (s *Server) dispatchS3Records(t store.Trigger, msg snsMessage, records []s3EventRecord) (res s3Result) {
 	for _, rec := range records {
-		if !s3RecordMatches(t.Config, rec) {
+		if why := s3Ignored(t.Config, rec); why != "" {
+			res.ignored++
+			res.why = cmp.Or(res.why, why)
 			continue
 		}
 		key := s3DedupKey(t.ID, msg.MessageId, rec)
 		claimed, err := s.claimTriggerEvent(t.OwnerID, key)
 		if err != nil {
 			s.recordTriggerFire(t.ID, err)
-			failed++
+			res.failed++
+			res.failure = "Couldn't check for a duplicate delivery"
 			continue
 		}
 		// Already fired by an earlier delivery or another replica.
 		if !claimed {
+			res.repeated++
 			continue
 		}
 		runID, derr := s.dispatchRun(t.OwnerID, t.WorkflowID, t.ConnectorID, t.Namespace,
@@ -170,34 +179,77 @@ func (s *Server) dispatchS3Records(t store.Trigger, msg snsMessage, records []s3
 		if derr != nil {
 			// Nothing ran, so free the key rather than swallow the next delivery.
 			s.releaseTriggerEvent(t.OwnerID, key)
-			failed++
+			res.failed++
+			res.failure = derr.Error()
 			continue
 		}
 		s.completeTriggerEvent(t.OwnerID, key, runID)
-		fired++
+		res.fired++
 	}
-	return fired, failed
+	return res
+}
+
+type s3Result struct {
+	fired, failed, ignored, repeated int
+	// why is the first ignored record's reason, failure the last failed one's.
+	why, failure string
+}
+
+// event is the row's account of a delivery. A delivery that was all duplicates has
+// none, so what the first one did stays on the row.
+func (r s3Result) event() (outcome, detail string) {
+	switch {
+	case r.fired > 0:
+		detail = fmt.Sprintf("%d runs", r.fired)
+		if r.fired == 1 {
+			detail = "1 run"
+		}
+		if r.ignored > 0 {
+			detail += fmt.Sprintf(", ignored %d", r.ignored)
+		}
+		if r.failed > 0 {
+			detail += fmt.Sprintf(", %d failed: %s", r.failed, r.failure)
+		}
+		return store.EventStarted, detail
+	case r.failed > 0:
+		return store.EventRefused, r.failure
+	case r.repeated > 0:
+	case r.ignored > 1:
+		return store.EventIgnored, fmt.Sprintf("%s (and %d more)", r.why, r.ignored-1)
+	case r.ignored == 1:
+		return store.EventIgnored, r.why
+	}
+	return "", ""
 }
 
 // serveS3Notification answers a signature-verified S3 delivery. A body with no
-// records to act on is a 204 and not an error: the setup test event, an
+// records to act on is a 204 and not an error: the setup test event, a delete, an
 // unmatched prefix and an already-fired duplicate are all deliveries SNS should
 // consider done. A delivery whose every dispatch failed is a 503, so SNS retries
 // it and the released claims let the retry through.
 func (s *Server) serveS3Notification(w http.ResponseWriter, t store.Trigger, msg snsMessage) {
 	records := parseS3Event(msg.Message)
 	if len(records) == 0 {
+		why := "The message has no S3 records"
+		var test struct{ Event string }
+		if json.Unmarshal([]byte(msg.Message), &test) == nil && test.Event == "s3:TestEvent" {
+			why = "S3 test event. The subscription works."
+		}
+		s.recordTriggerEvent(t.ID, store.EventIgnored, why)
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	fired, failed := s.dispatchS3Records(t, msg, records)
-	if fired == 0 {
-		if failed > 0 {
+	res := s.dispatchS3Records(t, msg, records)
+	if outcome, detail := res.event(); outcome != "" {
+		s.recordTriggerEvent(t.ID, outcome, detail)
+	}
+	if res.fired == 0 {
+		if res.failed > 0 {
 			writeError(w, http.StatusServiceUnavailable, errors.New("could not dispatch run"))
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	writeJSON(w, http.StatusAccepted, map[string]int{"dispatched": fired})
+	writeJSON(w, http.StatusAccepted, map[string]int{"dispatched": res.fired})
 }

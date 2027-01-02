@@ -357,6 +357,11 @@ func (s *Server) samlACS(w http.ResponseWriter, r *http.Request) {
 	next, err := p.consume(r)
 	if err != nil {
 		log.Printf("saml: refusing a response: %v", err)
+		// A refused test goes on to its callback, which alone holds the cookie naming whose pane to tell: a Lax cookie doesn't come with this post.
+		if state, ok := strings.CutPrefix(r.PostForm.Get("RelayState"), "v."); ok && state != "" {
+			http.Redirect(w, r, samlCallbacks["v"]+"?refused=1&state="+url.QueryEscape(state), http.StatusSeeOther)
+			return
+		}
 		writeSignInError(w, r, http.StatusBadRequest, errSAMLCode)
 		return
 	}
@@ -377,4 +382,8 @@ func (s *Server) samlMetadata(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/samlmetadata+xml")
 	_, _ = w.Write(body)
+}
+
+func (p *samlProvider) redirects() []string {
+	return []string{p.sp.AcsURL.String(), p.sp.MetadataURL.String()}
 }

@@ -172,16 +172,17 @@ func newWebhookLimiter() *webhookLimiter {
 // Validation order (cheapest/safest first):
 //  1. rate-limit per-source-IP                            -> 429
 //  2. bound the request body                              -> 413 if oversized
-//  3. look up the trigger unscoped; absent / not a webhook / disabled -> refuseWebhook
+//  3. look up the trigger unscoped; absent / not a webhook -> refuseWebhook
 //  4. constant-time compare of HashToken(presented secret) vs the stored hash;
 //     mismatch                                            -> refuseWebhook
+//     then a disabled trigger                             -> 409
 //  5. dispatchRun (which re-validates the connector owner + enrolled) -> 202
 //
 // The per-trigger bucket is missing from that list because it is not a gate any
 // more. It is spent inside refuseWebhook, past the credential check, so nothing
 // an unauthenticated caller sends stands between a real delivery and its run.
 // Step 1 is what bounds the body read, the lookup and the MAC for everyone else.
-// Unknown id, disabled, wrong type, bad secret and a replayed signature are all
+// Unknown id, wrong type, bad secret and a replayed signature are all
 // indistinguishable (the same 404, or the same 429 once the bucket is empty), so
 // a trigger id cannot be enumerated. No DB write happens before the secret validates.
 func (s *Server) webhookHandler() http.HandlerFunc {
@@ -212,9 +213,9 @@ func (s *Server) webhookHandler() http.HandlerFunc {
 			return
 		}
 
-		// (3) Unscoped lookup. Anything that is not an enabled webhook is a 404.
+		// (3) Unscoped lookup. Anything that is not a webhook is a 404.
 		t, err := s.Triggers.GetTriggerByID(id)
-		if err != nil || t.Type != store.TriggerTypeWebhook || !t.Enabled {
+		if err != nil || t.Type != store.TriggerTypeWebhook {
 			// Run the same HashToken + constant-time compare the found-but-wrong-secret
 			// path (4) does, so an unknown id and a known id with a bad secret are
 			// indistinguishable by response latency, not only by the uniform 404.
@@ -250,6 +251,12 @@ func (s *Server) webhookHandler() http.HandlerFunc {
 				refuseWebhook(w, limiter, id)
 				return
 			}
+		}
+
+		// Only past the credential, so a stranger still reads a disabled webhook as a wrong URL.
+		if !t.Enabled {
+			writeError(w, http.StatusConflict, errTriggerOff)
+			return
 		}
 
 		// (5) Dispatch. dispatchRun re-validates the connector owner + enrolled, so a

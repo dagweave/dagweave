@@ -75,5 +75,7 @@ test("a spent reset link sends the reader back to ask for a new one", async ({ p
     timeout: 20_000,
   });
   await page.getByRole("link", { name: "Request a new one" }).click();
-  await expect(page.getByRole("button", { name: "Send reset link" })).toBeVisible();
+  // These servers only log their mail, so asking says nothing can be sent.
+  await expect(page.locator(".auth-card")).toContainText("This server can't send email");
+  await expect(page.getByRole("button", { name: "Send reset link" })).toHaveCount(0);
 });

@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { useLeaveGuard } from "./settingsGuard";
-import { MachineSignInLimit, SsoStepHead } from "./ssoSteps";
+import { MachineSignInLimit, RedirectAddresses, SsoStepHead, SsoTestResult, changeSignOn, requireSignOn, useSsoTest } from "./ssoSteps";
 import type { OrganisationState, SSOConnection, Team } from "./types";
 
 type Props = {
@@ -118,7 +118,7 @@ export function OrganisationPane({ team, onChanged }: Props) {
 
           {/* The routes act for the active team, so nothing is shown while the answer is still another team's. */}
           {org.admin && state?.teamId === team.id && (
-            <OrganisationSignOn key={org.id} name={org.name} onChanged={load} onUnsaved={setSsoUnsaved} />
+            <OrganisationSignOn key={org.id} id={org.id} name={org.name} onChanged={load} onUnsaved={setSsoUnsaved} />
           )}
 
           {owner && (
@@ -196,6 +196,7 @@ export function OrganisationPane({ team, onChanged }: Props) {
 }
 
 type SignOnProps = {
+  id: string;
   name: string;
   // Whether single sign-on is required is also shown outside these steps.
   onChanged: () => void;
@@ -204,7 +205,7 @@ type SignOnProps = {
 
 // The organisation's single sign-on, for its admins: the steps a team has, without the group
 // mapping, which stays each team's own.
-function OrganisationSignOn({ name, onChanged, onUnsaved }: SignOnProps) {
+function OrganisationSignOn({ id, name, onChanged, onUnsaved }: SignOnProps) {
   const [sso, setSso] = useState<SSOConnection | null>(null);
   // The provider picked here and not yet saved, "" for none.
   const [picked, setPicked] = useState("");
@@ -248,6 +249,8 @@ function OrganisationSignOn({ name, onChanged, onUnsaved }: SignOnProps) {
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   }, [load]);
+
+  const test = useSsoTest(`@organisation:${id}`, load);
 
   const providers = sso?.providers ?? [];
   const saved = sso?.domain ? sso.provider || "google" : providers[0]?.id ?? "google";
@@ -350,13 +353,17 @@ function OrganisationSignOn({ name, onChanged, onUnsaved }: SignOnProps) {
                 className="team-form"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  void write(
-                    () => api.saveOrganisationSSO(domain, "", provider),
-                    (got) => {
-                      setPicked("");
-                      setDomain(got.domain);
-                    },
-                  );
+                  const save = () =>
+                    write(
+                      () => api.saveOrganisationSSO(domain, "", provider),
+                      (got) => {
+                        setPicked("");
+                        setDomain(got.domain);
+                      },
+                    );
+                  const ask = changeSignOn(sso, domain, provider, providerName, save);
+                  if (ask) setConfirming(ask);
+                  else void save();
                 }}
               >
                 <input
@@ -371,6 +378,7 @@ function OrganisationSignOn({ name, onChanged, onUnsaved }: SignOnProps) {
                   Save domain
                 </button>
               </form>
+              <RedirectAddresses provider={view} />
             </li>
 
             {!oidc && (
@@ -416,13 +424,12 @@ function OrganisationSignOn({ name, onChanged, onUnsaved }: SignOnProps) {
                   type="button"
                   className={sso.verified ? undefined : "primary"}
                   disabled={!sso.domain}
-                  onClick={() =>
-                    window.open(`${api.base}/api/organisation/sso/verify`, "dagweave-sso-verify", "width=520,height=640")
-                  }
+                  onClick={() => test.start(`${api.base}/api/organisation/sso/verify`)}
                 >
                   Test with {providerName}
                 </button>
               </div>
+              <SsoTestResult test={test} name={providerName} />
               {sso.domain && <p className="sso-step-note">{sso.verified ? `Verified as ${sso.domain}.` : "Not verified yet."}</p>}
               {oidc && sso.verified && (
                 <p className="sso-step-note">
@@ -444,7 +451,9 @@ function OrganisationSignOn({ name, onChanged, onUnsaved }: SignOnProps) {
                   disabled={busy || !sso.verified}
                   onChange={(e) => {
                     const on = e.target.checked;
-                    void write(() => api.setOrganisationSSOEnforced(on));
+                    const set = () => write(() => api.setOrganisationSSOEnforced(on));
+                    if (on) setConfirming(requireSignOn(providerName, sso.domain, { org: name }, github, set));
+                    else void set();
                   }}
                 />
                 Require {providerName} sign-in for every team in {name}

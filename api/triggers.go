@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -78,6 +79,11 @@ type triggerView struct {
 	// LastError is the most recent fire attempt's outcome ('' == clean). Surfaced so
 	// the triggers UI can show why a trigger silently stopped firing.
 	LastError string `json:"lastError,omitempty"`
+	// The last signed SNS message an sns or s3 trigger got: confirmed, started, ignored or
+	// refused, and why. Absent until one is recorded.
+	LastEventAt      *time.Time `json:"lastEventAt,omitempty"`
+	LastEventOutcome string     `json:"lastEventOutcome,omitempty"`
+	LastEventDetail  string     `json:"lastEventDetail,omitempty"`
 	// GitRepo/GitBranch/GitEvent are surfaced for github triggers (non-secret, so
 	// the list UI can show what a trigger fires on).
 	GitRepo   string `json:"gitRepo,omitempty"`
@@ -132,6 +138,9 @@ func toTriggerView(t store.Trigger) triggerView {
 		NextFireAt:        t.NextFireAt,
 		LastFiredAt:       t.LastFiredAt,
 		LastError:         t.LastError,
+		LastEventAt:       t.LastEventAt,
+		LastEventOutcome:  t.LastEventOutcome,
+		LastEventDetail:   t.LastEventDetail,
 		GitRepo:           t.GitRepo,
 		GitBranch:         t.GitBranch,
 		GitEvent:          t.GitEvent,
@@ -440,20 +449,20 @@ func (s *Server) createTrigger(w http.ResponseWriter, r *http.Request) {
 		t.GitPaths = paths
 	case store.TriggerTypeSNS:
 		// The ARN is the team binding and not a filter; see errSNSUnboundTrigger.
-		if req.SNSTopicARN == "" {
-			writeError(w, http.StatusBadRequest, errSNSUnboundTrigger)
+		if err := validTopicARN(req.SNSTopicARN); err != nil {
+			writeError(w, http.StatusBadRequest, err)
 			return
 		}
 		t.Config = map[string]string{"topicArn": req.SNSTopicARN}
 	case store.TriggerTypeS3:
 		// Required: a topic carrying several buckets would otherwise fire on all of them.
-		if req.S3Bucket == "" {
-			writeError(w, http.StatusBadRequest, errors.New("s3Bucket is required for an s3 trigger"))
+		if err := validBucket(req.S3Bucket); err != nil {
+			writeError(w, http.StatusBadRequest, err)
 			return
 		}
 		// The bucket name is read out of the signed message, so it narrows but never authenticates.
-		if req.SNSTopicARN == "" {
-			writeError(w, http.StatusBadRequest, errSNSUnboundTrigger)
+		if err := validTopicARN(req.SNSTopicARN); err != nil {
+			writeError(w, http.StatusBadRequest, err)
 			return
 		}
 		t.Config = map[string]string{"bucket": req.S3Bucket, "topicArn": req.SNSTopicARN}
@@ -495,6 +504,11 @@ type triggerUpdateRequest struct {
 	PathsIgnore *[]string `json:"pathsIgnore"`
 	// A pointer for the same reason: absent keeps the policy.
 	ConcurrencyPolicy *string `json:"concurrencyPolicy"`
+	// Absent keeps; an empty prefix or suffix clears that filter.
+	SNSTopicARN *string `json:"snsTopicArn"`
+	S3Bucket    *string `json:"s3Bucket"`
+	S3Prefix    *string `json:"s3Prefix"`
+	S3Suffix    *string `json:"s3Suffix"`
 	// The body's spelling of ?rotateSecret=1 and ?rotateSigningKey=1, for a client
 	// such as an MCP tool that only sends a body.
 	RotateSecret     bool `json:"rotateSecret"`
@@ -550,10 +564,17 @@ func (s *Server) updateTrigger(w http.ResponseWriter, r *http.Request) {
 	updated.Namespace = req.Namespace
 	updated.ArgoInstanceID = req.ArgoInstanceID
 	updated.Enabled = req.Enabled
+	config, err := updatedSourceConfig(existing, req)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	updated.Config = config
 	// Turning a trigger off starts nothing, so it needs no dispatch grant: an editor, who cannot delete
 	// it, has to be able to stop it.
 	turnsOff := existing.Enabled && !req.Enabled && req.Namespace == existing.Namespace &&
-		req.ArgoInstanceID == existing.ArgoInstanceID && r.URL.RawQuery == "" && !req.RotateSecret && !req.RotateSigningKey
+		req.ArgoInstanceID == existing.ArgoInstanceID && maps.Equal(config, existing.Config) &&
+		r.URL.RawQuery == "" && !req.RotateSecret && !req.RotateSigningKey
 	// Re-stamped because an edit can move the trigger somewhere the old scope never covered.
 	if !turnsOff {
 		if err := s.stampTriggerDispatchScope(r, &updated); err != nil {
@@ -677,6 +698,55 @@ func (s *Server) updateTrigger(w http.ResponseWriter, r *http.Request) {
 	// A replayed rotation says it happened without handing the new credential out twice.
 	holdReplyInstead(r, triggerCreateResponse{triggerView: resp.triggerView})
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// updatedSourceConfig applies an edit to an sns or s3 trigger's source. A value is checked only
+// when it changes, so a trigger saved before the check can still be switched off.
+func updatedSourceConfig(t store.Trigger, req triggerUpdateRequest) (map[string]string, error) {
+	s3 := t.Type == store.TriggerTypeS3
+	if !s3 && (req.S3Bucket != nil || req.S3Prefix != nil || req.S3Suffix != nil) {
+		return nil, errS3FieldsNeedS3
+	}
+	if !s3 && t.Type != store.TriggerTypeSNS && req.SNSTopicARN != nil {
+		return nil, errTopicNeedsSNS
+	}
+	config := maps.Clone(t.Config)
+	for _, f := range []struct {
+		key   string
+		value *string
+		check func(string) error
+	}{
+		{"bucket", req.S3Bucket, validBucket},
+		{"topicArn", req.SNSTopicARN, validTopicARN},
+		{"prefix", req.S3Prefix, nil},
+		{"suffix", req.S3Suffix, nil},
+	} {
+		if f.value == nil {
+			continue
+		}
+		v := *f.value
+		// A prefix or suffix is matched as written, spaces and all.
+		if f.check != nil {
+			v = strings.TrimSpace(v)
+		}
+		if v == config[f.key] {
+			continue
+		}
+		if f.check != nil {
+			if err := f.check(v); err != nil {
+				return nil, err
+			}
+		}
+		if config == nil {
+			config = map[string]string{}
+		}
+		if v == "" {
+			delete(config, f.key)
+		} else {
+			config[f.key] = v
+		}
+	}
+	return config, nil
 }
 
 func (s *Server) deleteTrigger(w http.ResponseWriter, r *http.Request) {

@@ -272,3 +272,5 @@ func parseIDToken(raw, issuer, clientID, groupsClaim string, now time.Time) (oid
 	}
 	return c, nil
 }
+
+func (o *oidcProvider) redirects() []string { return []string{o.cfg.RedirectURL, o.verify.RedirectURL} }

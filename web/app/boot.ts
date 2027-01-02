@@ -13,6 +13,8 @@ export type BootConfig = {
   // The same for the operator's SAML identity provider.
   samlName?: string;
   emailVerification: boolean;
+  // False when a reset link could reach nobody; absent from an older server.
+  emailSetUp?: boolean;
   mfaEnabled: boolean;
   webauthnEnabled: boolean;
   signupOpen: boolean;
@@ -25,6 +27,9 @@ export type BootUser = {
   mfaEnabled?: boolean;
 };
 
+// Set when a sign-on requirement ended this cookie's session.
+export type SignedOut = { provider: string; organisation: boolean };
+
 // authed/disabled reach the editor; anon gets the login screen.
 export type BootMode = "authed" | "disabled" | "anon";
 
@@ -34,6 +39,7 @@ export type Boot = {
   config: BootConfig;
   // True when /api/config never answered, so nothing in config was told to us.
   configFailed: boolean;
+  signedOut?: SignedOut;
 };
 
 // Every flag false, which is why configFailed has to travel beside it.
@@ -84,5 +90,11 @@ export async function resolveBoot(
     mode = config?.authEnabled ? "anon" : "disabled";
   }
 
-  return { mode, user, config: config ?? NOTHING_TOLD, configFailed: config === null };
+  let signedOut: SignedOut | undefined;
+  if (me.status === "fulfilled" && meStatus === 401) {
+    // An unreadable body only loses the explanation.
+    signedOut = await me.value.json().then((b: { signedOut?: SignedOut }) => b.signedOut, () => undefined);
+  }
+
+  return { mode, user, config: config ?? NOTHING_TOLD, configFailed: config === null, ...(signedOut && { signedOut }) };
 }

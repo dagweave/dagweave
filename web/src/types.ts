@@ -737,6 +737,8 @@ export type Connector = {
   servedInstances?: ServedInstance[];
   lastSeenAt?: string;
   createdAt?: string;
+  // Why an online cluster serves no Argo.
+  unservedReason?: "old-chart" | "bundled" | "bundled-off" | "no-argo";
   // helm upgrade onto the current chart, which is how an old install gets its ArgoConnection.
   upgradeCommand?: string;
   // "local" is a machine running Dagweave Local, listed only to the person it belongs to.
@@ -1478,8 +1480,8 @@ export type AuditEvent = {
 // manage members; editor/viewer are read-only in the team settings roster.
 export type TeamRole = "owner" | "admin" | "editor" | "viewer";
 
-// One team the caller belongs to (GET /api/teams). personal marks the caller's
-// implicit personal team, which can't be left or renamed.
+// One team the caller belongs to (GET /api/teams). personal marks somebody's
+// implicit personal team, which can't be left or renamed; yours says it is the caller's.
 export type Can = { create: boolean; write: boolean; run: boolean; delete: boolean; manage: boolean };
 
 export type Team = {
@@ -1537,7 +1539,7 @@ export type SSOConnection = {
   managedBy?: { id: string; name: string };
 };
 
-export type SSOProvider = { id: string; name: string; issuer?: string };
+export type SSOProvider = { id: string; name: string; issuer?: string; redirects?: string[] };
 
 export type NotificationSummary = {
   notifyOnFailure: boolean;
@@ -1749,6 +1751,10 @@ export type Trigger = {
   // dispatch error (e.g. the connector went offline). Surfaced so a trigger that
   // silently stopped firing shows a reason.
   lastError?: string;
+  // sns and s3: the last signed message the receiver took, and what came of it.
+  lastEventAt?: string;
+  lastEventOutcome?: "confirmed" | "started" | "ignored" | "refused";
+  lastEventDetail?: string;
   // Where a webhook is fired, or the receiver an sns or s3 subscription points at. Not secret.
   webhookUrl?: string;
   snsUrl?: string;

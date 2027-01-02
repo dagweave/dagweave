@@ -15,7 +15,7 @@ import {
   unreachableAccountNotice,
 } from "./gitAccountNotice";
 import { fmtWhen, timeAgo } from "./timeAgo";
-import { shortTriggerId, triggerSpec, triggerTypeName } from "./triggerWords";
+import { shortTriggerId, lastEventLine, triggerSpec, triggerTypeName } from "./triggerWords";
 import type {
   ConcurrencyPolicy,
   Connector,
@@ -115,6 +115,11 @@ export function TriggersPage({
   const [confirming, setConfirming] = useState<Confirmation | null>(null);
   // The server's refusal of a namespace belongs under that field.
   const namespaceError = error?.includes("does not serve the namespace") ? error : null;
+  // So does a refusal that opens with an API field's name, said with the field's label instead.
+  const fieldError = (field: string, label: string) =>
+    error?.startsWith(`${field} `) ? label + error.slice(field.length) : null;
+  const bucketError = fieldError("s3Bucket", "Bucket");
+  const topicError = fieldError("snsTopicArn", "Topic ARN");
 
   // Optional runtime parameters for a manual fire. paramsFor
   // is the trigger id whose editor is open (null = closed); paramRows are its
@@ -203,6 +208,10 @@ export function TriggersPage({
   const [gitBranch, setGitBranch] = useState("main");
   // SNS only: the topic ARN binding the trigger to one topic. The server refuses a blank one.
   const [snsTopicArn, setSnsTopicArn] = useState("");
+  // S3 only, and only when editing.
+  const [s3Bucket, setS3Bucket] = useState("");
+  const [s3Prefix, setS3Prefix] = useState("");
+  const [s3Suffix, setS3Suffix] = useState("");
   // A webhook's one-time URL and credential, or an SNS trigger's receiver URL,
   // just created or rotated. Shown until dismissed or replaced.
   const [created, setCreated] = useState<CreateTriggerResult | null>(null);
@@ -329,6 +338,9 @@ export function TriggersPage({
     setGitRepo(t.gitRepo ?? "");
     setGitBranch(t.gitBranch ?? "main");
     setSnsTopicArn(t.config?.topicArn ?? "");
+    setS3Bucket(t.config?.bucket ?? "");
+    setS3Prefix(t.config?.prefix ?? "");
+    setS3Suffix(t.config?.suffix ?? "");
   }
 
   // The form is filled when a trigger's panel opens, from a click or from a link, and not on every refresh.
@@ -381,6 +393,11 @@ export function TriggersPage({
         enabled: t.enabled,
         cronSpec: t.type === "cron" ? cronSpec.trim() : undefined,
         concurrencyPolicy: t.type === "cron" ? policy : undefined,
+        snsTopicArn: t.type === "sns" || t.type === "s3" ? snsTopicArn.trim() : undefined,
+        s3Bucket: t.type === "s3" ? s3Bucket.trim() : undefined,
+        // Not trimmed: both are matched against the key exactly as written.
+        s3Prefix: t.type === "s3" ? s3Prefix : undefined,
+        s3Suffix: t.type === "s3" ? s3Suffix : undefined,
       });
       shut();
       await refresh();
@@ -796,6 +813,14 @@ curl -X POST "$url" \\
                             )}
                           </div>
                       {policyRow && <div className="trigger-policy">{policyRow}</div>}
+                      {t.type === "s3" && t.config?.topicArn && (
+                        <div className="trigger-event">Topic {t.config.topicArn}</div>
+                      )}
+                      {(t.type === "sns" || t.type === "s3") && (
+                        <div className={`trigger-event${t.lastEventOutcome === "refused" ? " refused" : ""}`}>
+                          {lastEventLine(t)}
+                        </div>
+                      )}
                       {t.lastError && (
                         <div className="trigger-error" title={t.lastError}>
                           last error: {t.lastError}
@@ -1051,21 +1076,68 @@ curl -X POST "$url" \\
                   </>
                 )}
 
-                {type === "sns" && (
+                {type === "s3" && (
+                  <>
+                    <label>
+                      Bucket
+                      <input
+                        value={s3Bucket}
+                        required
+                        aria-label="Bucket"
+                        aria-invalid={bucketError ? true : undefined}
+                        aria-describedby={bucketError ? "trigger-bucket-error" : undefined}
+                        onChange={(e) => {
+                          setS3Bucket(e.target.value);
+                          if (bucketError) setError(null);
+                        }}
+                      />
+                      {bucketError && (
+                        <span id="trigger-bucket-error" className="modal-error" role="alert">
+                          {bucketError}
+                        </span>
+                      )}
+                    </label>
+                    <label>
+                      Key prefix (optional)
+                      <input value={s3Prefix} onChange={(e) => setS3Prefix(e.target.value)} />
+                    </label>
+                    <label>
+                      Key suffix (optional)
+                      <input value={s3Suffix} onChange={(e) => setS3Suffix(e.target.value)} />
+                    </label>
+                    <span className="modal-hint">
+                      Matched against the object key exactly as written. A leading / or a * is taken
+                      literally.
+                    </span>
+                  </>
+                )}
+
+                {(type === "sns" || type === "s3") && (
                   <>
                     <label>
                       Topic ARN
                       <input
                         value={snsTopicArn}
                         required
-                        disabled={!!editing}
+                        aria-label="Topic ARN"
+                        aria-invalid={topicError ? true : undefined}
+                        aria-describedby={topicError ? "trigger-topic-error" : undefined}
                         placeholder="arn:aws:sns:us-east-1:123456789012:my-topic"
-                        onChange={(e) => setSnsTopicArn(e.target.value)}
+                        onChange={(e) => {
+                          setSnsTopicArn(e.target.value);
+                          if (topicError) setError(null);
+                        }}
                       />
+                      {topicError && (
+                        <span id="trigger-topic-error" className="modal-error" role="alert">
+                          {topicError}
+                        </span>
+                      )}
                     </label>
                     <span className="modal-hint">
-                      Fires on each message to this topic. You&apos;ll get a URL to
-                      subscribe once the trigger is created.
+                      {editing
+                        ? "If you change the topic, subscribe the new topic to this trigger's URL."
+                        : "Fires on each message to this topic. You'll get a URL to subscribe once the trigger is created."}
                     </span>
                   </>
                 )}
@@ -1182,7 +1254,7 @@ curl -X POST "$url" \\
 
                 </section>
               )}
-              {error && !namespaceError && <p className="modal-error">{error}</p>}
+              {error && !namespaceError && !bucketError && !topicError && <p className="modal-error">{error}</p>}
               <div className="modal-actions">
                 <button onClick={closePanel}>Cancel</button>
                 {editing ? (

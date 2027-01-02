@@ -264,7 +264,7 @@ func TestS3RecordParsingAndMatching(t *testing.T) {
 	if got := s3ObjectKey(recs[0].S3.Object.Key); got != "a/b c.csv" {
 		t.Fatalf("decoded key = %q, want %q", got, "a/b c.csv")
 	}
-	if !s3RecordMatches(map[string]string{"prefix": "a/b"}, recs[0]) {
+	if s3Ignored(map[string]string{"prefix": "a/b"}, recs[0]) != "" {
 		t.Fatal("prefix must match against the DECODED key")
 	}
 	// A delete event carries no size, which must not surface as "0".
@@ -304,9 +304,9 @@ func TestCreateS3TriggerRequiresBucketAndReturnsReceiverURL(t *testing.T) {
 
 	noBucket := []byte(`{"workflowId":"` + wfID + `","connectorId":"` + connID +
 		`","namespace":"argo","type":"s3","enabled":true,` +
-		`"snsTopicArn":"arn:aws:sns:us-east-1:1:s3-events"}`)
+		`"snsTopicArn":"arn:aws:sns:us-east-1:123456789012:s3-events"}`)
 	refusal := postForError(t, "an s3 trigger with a topic ARN and an empty bucket, the shape "+
-		"s3RecordMatches stops filtering and fires on every bucket riding the topic,",
+		"s3Ignored stops filtering and fires on every bucket riding the topic,",
 		srv.URL+"/api/triggers", noBucket)
 	if !strings.Contains(refusal, "s3Bucket") {
 		t.Fatalf("the create was refused with %q, which is not the bucket requirement; some other "+
@@ -316,7 +316,7 @@ func TestCreateS3TriggerRequiresBucketAndReturnsReceiverURL(t *testing.T) {
 	body := []byte(`{"workflowId":"` + wfID + `","connectorId":"` + connID +
 		`","namespace":"argo","type":"s3","enabled":true,` +
 		`"s3Bucket":"landing","s3Prefix":"incoming/","s3Suffix":".csv",` +
-		`"snsTopicArn":"arn:aws:sns:us-east-1:1:s3-events"}`)
+		`"snsTopicArn":"arn:aws:sns:us-east-1:123456789012:s3-events"}`)
 	var resp map[string]any
 	postJSON(t, srv.URL+"/api/triggers", body, http.StatusOK, &resp)
 
@@ -332,7 +332,7 @@ func TestCreateS3TriggerRequiresBucketAndReturnsReceiverURL(t *testing.T) {
 		t.Fatalf("GetTriggerByID: %v", err)
 	}
 	want := map[string]string{"bucket": "landing", "prefix": "incoming/", "suffix": ".csv",
-		"topicArn": "arn:aws:sns:us-east-1:1:s3-events"}
+		"topicArn": "arn:aws:sns:us-east-1:123456789012:s3-events"}
 	if len(stored.Config) != len(want) {
 		t.Fatalf("stored config = %+v, want %+v", stored.Config, want)
 	}
