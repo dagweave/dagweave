@@ -538,9 +538,9 @@ test("a disabled Run says why it's off, then enables once the workflow saves", a
 
 test("a step missing a required field blocks Run and names the offending step (finding 3)", async ({ page }) => {
   await openBlank(page);
-  // A structurally fine container step whose image the author later clears: it
-  // still compiles (no cycle, no bad ref), so the compiler raises nothing and
-  // the schema-required-field check is the only thing that catches the empty image.
+  // A structurally fine container step whose image the author later clears: the
+  // schema-required-field check names the step at once, and the server's compile
+  // error for the empty image arrives after it.
   await addRunContainer(page, { image: "alpine:3.20" });
   await page.locator(".name-input").fill(`fix3-${Date.now()}`);
   await waitSaved(page);
@@ -548,6 +548,14 @@ test("a step missing a required field blocks Run and names the offending step (f
   await expect(run).toBeEnabled();
   // A complete workflow shows no validity marker.
   await expect(page.locator(".canvas-validity")).toHaveCount(0);
+
+  // Hold compiles so the checks up to the release run before any compile error.
+  let releaseCompile!: () => void;
+  const compileHeld = new Promise<void>((resolve) => (releaseCompile = resolve));
+  await page.route("**/api/compile**", async (route) => {
+    await compileHeld;
+    await route.continue();
+  });
 
   // Clear the required image via the Inspector config form.
   await page.locator(".react-flow__node").last().click();
@@ -579,6 +587,16 @@ test("a step missing a required field blocks Run and names the offending step (f
   // banner, so on a big canvas the broken step is obvious without hunting for the
   // step the banner named.
   const blockedNode = page.locator(".wf-node.wf-node-blocked");
+  await expect(blockedNode).toHaveCount(1);
+  await expect(blockedNode.locator(".wf-node-error")).toContainText("Add image");
+
+  // The compile error arrives: the step stays marked, also after Run is clicked
+  // again. The banner showing the server's message proves the page has it.
+  releaseCompile();
+  await expect(async () => {
+    await run.click();
+    await expect(banner.locator(".run-error-msg")).toContainText("image is required", { timeout: 1000 });
+  }).toPass();
   await expect(blockedNode).toHaveCount(1);
   await expect(blockedNode.locator(".wf-node-error")).toContainText("Add image");
 

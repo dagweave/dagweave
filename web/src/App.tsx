@@ -691,11 +691,11 @@ export function FlowEditor({
   // Keyed by catalog id, which a catalog-ref node names in config.itemId.
   const catalogMap = useMemo(() => indexNodeTypes(catalogItems), [catalogItems]);
   // Author-facing required-field validity. The live compiler only rejects
-  // structural graphs; a step that compiles but leaves a schema-required field
-  // empty (a container with no image) yields no yamlError, so the author gets no
-  // warning before Run. Derive that missing-required signal from each node type's
-  // config schema, naming the offending step and field, so the same validity pill
-  // and pre-run block catch it. A catalog step declares its required params in the
+  // structural graphs and some empty fields (a container with no image), and its
+  // error arrives late and maps to no node; other schema-required fields left
+  // empty may raise nothing. Derive the missing-required signal from each node
+  // type's config schema, naming the offending step and field, for the validity
+  // pill and pre-run block. A catalog step declares its required params in the
   // item, not the registry.
   const missingRequired = useMemo(
     () => nodesMissingRequired(root.nodes, typesMap, catalogMap, root.edges),
@@ -722,17 +722,18 @@ export function FlowEditor({
   // The offending nodes to light up on the canvas while a run attempt is blocked by
   // a required-field validity error. Empty unless a run was attempted and blocked
   // (runErrorFromValidity), since flagging every empty field mid-build would be
-  // noise, and empty when the block is a structural compile error (yamlError),
-  // which carries no per-node mapping. Cleared with the run-error banner when the
+  // noise. The steps in missingRequired stay marked when a compile error
+  // (yamlError) arrives as well; a compile error alone marks no step, as it
+  // carries no per-node mapping. Cleared with the run-error banner when the
   // workflow becomes valid again.
   const blockedNodes = useMemo<Record<string, string>>(() => {
-    if (!runError || !runErrorFromValidity || yamlError) return EMPTY_RUN_BLOCK;
+    if (!runError || !runErrorFromValidity) return EMPTY_RUN_BLOCK;
     const m: Record<string, string> = {};
     for (const mr of missingRequired) {
       if (!(mr.nodeId in m)) m[mr.nodeId] = mr.unfed ? `Connect ${mr.fieldTitle}` : `Add ${mr.fieldTitle.toLowerCase()}`;
     }
     return m;
-  }, [runError, runErrorFromValidity, yamlError, missingRequired]);
+  }, [runError, runErrorFromValidity, missingRequired]);
   // Guards autosave from clobbering the stored draft with the initial empty
   // canvas before the draft has been restored.
   const hydratedRef = useRef(false);
