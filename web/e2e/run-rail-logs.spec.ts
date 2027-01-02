@@ -107,10 +107,8 @@ function sseBody(frames: Record<string, unknown>[]): string {
 }
 
 
-// The rail's buttons sit on one row. With Edit sample, Stop run and Logs all showing, each
-// has to keep its own room: Logs is the only way from the canvas to a run's step logs, and a
-// button drawn under its neighbour cannot be read or hit.
-test("the live rail keeps Logs clear of the other rail buttons and opens the step logs", async ({ page }) => {
+// Starts a test run from the canvas; changing the returned run changes what the server says next.
+async function startRailRun(page: Page) {
   const runId = "run-rail-logs";
   await mockOnlineConnector(page);
   await openBlank(page);
@@ -146,6 +144,14 @@ test("the live rail keeps Logs clear of the other rail buttons and opens the ste
   await page.locator(".test-run-panel").getByRole("button", { name: "Run test" }).click();
   const rail = page.locator(".canvas-run-rail");
   await expect(rail).toBeVisible();
+  return { rail, run };
+}
+
+// The rail's buttons sit on one row. With Edit sample, Stop run and Logs all showing, each
+// has to keep its own room: Logs is the only way from the canvas to a run's step logs, and a
+// button drawn under its neighbour cannot be read or hit.
+test("the live rail keeps Logs clear of the other rail buttons and opens the step logs", async ({ page }) => {
+  const { rail } = await startRailRun(page);
 
   const logsButton = rail.getByRole("button", { name: "Logs" });
   await expect(logsButton).toBeVisible();
@@ -168,4 +174,13 @@ test("the live rail keeps Logs clear of the other rail buttons and opens the ste
   const modal = page.locator(".rp");
   await modal.locator(".rp-step").filter({ hasText: "build" }).click();
   await expect(modal.locator(".rp-line").first()).toContainText("hello from build");
+});
+
+test("the rail's Stop dialog closes when somebody else rejects the run", async ({ page }) => {
+  const { rail, run } = await startRailRun(page);
+  await rail.getByRole("button", { name: "Stop run" }).click();
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  Object.assign(run, { rejection: { by: "marco@example.com", at: new Date().toISOString(), steps: "build" } });
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(rail.getByRole("button", { name: "Stop run" })).toHaveCount(0);
 });

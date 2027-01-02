@@ -267,3 +267,24 @@ test("a waiting list that can't be read says so, and a refused hand-over keeps t
   await expect(notice.getByRole("alert")).toHaveText("they are back on the team");
   await expect(notice.getByRole("combobox")).toHaveValue("user:u-ada");
 });
+
+test("the removal dialog says triggers stay on, and warns when the taker is a Viewer", async ({ page }) => {
+  const vic = { userId: "u-vic", email: "vic@example.com", role: "viewer" };
+  const { ask } = await openRemoval(page, { removal: { json: REMOVAL }, members: [...MEMBERS, vic] });
+  await expect(ask).toContainText("Triggers belong to the team, so any they created stay on.");
+  await expect(ask.getByRole("link", { name: "Triggers page" })).toHaveAttribute("href", "/triggers");
+  const picker = ask.getByLabel("Hand over permission to run in prod / argo to");
+  await picker.selectOption({ label: "vic@example.com" });
+  await expect(ask.locator(".removal-required")).toContainText(
+    "vic@example.com is a Viewer, so they can only start runs on workflows shared with them as Can run or Can edit. Triggers keep running.",
+  );
+  await ask.getByLabel("Hand over permission to run in prod / the whole cluster to").selectOption({ label: "vic@example.com" });
+  await expect(ask.locator(".removal-others")).toContainText(
+    "vic@example.com is a Viewer, so they can only start runs on workflows shared with them as Can run or Can edit.",
+  );
+  // Only a run permission is held back by the role.
+  await ask.getByLabel("Hand over template base (Can delete) to").selectOption({ label: "vic@example.com" });
+  await expect(ask.getByText("is a Viewer")).toHaveCount(2);
+  await picker.selectOption({ label: "me@example.com" });
+  await expect(ask.getByText("is a Viewer")).toHaveCount(1);
+});

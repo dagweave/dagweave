@@ -111,6 +111,11 @@ test("editing the YAML takes back the error it was given", async ({ page }) => {
   await modal.getByRole("button", { name: "Import", exact: true }).click();
   const error = modal.getByRole("alert");
   await expect(error).toContainText("This isn't valid YAML.");
+  // The parser's own words wait behind Details.
+  const details = page.locator(".modal details.raw-detail");
+  await expect(details.locator("pre")).toBeHidden();
+  await expect(details.locator("pre")).toContainText("line");
+  await expect(error).toContainText(/Check line \d+/);
   await modal.locator("textarea").fill("a: b\n");
   await expect(error).toHaveCount(0);
 });

@@ -4,7 +4,8 @@ import { noNameWords } from "./runWords";
 import type { RunSummary, RunTree as Tree } from "./types";
 
 // The runs started by, or starting, this one. Renders nothing for a run that stands alone.
-export function RunTree({ runId, onOpenRun }: { runId: string; onOpenRun?: (runId: string) => void }) {
+// rev changes when the run moves on, which is when a step may have started another run.
+export function RunTree({ runId, rev, onOpenRun }: { runId: string; rev?: string; onOpenRun?: (runId: string) => void }) {
   const [tree, setTree] = useState<Tree | null>(null);
 
   useEffect(() => {
@@ -16,7 +17,7 @@ export function RunTree({ runId, onOpenRun }: { runId: string; onOpenRun?: (runI
     return () => {
       live = false;
     };
-  }, [runId]);
+  }, [runId, rev]);
 
   if (!tree || tree.runs.length < 2) return null;
   const kids = new Map<string, RunSummary[]>();

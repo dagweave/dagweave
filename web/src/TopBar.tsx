@@ -34,6 +34,8 @@ type ActionKey = "git" | "run" | "deploy";
 const RUN_ONCE = "Run it once now. The schedule is not changed.";
 
 type EditorBarProps = {
+  // Set while a run page covers the editor.
+  inert?: boolean;
   name: string;
   onNameChange: (name: string) => void;
   // Someone who may look but not change this workflow: no rename, no edit actions in the menu.
@@ -122,6 +124,7 @@ const ACTION_LABEL: Record<ActionKey, string> = {
 };
 
 export function EditorBar({
+  inert,
   name,
   onNameChange,
   viewOnly,
@@ -306,7 +309,7 @@ export function EditorBar({
 
   return (
     <>
-    <div className="editorbar" ref={barRef}>
+    <div className="editorbar" ref={barRef} inert={inert}>
       <span className="tb-name">
         <nav className="tb-crumbs" aria-label="Breadcrumb">
           <button type="button" className="link-button tb-crumb" onClick={onCloseWorkflow}>

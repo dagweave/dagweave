@@ -509,14 +509,23 @@ func extractManifest(data []byte) (*metav1.ObjectMeta, *wfv1.WorkflowSpec, strin
 	return &w.ObjectMeta, &w.Spec, k, nil, nil
 }
 
-// yamlSyntaxError is text that isn't YAML at all, said in words with the parser's own message last, since that names the line.
+// yamlSyntaxError is text that isn't YAML at all, said in words with the line the parser names.
 type yamlSyntaxError struct{ err error }
 
 func (e yamlSyntaxError) Unwrap() error { return e.err }
 
 func (e yamlSyntaxError) Error() string {
-	return "This isn't valid YAML. Check the indentation, colons and quotes, starting at the line in the parser's message or the one above it: " + strings.TrimPrefix(e.err.Error(), "yaml: ")
+	const msg = "This isn't valid YAML. Check "
+	if m := yamlErrorLine.FindStringSubmatch(e.err.Error()); m != nil {
+		return msg + "line " + m[1] + " and the line above it: indentation, colons and quotes."
+	}
+	return msg + "the indentation, colons and quotes."
 }
+
+// Detail is the parser's own message, shown only when asked for.
+func (e yamlSyntaxError) Detail() string { return strings.TrimPrefix(e.err.Error(), "yaml: ") }
+
+var yamlErrorLine = regexp.MustCompile(`line (\d+)`)
 
 // parseError says which field has the wrong shape in words, not as Go's JSON type error.
 func parseError(what string, err error) error {

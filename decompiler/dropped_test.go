@@ -1,6 +1,7 @@
 package decompiler
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -47,8 +48,13 @@ spec: {schedules: [], cronbad: 0, workflowSpec: {specbad: false}}
 
 func TestBadYAMLIsSaidInWords(t *testing.T) {
 	_, err := Decompile([]byte("a: b\nc: d: e\n"))
-	if err == nil || !strings.HasPrefix(err.Error(), "This isn't valid YAML.") || !strings.Contains(err.Error(), "line 2") {
+	if err == nil || !strings.HasPrefix(err.Error(), "This isn't valid YAML.") || !strings.Contains(err.Error(), "line 2") ||
+		strings.Contains(err.Error(), "mapping values") {
 		t.Errorf("got %v", err)
+	}
+	var d interface{ Detail() string }
+	if !errors.As(err, &d) || !strings.Contains(d.Detail(), "mapping values") {
+		t.Errorf("no parser detail in %v", err)
 	}
 	_, err = Decompile([]byte("just some words"))
 	if err == nil || err.Error() != "the manifest has to be a set of key: value fields, not text" {

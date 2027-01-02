@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
-import { DependentTriggers, runPlace, shareTaker, TakerOptions, type Taker } from "./ShareTaker";
+import { DependentTriggers, runPlace, shareTaker, TakerOptions, ViewerNote, type Taker } from "./ShareTaker";
 import type { WaitingPermission } from "./types";
 
 // Run permissions kept after a group sync removed their holder, because triggers still
@@ -100,6 +100,7 @@ export function WaitingPermissions({
                     {busy === key ? "Handing over…" : "Hand over"}
                   </button>
                 </div>
+                <ViewerNote taker={taker} triggers={w.triggers.length > 0} />
               </li>
             );
           })}

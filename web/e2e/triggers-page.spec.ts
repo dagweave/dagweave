@@ -479,3 +479,19 @@ test("an undeployed schedule is named only under its own workflow's filter", asy
   await expect(page.getByText("No triggers yet")).toBeVisible();
   await expect(page.getByTestId("trig-undeployed")).toHaveCount(0);
 });
+
+for (const [width, last, next] of [
+  [390, '"Last run "', '"Next run "'],
+  [1366, "none", "none"],
+] as const) {
+  test(`the run times of a trigger carry their names only without the column heads, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await mock(page);
+    await page.goto("/triggers");
+    const row = page.locator(".trigger-row").first();
+    const before = (cell: string) => row.locator(cell).evaluate((e) => getComputedStyle(e, "::before").content);
+    await expect(row).toBeVisible();
+    expect(await before(".trigger-last")).toBe(last);
+    expect(await before(".trigger-next")).toBe(next);
+  });
+}

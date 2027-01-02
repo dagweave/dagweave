@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { CodeEditor } from "./CodeEditor";
+import { RunDownload } from "./RunDownload";
+import type { WorkflowKind } from "./types";
 import { copyText, downloadYaml, yamlFilename } from "./yamlActions";
 
 type Props = {
@@ -15,6 +17,8 @@ type Props = {
   // Opens the full YAML editor (versioned bundle + two-way edit) for power users.
   onOpenEditor: () => void;
   onClose: () => void;
+  kind: WorkflowKind;
+  onCompileToRun: () => Promise<string>;
 };
 
 // A read-only, right-side slide-out that answers "see the YAML this produces".
@@ -30,6 +34,8 @@ export function YamlDrawer({
   dark,
   onOpenEditor,
   onClose,
+  kind,
+  onCompileToRun,
 }: Props) {
   const [copied, setCopied] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
@@ -97,6 +103,8 @@ export function YamlDrawer({
         ) : (
           <CodeEditor value={yaml} readOnly dark={dark} />
         )}
+
+        <RunDownload name={name} kind={kind} compile={onCompileToRun} ready={!!yaml && !yamlError} />
 
         <div className="yaml-drawer-actions">
           <button onClick={copy} disabled={!yaml || !!yamlError}>

@@ -63,6 +63,7 @@ import {
   makeTriggerNode,
   portName,
   portsForConfig,
+  passThroughPorts,
   portType,
   catalogRefConfig,
   rejectionReason,
@@ -130,7 +131,8 @@ import { CanvasActionsContext } from "./canvasActions";
 import { canvasBackgroundProps } from "./canvasTheme";
 import { CanvasMiniMap } from "./CanvasMiniMap";
 import { useCanvasInsets } from "./useCanvasInsets";
-import { useCan } from "./useCan";
+import { useCan, viewOnlyNote } from "./useCan";
+import { WORKFLOW_GONE } from "./statusSentence";
 import { RemovedNotice } from "./RemovedNotice";
 import { NodeIcon } from "./nodeIcons";
 import { TRIGGER_TYPES, rankSteps } from "./triggerMeta";
@@ -977,11 +979,13 @@ export function FlowEditor({
     ) => {
       const meta = metaOverride ?? typesMap[typeId];
       if (!meta) return;
+      // Ports the config declares are drawn too, as they are after a reload.
+      const ports = portsForConfig(meta.ports, config);
       const newNode: RFNode = {
         id: genId("node"),
         type: "workflow",
         position,
-        data: { typeId, label: meta.label, ports: meta.ports, config },
+        data: { typeId, label: meta.label, ports, config },
       };
       setNodes((nds) => nds.concat(newNode));
       // Wire the new step to the node it follows (see edgesForNewStep).
@@ -991,7 +995,8 @@ export function FlowEditor({
           afterNodeId,
           newNode.id,
           src?.data.ports,
-          meta.ports,
+          ports,
+          passThroughPorts(src, typesMap[src?.data.typeId ?? ""]?.ports, edgesRef.current),
         );
         setEdges((eds) => eds.concat(wired));
       }
@@ -1901,6 +1906,9 @@ export function FlowEditor({
     };
   }, [root, name, params, settings, kind, cron, generateName, carried]);
 
+  const compileToRun = async () =>
+    (await api.compile(toIR(workflowId, name, root.nodes, root.edges, params, settings, "Workflow", cron, generateName, carried))).yaml;
+
   // --- Debounced per-node compile ---------------------------------------
   // When a node is selected, compile just that node (no edges) so the panel's
   // YAML tab can show the node's own template + step instead of the whole doc.
@@ -2123,6 +2131,7 @@ export function FlowEditor({
   // A viewer sees the canvas and can select, read and copy; nothing on it edits or saves. Until the capability read answers nothing is gated.
   const caps = useCan();
   const readOnlyEditor = caps.ready && !(workflows.find((w) => w.id === workflowId)?.can?.write ?? caps.can.write);
+  const viewOnly = caps.ready && !(workflows.find((w) => w.id === workflowId)?.can?.run ?? caps.can.run);
 
   // Persist the working canvas to the workspace. Runs through the same gated
   // create/update path as the old Save button, so the verification gate still
@@ -2853,7 +2862,10 @@ export function FlowEditor({
   const [listings, setListings] = useState<Record<string, RunClusterOption[]>>({});
   // Reads the listing afresh; the order is the picker's if it has one, else the ranking this team ran with last.
   const readRanking = useCallback(async () => {
-    const res = await api.listRunClusters(workflowId).catch(() => null);
+    const res = await api.listRunClusters(workflowId).catch((e) => {
+      if (e instanceof Error && e.message === WORKFLOW_GONE) throw e;
+      return null;
+    });
     const options = res?.clusters ?? [];
     setListings((prev) => ({ ...prev, [workflowId]: options }));
     const order = clusterRanking ?? rankedTargets(options);
@@ -3147,11 +3159,14 @@ export function FlowEditor({
     },
     [clusters, clusterRanking, listings, workflowId],
   );
+  // The listing needs the run permission, so it waits to know the viewer holds it; asking without it is audited.
+  const mayList = caps.status !== "loading" && (workflowsLoaded || workflowsUnread) && !viewOnly;
   useEffect(() => {
-    if (workflowId) void readRanking();
+    // A workflow that is gone says so when Run is pressed.
+    if (workflowId && mayList) void readRanking().catch(() => {});
     // Only a different workflow needs its listing fetched; readRanking changes with the ranking itself.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workflowId]);
+  }, [workflowId, mayList]);
   const testTarget = useMemo(() => {
     if (runPlace === undefined) return null;
     if (runPlace === null) return "the first cluster that can take it";
@@ -3159,7 +3174,7 @@ export function FlowEditor({
     return `${cluster} (namespace ${runPlace.namespace || "argo"})`;
   }, [runPlace, clusters]);
   useEffect(() => {
-    if (showTestPanel) void readRanking();
+    if (showTestPanel) void readRanking().catch(() => {});
     // Once per opening: every read changes readRanking until an order is held.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showTestPanel]);
@@ -3190,7 +3205,12 @@ export function FlowEditor({
         setRunError(null);
         setRunErrorFromValidity(false);
         setRunErrorAsked(false);
-        const { target: ranked, nowhere } = await readRanking();
+        const read = await readRanking().catch((e: Error) => {
+          setRunError(e.message);
+          return null;
+        });
+        if (!read) return;
+        const { target: ranked, nowhere } = read;
         const online = clusters.filter((c) => c.status === "online");
         if (!ranked && online.length === 0) {
           openConnectIntent();
@@ -3430,7 +3450,6 @@ export function FlowEditor({
   // Why Run/Test are unavailable (or null when runnable). Drives both the
   // disabled state and the reason surfaced on the buttons, so a first-time user
   // is never left staring at a dead Run with no explanation.
-  const viewOnly = caps.ready && !(workflows.find((w) => w.id === workflowId)?.can?.run ?? caps.can.run);
   const runBlockedReason = runDisabledReason({
     viewOnly,
     emailVerificationEnabled,
@@ -3625,6 +3644,7 @@ export function FlowEditor({
       {/* The workflow's own controls sit under the global header, and only on the editor. */}
       {view === "editor" && under.page !== "triggers" && under.page !== "settings" && !showWorkflows && !showAnalysis && (
       <EditorBar
+        inert={viewingRunId !== null}
         name={name}
         onNameChange={setName}
         viewOnly={readOnlyEditor}
@@ -3706,7 +3726,7 @@ export function FlowEditor({
       )}
 
       {/* The editor stays mounted under Settings so the draft survives, but must not take focus. */}
-      <div className="body" inert={showSettings}>
+      <div className="body" inert={showSettings || viewingRunId !== null}>
         {showWorkflows ? (
           <ErrorBoundary
             fallback={
@@ -3806,6 +3826,7 @@ export function FlowEditor({
             }
           >
           <ExecutionsModal
+            me={me}
             onClose={() => leave({ page: "editor" })}
             onOpenRun={openRun}
             onAnalysis={() => navigate({ page: "analysis" })}
@@ -4460,6 +4481,8 @@ export function FlowEditor({
           compiling={compiling}
           compileBusy={compileBusy}
           dark={theme === "dark"}
+          kind={kind}
+          onCompileToRun={compileToRun}
           onOpenEditor={() => {
             setShowYaml(false);
             setShowCode(true);
@@ -4483,6 +4506,8 @@ export function FlowEditor({
           compileBusy={compileBusy}
           dark={theme === "dark"}
           readOnly={readOnlyEditor}
+          kind={kind}
+          onCompileToRun={compileToRun}
           onApply={applyYaml}
           onDecompose={async () => {
             const ir = toIR(workflowId, name, root.nodes, root.edges, params, settings, kind, cron, generateName, carried);
@@ -4570,6 +4595,7 @@ export function FlowEditor({
           }
         >
         <ExecutionsModal
+          me={me}
           workflowId={executionsFor.id}
           workflowName={executionsFor.name}
           onClose={() => setExecutionsFor(null)}
@@ -4753,7 +4779,9 @@ export function FlowEditor({
                       onDelete={onDeleteConnector}
                       onLogs={(connectorId) => api.connectorLogs(connectorId)}
                       rankSection={
-                        workflowId ? (
+                        workflowId && viewOnly ? (
+                          <p className="modal-hint">{viewOnlyNote("run this workflow")}</p>
+                        ) : workflowId && !mayList ? null : workflowId ? (
                           <ClusterRankSection
                             workflowId={workflowId}
                             onSave={setClusterRanking}

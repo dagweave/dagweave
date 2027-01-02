@@ -9,6 +9,7 @@
 // default markup carries no Bootstrap: BaseInputTemplate, DescriptionField,
 // FieldTemplate, FieldErrorTemplate and the widgets. See web/DESIGN.md.
 
+import { focusNewRow } from "./focusNewRow";
 import {
   ADDITIONAL_PROPERTY_FLAG,
   TranslatableString,
@@ -99,6 +100,7 @@ export function AddButton({ id, className, onClick, disabled }: IconButtonProps)
       type="button"
       id={id}
       className={["rjsf-add", className].filter(Boolean).join(" ")}
+      onClickCapture={(e) => focusNewRow(e.currentTarget.parentElement)}
       onClick={onClick}
       disabled={disabled}
     >

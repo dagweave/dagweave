@@ -8,11 +8,11 @@ import type { DependentTrigger, Group, ShareTaker, TeamMember, TriggerType } fro
 // how a place and what depends on it are named.
 
 // A picked option: "user:<id>" or "group:<id>", and the name it was picked by.
-export type Taker = { value: string; label: string };
+export type Taker = { value: string; label: string; viewer?: boolean };
 
 export function takersFrom(members: TeamMember[], groups: Group[]): Taker[] {
   return [
-    ...members.map((m) => ({ value: `user:${m.userId}`, label: m.email })),
+    ...members.map((m) => ({ value: `user:${m.userId}`, label: m.email, viewer: m.role === "viewer" })),
     ...groups.map((g) => ({ value: `group:${g.id}`, label: g.name })),
   ];
 }
@@ -35,6 +35,17 @@ export function TakerOptions({ takers }: { takers: Taker[] }) {
       </optgroup>
     );
   });
+}
+
+// Said under a run permission picker: the permission keeps triggers firing, the role still stops starts by hand.
+export function ViewerNote({ taker, triggers }: { taker?: Taker; triggers: boolean }) {
+  if (!taker?.viewer) return null;
+  return (
+    <p className="modal-hint viewer-note" role="status">
+      {taker.label} is a Viewer, so they can only start runs on workflows shared with them as Can run or Can edit.
+      {triggers && " Triggers keep running."}
+    </p>
+  );
 }
 
 export function runPlace(p: { clusterName?: string; argoInstanceId?: string; namespace?: string }): string {

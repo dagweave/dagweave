@@ -15,6 +15,10 @@ type Props = {
   onRetry?: (id: string) => void;
   // The id of the element that says why retrying is closed to this caller.
   retryLockedBy?: string;
+  // Steps the run has not reached yet, by name.
+  pending?: string[];
+  // The run is rejected, so a step still paused is not waiting for anybody.
+  rejected?: boolean;
 };
 
 const failedNode = isFailedNode;
@@ -22,7 +26,7 @@ const failedNode = isFailedNode;
 // The steps of a run as one list. The rows are one tab stop: Up, Down, Home and End move between
 // them, Enter opens one, and the one being read carries aria-current="step".
 // Each failed step also has a real "Retry from here" button after its row.
-export function StepList({ nodes, selectedId, onSelect, onRetry, retryLockedBy }: Props) {
+export function StepList({ nodes, selectedId, onSelect, onRetry, retryLockedBy, pending, rejected }: Props) {
   const [order, setOrder] = useState<"run" | "failed">("run");
   const rows = useRef<(HTMLButtonElement | null)[]>([]);
   const [open, setOpen] = useState<string[]>([]);
@@ -123,7 +127,7 @@ export function StepList({ nodes, selectedId, onSelect, onRetry, retryLockedBy }
                   <>
                     <span className={"rp-dot phase-" + n.phase} aria-hidden="true" />
                     <span className="rp-step-name" title={name}>{label ?? name}</span>
-                    <span className="rp-step-phase">{awaitsApproval(n) ? "Waiting for approval" : phaseWord(n.phase)}</span>
+                    <span className="rp-step-phase">{awaitsApproval(n) ? (rejected ? "Rejected" : "Waiting for approval") : phaseWord(n.phase)}</span>
                     {took && <span className="rp-step-took">{took}</span>}
                   </>,
                 )}
@@ -181,6 +185,15 @@ export function StepList({ nodes, selectedId, onSelect, onRetry, retryLockedBy }
             );
           });
         })()}
+        {pending?.map((name) => (
+          <li key={"pending:" + name}>
+            <div className="rp-step rp-pending">
+              <span className="rp-dot" aria-hidden="true" />
+              <span className="rp-step-name" title={name}>{name}</span>
+              <span className="rp-step-phase">Not started</span>
+            </div>
+          </li>
+        ))}
       </ul>
     </nav>
   );

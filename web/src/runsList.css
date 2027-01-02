@@ -258,6 +258,10 @@
     white-space: nowrap;
     color: var(--muted, #57606a);
   }
+  /* Beside "Rejected" a bare name reads as the rejecter. */
+  .exec-table .runs-rejected > .runs-col-by::before {
+    content: "Started: ";
+  }
 }
 
 /* The list while it loads: grey rows where the runs will be, so the table never reads as empty. */

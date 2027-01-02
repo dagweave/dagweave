@@ -1079,3 +1079,54 @@ func TestMemberRemovalAuditNamesTheInstance(t *testing.T) {
 		t.Fatalf("trail =\n%s\nwant\n%s", strings.Join(got, "\n"), want)
 	}
 }
+
+// The group's delete dialog names what goes with it, so the read is held to the same people as the removal list.
+func TestGroupAccess(t *testing.T) {
+	f := memoryRemovalFixture(t)
+	ctx := context.Background()
+	group := authz.Subject{GroupID: "g-acme"}
+	f.grant(t, "acme workflow", "editor", group)
+	f.grant(t, "acme namespace", authz.RelationDispatcher, group)
+	f.grant(t, "acme template", "viewer", person("bob"))
+
+	const path = "/api/teams/acme/groups/g-acme/access"
+	w := do(t, f.s, http.MethodGet, path, "", f.alice)
+	var got struct {
+		Shares []memberShare `json:"shares"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &got); w.Code != http.StatusOK || err != nil {
+		t.Fatalf("admin reads = %d %s", w.Code, w.Body)
+	}
+	lines := []string{}
+	for _, s := range got.Shares {
+		lines = append(lines, s.ObjectType+" "+s.Relation+" "+s.Name+" "+s.ClusterName)
+	}
+	if want := []string{"workflow editor nightly-acme ", "namespace dispatcher prod cluster-acme"}; !slices.Equal(lines, want) {
+		t.Fatalf("shares = %q, want %q", lines, want)
+	}
+
+	// A group of another team is not there to be read through this one.
+	if w := do(t, f.s, http.MethodGet, "/api/teams/acme/groups/g-other/access", "", f.alice); w.Code != http.StatusNotFound {
+		t.Errorf("another team's group = %d %s, want 404", w.Code, w.Body)
+	}
+	for _, u := range []string{"erin", "zed"} {
+		if err := f.as.CreateUser(ctx, auth.User{ID: u, Email: u + "@test"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, m := range []auth.TeamMember{{TeamID: "acme", UserID: "erin", Role: auth.RoleViewer}, {TeamID: "other", UserID: "zed", Role: auth.RoleAdmin}} {
+		if err := f.as.AddMember(ctx, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for user, code := range map[string]int{"carol": http.StatusForbidden, "erin": http.StatusForbidden, "zed": http.StatusNotFound} {
+		sess, err := f.s.Auth.Sessions.Issue(ctx, user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := &http.Cookie{Name: sessionCookie, Value: sess}
+		if w := do(t, f.s, http.MethodGet, path, "", c); w.Code != code {
+			t.Errorf("%s reads the group's access = %d %s, want %d", user, w.Code, w.Body, code)
+		}
+	}
+}

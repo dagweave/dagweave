@@ -1284,6 +1284,9 @@ export type RunDetail = {
   afterApproval?: string[];
   // The same steps with image and first command line, left out for a caller who may not read the workflow.
   afterApprovalSteps?: { name: string; image?: string; command?: string }[];
+  // The entrypoint's steps, sent while the run is not finished. stepsOpen: the total is not known.
+  plannedSteps?: { name: string; pause?: boolean }[];
+  stepsOpen?: boolean;
   // The workflow's own description, sent while the run waits to a caller who may read the workflow.
   workflowDescription?: string;
   // Set when the run ended because somebody rejected it.

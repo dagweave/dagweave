@@ -558,3 +558,40 @@ func writeRemovalErr(w http.ResponseWriter, err error) {
 		writeSentinelErr(w, err)
 	}
 }
+
+// getGroupAccess lists what is shared with a group, which deleting the group takes away.
+// Same callers as the removal read, since it names the same things.
+func (s *Server) getGroupAccess(w http.ResponseWriter, r *http.Request) {
+	ts, _ := s.teamStore()
+	teamID := r.PathValue("id")
+	if _, err := s.requireTeamManager(r, ts, teamID); err != nil {
+		writeAuthzErr(w, err)
+		return
+	}
+	gs, _ := s.groupStore()
+	g, err := gs.GetGroup(r.Context(), r.PathValue("groupId"))
+	if err != nil && !errors.Is(err, auth.ErrGroupNotFound) {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	if err != nil || g.TeamID != teamID {
+		writeError(w, http.StatusNotFound, auth.ErrGroupNotFound)
+		return
+	}
+	objects, err := s.teamObjects(r.Context(), teamID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	shares := []memberShare{}
+	for _, o := range objects {
+		for _, grant := range o.grants {
+			if grant.GroupID == g.ID {
+				shares = append(shares, o.share(grant.Relation))
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Shares []memberShare `json:"shares"`
+	}{shares})
+}

@@ -121,3 +121,39 @@ test("token and usage views are reads: out of the default view, in with reads on
   await expect(row.locator(".audit-read-mark")).toBeVisible();
   void w;
 });
+
+test("opening a workflow asks for its clusters only for somebody who may run it", async ({ context, page }) => {
+  const w = await world(context, page);
+  const node = { id: "n0", typeId: "run-container", config: { image: "alpine:3.20" } };
+  const body = { name: `open-${Date.now()}`, kind: "WorkflowTemplate", nodes: [node], edges: [] };
+  const made = await call<{ id: string }>(context.request, "post", "/api/workflows", body);
+  await page.addInitScript(() => localStorage.setItem("dagweave:onboarded:v1", "1"));
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (new URL(r.url()).pathname === `/api/workflows/${made.id}/clusters`) asked.push(r.url());
+  });
+  const open = async () => {
+    await page.goto(`/workflows/${made.id}`);
+    await expect(page.locator(".name-input")).toHaveValue(body.name);
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: "Connect a cluster" }).click();
+    await expect(page).toHaveURL(/\/settings\/clusters/);
+    await page.waitForLoadState("networkidle");
+  };
+  const denials = async () => (await audit(context, "action=workflow.run&outcome=denied")).length;
+
+  await actAs(context, w.teamId, w.viewer);
+  await open();
+  expect(asked, "the viewer's page asked").toEqual([]);
+  await actAs(context, w.teamId, w.admin);
+  expect(await denials()).toBe(0);
+  // A run the viewer really attempts is still refused and written down.
+  await actAs(context, w.teamId, w.viewer);
+  expect((await apiFetch(context.request, "post", `/api/workflows/${made.id}/run`, {})).status()).toBe(403);
+  await actAs(context, w.teamId, w.admin);
+  expect(await denials()).toBe(1);
+
+  await actAs(context, w.teamId, w.editor);
+  await open();
+  expect(asked.length, "the editor's page asked").toBeGreaterThan(0);
+});

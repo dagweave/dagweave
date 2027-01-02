@@ -67,3 +67,30 @@ spec:
 	check("runs:read only", detail("/api/v1/runs/"+id, f.mint(t, sess, scopeRunsRead).Token), "", "")
 	check("with workflows:read", detail("/api/v1/runs/"+id, f.mint(t, sess, scopeRunsRead, scopeWorkflowsRead).Token), "alpine:3.20", command)
 }
+
+func TestRunDetailNamesPlannedStepsWhileLive(t *testing.T) {
+	f := newV1Fixture(t)
+	uid, sess := f.user(t, "owner@test")
+	for phase, want := range map[string]int{"RUNNING": 2, "SUCCEEDED": 0} {
+		id, err := f.store.CreateRun(store.Run{OwnerID: uid, WorkflowID: "wf-1", ConnectorID: "c1", Phase: phase, Manifest: `
+spec:
+  entrypoint: main
+  templates:
+  - name: main
+    steps:
+    - - {name: build, template: job}
+    - - {name: deploy, template: job}
+  - {name: job, container: {image: alpine}}
+`})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var d runDetail
+		if err := json.Unmarshal(f.session("/api/runs/"+id, sess).Body.Bytes(), &d); err != nil {
+			t.Fatal(err)
+		}
+		if len(d.PlannedSteps) != want || d.StepsOpen {
+			t.Fatalf("%s: plannedSteps = %+v, stepsOpen = %v", phase, d.PlannedSteps, d.StepsOpen)
+		}
+	}
+}

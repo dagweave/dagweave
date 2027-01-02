@@ -348,3 +348,69 @@ test("the skip link is the first tab stop and moves focus to the run content", a
   await page.keyboard.press("Enter");
   await expect(page.locator("#rp-content")).toBeFocused();
 });
+
+test("the editor under a run page takes no focus", async ({ page }) => {
+  await mock(page, "SUCCEEDED");
+  await page.goto("/runs/" + RUN_ID);
+  await expect(page.getByTestId("run-page")).toBeVisible();
+  await expect(page.locator("div.body")).toHaveAttribute("inert", "");
+  await expect(page.locator(".editorbar")).toHaveAttribute("inert", "");
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => !!document.activeElement?.closest("div.body, .editorbar"))).toBe(false);
+  }
+});
+
+test("a step with two dependencies names them in the graph", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mock(page, "SUCCEEDED");
+  const step = (name: string, children?: string[]) => ({ id: name, name, type: "Pod", phase: "SUCCEEDED", parentId: "root", children });
+  await page.route("**/api/runs/" + RUN_ID, (route) =>
+    route.fulfill({
+      json: {
+        id: RUN_ID,
+        workflowId: "wf1",
+        workflowName: "ci-pipeline",
+        connectorId: "c1",
+        phase: "SUCCEEDED",
+        nodes: [
+          { id: "root", name: "ci", type: "DAG", phase: "SUCCEEDED", children: ["lint", "unit-tests"] },
+          step("lint", ["build"]),
+          step("unit-tests", ["build"]),
+          step("build", ["package"]),
+          step("package"),
+        ],
+      },
+    }),
+  );
+  await page.goto("/runs/" + RUN_ID + "?tab=overview");
+  const graph = page.getByTestId("run-graph");
+  await expect(graph.locator(".run-graph-node", { hasText: "build" })).toContainText("after lint and unit-tests");
+  await expect(graph.getByText(/^after /)).toHaveCount(1);
+});
+
+test("Argo's own lines are folded away until asked for", async ({ page }) => {
+  await mock(page, "SUCCEEDED", (node) =>
+    node === "pod-2"
+      ? [
+          'time=2027-01-01T10:00:00.000Z level=INFO msg="capturing logs" argo=true',
+          "hello from the step",
+          'level=info msg="the step\'s own logfmt"',
+          'time=2027-01-01T10:00:01.000Z level=ERROR msg="executor broke" argo=true',
+          'time=2027-01-01T10:00:02.000Z level=INFO msg="sub-process exited" argo=true error=<nil>',
+        ].join("\n")
+      : 'level=INFO msg="waiting for signals" argo=true signalPath=/var/run/argo/ctr/main/signal',
+  );
+  await page.goto("/runs/" + RUN_ID);
+  const pane = page.getByRole("region", { name: /^Log of/ });
+  await expect(pane).toContainText("hello from the step");
+  await expect(pane).toContainText("the step's own logfmt");
+  await expect(pane).toContainText("executor broke");
+  await expect(pane).not.toContainText("capturing logs");
+  await expect(pane).not.toContainText("waiting for signals");
+  const toggle = page.getByRole("button", { name: "Argo lines (4)" });
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await toggle.click();
+  await expect(pane).toContainText("capturing logs");
+  await expect(pane).toContainText("waiting for signals");
+});

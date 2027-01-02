@@ -1,5 +1,6 @@
 "use client";
 
+import { focusNewRow } from "./focusNewRow";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
@@ -1170,7 +1171,7 @@ curl -X POST "$url" \\
                             </p>
                           )}
                           <div className="trig-tools-row">
-                            <button onClick={addParamRow} disabled={busy !== null}>
+                            <button onClickCapture={(e) => focusNewRow(e.currentTarget.parentElement!.parentElement)} onClick={addParamRow} disabled={busy !== null}>
                               Add parameter
                             </button>
                             <button onClick={() => void fireNow(editing.id)} disabled={busy !== null}>
