@@ -517,7 +517,7 @@ func (e yamlSyntaxError) Unwrap() error { return e.err }
 func (e yamlSyntaxError) Error() string {
 	const msg = "This isn't valid YAML. Check "
 	if m := yamlErrorLine.FindStringSubmatch(e.err.Error()); m != nil {
-		return msg + "line " + m[1] + " and the line above it: indentation, colons and quotes."
+		return msg + "line " + m[1] + " and the lines just above and below it: indentation, colons and quotes."
 	}
 	return msg + "the indentation, colons and quotes."
 }
