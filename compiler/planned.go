@@ -1,6 +1,7 @@
 package compiler
 
 import (
+	"regexp"
 	"slices"
 
 	wfv1 "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -13,8 +14,13 @@ type PlannedStep struct {
 	Pause bool   `json:"pause,omitempty"`
 }
 
+// dependsOnSuccess matches a depends expression that is met once the steps before it succeed. A negation or
+// any other result ("a.Failed", "a.Skipped") may never be met.
+var dependsOnSuccess = regexp.MustCompile(`^([A-Za-z0-9_-]+(\.Succeeded)?|&&|\|\||[()\s])*$`)
+
 // PlannedSteps lists the entrypoint's steps in the order they can start, so a live run can be counted
-// against them. Open means a loop, condition, hook or nested step leaves the total unknown.
+// against them. Open means a loop, condition, hook, nested step or a wait for anything but success leaves
+// the total unknown.
 func PlannedSteps(manifest string) (steps []PlannedStep, open bool) {
 	var wf wfv1.Workflow
 	if yaml.Unmarshal([]byte(manifest), &wf) != nil {
@@ -61,12 +67,8 @@ func PlannedSteps(manifest string) (steps []PlannedStep, open bool) {
 			}
 			for _, task := range ready {
 				placed[task.Name] = true
-				// A step that waits for a failure may never run.
-				onFailure := slices.ContainsFunc(manifestDependsName.FindAllString(task.Depends, -1), func(n string) bool {
-					return n == "Failed" || n == "Errored" || n == "AllFailed" || n == "Omitted"
-				})
 				add(task.Name, task.Template, task.TemplateRef, task.Inline,
-					onFailure || task.When != "" || task.WithParam != "" || len(task.WithItems) > 0 || task.WithSequence != nil || len(task.Hooks) > 0 || task.OnExit != "")
+					!dependsOnSuccess.MatchString(task.Depends) || task.When != "" || task.WithParam != "" || len(task.WithItems) > 0 || task.WithSequence != nil || len(task.Hooks) > 0 || task.OnExit != "")
 			}
 			left = waiting
 		}

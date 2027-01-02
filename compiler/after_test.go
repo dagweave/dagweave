@@ -91,8 +91,13 @@ spec:
 	if _, open := PlannedSteps(strings.Replace(dag, "name: build, template: job", `name: build, template: job, when: "false"`, 1)); !open {
 		t.Fatal("a condition leaves the total unknown")
 	}
-	if _, open := PlannedSteps(strings.Replace(dag, "approve.Succeeded", "approve.Failed", 1)); !open {
-		t.Fatal("a step that runs only after a failure leaves the total unknown")
+	for _, depends := range []string{"approve.Failed", "approve.Skipped", "!approve.Succeeded", "build && !approve"} {
+		if _, open := PlannedSteps(strings.Replace(dag, "approve.Succeeded", depends, 1)); !open {
+			t.Fatalf("depends %q may never be met, so it leaves the total unknown", depends)
+		}
+	}
+	if _, open := PlannedSteps(strings.Replace(dag, "approve.Succeeded", "(approve || build.Succeeded) && build", 1)); open {
+		t.Fatal("a step that waits only for successes is counted")
 	}
 	if steps, _ := PlannedSteps("spec: {entrypoint: job, templates: [{name: job, container: {image: alpine}}]}"); steps != nil {
 		t.Fatalf("a single container names no steps, got %+v", steps)
