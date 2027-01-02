@@ -281,7 +281,7 @@ Pass your values file each time. With `--reuse-values` Helm keeps your old value
 
 Changing `server.admin.email` adds the new account at the next start and leaves the old one. The new admin joins the team the install's connector belongs to and starts there. They join as owner, or keep their role if they were already in it. So `helm test` and the browser see the same install as before. Set `selftest.team` to run `helm test` in a team you name.
 
-To go back, restore the database backup first and then run `helm rollback`. An older server does not know the newer migrations, and nothing undoes them.
+To go back, restore the database backup as under Backups and restarts, but in place of the last command, which would start the newer server again, run `helm rollback dagweave -n dagweave`. The rollback starts the older server. An older server does not know the newer migrations, and nothing undoes them.
 
 ## Backups and restarts
 
@@ -299,16 +299,24 @@ kubectl -n dagweave get secret dagweave-generated dagweave-connector-identity \
   dagweave-connector-enrollment -o yaml > dagweave-secrets.yaml
 ```
 
-To restore, stop the server, put the database and the Secrets back, and start it again:
+To restore, stop the server, empty the database's schema, put the database and the Secrets back, and start the server again. Before you run the commands:
+
+- The restore erases everything in the `public` schema, including the grants on it and anything other than dagweave that is kept there. Check that the dump file is the one you want. The `pg_restore -f /dev/null` step reads all of it and stops the restore if it is damaged.
+- If dagweave's tables are in another schema, drop that one instead of `public` and leave out `CREATE SCHEMA`, because the dump creates the schema itself.
+- The database user needs to own the database. It does not need to be a superuser. On Postgres 15 and newer that is enough. On Postgres 14 and older, or a database upgraded from one, `public` belongs to the superuser and the drop stops with `must be owner of schema public`, with nothing erased. A superuser then runs `ALTER SCHEMA public OWNER TO dagweave;` once in that database, with your user's name in place of `dagweave`.
+
+Each command runs only if the one before it worked. If one fails, the server stays stopped: fix the cause and run them all again.
 
 ```sh
-kubectl -n dagweave scale deploy/dagweave-server --replicas=0
-pg_restore --clean --if-exists --no-owner -d "$DATABASE_URL" dagweave.dump
-kubectl -n dagweave apply -f dagweave-secrets.yaml
-kubectl -n dagweave scale deploy/dagweave-server --replicas=1
+kubectl -n dagweave scale deploy/dagweave-server --replicas=0 &&
+  pg_restore -f /dev/null dagweave.dump &&
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;' &&
+  pg_restore --no-owner --exit-on-error -d "$DATABASE_URL" dagweave.dump &&
+  grep -vE '^ +(resourceVersion|uid): ' dagweave-secrets.yaml | kubectl -n dagweave apply -f - &&
+  kubectl -n dagweave scale deploy/dagweave-server --replicas=1
 ```
 
-Remove `resourceVersion` and `uid` from the saved Secrets before you apply them to a new cluster.
+The `grep` leaves out the saved Secrets' `resourceVersion` and `uid`. With them, Kubernetes refuses a Secret that an upgrade has changed since the backup, or one saved from another cluster.
 
 The chart runs one server replica, because the boot-time seeding and the schedulers were tested on one. A restart or an upgrade makes the app and the API unavailable until the new pod is ready. Runs carry on, because Argo Workflows runs them. The connector inside the server holds a lease, so a new pod starts running workflows only after the old one lets go. A run that finishes during the gap is recorded by the new pod. A client that polls the API during the gap gets a 503, so `helm test` fails if it runs during a restart.
 
