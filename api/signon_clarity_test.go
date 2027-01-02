@@ -245,16 +245,16 @@ func TestSSOTestPageHandsTheReasonToThePane(t *testing.T) {
 	}
 
 	code, key, result, _ := finish(errq("invalid_request", "Unregistered <redirect_uri>"), false)
-	if code != http.StatusBadRequest || key != "dagweave-sso-test:alice@test" || result != "Google Workspace said “Unregistered <redirect_uri>”" {
+	if code != http.StatusBadRequest || key != "dagweave-sso-test:alice@test" || result != "Google Workspace said \"Unregistered <redirect_uri>\"" {
 		t.Errorf("provider error: %d %q %q", code, key, result)
 	}
-	if _, _, result, _ := finish(errq("access_denied", ""), false); result != "Google Workspace said “access_denied”" {
+	if _, _, result, _ := finish(errq("access_denied", ""), false); result != "Google Workspace said \"access_denied\"" {
 		t.Errorf("no description: %q", result)
 	}
-	if _, _, result, _ := finish(errq("access_denied", " \u0000\u202e\n "), false); result != "Google Workspace said “access_denied”" {
+	if _, _, result, _ := finish(errq("access_denied", " \u0000\u202e\n "), false); result != "Google Workspace said \"access_denied\"" {
 		t.Errorf("only control characters: %q", result)
 	}
-	if _, _, result, _ := finish(errq("x", "a\x00b\u202ec\r\nd"), false); result != "Google Workspace said “abcd”" {
+	if _, _, result, _ := finish(errq("x", "a\x00b\u202ec\r\nd"), false); result != "Google Workspace said \"abcd\"" {
 		t.Errorf("control characters: %q", result)
 	}
 	if _, _, result, _ := finish(errq(" \u202e\u0000 ", "\n"), false); result != "Google Workspace refused the sign-in." {
@@ -372,7 +372,7 @@ func TestSSOTestPageKeepsAGitHubFailure(t *testing.T) {
 		}
 		return paneReason(t, s, "/api/auth/github/callback/verify?state="+url.QueryEscape(loc.Query().Get("state"))+query, owner, verify)
 	}
-	if key, result := run("&error=access_denied"); key != "dagweave-sso-test:alice@test" || result != "GitHub organisation said “access_denied”" {
+	if key, result := run("&error=access_denied"); key != "dagweave-sso-test:alice@test" || result != "GitHub organisation said \"access_denied\"" {
 		t.Errorf("refused at GitHub: %q %q", key, result)
 	}
 	if key, result := run("&code=abc"); key != "dagweave-sso-test:alice@test" || result == "" {

@@ -71,7 +71,7 @@ test("a different domain on a proved connection asks, and cancel keeps what was 
 test("the redirect address is shown to copy, and a failed test's reason stays", async ({ context, page }) => {
   const { teamId } = await asNewOwner(context, page, "Shows Its Redirect");
   await page.evaluate(
-    (id) => localStorage.setItem(`dagweave-sso-test:${id}`, "Google Workspace said “access_denied”"),
+    (id) => localStorage.setItem(`dagweave-sso-test:${id}`, 'Google Workspace said "access_denied"'),
     teamId,
   );
   const pane = await verifiedPane(page, []);
@@ -79,7 +79,7 @@ test("the redirect address is shown to copy, and a failed test's reason stays", 
   await expect(
     pane.getByRole("button", { name: "Copy https://dagweave.test/api/auth/google/callback" }),
   ).toBeVisible();
-  await expect(pane).toContainText("The last test failed: Google Workspace said “access_denied”");
+  await expect(pane).toContainText('The last test failed: Google Workspace said "access_denied"');
 });
 
 test("an address that signs in with a provider is told before leaving for it", async ({ page }) => {

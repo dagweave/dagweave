@@ -180,7 +180,7 @@ func (s *Server) finishSSOVerify(w http.ResponseWriter, r *http.Request) {
 		}
 		reason := fmt.Errorf("%s refused the sign-in.", name)
 		if text != "" {
-			reason = fmt.Errorf("%s said “%s”", name, text)
+			reason = fmt.Errorf("%s said \"%s\"", name, text)
 		}
 		writeSSOTestFailure(w, r, http.StatusBadRequest, teamID, reason)
 		return
