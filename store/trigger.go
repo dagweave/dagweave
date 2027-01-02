@@ -1,6 +1,7 @@
 package store
 
 import (
+	"maps"
 	"path"
 	"sort"
 	"strings"
@@ -29,6 +30,14 @@ const (
 	// SQS would need a poller holding the user's AWS keys, and dagweave holds no
 	// cloud credentials.
 	TriggerTypeS3 = "s3"
+)
+
+// What came of an SNS message a trigger received.
+const (
+	EventConfirmed = "confirmed"
+	EventStarted   = "started"
+	EventIgnored   = "ignored"
+	EventRefused   = "refused"
 )
 
 // A cron trigger's concurrencyPolicy, with Argo CronWorkflow's names and meaning.
@@ -177,8 +186,13 @@ type Trigger struct {
 	// can show "last fired 3m ago / last error: …", making a trigger that silently
 	// stopped firing (e.g. its connector went offline) visible. Set by
 	// RecordTriggerFire on every fire path (cron, webhook, github).
-	LastError  string
-	SecretHash string
+	LastError string
+	// The last validly signed SNS message an sns or s3 trigger got, and what came of it.
+	// One of the Event* outcomes; LastEventAt nil means none was recorded.
+	LastEventAt      *time.Time
+	LastEventOutcome string
+	LastEventDetail  string
+	SecretHash       string
 	// SigningKey, when non-empty, is the raw per-trigger HMAC-SHA256 key for
 	// replay-protected (signed) webhooks. Unlike SecretHash it is stored in
 	// plaintext because HMAC verification needs the raw key; it is set only for
@@ -226,11 +240,12 @@ type TriggerStore interface {
 	// first.
 	ListTriggersByWorkflow(workflowID, ownerID string) ([]Trigger, error)
 	// UpdateTrigger applies the editable fields (enabled, namespace, instance,
-	// cron spec, next-fire, secret hash, path filter, updated_at) to the trigger
+	// cron spec, next-fire, secret hash, path filter, config, updated_at) to the trigger
 	// matched by id+owner. ErrNotFound if no such trigger. The secret hash is written as
 	// given, empty included, so an edit can take a bearer credential away and a
 	// caller has to read before it writes. An empty signing key still means keep:
-	// signing is one-way and no omitted field may undo it.
+	// signing is one-way and no omitted field may undo it. A changed config clears
+	// the last event.
 	UpdateTrigger(t Trigger) error
 	// DeleteTrigger removes a trigger by id, owner-scoped.
 	DeleteTrigger(id, ownerID string) error
@@ -262,6 +277,8 @@ type TriggerStore interface {
 	// an ErrNotFound (trigger deleted mid-fire) is the caller's to ignore.
 	// It also releases the ClaimCronFireAlone lease.
 	RecordTriggerFire(id string, firedAt time.Time, fireErr string) error
+	// RecordTriggerEvent replaces the last-event record. Unscoped like RecordTriggerFire.
+	RecordTriggerEvent(id string, at time.Time, outcome, detail string) error
 }
 
 // Both backends implement it, asserted here so a signature drift is a compile error rather than a wiring-time surprise.
@@ -349,6 +366,11 @@ func (m *Memory) UpdateTrigger(t Trigger) error {
 	existing.DispatchScopeID = t.DispatchScopeID
 	existing.SecretHash = t.SecretHash
 	existing.GitPaths = t.GitPaths
+	// The last event was about the old source, so a changed one starts blank.
+	if !maps.Equal(existing.Config, t.Config) {
+		existing.LastEventAt, existing.LastEventOutcome, existing.LastEventDetail = nil, "", ""
+	}
+	existing.Config = t.Config
 	if t.SigningKey != "" {
 		existing.SigningKey = t.SigningKey
 	}
@@ -467,6 +489,18 @@ func (m *Memory) RecordTriggerFire(id string, firedAt time.Time, fireErr string)
 	fa := firedAt
 	t.LastFiredAt = &fa
 	t.LastError = fireErr
+	m.triggers[id] = t
+	return nil
+}
+
+func (m *Memory) RecordTriggerEvent(id string, at time.Time, outcome, detail string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	t, ok := m.triggers[id]
+	if !ok {
+		return ErrNotFound
+	}
+	t.LastEventAt, t.LastEventOutcome, t.LastEventDetail = &at, outcome, detail
 	m.triggers[id] = t
 	return nil
 }

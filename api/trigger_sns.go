@@ -130,9 +130,9 @@ type snsMessage struct {
 //   - anything else:            ignored                                        -> 204
 //
 // Response codes: 429 rate limited · 413 oversized · 400 unreadable or non-JSON
-// body · 404 unknown, disabled or wrong-type id · 401 topic mismatch · 401 bad
+// body · 404 unknown or wrong-type id, or a disabled one the sender cannot sign for · 401 topic mismatch · 401 bad
 // signature or non-SNS cert host · 502 confirm failed · 503 dispatch failed ·
-// 204 a redelivery whose run already went. The id in the path is non-secret;
+// 409 a notification to a disabled trigger · 204 a redelivery whose run already went. The id in the path is non-secret;
 // authority is a signature over the bound topic.
 //
 // The per-trigger bucket is not a gate. Every refusal that depends on the
@@ -180,21 +180,41 @@ func (s *Server) snsHandler() http.HandlerFunc {
 			return
 		}
 
-		// Unscoped lookup: unknown, disabled and wrong-type share one 404.
+		// Unscoped lookup: unknown and wrong-type share one 404. A disabled trigger is settled once its sender is known.
 		t, err := s.Triggers.GetTriggerByID(id)
-		if err != nil || !snsDeliverable(t.Type) || !t.Enabled {
+		if err != nil || !snsDeliverable(t.Type) {
 			refuseSNS(w, limiter, id, http.StatusNotFound, errors.New("not found"))
 			return
 		}
 
 		// A map read and a string compare, ahead of the fetch below it.
 		if want := t.Config["topicArn"]; want == "" || want != msg.TopicArn {
-			refuseSNS(w, limiter, id, http.StatusUnauthorized, errors.New("topic mismatch"))
+			status, refusal := http.StatusUnauthorized, errors.New("topic mismatch")
+			if !t.Enabled {
+				status, refusal = http.StatusNotFound, errors.New("not found")
+			}
+			// Behind the bucket, so a flood of wrong topics costs a bounded number of checks and writes.
+			refuseSNS(w, limiter, id, status, refusal, func() {
+				// The id alone must not buy an outbound fetch: that takes knowing the bound
+				// topic's account, or else the certificate has to be one already held.
+				if _, held := certs.lookup(msg.SigningCertURL); !held && !sameTopicAccount(want, msg.TopicArn) {
+					return
+				}
+				if want != "" && verifySNSSignature(msg, s.snsClient(), certs, src) == nil {
+					s.recordTriggerEvent(t.ID, store.EventRefused,
+						"It came from topic "+clip(msg.TopicArn)+", not this trigger's topic")
+				}
+			})
 			return
 		}
 
 		// Verify the SNS signature before anything reads a field off the message.
 		if err := verifySNSSignature(msg, s.snsClient(), certs, src); err != nil {
+			// A disabled trigger reads like a wrong URL to anyone who cannot sign for its topic.
+			if !t.Enabled {
+				refuseSNS(w, limiter, id, http.StatusNotFound, errors.New("not found"))
+				return
+			}
 			refuseSNS(w, limiter, id, http.StatusUnauthorized, errors.New("bad signature"))
 			return
 		}
@@ -205,12 +225,19 @@ func (s *Server) snsHandler() http.HandlerFunc {
 			// validated as an SNS host before the fetch so this cannot be turned into
 			// an SSRF against an arbitrary host.
 			if err := s.confirmSNSSubscription(msg.SubscribeURL); err != nil {
+				s.recordTriggerEvent(t.ID, store.EventRefused, "Couldn't confirm the subscription with AWS")
 				writeError(w, http.StatusBadGateway, errors.New("could not confirm subscription"))
 				return
 			}
+			s.recordTriggerEvent(t.ID, store.EventConfirmed, "")
 			log.Printf("sns: confirmed subscription for trigger %s topic %s", t.ID, msg.TopicArn)
 			w.WriteHeader(http.StatusOK)
 		case snsTypeNotification:
+			if !t.Enabled {
+				s.recordTriggerEvent(t.ID, store.EventRefused, eventTriggerOff)
+				writeError(w, http.StatusConflict, errTriggerOff)
+				return
+			}
 			// An s3 trigger fires per matching object in the event, deduplicated.
 			if t.Type == store.TriggerTypeS3 {
 				s.serveS3Notification(w, t, msg)
@@ -236,10 +263,13 @@ func (s *Server) snsHandler() http.HandlerFunc {
 // worth guessing. The charge is what has to stay uniform: all three spend the
 // same key at the same point, or the 429 arrives sooner for an id that exists and
 // says so.
-func refuseSNS(w http.ResponseWriter, limiter *webhookLimiter, id string, status int, err error) {
+func refuseSNS(w http.ResponseWriter, limiter *webhookLimiter, id string, status int, err error, charged ...func()) {
 	if !limiter.byID.allow(id) {
 		writeError(w, http.StatusTooManyRequests, errors.New("rate limited"))
 		return
+	}
+	for _, f := range charged {
+		f()
 	}
 	writeError(w, status, err)
 }
@@ -296,10 +326,12 @@ func (s *Server) serveSNSNotification(w http.ResponseWriter, t store.Trigger, ms
 	if err != nil {
 		// Nothing ran, so free the key so the next delivery is not swallowed.
 		s.releaseTriggerEvent(t.OwnerID, key)
+		s.recordTriggerEvent(t.ID, store.EventRefused, err.Error())
 		writeError(w, http.StatusServiceUnavailable, errors.New("could not dispatch run"))
 		return
 	}
 	s.completeTriggerEvent(t.OwnerID, key, runID)
+	s.recordTriggerEvent(t.ID, store.EventStarted, "1 run")
 	writeJSON(w, http.StatusAccepted, map[string]string{"runId": runID})
 }
 

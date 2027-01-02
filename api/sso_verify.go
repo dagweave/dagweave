@@ -12,9 +12,14 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"fmt"
+	"html"
+	"log"
 	"net/http"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/dagweave/dagweave/auth"
 )
@@ -160,14 +165,33 @@ func (s *Server) finishSSOVerify(w http.ResponseWriter, r *http.Request) {
 		writeAuthzErr(w, err)
 		return
 	}
-	code := r.URL.Query().Get("code")
-	if code == "" {
-		writeSignInError(w, r, http.StatusBadRequest, errors.New("That check didn't go through. Start the domain check again."))
-		return
-	}
 	conn, err := readConn(r.Context(), id)
 	if err != nil {
 		writeSentinelErr(w, err)
+		return
+	}
+	name := s.ssoProviderName(conn.Provider)
+	// Read only here, past the state check, so nobody can put their own words in the pane with a link.
+	q := r.URL.Query()
+	if q.Get("error") != "" {
+		text := providerText(q.Get("error_description"))
+		if text == "" {
+			text = providerText(q.Get("error"))
+		}
+		reason := fmt.Errorf("%s refused the sign-in.", name)
+		if text != "" {
+			reason = fmt.Errorf("%s said \"%s\"", name, text)
+		}
+		writeSSOTestFailure(w, r, http.StatusBadRequest, teamID, reason)
+		return
+	}
+	if q.Get("refused") != "" {
+		writeSSOTestFailure(w, r, http.StatusBadRequest, teamID, fmt.Errorf("Dagweave couldn't accept the response from %s.", name))
+		return
+	}
+	code := q.Get("code")
+	if code == "" {
+		writeSignInError(w, r, http.StatusBadRequest, errors.New("That check didn't go through. Start the domain check again."))
 		return
 	}
 	p := s.oauthProvider(conn.Provider)
@@ -177,12 +201,13 @@ func (s *Server) finishSSOVerify(w http.ResponseWriter, r *http.Request) {
 	}
 	domain, groups, err := ssoProof(r.Context(), p, code, conn.HDDomain)
 	if err != nil {
-		writeSignInError(w, r, http.StatusBadGateway, err)
+		log.Printf("sso: the test sign-in for %s: %v", teamID, err)
+		writeSSOTestFailure(w, r, http.StatusBadGateway, teamID, fmt.Errorf("%s signed you in, but Dagweave couldn't check the sign-in: %s", name, providerText(err.Error())))
 		return
 	}
 	// A personal gmail account has no hd at all, which reads as a mismatch and is refused.
 	if auth.NormalizeDomain(domain) != conn.HDDomain {
-		writeSignInError(w, r, http.StatusBadRequest, mismatch)
+		writeSSOTestFailure(w, r, http.StatusBadRequest, teamID, mismatch)
 		return
 	}
 	if err := stamp(r.Context(), id, time.Now(), groups...); err != nil {
@@ -194,15 +219,65 @@ func (s *Server) finishSSOVerify(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", verifiedPageCSP)
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(`<!doctype html><title>Verified</title><p>Domain verified. You can close this window.<script>` + verifiedPageScript + `</script>`))
+	_, _ = fmt.Fprintf(w, `<!doctype html><title>Verified</title><p>Domain verified. You can close this window.<p hidden data-forget="%s"></p><script>%s</script>`,
+		html.EscapeString(ssoTestKey+teamID), verifiedPageScript)
 }
 
-const verifiedPageScript = "window.close()"
+// ssoTestKey prefixes the browser storage key that hands a failed test's reason to the settings pane, which shares this origin.
+const ssoTestKey = "dagweave-sso-test:"
 
-var verifiedPageCSP = func() string {
-	h := sha256.Sum256([]byte(verifiedPageScript))
+const verifiedPageScript = "try{localStorage.setItem(document.querySelector('[data-forget]').dataset.forget,'')}catch(e){}window.close()"
+
+const failedPageScript = "try{var d=document.querySelector('[data-key]').dataset;localStorage.setItem(d.key,d.result)}catch(e){}"
+
+// scriptCSP is apiCSP plus the one script named, by hash, since apiCSP alone blocks every script.
+func scriptCSP(script string) string {
+	h := sha256.Sum256([]byte(script))
 	return apiCSP + "; script-src 'sha256-" + base64.StdEncoding.EncodeToString(h[:]) + "'"
-}()
+}
+
+var verifiedPageCSP, failedPageCSP = scriptCSP(verifiedPageScript), scriptCSP(failedPageScript)
+
+// writeSSOTestFailure is writeSignInError for the test popup, which also leaves the reason for the pane.
+func writeSSOTestFailure(w http.ResponseWriter, r *http.Request, status int, target string, reason error) {
+	if !strings.Contains(r.Header.Get("Accept"), "text/html") {
+		writeError(w, status, reason)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Security-Policy", failedPageCSP)
+	w.WriteHeader(status)
+	msg := html.EscapeString(reason.Error())
+	_, _ = fmt.Fprintf(w, `<!doctype html><title>Sign-in</title><p>%s</p><p><a href="/">Back to Dagweave</a></p><p hidden data-key="%s" data-result="%s"></p><script>%s</script>`,
+		msg, html.EscapeString(ssoTestKey+target), msg, failedPageScript)
+}
+
+// maxProviderText bounds what a provider's error can put on the screen, in characters.
+const maxProviderText = 200
+
+// providerText is a provider's own words made safe to show: no control or direction-changing characters, and capped.
+func providerText(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if r == utf8.RuneError || unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			return -1
+		}
+		return r
+	}, s)
+	if r := []rune(s); len(r) > maxProviderText {
+		s = string(r[:maxProviderText])
+	}
+	return strings.TrimSpace(s)
+}
+
+// ssoProviderName is the name the pane gives a provider.
+func (s *Server) ssoProviderName(id string) string {
+	for _, p := range s.ssoProviders() {
+		if p.ID == id {
+			return p.Name
+		}
+	}
+	return "The identity provider"
+}
 
 // errSSODomainMismatch names both sides, because the usual cause is a typo in one of them.
 var errSSODomainMismatch = errors.New("that account is not on the domain this team claimed")

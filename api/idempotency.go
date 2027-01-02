@@ -32,10 +32,11 @@ const (
 )
 
 var (
-	errIdempotencyKeyRequired = errors.New("a write needs an Idempotency-Key header, so a retry cannot start a second run")
-	errIdempotencyKeyTooLong  = errors.New("Idempotency-Key must be at most 255 characters")
-	errIdempotencyKeyReused   = errors.New("this Idempotency-Key was already used for a different request")
-	errIdempotencyInFlight    = errors.New("a request with this Idempotency-Key is still in progress. Retry in a moment")
+	errIdempotencyKeyRequired = errors.New("a write needs an Idempotency-Key header, so a retry cannot repeat it by mistake. " +
+		"Send a new unique value, such as a UUID, and send the same one only when retrying.")
+	errIdempotencyKeyTooLong = errors.New("Idempotency-Key must be at most 255 characters")
+	errIdempotencyKeyReused  = errors.New("this Idempotency-Key was already used for a different request")
+	errIdempotencyInFlight   = errors.New("a request with this Idempotency-Key is still in progress. Retry in a moment")
 )
 
 // idempotent claims the request's key before the handler runs and holds the

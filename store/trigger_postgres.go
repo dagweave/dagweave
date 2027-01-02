@@ -15,7 +15,8 @@ import (
 const triggerColumns = `id, owner_id, workflow_id, connector_id, namespace,
 	argo_instance_id, type, enabled, cron_spec, next_fire_at, last_fired_at,
 	secret_hash, signing_key, created_at, updated_at, git_repo, git_branch, git_event, config,
-	last_error, dispatch_scope_id, git_paths, concurrency_policy`
+	last_error, dispatch_scope_id, git_paths, concurrency_policy,
+	last_event_at, last_event_outcome, last_event_detail`
 
 func scanTrigger(row scannable) (Trigger, error) {
 	var t Trigger
@@ -27,6 +28,7 @@ func scanTrigger(row scannable) (Trigger, error) {
 		&t.ArgoInstanceID, &t.Type, &t.Enabled, &t.CronSpec, &t.NextFireAt, &t.LastFiredAt,
 		&t.SecretHash, &t.SigningKey, &t.CreatedAt, &t.UpdatedAt, &t.GitRepo, &t.GitBranch, &t.GitEvent,
 		&config, &t.LastError, &t.DispatchScopeID, &gitPaths, &t.ConcurrencyPolicy,
+		&t.LastEventAt, &t.LastEventOutcome, &t.LastEventDetail,
 	); err != nil {
 		return Trigger{}, err
 	}
@@ -89,7 +91,7 @@ func (p *Postgres) CreateTrigger(t Trigger) (string, error) {
 	}
 	_, err = p.pool.Exec(context.Background(),
 		`INSERT INTO triggers (`+triggerColumns+`)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)`,
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23, NULL, '', '')`,
 		t.ID, t.OwnerID, t.WorkflowID, t.ConnectorID, t.Namespace,
 		t.ArgoInstanceID, t.Type, t.Enabled, t.CronSpec, t.NextFireAt, t.LastFiredAt,
 		t.SecretHash, t.SigningKey, t.CreatedAt, t.UpdatedAt, t.GitRepo, t.GitBranch, t.GitEvent, config,
@@ -143,6 +145,13 @@ func (p *Postgres) UpdateTrigger(t Trigger) error {
 	if t.ConcurrencyPolicy == "" {
 		t.ConcurrencyPolicy = ConcurrencyAllow
 	}
+	var config []byte
+	if t.Config != nil {
+		if config, err = json.Marshal(t.Config); err != nil {
+			return err
+		}
+	}
+	// Every right-hand side reads the row as it was, so the CASEs see the old config.
 	tag, err := p.pool.Exec(context.Background(),
 		`UPDATE triggers SET
 		 enabled = $3, namespace = $4, argo_instance_id = $5, cron_spec = $6,
@@ -151,10 +160,14 @@ func (p *Postgres) UpdateTrigger(t Trigger) error {
 		 signing_key = CASE WHEN $9 = '' THEN signing_key ELSE $9 END,
 		 dispatch_scope_id = $10,
 		 git_paths = $11,
+		 config = $12::jsonb,
+		 last_event_at = CASE WHEN config IS DISTINCT FROM $12::jsonb THEN NULL ELSE last_event_at END,
+		 last_event_outcome = CASE WHEN config IS DISTINCT FROM $12::jsonb THEN '' ELSE last_event_outcome END,
+		 last_event_detail = CASE WHEN config IS DISTINCT FROM $12::jsonb THEN '' ELSE last_event_detail END,
 		 updated_at = now()
 		 WHERE id = $1 AND owner_id = $2`,
 		t.ID, t.OwnerID, t.Enabled, t.Namespace, t.ArgoInstanceID, t.CronSpec,
-		t.NextFireAt, t.SecretHash, t.SigningKey, t.DispatchScopeID, gitPaths)
+		t.NextFireAt, t.SecretHash, t.SigningKey, t.DispatchScopeID, gitPaths, config)
 	if err != nil {
 		return err
 	}
@@ -288,4 +301,17 @@ func scanTriggerRows(rows pgx.Rows) ([]Trigger, error) {
 		out = append(out, t)
 	}
 	return out, rows.Err()
+}
+
+func (p *Postgres) RecordTriggerEvent(id string, at time.Time, outcome, detail string) error {
+	tag, err := p.pool.Exec(context.Background(),
+		`UPDATE triggers SET last_event_at = $2, last_event_outcome = $3, last_event_detail = $4 WHERE id = $1`,
+		id, at, outcome, detail)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
 }

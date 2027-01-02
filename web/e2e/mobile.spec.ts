@@ -61,7 +61,7 @@ const HEALTH = [
 const NOT_HOSTED =
   "This cluster doesn't send step logs to your Dagweave server, so there are none to show here. " +
   "Its connector keeps them in the cluster or sends them to your own log store. " +
-  "To see them here, set dagweaveHosted: true on the connector's Loki log sink in its Helm values.";
+  "To see them here, set logForwarder.enabled=true, logs.sink.type=loki and logs.sink.loki.dagweaveHosted=true in the connector's Helm values.";
 
 function detail(id: string) {
   const r = RUNS.find((x) => x.id === id) ?? RUNS[2];

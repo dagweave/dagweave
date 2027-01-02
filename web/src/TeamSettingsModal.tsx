@@ -12,7 +12,7 @@ import { whoseTeam } from "./TeamMenu";
 import { usePane } from "./useDialog";
 import { routePath } from "./route";
 import { useLeaveGuard } from "./settingsGuard";
-import { MachineSignInLimit, SsoStepHead } from "./ssoSteps";
+import { MachineSignInLimit, RedirectAddresses, SsoStepHead, SsoTestResult, changeSignOn, requireSignOn, useSsoTest } from "./ssoSteps";
 import { WaitingPermissions } from "./WaitingPermissions";
 import type {
   NotificationSummary,
@@ -1320,6 +1320,8 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
     // Which mappings count depends on the connection in force, which the organisation can change.
     await loadGroups(teamId);
   }, [selectedTeam, loadGroups]);
+
+  const ssoTest = useSsoTest(selectedTeam?.id ?? "", loadSSO);
 
   useEffect(() => {
     if (section === "signin") void loadSSO();
@@ -2780,7 +2782,10 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                         className="team-form"
                         onSubmit={(e) => {
                           e.preventDefault();
-                          void saveSso(ssoDomain, "");
+                          const save = () => saveSso(ssoDomain, "");
+                          const ask = changeSignOn(sso, ssoDomain, ssoProviderId, ssoName, save);
+                          if (ask) setConfirming(ask);
+                          else void save();
                         }}
                       >
                         <input
@@ -2795,6 +2800,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                           Save domain
                         </button>
                       </form>
+                      <RedirectAddresses provider={ssoProviderView} />
                     </li>
 
                     {!ssoOIDC && (
@@ -2844,17 +2850,12 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                           type="button"
                           className={sso?.verified ? undefined : "primary"}
                           disabled={!sso?.domain}
-                          onClick={() =>
-                            window.open(
-                              `${api.base}/api/teams/${encodeURIComponent(selectedTeam.id)}/sso/verify`,
-                              "dagweave-sso-verify",
-                              "width=520,height=640",
-                            )
-                          }
+                          onClick={() => ssoTest.start(`${api.base}/api/teams/${encodeURIComponent(selectedTeam.id)}/sso/verify`)}
                         >
                           Test with {ssoName}
                         </button>
                       </div>
+                      <SsoTestResult test={ssoTest} name={ssoName} />
                       {sso?.domain && (
                         <p className="sso-step-note">
                           {sso.verified ? `Verified as ${sso.domain}.` : "Not verified yet."}
@@ -3014,14 +3015,18 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                           disabled={!sso?.verified}
                           onChange={(e) => {
                             const on = e.target.checked;
-                            void (async () => {
+                            const set = async () => {
                               try {
                                 setSso(await ssoWrite(api.setTeamSSOEnforced(selectedTeam.id, on)));
                                 setSsoError(null);
                               } catch (err) {
                                 setSsoError(err instanceof Error ? err.message : String(err));
                               }
-                            })();
+                            };
+                            if (on) {
+                              const github = (savedProvider(sso) || ssoProviderId) === "github";
+                              setConfirming(requireSignOn(ssoName, sso?.domain ?? "", { team: selectedTeam.name }, github, set));
+                            } else void set();
                           }}
                         />
                         Require {ssoName} sign-in for this team

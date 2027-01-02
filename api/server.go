@@ -28,6 +28,7 @@ import (
 	"github.com/dagweave/dagweave/ghapp"
 	"github.com/dagweave/dagweave/git"
 	"github.com/dagweave/dagweave/ir"
+	"github.com/dagweave/dagweave/mailer"
 	"github.com/dagweave/dagweave/marketplace"
 	"github.com/dagweave/dagweave/registry"
 	"github.com/dagweave/dagweave/store"
@@ -118,6 +119,8 @@ type Server struct {
 	// returned by POST /api/connectors. Empty falls back to the public defaults.
 	ConnectorChart   string
 	DagweaveEndpoint string
+	// BundledConnector is whether the server chart's own connector is turned on.
+	BundledConnector bool
 	// Triggers is the trigger store backing the /api/triggers REST surface (CRUD +
 	// manual fire) and the webhook receiver + cron scheduler. Set in main from the
 	// same backend as Store. Trigger routes only mount when it is non-nil (and, for
@@ -1249,7 +1252,9 @@ func (s *Server) config(w http.ResponseWriter, _ *http.Request) {
 		"oidcName":          s.oidcButton(),
 		"samlName":          s.samlButton(),
 		"emailVerification": s.verificationOn(),
-		"mfaEnabled":        s.mfaOn(),
+		// Whether a reset link would reach anybody, so Forgot password doesn't promise one.
+		"emailSetUp": s.verificationOn() && mailer.Delivers(s.Auth.Mailer),
+		"mfaEnabled": s.mfaOn(),
 		// Whether passkeys are available as a factor, so the security panel shows
 		// the "Add a passkey" section and the login step-up offers "Use a passkey".
 		"webauthnEnabled": s.webauthnOn(),

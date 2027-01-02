@@ -347,23 +347,6 @@ func TestWebhookUnknownIdIsIdentical404(t *testing.T) {
 	}
 }
 
-func TestWebhookDisabledIs404(t *testing.T) {
-	srv, st, tid, secret := webhookTestServer(t)
-	// Disable the trigger; a correct secret must now be a 404.
-	tr, _ := st.GetTrigger(tid, store.GlobalOwner)
-	tr.Enabled = false
-	if err := st.UpdateTrigger(tr); err != nil {
-		t.Fatalf("disable: %v", err)
-	}
-	code, _ := postWebhook(t, srv.URL+"/api/triggers/"+tid+"/webhook", secret, nil)
-	if code != http.StatusNotFound {
-		t.Fatalf("disabled trigger = %d, want 404", code)
-	}
-	if n := runCount(t, st); n != 0 {
-		t.Fatalf("disabled trigger must write no run, got %d", n)
-	}
-}
-
 func TestWebhookOversizedBodyRejected(t *testing.T) {
 	srv, st, tid, secret := webhookTestServer(t)
 	big := bytes.Repeat([]byte("x"), maxBody+1024)

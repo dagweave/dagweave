@@ -2108,10 +2108,13 @@ export function FlowEditor({
   }, [leaveWorkflow, clearCanvas]);
 
   // New from any page: the canvas is where the blank workflow shows, so go there first.
+  // A saved draft that is not on screen is left as it is, with no prompt about it.
   const startBlank = useCallback(() => {
+    const onScreen = route.page === "editor" || route.page === "workflow";
     navigate({ page: "editor" });
-    onNew();
-  }, [navigate, onNew]);
+    if (!onScreen && !hasUnsaved()) clearCanvas();
+    else onNew();
+  }, [route.page, navigate, hasUnsaved, clearCanvas, onNew]);
 
   // The breadcrumb's way out: back to Workflows with an empty canvas. Nothing is saved or created on the way out.
   const onCloseWorkflow = useCallback(() => {
@@ -4278,6 +4281,7 @@ export function FlowEditor({
                 machine={canvasRun.machine}
                 me={me}
                 nodes={nodes}
+                steps={root.nodes}
                 onOverlay={onRunOverlay}
                 onClose={closeCanvasRun}
                 onCancelled={() => {

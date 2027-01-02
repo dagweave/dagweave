@@ -362,7 +362,7 @@ func TestOrganisationSSORefusesADomainHeldOutside(t *testing.T) {
 // failingSessionStore can't end sessions, which is the store being down halfway through.
 type failingSessionStore struct{ *auth.MemoryStore }
 
-func (failingSessionStore) DeleteUserSessions(context.Context, string) error {
+func (failingSessionStore) EndSessionsForSSO(context.Context, string, auth.SSOEnding) error {
 	return errors.New("store down")
 }
 

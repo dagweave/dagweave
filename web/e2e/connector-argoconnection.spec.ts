@@ -71,6 +71,7 @@ test("an old install is told to upgrade the chart", async ({ page }) => {
           status: "online",
           servedInstances: [],
           lastSeenAt: new Date().toISOString(),
+          unservedReason: "old-chart",
           upgradeCommand: upgrade,
         },
       ],

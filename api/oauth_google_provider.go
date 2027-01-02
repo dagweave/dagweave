@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"golang.org/x/oauth2"
@@ -129,4 +130,9 @@ func (g *googleProvider) HostedDomain(ctx context.Context, code string) (string,
 		return "", err
 	}
 	return info.HostedDomain, nil
+}
+
+func (g *googleProvider) redirects() []string {
+	// The test callback is empty when the login one isn't in a shape it can be derived from.
+	return slices.DeleteFunc([]string{g.cfg.RedirectURL, g.verify.RedirectURL}, func(u string) bool { return u == "" })
 }

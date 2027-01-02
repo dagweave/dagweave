@@ -105,6 +105,7 @@ test("a read from before the switch does not turn it back", async ({ context, pa
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect.poll(() => held).toBe(true);
   await required.click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Require and sign out" }).click();
   await expect(required).toBeChecked();
   const done = page.waitForResponse((r) => path("groups")(new URL(r.url())));
   open();

@@ -595,6 +595,29 @@ func (s *Server) currentUser(r *http.Request) (auth.User, bool, error) {
 	return u, true, nil
 }
 
+type signedOutView struct {
+	Provider     string `json:"provider"`
+	Organisation bool   `json:"organisation"`
+}
+
+// endedBySSO is why this cookie's session ended, nil unless a sign-on requirement ended it.
+func (s *Server) endedBySSO(r *http.Request) *signedOutView {
+	es, ok := s.Auth.Store.(auth.EndedSessionStore)
+	c, err := r.Cookie(s.sessionCookieName())
+	if !ok || err != nil || c.Value == "" {
+		return nil
+	}
+	why, err := es.SSOEndedSession(r.Context(), auth.HashToken(c.Value))
+	if err != nil {
+		// Only the explanation is lost, so the answer stays a plain 401.
+		if !errors.Is(err, auth.ErrSessionNotFound) {
+			log.Printf("me: reading why a session ended: %v", err)
+		}
+		return nil
+	}
+	return &signedOutView{Provider: why.Provider, Organisation: why.Organisation}
+}
+
 type credentials struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
@@ -960,6 +983,10 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !ok {
+		if why := s.endedBySSO(r); why != nil {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": errUnauthorized.Error(), "signedOut": why})
+			return
+		}
 		writeError(w, http.StatusUnauthorized, errUnauthorized)
 		return
 	}

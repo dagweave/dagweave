@@ -13,11 +13,15 @@ import (
 
 	"github.com/dagweave/dagweave/authz"
 	"github.com/dagweave/dagweave/store"
+	"golang.org/x/mod/semver"
 )
 
 // Default chart ref for the enrollment helm command when the env-derived Server
 // field is unset.
 const defaultConnectorChart = "oci://ghcr.io/dagweave/oss/connector"
+
+// BundledConnectorName is the name the server seeds its chart's own connector under.
+const BundledConnectorName = "in-cluster"
 
 // connectorOfflineThreshold is how long a connector may go without a heartbeat
 // before it is reported OFFLINE and not online. Derived at read time from
@@ -63,6 +67,8 @@ type connectorView struct {
 	Disconnected bool `json:"disconnected"`
 	// The upgrade that adds the ArgoConnection an older chart left out. No secret in it.
 	UpgradeCommand string `json:"upgradeCommand"`
+	// Why an online cluster serves no Argo, which decides what the row tells its admin.
+	UnservedReason string `json:"unservedReason,omitempty"`
 }
 
 // keyFingerprint reduces a connector's ed25519 public key to something an operator
@@ -199,7 +205,13 @@ func (s *Server) listConnectors(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		v := toConnectorView(c)
-		v.UpgradeCommand = s.helmUpgradeCommand(c.Name)
+		// The server chart installs its own connector, so that row has no release to upgrade.
+		if !bundled(c) {
+			v.UpgradeCommand = s.helmUpgradeCommand(c.Name)
+		}
+		if v.Status == store.ConnectorStatusOnline && len(v.ServedInstances) == 0 {
+			v.UnservedReason = s.unservedReason(c)
+		}
 		out = append(out, v)
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -258,10 +270,43 @@ func (s *Server) publicEndpoint(r *http.Request) string {
 // token is not coerced.
 func (s *Server) helmCommand(r *http.Request, name, token string) string {
 	endpoint := s.publicEndpoint(r)
-	return fmt.Sprintf(
+	cmd := fmt.Sprintf(
 		"helm install %s %s --namespace connector-system --create-namespace "+
 			"--set connectorConfig.dagweaveEndpoint=%s --set-string enrollment.token=%s",
 		name, s.connectorChart(), endpoint, token)
+	// The connector chart ships no logs here by default. The upgrade command leaves
+	// these out so it cannot overwrite a user's own log store.
+	if s.LogIngest != nil {
+		cmd += " " + hostedLogsFlags
+	}
+	return cmd
+}
+
+const hostedLogsFlags = "--set logForwarder.enabled=true --set logs.sink.type=loki --set logs.sink.loki.dagweaveHosted=true"
+
+// bundled is whether the row is the one seeded for the server chart's own
+// connector. Only a seeded enrolment has no expiry; the name alone could be a user's.
+func bundled(c store.Connector) bool {
+	return c.Name == BundledConnectorName && c.EnrollmentExpiresAt == nil
+}
+
+// argoConnectionChart is the first connector chart that makes an ArgoConnection.
+const argoConnectionChart = "v0.9"
+
+func (s *Server) unservedReason(c store.Connector) string {
+	if bundled(c) {
+		if s.BundledConnector {
+			return "bundled"
+		}
+		return "bundled-off"
+	}
+	v := "v" + strings.TrimPrefix(c.ConnectorVersion, "v")
+	// An untagged build reads v0.0.0-..., which says nothing about its chart.
+	if semver.IsValid(v) && !strings.HasPrefix(v, "v0.0.0-") &&
+		semver.Compare(semver.MajorMinor(v), argoConnectionChart) < 0 {
+		return "old-chart"
+	}
+	return "no-argo"
 }
 
 // helmUpgradeCommand moves a connector installed by helmCommand onto the current

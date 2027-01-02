@@ -88,6 +88,8 @@ type ssoProviderView struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
 	Issuer string `json:"issuer,omitempty"`
+	// Redirects are the addresses to register with the provider, in the order the pane labels them.
+	Redirects []string `json:"redirects,omitempty"`
 }
 
 // ssoRoutesOn says whether this server has a provider a team can connect, which mounts the web and v1 SSO routes.
@@ -98,26 +100,34 @@ func (s *Server) ssoRoutesOn() bool {
 func (s *Server) ssoProviders() []ssoProviderView {
 	var out []ssoProviderView
 	if s.Auth.Google != nil {
-		out = append(out, ssoProviderView{ID: auth.ProviderGoogle, Name: "Google Workspace"})
+		out = append(out, ssoProviderView{ID: auth.ProviderGoogle, Name: "Google Workspace", Redirects: redirectsOf(s.Auth.Google)})
 	}
 	if p := s.Auth.oidc(); p != nil {
-		v := ssoProviderView{ID: auth.ProviderOIDC, Name: s.oidcName()}
+		v := ssoProviderView{ID: auth.ProviderOIDC, Name: s.oidcName(), Redirects: redirectsOf(s.Auth.OIDC)}
 		if p, ok := p.(interface{ issuerURL() string }); ok {
 			v.Issuer = p.issuerURL()
 		}
 		out = append(out, v)
 	}
 	if s.githubOrgOn() {
-		out = append(out, ssoProviderView{ID: auth.ProviderGitHub, Name: "GitHub organisation"})
+		out = append(out, ssoProviderView{ID: auth.ProviderGitHub, Name: "GitHub organisation", Redirects: redirectsOf(s.Auth.GitHub)})
 	}
 	if p := s.Auth.saml(); p != nil {
-		v := ssoProviderView{ID: auth.ProviderSAML, Name: s.samlName()}
+		v := ssoProviderView{ID: auth.ProviderSAML, Name: s.samlName(), Redirects: redirectsOf(s.Auth.SAML)}
 		if p, ok := p.(interface{ issuerURL() string }); ok {
 			v.Issuer = p.issuerURL()
 		}
 		out = append(out, v)
 	}
 	return out
+}
+
+// redirectsOf is empty for a provider that can't say.
+func redirectsOf(p OAuthProvider) []string {
+	if p, ok := p.(interface{ redirects() []string }); ok {
+		return p.redirects()
+	}
+	return nil
 }
 
 // oidcButton is the label for the login screen, empty when this server has no OpenID Connect client.
@@ -270,8 +280,8 @@ func (s *Server) putSSOEnforced(w http.ResponseWriter, r *http.Request) {
 // signOutSSOBound ends every session of the members a connection binds, except the caller's.
 func (s *Server) signOutSSOBound(r *http.Request, conn auth.SSOConnection, members []auth.TeamMember) error {
 	caller, _ := userFromContext(r.Context())
-	// Both auth stores implement these, and auth/tokens.go asserts the first.
-	vs, _ := s.Auth.Store.(auth.VerificationStore)
+	// Both auth stores implement these.
+	es, _ := s.Auth.Store.(auth.EndedSessionStore)
 	bs, _ := s.Auth.Store.(auth.SSOBindStore)
 	seen := map[string]bool{caller.ID: true}
 	for _, m := range members {
@@ -292,7 +302,7 @@ func (s *Server) signOutSSOBound(r *http.Request, conn auth.SSOConnection, membe
 			return err
 		}
 		if bound {
-			if err := vs.DeleteUserSessions(r.Context(), u.ID); err != nil {
+			if err := es.EndSessionsForSSO(r.Context(), u.ID, auth.SSOEnding{Provider: conn.Provider, Organisation: conn.OrganisationID != ""}); err != nil {
 				return err
 			}
 		}

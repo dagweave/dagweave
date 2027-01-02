@@ -62,6 +62,17 @@ const STATE_CLASS: Record<ConnectorStatus, string> = {
 // The column is too narrow to say where the digits come from, so the cell does.
 const KEY_TITLE = "The first 48 bits of the sha256 of this cluster's public key";
 
+// What an online cluster with no Argo is told, by the server's reason.
+const UNSERVED_NOTE = {
+  "old-chart": "Connected, but it can't run workflows yet. It was installed with an older chart. Upgrade it with this command.",
+  bundled:
+    "Connected, but it can't run workflows: it reports no Argo. This cluster is part of your Dagweave server's own Helm release. Check that release's connector.* values.",
+  "bundled-off":
+    "Connected, but it can't run workflows. Your Dagweave server's chart has its connector turned off (installConnector: false), so this row goes offline 5 minutes after its last heartbeat. Remove it, or set installConnector: true.",
+  "no-argo":
+    "Connected, but it can't run workflows: it reports no Argo. Check that the connector's ArgoConnection still exists in this cluster.",
+};
+
 // A typed name is never corrected by anything the machine says later, so show both.
 const ORIGIN_TITLE =
   "The name the cluster gave when it connected: the cluster ID from the helm install. A machine signed in with dagweave login is listed under Your machines instead.";
@@ -637,14 +648,10 @@ export function ConnectorsModal({
                     </div>
                   )}
 
-                  {/* An empty list, not an absent one, is a chart from before 0.9.0, which made no ArgoConnection. */}
-                  {c.status === "online" && c.servedInstances?.length === 0 && (
+                  {c.unservedReason && (
                     <div className="connector-hint connector-hint-unserved">
-                      <p className="modal-hint">
-                        Connected, but it can&apos;t run workflows yet. It was installed
-                        with an older chart. Upgrade it with this command.
-                      </p>
-                      {c.upgradeCommand && (
+                      <p className="modal-hint">{UNSERVED_NOTE[c.unservedReason]}</p>
+                      {c.unservedReason === "old-chart" && c.upgradeCommand && (
                         <>
                           <pre className="connector-helm">{c.upgradeCommand}</pre>
                           <div className="modal-actions">

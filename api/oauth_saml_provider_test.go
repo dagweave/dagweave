@@ -236,8 +236,8 @@ func TestSAMLTeamSetupThroughEnforcement(t *testing.T) {
 		t.Fatalf("the matching domain was refused: status %d", w.Code)
 	}
 	// The popup closes itself only if its CSP lets that one script run.
-	sum := sha256.Sum256([]byte("window.close()"))
-	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(w.Body.String(), "<script>window.close()</script>") || !strings.Contains(csp, "script-src 'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'") || !strings.Contains(csp, "default-src 'none'") {
+	sum := sha256.Sum256([]byte(verifiedPageScript))
+	if csp := w.Header().Get("Content-Security-Policy"); !strings.HasSuffix(verifiedPageScript, "window.close()") || !strings.Contains(w.Body.String(), "<script>"+verifiedPageScript+"</script>") || !strings.Contains(csp, "script-src 'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'") || !strings.Contains(csp, "default-src 'none'") {
 		t.Fatalf("the verified page cannot close itself: CSP %q", csp)
 	}
 	conn, _ := as.SSOConnectionByTeam(ctx, "alice@test")
