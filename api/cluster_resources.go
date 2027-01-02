@@ -306,7 +306,7 @@ func (s *Server) updateLiveResource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := yaml.Unmarshal([]byte(req.YAML), &m); err != nil {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("That isn't valid YAML: %v", err))
+		writeError(w, http.StatusBadRequest, errors.New("This isn't valid YAML."))
 		return
 	}
 	if m.Kind != req.Kind || m.Metadata.Name != req.Name || !strings.HasPrefix(m.APIVersion, "argoproj.io/") {

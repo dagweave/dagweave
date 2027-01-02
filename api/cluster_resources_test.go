@@ -148,6 +148,19 @@ func TestLiveResourceEditAppliesAndAudits(t *testing.T) {
 	}
 }
 
+func TestLiveResourceEditSaysBadYAMLInWords(t *testing.T) {
+	f := newResourceFixture(t, "u1", nil)
+	req := clusterResourceUpdateRequest{clusterResourceRef: f.ref("WorkflowTemplate", "etl"), YAML: "a: b\nc: d: e\n"}
+	code, body := f.do(t, http.MethodPut, "/api/cluster/resources", req)
+	var got struct{ Error string }
+	if err := json.Unmarshal(body, &got); err != nil {
+		t.Fatalf("decode %s: %v", body, err)
+	}
+	if code != http.StatusBadRequest || got.Error != "This isn't valid YAML." {
+		t.Fatalf("status %d, error %q", code, got.Error)
+	}
+}
+
 func TestLiveResourceSuspendAndResumeCron(t *testing.T) {
 	f := newResourceFixture(t, "", allowing(authz.ActionConnectorRead, authz.ActionConnectorWrite))
 	for _, c := range []struct {
