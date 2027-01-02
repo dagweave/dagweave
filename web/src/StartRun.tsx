@@ -6,6 +6,7 @@ import { placeRun, rankedTargets } from "./ClusterRankModal";
 import { ErrorState } from "./ErrorState";
 import { useDialog } from "./useDialog";
 import { useCan } from "./useCan";
+import { runNote } from "./clusterState";
 import { WORKFLOW_GONE } from "./statusSentence";
 import { LaunchFieldList } from "./LaunchFieldList";
 import { launchDefaults, launchError, launchFields, launchValues, type LaunchField } from "./launchParams";
@@ -40,6 +41,8 @@ export function StartRun({ clusters, blockedReason, onStarted, onClose }: Props)
   const [error, setError] = useState<string | null>(null);
   // A failed start, kept as the error itself so the block can say what kind it was.
   const [startFailed, setStartFailed] = useState<unknown>(null);
+  // The cluster Run would go to, to say so when it has stopped answering.
+  const [targetId, setTargetId] = useState<string>();
   // One key per pick: pressing Try again after a dropped answer replays the first run instead of starting a second.
   const startKey = useRef("");
 
@@ -65,6 +68,10 @@ export function StartRun({ clusters, blockedReason, onStarted, onClose }: Props)
     setError(null);
     setStartFailed(null);
     startKey.current = crypto.randomUUID();
+    setTargetId(undefined);
+    void target(wf.id)
+      .then((t) => setTargetId(t?.connectorId))
+      .catch(() => {});
     try {
       const [ir, triggers] = await Promise.all([
         api.getWorkflow(wf.id),
@@ -213,6 +220,11 @@ export function StartRun({ clusters, blockedReason, onStarted, onClose }: Props)
                 {badField && (
                   <p className="modal-hint" id="start-run-blocked">
                     {(values[badField.param.name] ?? "").trim() === "" ? "Fill in" : "Fix"} {badField.param.name} first.
+                  </p>
+                )}
+                {runNote(clusters, targetId) && (
+                  <p className="cluster-note" role="status">
+                    {runNote(clusters, targetId)}
                   </p>
                 )}
                 <button

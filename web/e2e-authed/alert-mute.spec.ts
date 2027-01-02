@@ -27,6 +27,12 @@ test("a viewer mutes alert emails for themselves, and it is still ticked after a
   await signIn(context.request, viewer);
   await switchTeam(context.request, teamId);
 
+  // This server sends no email, and the opt-out is only there when the team has email.
+  await page.route(/\/notifications\/summary$/, async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...(await res.json()), email: true } });
+  });
+
   // The team's settings hold the Slack webhook, so this page must not ask for them.
   const asked: string[] = [];
   page.on("request", (r) => {

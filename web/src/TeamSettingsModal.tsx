@@ -66,10 +66,10 @@ function memberAlertStatus(s: NotificationSummary): string {
   if (!s.notifyOnFailure && !s.notifyOnApproval && !s.notifyOnConnectorOffline) {
     return "This team's alerts are off. Ask an admin to turn them on.";
   }
-  if (!s.email && !s.slack) {
-    return "Alerts are switched on, but nothing can receive them. Ask an admin.";
-  }
   const alerts = andList([s.notifyOnFailure && "failed runs", s.notifyOnApproval && "runs waiting for approval", s.notifyOnConnectorOffline && "clusters going offline"]);
+  if (!s.email && !s.slack) {
+    return `Alerts are on for ${alerts}, but no one can receive them: this team has no email or Slack set up. Ask an admin.`;
+  }
   return `On for ${alerts}, by ${andList([s.email && "email", s.slack && "Slack"])}.`;
 }
 
@@ -269,6 +269,8 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
   // Groups. Built here, with or without an identity provider behind them.
   const [groups, setGroups] = useState<Group[]>([]);
   const [openGroupId, setOpenGroupId] = useState("");
+  // The team whose groups were read, so a group missing from the list is known to be deleted.
+  const [groupsTeam, setGroupsTeam] = useState("");
   const [groupMembers, setGroupMembers] = useState<GroupEntry[]>([]);
   const [newGroupName, setNewGroupName] = useState("");
   // The group whose name is being edited in its header, and the name so far.
@@ -390,6 +392,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
     setGroupError(null);
     try {
       setGroups(await api.listGroups(teamId));
+      setGroupsTeam(teamId);
     } catch (e) {
       setGroups([]);
       setGroupError(e instanceof Error ? e.message : String(e));
@@ -1128,7 +1131,8 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
   function specSubjectLabel(sp: SASpec): string {
     if (sp.subjectType === "team") return "everyone on the team";
     if (sp.subjectType === "group") {
-      return groups.find((g) => g.id === sp.subjectId)?.name ?? (sp.subjectId ?? "");
+      const group = groups.find((g) => g.id === sp.subjectId);
+      return group?.name ?? (groupsTeam === selectedId ? "Deleted group" : (sp.subjectId ?? ""));
     }
     return members.find((m) => m.userId === sp.subjectId)?.email ?? (sp.subjectId ?? "");
   }
@@ -1137,7 +1141,9 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
   function granteeLabel(g: Grant): string {
     if (g.role) return DISPATCH_ROLE_LABEL[g.role];
     if (g.groupId) {
-      return `${groups.find((x) => x.id === g.groupId)?.name ?? g.groupId} (group)`;
+      const group = groups.find((x) => x.id === g.groupId);
+      if (!group && groupsTeam === selectedId) return "Deleted group";
+      return `${group?.name ?? g.groupId} (group)`;
     }
     const email = members.find((m) => m.userId === g.userId)?.email;
     if (email) return email;
@@ -1567,7 +1573,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
               {renameError && <p className="modal-error">{renameError}</p>}
 
               {shown === "organisation" && activeTeam && (
-                <OrganisationPane team={activeTeam} onChanged={() => void loadTeams()} />
+                <OrganisationPane team={activeTeam} instanceAdmin={instanceAdmin} onChanged={() => void loadTeams()} />
               )}
 
               {shown === "storage" && activeTeam && (
@@ -1988,6 +1994,15 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                                 )}
 
                                 {canManage && (
+                                  <GroupAccess
+                                    teamId={selectedId}
+                                    groupId={g.id}
+                                    title="Gives access to"
+                                    empty="Gives access to nothing yet."
+                                  />
+                                )}
+
+                                {canManage && (
                                   <form
                                     className="team-form"
                                     onSubmit={(e) => {
@@ -2227,7 +2242,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                               </div>
                               {sc.grants.length === 0 ? (
                                 <span className="team-card-meta">
-                                  {wide.length > 0 ? `${wide.map(granteeLabel).join(", ")} on the whole cluster` : "Nobody yet."}
+                                  {wide.length > 0 ? `${wide.map(granteeLabel).join(", ")}, from the whole cluster` : "Nobody yet."}
                                   {wide.some((g) => isViewer(g.userId)) && <span>. {VIEWER_GRANT_NOTE}</span>}
                                   {!sc.ephemeral && (
                                     <button
@@ -2235,7 +2250,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                                       disabled={scopeBusy}
                                       onClick={() => removeScope(sc)}
                                     >
-                                      Remove
+                                      {wide.length > 0 ? "Remove namespace" : "Remove"}
                                     </button>
                                   )}
                                 </span>
@@ -2721,7 +2736,12 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                   {sso && ssoProviders.length === 0 ? (
                     <>
                       <p className="modal-lead">
-                        Single sign-on isn&apos;t set up on this server. Ask whoever runs it to set it up.
+                        Single sign-on isn&apos;t set up on this server.{" "}
+                        {instanceAdmin ? (
+                          <a href={routePath({ page: "settings", pane: "setup" })}>Set it up in Setup</a>
+                        ) : (
+                          "Ask whoever runs it to set it up."
+                        )}
                       </p>
                       <details open={instanceAdmin}>
                         <summary>Server setup steps</summary>
@@ -3085,7 +3105,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                     </p>
                   )}
 
-                  {emailSetUp && <>
+                  {emailSetUp && (canManage || notifSummary?.email !== false) && <>
                   <label className="notif-toggle">
                     <input
                       type="checkbox"

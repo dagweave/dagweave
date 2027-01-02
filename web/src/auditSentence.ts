@@ -100,6 +100,14 @@ export function auditSentence(e: AuditEvent): string {
         ? `Changed ${email} from ${role(from)} to ${role(to)}${denied}`
         : `Changed ${email} to ${role(to)}${denied}`;
     }
+    case "group.member.add":
+    case "group.member.remove": {
+      const email = str(d, "email");
+      if (!email || !object) return "";
+      return e.action === "group.member.add"
+        ? `Added ${email} to ${object}${denied}`
+        : `Removed ${email} from ${object}${denied}`;
+    }
     case "grant.create":
     case "grant.revoke": {
       const rel = str(d, "relation");

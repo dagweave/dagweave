@@ -77,7 +77,7 @@ test("the redirect address is shown to copy, and a failed test's reason stays", 
   const pane = await verifiedPane(page, []);
   await expect(pane).toContainText("https://dagweave.test/api/auth/google/callback");
   await expect(
-    pane.getByRole("button", { name: "Copy https://dagweave.test/api/auth/google/callback" }),
+    pane.getByRole("button", { name: "Copy sign-in redirect address" }),
   ).toBeVisible();
   await expect(pane).toContainText('The last test failed: Google Workspace said "access_denied"');
 });
@@ -88,8 +88,8 @@ test("a redirect address that can't be copied says so", async ({ context, page }
   await asNewOwner(context, page, "Has No Clipboard");
   const pane = await verifiedPane(page, []);
   const url = "https://dagweave.test/api/auth/google/callback";
-  await pane.getByRole("button", { name: `Copy ${url}` }).click();
-  await expect(pane.getByRole("button", { name: `Couldn't copy ${url}` })).toBeVisible();
+  await pane.getByRole("button", { name: "Copy sign-in redirect address" }).click();
+  await expect(pane.getByRole("button", { name: "Couldn't copy sign-in redirect address" })).toBeVisible();
 });
 
 test("an address that signs in with a provider is told before leaving for it", async ({ page }) => {

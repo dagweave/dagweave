@@ -68,6 +68,23 @@ func withName(raw []byte, name string) ([]byte, error) {
 	return json.Marshal(doc)
 }
 
+// withOwnName is withName for a copy, whose runs go under the copy's name and not an imported
+// generateName. A CronWorkflow keeps it: that names the object a trigger has deployed.
+func withOwnName(raw []byte, name string) ([]byte, error) {
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, err
+	}
+	if string(doc["kind"]) != `"CronWorkflow"` {
+		delete(doc, "generateName")
+		var err error
+		if raw, err = json.Marshal(doc); err != nil {
+			return nil, err
+		}
+	}
+	return withName(raw, name)
+}
+
 // folderOf pulls the workflow folder out of raw IR, tolerating malformed input.
 // The folder is an optional top-level string sibling of name; absent means "".
 func folderOf(raw []byte) string {

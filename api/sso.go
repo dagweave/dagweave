@@ -103,7 +103,7 @@ func (s *Server) ssoProviders() []ssoProviderView {
 		out = append(out, ssoProviderView{ID: auth.ProviderGoogle, Name: "Google Workspace", Redirects: redirectsOf(s.Auth.Google)})
 	}
 	if p := s.Auth.oidc(); p != nil {
-		v := ssoProviderView{ID: auth.ProviderOIDC, Name: s.oidcName(), Redirects: redirectsOf(s.Auth.OIDC)}
+		v := ssoProviderView{ID: auth.ProviderOIDC, Name: s.oidcName(), Redirects: redirectsOf(p)}
 		if p, ok := p.(interface{ issuerURL() string }); ok {
 			v.Issuer = p.issuerURL()
 		}
@@ -113,7 +113,7 @@ func (s *Server) ssoProviders() []ssoProviderView {
 		out = append(out, ssoProviderView{ID: auth.ProviderGitHub, Name: "GitHub organisation", Redirects: redirectsOf(s.Auth.GitHub)})
 	}
 	if p := s.Auth.saml(); p != nil {
-		v := ssoProviderView{ID: auth.ProviderSAML, Name: s.samlName(), Redirects: redirectsOf(s.Auth.SAML)}
+		v := ssoProviderView{ID: auth.ProviderSAML, Name: s.samlName(), Redirects: redirectsOf(p)}
 		if p, ok := p.(interface{ issuerURL() string }); ok {
 			v.Issuer = p.issuerURL()
 		}
@@ -640,7 +640,7 @@ func (s *Server) discoverLoginMethod(w http.ResponseWriter, r *http.Request) {
 // auditSyncRemoval records that a group sync removed userID from teamID. The row has no actor: they did not remove themselves.
 func (s *Server) auditSyncRemoval(r *http.Request, teamID, userID string) {
 	s.auditEvent(r, teamID, "", "", auditActionTeamMemberRemove, store.AuditOutcomeSuccess, "user", userID,
-		map[string]string{"source": "group_sync"})
+		map[string]string{"source": "group_sync", "email": s.actorEmail(r.Context(), userID)})
 }
 
 // ssoGroupRecheck bounds how long a removal takes to bite. It mirrors sessionTouchInterval, which throttles last_seen_at the same way.

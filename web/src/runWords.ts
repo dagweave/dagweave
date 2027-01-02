@@ -96,6 +96,13 @@ export function decidedBy(word: "Approved" | "Rejected", d: RunDecision, me: Vie
   return `${word} by ${mine ? "you" : actorWords(d.by)}`;
 }
 
+// "Stopped by you" or "Stopped by dana@example.com"; with no recorded name, the word alone.
+export function stoppedBy(stop: { by: string }, me: Viewer): string {
+  if (!stop.by) return "Stopped";
+  const mine = me.status === "authed" && stop.by.toLowerCase() === me.email.toLowerCase();
+  return `Stopped by ${mine ? "you" : actorWords(stop.by)}`;
+}
+
 // A date and time such as "22 Sep, 14:03 BST" in the viewer's own locale and time zone.
 export function fmtAt(iso: string | undefined, seconds = false): string {
   if (!iso) return "";

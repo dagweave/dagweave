@@ -383,9 +383,6 @@ var (
 type Memory struct {
 	MemoryConnectorHealth
 
-	// stopRequested is the run ids a stop or terminate was accepted for, guarded by mu.
-	stopRequested map[string]bool
-
 	mu      sync.RWMutex
 	deleted map[string]deletedWorkflow
 	// Run id and node id of every approval step already seen waiting.

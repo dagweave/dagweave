@@ -142,7 +142,7 @@ test("a viewer sees which alerts are on and by which way, not where they go", as
 
   pane = await save(true, "");
   await expect(pane.getByTestId("notif-status")).toHaveText(
-    "Alerts are switched on, but nothing can receive them. Ask an admin.",
+    "Alerts are on for failed runs and clusters going offline, but no one can receive them: this team has no email or Slack set up. Ask an admin.",
   );
 
   pane = await save(false, "");

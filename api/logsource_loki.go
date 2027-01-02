@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -404,31 +405,39 @@ func joinEntries(entries []lokiEntry) string {
 	return b.String()
 }
 
-// markAttempts returns the entries' lines, page by page in time order, with a line of its own where the
-// node's current attempt starts. A run that is retried keeps its node ids, so an earlier attempt's lines
-// are in the same stream, older than the node's start. last says no newer page follows.
+// markAttempts returns the entries' lines, page by page in time order, with a line of its own where each
+// later execution of the node starts. A run that is retried keeps its node ids, so every execution's lines
+// are in the same stream, told apart by the starts the run kept. last says no newer page follows.
 func markAttempts(run store.Run, nodeID string) func(entries []lokiEntry, last bool) []string {
 	var nodes []runNode
 	_ = json.Unmarshal(run.Nodes, &nodes)
-	var start, mark string
+	starts := run.Starts()[nodeID]
 	for _, n := range nodes {
-		if n.ID == nodeID && n.StartedAt != nil {
-			start = strconv.FormatInt(n.StartedAt.UnixNano(), 10)
-			mark = "--- This step was run again at " + n.StartedAt.UTC().Format(time.DateTime) + " UTC. The lines above are from an earlier attempt. ---"
+		if n.ID == nodeID && n.StartedAt != nil && !slices.ContainsFunc(starts, n.StartedAt.Equal) {
+			starts = append(starts, *n.StartedAt)
 		}
 	}
-	earlier := false
+	slices.SortFunc(starts, time.Time.Compare)
+	next, seen := 0, false
 	return func(entries []lokiEntry, last bool) []string {
 		var lines []string
-		for _, e := range entries {
-			if earlier && e.ns >= start {
-				lines = append(lines, mark)
+		pass := func(ns string) {
+			due := -1
+			for next < len(starts) && (ns == "" || ns >= strconv.FormatInt(starts[next].UnixNano(), 10)) {
+				due, next = next, next+1
 			}
-			earlier = e.ns < start
+			if due >= 0 && seen {
+				lines = append(lines, "--- This step was run again at "+starts[due].UTC().Format(time.DateTime)+" UTC. The lines above are from an earlier attempt. ---")
+			}
+		}
+		for _, e := range entries {
+			pass(e.ns)
+			seen = true
 			lines = append(lines, e.txt)
 		}
-		if earlier && last {
-			lines = append(lines, mark)
+		// A latest execution with no lines yet still says the ones above are old.
+		if last {
+			pass("")
 		}
 		return lines
 	}

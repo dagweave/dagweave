@@ -247,7 +247,7 @@ func TestPreviousRun(t *testing.T) {
 	m := NewMemory()
 	now := time.Now()
 	mk := func(owner, wf string, ago time.Duration, test bool) string {
-		id, _ := m.CreateRun(Run{OwnerID: owner, WorkflowID: wf, CreatedAt: now.Add(-ago), Test: test})
+		id, _ := m.CreateRun(Run{OwnerID: owner, WorkflowID: wf, CreatedAt: now.Add(-ago), Test: test, Phase: "SUCCEEDED"})
 		return id
 	}
 	oldest := mk("alice", "wf-1", 3*time.Hour, false)
@@ -257,20 +257,20 @@ func TestPreviousRun(t *testing.T) {
 	mk("alice", "wf-2", 90*time.Minute, false)
 
 	newestRun, _ := m.GetRun(newest, "alice")
-	prev, err := m.PreviousRun("alice", "wf-1", newestRun.CreatedAt)
+	prev, err := m.PreviousSuccess("alice", "wf-1", newestRun.CreatedAt)
 	if err != nil {
-		t.Fatalf("PreviousRun: %v", err)
+		t.Fatalf("PreviousSuccess: %v", err)
 	}
 	if prev.ID != middle {
 		t.Fatalf("previous of newest = %s, want %s (a test run must not be it)", prev.ID, middle)
 	}
 
 	oldestRun, _ := m.GetRun(oldest, "alice")
-	if _, err := m.PreviousRun("alice", "wf-1", oldestRun.CreatedAt); !errors.Is(err, ErrNotFound) {
+	if _, err := m.PreviousSuccess("alice", "wf-1", oldestRun.CreatedAt); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("previous of the oldest run: want ErrNotFound, got %v", err)
 	}
-	if _, err := m.PreviousRun("bob", "wf-1", newestRun.CreatedAt); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("cross-owner PreviousRun: want ErrNotFound, got %v", err)
+	if _, err := m.PreviousSuccess("bob", "wf-1", newestRun.CreatedAt); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("cross-owner PreviousSuccess: want ErrNotFound, got %v", err)
 	}
 }
 

@@ -637,7 +637,7 @@ type TopBarProps = {
   // The cluster runs go to first: its name, "Choose a cluster", or "Connect a cluster" when there is none.
   runWhere: string | null;
   // The clusters the chip's popover switches between, and the one runs go to first.
-  clusters: { id: string; name: string; status: ConnectorStatus }[];
+  clusters: { id: string; name: string; status: ConnectorStatus; unresponsive?: boolean }[];
   activeClusterId: string | null;
   onPickCluster: (id: string) => void;
   onConnectorsClick: () => void;
@@ -723,12 +723,15 @@ export function TopBar({
   const active = clusters.find((c) => c.id === activeClusterId);
   const noCluster = clusters.length === 0;
   // With one cluster that is not online, a run waits for that one even before an order picks it.
-  const target = active ?? (clusters.length === 1 && clusters[0].status !== "online" ? clusters[0] : undefined);
+  const target = active ?? (clusters.length === 1 && (clusters[0].status !== "online" || clusters[0].unresponsive) ? clusters[0] : undefined);
   const noneOnline = !noCluster && !clusters.some((c) => c.status === "online");
-  const health = target?.status ?? (noneOnline ? (clusters.some((c) => c.status === "offline") ? "offline" : "pending") : "none");
+  const silent = target?.status === "online" && target.unresponsive ? target : undefined;
+  const health = silent ? "unresponsive" : (target?.status ?? (noneOnline ? (clusters.some((c) => c.status === "offline") ? "offline" : "pending") : "none"));
   const whereWords = noCluster
     ? "Connect a cluster"
-    : target?.status === "pending"
+    : silent
+      ? `! ${silent.name} not responding`
+      : target?.status === "pending"
       ? `Waiting for ${target.name}`
       : target?.status === "offline"
         ? `Offline: ${target.name}`
@@ -847,8 +850,8 @@ export function TopBar({
         <button
           type="button"
           className="tb-where"
-          title="Where this runs"
-          aria-label={noCluster ? whereWords : `Where this runs: ${whereWords}${health === "online" ? ", online" : ""}`}
+          title={silent ? `${silent.name} isn't responding` : "Where this runs"}
+          aria-label={silent ? `${silent.name} isn't responding` : noCluster ? whereWords : `Where this runs: ${whereWords}${health === "online" ? ", online" : ""}`}
           aria-haspopup={noCluster ? undefined : "menu"}
           aria-expanded={noCluster ? undefined : open === "cluster"}
           data-none={noCluster || undefined}
@@ -864,12 +867,14 @@ export function TopBar({
                 key={c.id}
                 role="menuitemradio"
                 aria-checked={c.id === activeClusterId}
-                title={c.status}
+                title={c.unresponsive ? "not responding" : c.status}
                 onClick={() => run(() => onPickCluster(c.id))}
               >
-                <span className="tb-dot" data-health={c.status} aria-hidden="true" />
+                <span className="tb-dot" data-health={c.unresponsive ? "unresponsive" : c.status} aria-hidden="true" />
                 {c.name}{" "}
-                {c.status !== "online" && <small className="tb-where-state">{c.status === "offline" ? "offline" : "waiting"}</small>}
+                {(c.status !== "online" || c.unresponsive) && (
+                  <small className="tb-where-state">{c.unresponsive ? "not responding" : c.status === "offline" ? "offline" : "waiting"}</small>
+                )}
               </button>
             ))}
             {clusters.length > 0 && <div className="tb-dropdown-sep" role="separator" />}

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -556,6 +557,12 @@ func processGraph(nodeList []ir.Node, edges []ir.Edge, renamed map[string]string
 		}
 		bp, _ := registry.Resolve(n.TypeID, n.NodeVersion) // already validated in indexNodes
 		tmpl := bp.Template(n.Config)
+		if n.TypeID == "run-script" || n.TypeID == "run-container" {
+			// Hashed like the suffixes below, so the exported versions still count under the step type.
+			if left := registry.DropUnusedFiles(n.Config, &tmpl, filesEdge(edges, n.ID, true), filesEdge(edges, n.ID, false)); left != "" {
+				tmpl.Name += "-" + extrasHash([]byte(left))
+			}
+		}
 		// An Advanced block layers template-scoped knobs onto this instance. Since
 		// those are baked into the template body, the name must vary with them so
 		// two same-type instances with different Advanced blocks emit distinct
@@ -637,6 +644,17 @@ func processGraph(nodeList []ir.Node, edges []ir.Edge, renamed map[string]string
 	}
 	markUnsuppliedArtifactsOptional(byName, nodeTemplate, nodes, order, tasks)
 	return byName, nameOrder, tasks, sourced, nil
+}
+
+// filesEdge reports a data edge into (fed) or out of the node's "repo" port.
+func filesEdge(edges []ir.Edge, nodeID string, fed bool) bool {
+	return slices.ContainsFunc(edges, func(e ir.Edge) bool {
+		end := e.From
+		if fed {
+			end = e.To
+		}
+		return e.Kind == ir.EdgeData && end.NodeID == nodeID && end.Port == "repo"
+	})
 }
 
 // markUnsuppliedArtifactsOptional flags every input artifact of a materialized

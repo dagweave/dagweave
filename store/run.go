@@ -52,6 +52,13 @@ type Run struct {
 	AwaitingStep string
 	// Decisions is the JSON list of RunDecision: who approved or rejected the run.
 	Decisions json.RawMessage
+	// StopRequested says a stop or terminate was accepted, and StoppedBy who asked (empty with auth off).
+	StopRequested bool
+	StoppedBy     string
+	// Suspended says a suspend was accepted and no resume since. Read it through IsSuspended.
+	Suspended bool
+	// NodeStarts is every start reported for each node, kept by UpdateRunStatus.
+	NodeStarts json.RawMessage
 
 	// Params carries the runtime parameters (name->value) this run was dispatched
 	// with, merged into the submitted Workflow's spec.arguments.parameters. It is
@@ -559,12 +566,12 @@ type RunStore interface {
 	// Runs table cannot describe two different sets of runs. The caller asks for
 	// limit+1 to learn whether the window held more.
 	AnalysisRuns(ownerID string, since time.Time, limit int) ([]Run, error)
-	// PreviousRun returns the newest non-test run of this workflow that ran strictly
+	// PreviousSuccess returns the newest succeeded non-test run of this workflow that ran strictly
 	// before `before`, owner-scoped. Runs are ordered by RunTime (StartedAt, else
 	// CreatedAt), so an archived run read back later does not sort as the newest.
-	// ErrNotFound means this is the oldest run we hold for the workflow. It is an
+	// ErrNotFound means we hold no earlier success for the workflow. It is an
 	// answer, not a failure.
-	PreviousRun(ownerID, workflowID string, before time.Time) (Run, error)
+	PreviousSuccess(ownerID, workflowID string, before time.Time) (Run, error)
 	// UpdateRunStatus applies a patch to the run matched by command_id or argo_uid,
 	// denormalises the root cause on a terminal FAILED/ERROR phase, and returns the
 	// updated run so the caller can fan it out to live subscribers. ErrNotFound if
@@ -1370,15 +1377,14 @@ func RunTime(r Run) time.Time {
 	return r.CreatedAt
 }
 
-func (m *Memory) PreviousRun(ownerID, workflowID string, before time.Time) (Run, error) {
+func (m *Memory) PreviousSuccess(ownerID, workflowID string, before time.Time) (Run, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	var best Run
 	found := false
 	for _, r := range m.runs {
-		// A queued run has no manifest, so offering it as the previous run turns a
-		// diff that could be answered into "cannot compare".
-		if r.OwnerID != ownerID || r.WorkflowID != workflowID || r.Test || r.Adopted || isQueued(r.Phase) || localPrivate(r) {
+		// What a failed run is compared with has to be one that worked.
+		if r.OwnerID != ownerID || r.WorkflowID != workflowID || r.Test || r.Adopted || !strings.EqualFold(r.Phase, "SUCCEEDED") || localPrivate(r) {
 			continue
 		}
 		if !RunTime(r).Before(before) {
@@ -1744,26 +1750,67 @@ func (m *Memory) ClaimQueuedRun(id, ownerID, commandID string, at time.Time, to 
 	return r, nil
 }
 
-// RunStopStore remembers that a stop or terminate was accepted for a run, which the suspend handler reads.
-// It is its own interface, and Memory and Postgres both implement it, so a RunStore stand-in need not.
+// RunStopStore remembers what a person asked of a run that Argo does not report back: a stop
+// or terminate, and a suspend. Its own interface, which Memory and Postgres both implement, so a
+// RunStore stand-in need not. Each method is ErrNotFound for a run the owner does not have.
 type RunStopStore interface {
-	// MarkRunStopRequested records the request. ErrNotFound for a run the owner does not have.
-	MarkRunStopRequested(id, ownerID string) error
+	// MarkRunStopRequested records the request and who made it, which ends any suspend.
+	MarkRunStopRequested(id, ownerID, by string) error
 	RunStopRequested(id, ownerID string) (bool, error)
+	// ClearRunStop forgets the stop and the suspend, for a run that is put back to work.
+	ClearRunStop(id, ownerID string) error
+	SetRunSuspended(id, ownerID string, suspended bool) error
 }
 
-func (m *Memory) MarkRunStopRequested(id, ownerID string) error {
+// Stop is who stopped this run, nil unless a person's stop is how it failed.
+func (r Run) Stop() *RunStop {
+	if !r.StopRequested || !isTerminalFailure(r.Phase) || r.Rejection() != nil {
+		return nil
+	}
+	return &RunStop{By: r.StoppedBy}
+}
+
+// RunStop is a person's stop of a run.
+type RunStop struct {
+	// By is their email, empty with auth off.
+	By string `json:"by"`
+}
+
+// Words is the stop as notifications say it.
+func (s RunStop) Words() string {
+	if s.By == "" {
+		return "Stopped"
+	}
+	return "Stopped by " + s.By
+}
+
+// IsSuspended reports a live run that was suspended and not resumed.
+func (r Run) IsSuspended() bool {
+	return r.Suspended && (strings.EqualFold(r.Phase, "RUNNING") || strings.EqualFold(r.Phase, "PENDING"))
+}
+
+func (m *Memory) changeRun(id, ownerID string, change func(*Run)) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r, ok := m.runs[id]
 	if !ok || r.OwnerID != ownerID {
 		return ErrNotFound
 	}
-	if m.stopRequested == nil {
-		m.stopRequested = map[string]bool{}
-	}
-	m.stopRequested[id] = true
+	change(&r)
+	m.runs[id] = r
 	return nil
+}
+
+func (m *Memory) MarkRunStopRequested(id, ownerID, by string) error {
+	return m.changeRun(id, ownerID, func(r *Run) { r.StopRequested, r.StoppedBy, r.Suspended = true, by, false })
+}
+
+func (m *Memory) ClearRunStop(id, ownerID string) error {
+	return m.changeRun(id, ownerID, func(r *Run) { r.StopRequested, r.StoppedBy, r.Suspended = false, "", false })
+}
+
+func (m *Memory) SetRunSuspended(id, ownerID string, suspended bool) error {
+	return m.changeRun(id, ownerID, func(r *Run) { r.Suspended = suspended })
 }
 
 func (m *Memory) RunStopRequested(id, ownerID string) (bool, error) {
@@ -1773,7 +1820,7 @@ func (m *Memory) RunStopRequested(id, ownerID string) (bool, error) {
 	if !ok || r.OwnerID != ownerID {
 		return false, ErrNotFound
 	}
-	return m.stopRequested[id], nil
+	return r.StopRequested, nil
 }
 
 func (m *Memory) DeleteQueuedRun(id, ownerID string) error {
@@ -1896,6 +1943,7 @@ func (m *Memory) patchRunLocked(u RunStatusUpdate) (Run, bool) {
 		}
 		if u.Nodes != nil {
 			r.Nodes = carryPodTimes(r.Nodes, u.Nodes)
+			r.NodeStarts = addNodeStarts(r.NodeStarts, u.Nodes)
 		}
 		if u.Artifacts != nil {
 			r.Artifacts = u.Artifacts

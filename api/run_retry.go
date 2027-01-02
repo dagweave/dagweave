@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 
 	connectorv1 "github.com/dagweave/connector/gen/dagweave/connector/v1"
@@ -11,6 +12,7 @@ import (
 
 var (
 	errRunNotRetryable = errors.New("This run hasn't failed, so there's nothing to retry. Re-run it to start a new run.")
+	errRunRejected     = errors.New("This run was rejected. Re-run it to ask for approval again.")
 	errRunNotResumable = errors.New("This run isn't running, so there's nothing to resume.")
 	// Said in the run view next to the disabled button, and as the refusal when the button is bypassed.
 	errConnectorCannotControl = errors.New("This connector is too old to retry or resume runs. Update the connector to turn them on.")
@@ -63,6 +65,10 @@ func (s *Server) commandRun(w http.ResponseWriter, r *http.Request, audit, failV
 		writeRefusal(w, err)
 		return
 	}
+	if audit == auditActionRunRetry && run.Rejection() != nil {
+		writeError(w, http.StatusConflict, errRunRejected)
+		return
+	}
 	var claim store.RunDecision
 	if audit == auditActionRunResume {
 		if claim, err = s.claimRunDecision(w, r, run, store.RunApproved); err != nil {
@@ -87,8 +93,16 @@ func (s *Server) commandRun(w http.ResponseWriter, r *http.Request, audit, failV
 	if audit == auditActionRunResume {
 		details["steps"] = claim.Steps
 	}
-	if rej := run.Rejection(); audit == auditActionRunRetry && rej != nil {
-		s.addRunDecision(r, run, store.RunRetried, rej.Steps)
+	switch audit {
+	case auditActionRunRetry:
+		// The run goes on, so an earlier stop no longer says anything about how it ends.
+		if rs, ok := s.Runs.(store.RunStopStore); ok {
+			if err := rs.ClearRunStop(run.ID, run.OwnerID); err != nil {
+				log.Printf("run %s: forget the stop: %v", run.ID, err)
+			}
+		}
+	case auditActionRunResume:
+		s.setRunSuspended(run, false)
 	}
 	s.recordAudit(r, s.ownerID(r), audit, store.AuditOutcomeSuccess, "run", run.ID, details)
 	w.WriteHeader(http.StatusNoContent)

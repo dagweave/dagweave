@@ -11,6 +11,10 @@ import type { ConnectorStatus, Machine, MachinesResponse } from "./types";
 
 const DOCS_URL = "https://docs.dagweave.com/local/";
 
+// A sign-in this young may still be in progress.
+const SIGN_IN_MS = 2 * 60_000;
+const signingIn = (m: Machine) => m.status === "pending" && Date.now() - Date.parse(m.createdAt) < SIGN_IN_MS;
+
 // An idle laptop is not a fault, so offline is grey here and not the cluster list's red.
 const STATE: Record<ConnectorStatus, { mark: string; className: string; word: string }> = {
   online: { mark: "◉", className: "row-state-on", word: "ONLINE" },
@@ -21,12 +25,15 @@ const STATE: Record<ConnectorStatus, { mark: string; className: string; word: st
 function MachineRows({
   machines,
   everyone,
+  ownIds,
   busy,
   onRemove,
   onRuns,
 }: {
   machines: Machine[];
   everyone: boolean;
+  // The caller's own machines, which the team list holds too.
+  ownIds: Set<string>;
   busy: boolean;
   onRemove: (m: Machine) => void;
   onRuns?: (id: string) => void;
@@ -59,14 +66,27 @@ function MachineRows({
                 {m.ownerEmail || "—"}
               </span>
             )}
-            <span className="conn-versions row-mono">{m.version || "—"}</span>
-            <span className="conn-seen row-mono">{m.lastSeenAt ? timeAgo(m.lastSeenAt) : "—"}</span>
+            <span className="conn-versions row-mono">{m.version || (m.status === "pending" ? "" : "—")}</span>
+            <span className="conn-seen row-mono">
+              {m.lastSeenAt ? timeAgo(m.lastSeenAt) : m.status === "pending" ? "" : "—"}
+            </span>
             <div className="row-acts">
               {onRuns && <button onClick={() => onRuns(m.id)}>Runs</button>}
               <button className="danger" onClick={() => onRemove(m)} disabled={busy}>
                 {everyone ? "Revoke" : "Remove"}
               </button>
             </div>
+            {m.status === "pending" && (
+              <div className="connector-hint">
+                <p className="modal-hint">
+                  {signingIn(m)
+                    ? "Waiting for sign-in to finish."
+                    : ownIds.has(m.id)
+                      ? "Sign-in did not finish. Run dagweave login again on this machine, then remove this row."
+                      : "Sign-in did not finish. Its owner can run dagweave login again."}
+                </p>
+              </div>
+            )}
           </li>
         );
       })}
@@ -108,6 +128,15 @@ export function MachinesSection({
       alive = false;
     };
   }, [reloads]);
+
+  // Looks again while a sign-in is in progress, so the row changes on its own.
+  useEffect(() => {
+    if (![...(data?.mine ?? []), ...(data?.everyone ?? [])].some(signingIn)) return;
+    const timer = setTimeout(() => setReloads((n) => n + 1), 10_000);
+    return () => clearTimeout(timer);
+  }, [data]);
+
+  const ownIds = new Set(data?.mine.map((m) => m.id));
 
   async function remove(id: string, everyone: boolean) {
     setBusy(true);
@@ -156,7 +185,7 @@ export function MachinesSection({
         ) : data === null ? (
           <p className="modal-hint">Loading your machines…</p>
         ) : data.mine.length > 0 ? (
-          <MachineRows machines={data.mine} everyone={false} busy={busy} onRemove={askRemove} onRuns={onRuns} />
+          <MachineRows machines={data.mine} everyone={false} ownIds={ownIds} busy={busy} onRemove={askRemove} onRuns={onRuns} />
         ) : (
           <p className="modal-hint" data-testid="machines-empty">
             No machines yet. Install Dagweave Local, then run <code>dagweave login</code> on
@@ -179,7 +208,7 @@ export function MachinesSection({
           {data.everyone.length === 0 ? (
             <p className="modal-hint">Nobody in this team has connected a machine yet.</p>
           ) : (
-            <MachineRows machines={data.everyone} everyone busy={busy} onRemove={askRevoke} onRuns={onRuns} />
+            <MachineRows machines={data.everyone} everyone ownIds={ownIds} busy={busy} onRemove={askRevoke} onRuns={onRuns} />
           )}
         </section>
       )}

@@ -59,6 +59,13 @@ const STATE_CLASS: Record<ConnectorStatus, string> = {
   offline: "row-state-bad",
 };
 
+// The Secret holding a cluster's key, as the connector chart names it. The release is the
+// cluster's name, in the namespace the Add cluster command installs into.
+const identitySecret = (release: string) =>
+  `${release.includes("connector") ? release : `${release}-connector`}-identity`;
+const deleteIdentity = (release: string) =>
+  `kubectl -n connector-system delete secret ${identitySecret(release)}`;
+
 // The column is too narrow to say where the digits come from, so the cell does.
 const KEY_TITLE = "The first 48 bits of the sha256 of this cluster's public key";
 
@@ -210,6 +217,7 @@ export function ConnectorsModal({
   const [name, setName] = useState(connectors.length === 0 ? "my-cluster" : "");
   // Fetched on demand and dropped on close; a privileged read should not linger.
   const [logsFor, setLogsFor] = useState<string | null>(null);
+  const [keyFor, setKeyFor] = useState<string | null>(null);
   // Reaching a cluster is its own permission, so a connector is shared on its own
   // row and not inherited from a workflow somebody can already run.
   const [sharing, setSharing] = useState<{ id: string; name: string } | null>(null);
@@ -548,11 +556,11 @@ export function ConnectorsModal({
                   key={c.id}
                   className={`connector-item data-row connector-${c.status}`}
                 >
-                  <span className={`conn-state row-state ${STATE_CLASS[c.status]}`}>
+                  <span className={`conn-state row-state ${c.unresponsive ? "row-state-wait" : STATE_CLASS[c.status]}`}>
                     <span className="row-state-mark" aria-hidden="true">
-                      {STATE_MARK[c.status]}
+                      {c.unresponsive ? "!" : STATE_MARK[c.status]}
                     </span>
-                    {c.status.toUpperCase()}
+                    {c.unresponsive ? "NOT RESPONDING" : c.status.toUpperCase()}
                   </span>
                   <span className="conn-name row-name" title={c.name}>
                     {c.name}
@@ -603,6 +611,14 @@ export function ConnectorsModal({
                         Share
                       </button>
                     )}
+                    {admin && c.status !== "pending" && !c.bundled && (
+                      <button
+                        onClick={() => setKeyFor(keyFor === c.id ? null : c.id)}
+                        aria-expanded={keyFor === c.id}
+                      >
+                        Replace key
+                      </button>
+                    )}
                     {admin && (
                       <button
                         className="danger"
@@ -620,6 +636,20 @@ export function ConnectorsModal({
                       </button>
                     )}
                   </div>
+
+                  {keyFor === c.id && (
+                    <div className="connector-hint">
+                      <p className="modal-hint">
+                        There is no way to replace the key in place. Remove this cluster, run helm uninstall in
+                        it, delete the Secret {identitySecret(c.name)}, then add it again. Runs and triggers that
+                        use this cluster stop working.
+                      </p>
+                      <pre className="connector-helm">{deleteIdentity(c.name)}</pre>
+                      <div className="modal-actions">
+                        <button onClick={() => void copyText(deleteIdentity(c.name))}>Copy command</button>
+                      </div>
+                    </div>
+                  )}
 
                   {(c.servedInstances?.length ?? 0) > 0 && (
                     <div className="conn-namespaces" data-testid="conn-namespaces">
@@ -685,6 +715,9 @@ export function ConnectorsModal({
                     </div>
                   )}
 
+                  {c.unresponsive && c.lastSeenAt && (
+                    <div className="connector-hint">Last heard from {timeAgo(c.lastSeenAt)}. It counts as offline after 5 minutes.</div>
+                  )}
                   {c.status === "offline" && !c.disconnected && (
                     <div className="connector-hint connector-hint-offline">
                       <p className="modal-hint">

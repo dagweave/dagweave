@@ -64,6 +64,7 @@ export function AttachInputsDialog({
   names,
   fields = [],
   where,
+  note,
   onChangeWhere,
   onConnect,
   uploadsRefused,
@@ -77,6 +78,8 @@ export function AttachInputsDialog({
   // Where the run goes, with a way to change it, when this dialog is the run's one stop.
   // null: no cluster is connected at all, and the dialog offers to connect one.
   where?: string | null;
+  // Said above the buttons when that cluster has stopped answering.
+  note?: string;
   onChangeWhere?: () => void;
   onConnect?: () => void;
   uploadsRefused: boolean;
@@ -272,6 +275,11 @@ export function AttachInputsDialog({
         {badField && !overCap && !(toStore && uploadsRefused) && (
           <p className="attach-note" id="attach-blocked">
             {(values[badField.param.name] ?? "").trim() === "" ? "Fill in" : "Fix"} {badField.param.name} first.
+          </p>
+        )}
+        {note && (
+          <p className="cluster-note" role="status">
+            {note}
           </p>
         )}
         <div className="confirm-actions">

@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"slices"
 	"strings"
@@ -247,7 +248,7 @@ func (s *Server) updateGroup(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, v)
 }
 
-// deleteGroup drops the group and its membership. Grants naming it stop resolving.
+// deleteGroup drops the group, its membership and the grants naming it.
 // On a mapped group this is how a wrong mapping is taken back, since nothing edits
 // one in place.
 func (s *Server) deleteGroup(w http.ResponseWriter, r *http.Request) {
@@ -255,9 +256,28 @@ func (s *Server) deleteGroup(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// DeleteGroup drops the grants auth stores. Those held in OpenFGA are out of its reach,
+	// so they are read first: a failed read leaves the group to be deleted again.
+	objects, err := s.teamObjects(r.Context(), g.TeamID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
 	if err := gs.DeleteGroup(r.Context(), g.ID); err != nil {
 		writeSentinelErr(w, err)
 		return
+	}
+	// The group is gone now, so the clean-up outlives a caller who hangs up.
+	ctx := context.WithoutCancel(r.Context())
+	for _, o := range objects {
+		for _, held := range o.grants {
+			if held.GroupID != g.ID {
+				continue
+			}
+			if err := s.revokeShare(ctx, o.obj, held.Relation, held.Subject()); err != nil {
+				log.Printf("delete group %s: revoke %s on %s %s: %v", g.ID, held.Relation, o.obj.Type, o.obj.Label(), err)
+			}
+		}
 	}
 	s.recordAudit(r, g.TeamID, auditActionGroupDelete, store.AuditOutcomeSuccess, "group", g.ID,
 		map[string]string{"name": g.Name})
@@ -348,7 +368,7 @@ func (s *Server) addGroupMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordAudit(r, g.TeamID, auditActionGroupMemberAdd, store.AuditOutcomeSuccess, "group", g.ID,
-		map[string]string{"userId": userID, "name": g.Name})
+		map[string]string{"userId": userID, "email": s.actorEmail(r.Context(), userID), "name": g.Name})
 	w.WriteHeader(http.StatusOK)
 }
 
@@ -365,7 +385,8 @@ func (s *Server) addGroupInvite(w http.ResponseWriter, r *http.Request, g auth.G
 		writeError(w, http.StatusServiceUnavailable, storeUnavailable("adding an invite to a group: reading the invites", err))
 		return
 	}
-	if !slices.ContainsFunc(pending, func(inv auth.TeamInvite) bool { return inv.ID == inviteID }) {
+	at := slices.IndexFunc(pending, func(inv auth.TeamInvite) bool { return inv.ID == inviteID })
+	if at < 0 {
 		s.recordAudit(r, g.TeamID, auditActionGroupMemberAdd, store.AuditOutcomeDenied, "group", g.ID,
 			map[string]string{"inviteId": inviteID, "reason": "not_a_pending_invite", "name": g.Name})
 		writeError(w, http.StatusNotFound, errors.New("that invite is not pending on this team"))
@@ -376,7 +397,7 @@ func (s *Server) addGroupInvite(w http.ResponseWriter, r *http.Request, g auth.G
 		return
 	}
 	s.recordAudit(r, g.TeamID, auditActionGroupMemberAdd, store.AuditOutcomeSuccess, "group", g.ID,
-		map[string]string{"inviteId": inviteID, "name": g.Name})
+		map[string]string{"inviteId": inviteID, "email": pending[at].Email, "name": g.Name})
 	w.WriteHeader(http.StatusOK)
 }
 
@@ -395,12 +416,18 @@ func (s *Server) removeGroupInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	inviteID := r.PathValue("inviteId")
+	details := map[string]string{"inviteId": inviteID, "name": g.Name}
+	// The address is for the row alone, so a failed read costs it that and not the removal.
+	if pending, err := is.ListInvites(r.Context(), g.TeamID); err != nil {
+		log.Printf("audit: naming a group invite: %v", err)
+	} else if at := slices.IndexFunc(pending, func(inv auth.TeamInvite) bool { return inv.ID == inviteID }); at >= 0 {
+		details["email"] = pending[at].Email
+	}
 	if err := is.RemoveInviteFromGroup(r.Context(), inviteID, g.ID); err != nil {
 		writeSentinelErr(w, err)
 		return
 	}
-	s.recordAudit(r, g.TeamID, auditActionGroupMemberRemove, store.AuditOutcomeSuccess, "group", g.ID,
-		map[string]string{"inviteId": inviteID, "name": g.Name})
+	s.recordAudit(r, g.TeamID, auditActionGroupMemberRemove, store.AuditOutcomeSuccess, "group", g.ID, details)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -419,7 +446,7 @@ func (s *Server) removeGroupMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordAudit(r, g.TeamID, auditActionGroupMemberRemove, store.AuditOutcomeSuccess, "group", g.ID,
-		map[string]string{"userId": userID, "name": g.Name})
+		map[string]string{"userId": userID, "email": s.actorEmail(r.Context(), userID), "name": g.Name})
 	w.WriteHeader(http.StatusNoContent)
 }
 

@@ -398,7 +398,7 @@ func (s *Server) revokeMachines(r *http.Request, teamID, userID string) error {
 			s.Dispatcher.Revoke(id)
 		}
 		s.recordAudit(r, teamID, auditActionMachineRevoke, store.AuditOutcomeSuccess, "connector", id,
-			map[string]string{"reason": "member_removed", "userId": userID})
+			map[string]string{"reason": "member_removed", "userId": userID, "email": s.actorEmail(r.Context(), userID)})
 	}
 	return nil
 }

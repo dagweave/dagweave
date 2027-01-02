@@ -452,7 +452,9 @@ func failureText(run store.Run) (msg, step string) {
 	if step == "" {
 		step = failedStep
 	}
-	switch {
+	switch stop := run.Stop(); {
+	case stop != nil:
+		return stop.Words(), step
 	case run.RootCauseMessage != "":
 		return run.RootCauseMessage, step
 	case failedMsg != "":

@@ -786,7 +786,7 @@ curl -X POST "$url" \\
                         )}
                       </span>
                       <span className="trigger-next row-mono">
-                        {t.nextFireAt ? fmtWhen(t.nextFireAt) : "—"}
+                        {t.nextFireAt ? <span title={new Date(t.nextFireAt).toUTCString().replace("GMT", "UTC")}>{fmtWhen(t.nextFireAt)}</span> : "—"}
                       </span>
 
                           <div className="row-acts">
@@ -995,7 +995,12 @@ curl -X POST "$url" \\
                       Five fields: minute, hour, day of month, month, day of week.{" "}
                       <code>0 9 * * 1-5</code> runs at 09:00 UTC on weekdays.
                     </span>
-                    <SchedulePreview spec={cronSpec} timezone="" className="modal-hint" />
+                    <SchedulePreview
+                      spec={cronSpec}
+                      timezone=""
+                      className="modal-hint"
+                      off={editing && !editing.enabled ? "Disabled: no runs until you enable it." : undefined}
+                    />
                   </label>
                 )}
 

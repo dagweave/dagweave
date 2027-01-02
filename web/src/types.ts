@@ -729,6 +729,8 @@ export type Connector = {
   status: ConnectorStatus;
   // Set when the connector said it was stopping, which Dagweave Local does after every run. status still reads "offline".
   disconnected?: boolean;
+  // Still counted as online, but silent for three heartbeats.
+  unresponsive?: boolean;
   connectorVersion?: string;
   clusterId?: string;
   // A short digest of the connector's public key, so two clusters can be seen to
@@ -737,6 +739,8 @@ export type Connector = {
   servedInstances?: ServedInstance[];
   lastSeenAt?: string;
   createdAt?: string;
+  // The server chart's own connector, whose key the server's release owns.
+  bundled?: boolean;
   // Why an online cluster serves no Argo.
   unservedReason?: "old-chart" | "bundled" | "bundled-off" | "no-argo";
   // helm upgrade onto the current chart, which is how an old install gets its ArgoConnection.
@@ -815,6 +819,9 @@ export type RunSummary = {
   awaitingStep?: string;
   // Set when the run ended because somebody rejected it.
   rejection?: RunDecision;
+  // Suspended and not resumed since, and who stopped it when a stop is how it failed.
+  suspended?: boolean;
+  stopped?: { by: string };
   startedAt?: string;
   finishedAt?: string;
   createdAt?: string;
@@ -950,9 +957,12 @@ export type RunDiffChange = {
   name: string;
   from: string;
   to: string;
+  // The two YAML definitions of a "definition" change, absent when either run kept none.
+  before?: string;
+  after?: string;
 };
 
-// What changed since the previous run of the same workflow. Three answers, kept
+// What changed since the last successful run of the same workflow. Three answers, kept
 // apart: changes lists what moved; an empty changes with a non-empty compared
 // means nothing moved in what we can see; unknown says what we could not look
 // at, and is empty whenever both runs kept their manifest and their IR hash.
@@ -981,6 +991,9 @@ export type RunEvent = {
   awaitingStep?: string;
   // Set when the run ended because somebody rejected it.
   rejection?: RunDecision;
+  // Suspended and not resumed since, and who stopped it when a stop is how it failed.
+  suspended?: boolean;
+  stopped?: { by: string };
   etaSeconds?: number;
   // Carries the end of a queue wait: the frame that releases a run is the only
   // thing that tells a watching browser the wait is over.
@@ -1293,6 +1306,9 @@ export type RunDetail = {
   workflowDescription?: string;
   // Set when the run ended because somebody rejected it.
   rejection?: RunDecision;
+  // Suspended and not resumed since, and who stopped it when a stop is how it failed.
+  suspended?: boolean;
+  stopped?: { by: string };
   // Who approved which step, oldest first.
   approvals?: RunDecision[];
   nodes?: RunNode[];

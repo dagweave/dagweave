@@ -8,7 +8,7 @@ import { RunOutputs } from "./RunOutputs";
 import { RunGraph } from "./RunGraph";
 import { RightSize } from "./RightSize";
 import { gitFileUrl, shortSha } from "./gitLink";
-import { decidedBy, fmtAt, noNameWords, phaseTitle, phaseWord, startedBy, withToken, type Viewer } from "./runWords";
+import { decidedBy, fmtAt, noNameWords, phaseTitle, phaseWord, startedBy, stoppedBy, withToken, type Viewer } from "./runWords";
 import { shortTriggerId, triggerSpec, triggerTypeName } from "./triggerWords";
 import { routePath } from "./route";
 import { useCan, VIEW_ONLY_WAITING, viewOnlyNote } from "./useCan";
@@ -22,6 +22,8 @@ import { StepList } from "./StepList";
 import { awaitsApproval, countRetriesOnce, failedStepCount, pendingSteps, progressLabel, stepTitle } from "./stepGroups";
 import { timeAgo } from "./timeAgo";
 import { StepExtras } from "./StepExtras";
+import { seenAt, troubleOf, troubleWords, waitingWords } from "./clusterState";
+import { YamlDiff } from "./YamlDiff";
 
 import {
   buildTimeline,
@@ -34,6 +36,7 @@ import {
   type TimelineWork,
 } from "./runTimeline";
 import type {
+  Connector,
   NodeLogResult,
   RunArtifact,
   RunDetail,
@@ -52,6 +55,8 @@ type Props = {
   // Who is signed in, so "Started by" can say "you".
   me: Viewer;
   onClose: () => void;
+  // The team's clusters, so a run on one that has stopped answering says so.
+  clusters?: Connector[];
   // Re-run this run's workflow with its original connector/params:
   // when provided, a "Re-run" action appears and calls back with the fresh run id so
   // the parent can open it. Omitted -> no re-run affordance (read-only view), and
@@ -297,6 +302,7 @@ export function RunViewer({
   runId,
   onMissing,
   onClose,
+  clusters = [],
   onRerun,
   onCancelled,
   initialStep,
@@ -331,9 +337,8 @@ export function RunViewer({
   const actionErrorRef = useRef<HTMLParagraphElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
   const { status: capabilities, can } = useCan();
-  // What the other actions on a live or failed run last said, and whether this view suspended the run itself.
+  // What the other actions on a live or failed run last said, and when they fail.
   const [actionError, setActionError] = useState<string | null>(null);
-  const [suspended, setSuspended] = useState(false);
   const [approving, setApproving] = useState(false);
   // The step the last approval named, shown in a toast until it is dismissed.
   const [approved, setApproved] = useState<string | null>(null);
@@ -570,6 +575,8 @@ export function RunViewer({
               // Sent on every frame and empty once nothing waits, so it replaces.
               awaitingStep: ev.awaitingStep ?? "",
               rejection: ev.rejection,
+              suspended: ev.suspended,
+              stopped: ev.stopped,
               startedAt: ev.startedAt ?? prev.startedAt,
               finishedAt: ev.finishedAt ?? prev.finishedAt,
               // The frame that releases a run is what closes its queue wait, and
@@ -644,9 +651,14 @@ export function RunViewer({
   // What the banner prints, so the line under the id does not print it twice.
   // The server's note that an earlier verdict was replaced says what happened before, not why the run failed.
   const wasRetried = /^a later report replaced an earlier (FAILED|ERROR) /.test(run?.message ?? "");
+  const stopped = run?.stopped ? stoppedBy(run.stopped, me) : "";
   const causeMessage = failed ? failedNode?.message || (wasRetried ? undefined : run?.message) : undefined;
   // The span formatter the timeline axis below already uses, so the two agree.
-  const durationLabel = elapsedSpan(run?.startedAt, run?.finishedAt);
+  // While its cluster is silent, an unfinished run stands as it did at the last message, clock included.
+  const trouble = run && !TERMINAL.includes(run.phase) && run.phase !== "QUEUED" ? troubleOf(clusters, run.connectorId) : null;
+  const neverStarted = run?.phase === "PENDING" && !run.startedAt;
+  const heldAt = trouble && !neverStarted ? trouble.lastSeenAt : undefined;
+  const durationLabel = elapsedSpan(run?.startedAt, run?.finishedAt ?? heldAt);
   // Only a finished run's parts hold still long enough to add up on the line above the steps.
   const done = !!run && TERMINAL.includes(run.phase) && !!run.finishedAt;
   const runClock = useMemo(
@@ -760,6 +772,8 @@ export function RunViewer({
     ? (run?.nodes ?? []).filter(awaitsApproval).map((n) => n.name || n.id)
     : [];
   const approveName = waiting ? run!.awaitingStep! : "";
+  const suspended = !!run?.suspended && !waiting && (run.phase === "RUNNING" || run.phase === "PENDING");
+  const setSuspended = (on: boolean) => setRun((prev) => (prev ? { ...prev, suspended: on } : prev));
   const approveCount = Math.max(awaitingSteps.length, 1);
   const approveWhat = approveCount > 1 ? "Approve " + approveCount + " steps" : "Approve " + approveName;
   const refetchRun = () => {
@@ -928,16 +942,20 @@ export function RunViewer({
       ? decidedBy("Rejected", rejection, me) + " at " + rejection.steps + "." + (live ? " The run ends as soon as the cluster has stopped its steps." : retryReason ? " " + retryReason : "")
     : waiting
       ? "Waiting for approval at " + approveName + (waited ? ", " + waited : "") + "."
+      : suspended
+      ? "Suspended. No new steps start until the run is resumed."
       : run.phase === "QUEUED"
       ? "Queued. It is waiting in Dagweave's queue and has not reached a cluster."
       : run.phase === "PENDING"
-        ? "Waiting for the cluster to start the first step."
+        ? trouble && neverStarted ? waitingWords(trouble) + "." : (trouble ? "Last known: w" : "W") + "aiting for the cluster to start the first step."
         : run.phase === "RUNNING"
-          ? "Running, " + (durationLabel ?? "just started") + (progress ? ", " + progress : "")
+          ? (trouble ? "Last known: " : "") + "Running, " + (durationLabel ?? "just started") + (progress ? ", " + progress : "")
           : run.phase === "SUCCEEDED"
             ? "Succeeded" + (durationLabel ? " in " + durationLabel : "") + ". " + retryReason
             : run.phase === "SUPERSEDED"
               ? "A newer push replaced this run before any step started. Retry is off, use Re-run."
+              : stopped
+              ? stopped + "." + (retryReason ? " " + retryReason : "")
               : (failedNode ? stepTitle(podLogNodes(run?.nodes ?? []), failedNode) + " failed" : run.phase === "ERROR" ? "Run hit an error" : "Run failed") +
                 (causeMessage ? ": " + causeMessage : "") +
                 (retryReason ? " " + retryReason : "");
@@ -998,10 +1016,10 @@ export function RunViewer({
         </nav>
         {run && (
           <span
-            className={waiting ? "phase-badge phase-APPROVAL" : `phase-badge phase-${rejection ? "SUPERSEDED" : run.phase}`}
+            className={waiting || suspended ? "phase-badge phase-APPROVAL" : `phase-badge phase-${rejection ? "SUPERSEDED" : run.phase}`}
             title={waiting ? "The run is paused at " + approveName + " until someone approves it." : rejection ? undefined : phaseTitle(run.phase)}
           >
-            {waiting ? "Needs approval" : rejection ? "Rejected" : phaseWord(run.phase)}
+            {waiting ? "Needs approval" : rejection ? "Rejected" : suspended ? "Suspended" : phaseWord(run.phase)}
           </span>
         )}
             {run?.source === "test" && (
@@ -1028,7 +1046,7 @@ export function RunViewer({
                           </span>
                         )}
 
-        {durationLabel && <span className="rp-dur">{durationLabel}{wasRetried || retry === "seen" ? " including the retry" : ""}</span>}
+        {durationLabel && <span className="rp-dur">{durationLabel}{wasRetried || retry === "seen" ? " including the retry" : ""}{heldAt && ` at ${seenAt(heldAt)}`}</span>}
         {(run?.startedAt || run?.createdAt) && (
           <span className="rp-started">
             {run.startedAt ? "started" : "created"} {timeAgo(run.startedAt || run.createdAt!)}
@@ -1060,20 +1078,22 @@ export function RunViewer({
             )}
             {run && !run.adopted && !run.rejection && (run.phase === "PENDING" || run.phase === "RUNNING") && (
               <>
-                <button
-                  onClick={() => {
-                    if (!viewOnly) doAction("suspend the run", () => api.suspendRun(runId), () => setSuspended(true));
-                  }}
-                  aria-disabled={viewOnly ? true : undefined}
-                  aria-describedby={lockedBy}
-                  // The server refuses a suspend once a stop or terminate is on the run, so the button goes with it.
-                  disabled={suspended || stopSent}
-                  title="Hold the run where it is. Steps already running finish; no new ones start."
-                >
-                  {suspended ? "Suspended" : "Suspend run"}
-                </button>
-                {/* Argo does not report a workflow-level suspend, so Resume appears for a suspend made here. A waiting Suspend step is approved from the strip. */}
-                {(suspended && !waiting) && (
+                {/* A run waiting at a Suspend step is approved from the strip, and is already held. */}
+                {!suspended && !waiting && (
+                  <button
+                    onClick={() => {
+                      if (!viewOnly) doAction("suspend the run", () => api.suspendRun(runId), () => setSuspended(true));
+                    }}
+                    aria-disabled={viewOnly ? true : undefined}
+                    aria-describedby={lockedBy}
+                    // The server refuses a suspend once a stop or terminate is on the run, so the button goes with it.
+                    disabled={stopSent}
+                    title="Hold the run where it is. Steps already running finish; no new ones start."
+                  >
+                    Suspend run
+                  </button>
+                )}
+                {suspended && (
                   <button
                     onClick={() => {
                       if (!viewOnly) doAction("resume the run", () => api.resumeRun(runId), () => setSuspended(false));
@@ -1088,7 +1108,7 @@ export function RunViewer({
                 )}
               </>
             )}
-            {run && !run.adopted && (run.phase === "FAILED" || run.phase === "ERROR" || run.phase === "SUCCEEDED") && (
+            {run && !run.adopted && !run.rejection && (run.phase === "FAILED" || run.phase === "ERROR" || run.phase === "SUCCEEDED") && (
               <button
                 className={run.phase === "SUCCEEDED" ? "rp-off" : "rp-primary"}
                 aria-disabled={retryReason || viewOnly ? true : undefined}
@@ -1325,6 +1345,11 @@ export function RunViewer({
           </span>
         )}
       </div>
+      {trouble && !neverStarted && (
+        <p className="cluster-note" role="status">
+          {troubleWords(trouble)}.{heldAt && ` This is how the run stood at ${seenAt(heldAt)}, and it may have moved on since.`}
+        </p>
+      )}
       {!run && !error && (
         <div className="rp-loading" role="status" aria-busy="true">
           <span className="rp-sr">Loading run…</span>
@@ -1359,7 +1384,7 @@ export function RunViewer({
               onSelect={pickStep}
               retryLockedBy={lockedBy}
               onRetry={
-                !run.adopted && !run.archived && !run.controlsUnavailable && (run.phase === "FAILED" || run.phase === "ERROR")
+                !run.adopted && !run.archived && !run.rejection && !run.controlsUnavailable && (run.phase === "FAILED" || run.phase === "ERROR")
                   ? (nodeId) => retryWith("retry the step", () => api.retryRunNode(runId, nodeId))
                   : undefined
               }
@@ -1426,6 +1451,7 @@ export function RunViewer({
                   failedStepId={failedNodeId}
                   jumpTick={jumpTick}
                   onStep={stepBy}
+                  silent={trouble ? troubleWords(trouble) : undefined}
                 />
               )
             )}
@@ -1505,7 +1531,7 @@ export function RunViewer({
                 of {run.git.path} on {run.git.ref}
               </p>
             )}
-            {run.message && run.message !== causeMessage && !rejection && (
+            {run.message && run.message !== causeMessage && !rejection && !stopped && (
               <p className="modal-hint">
                 {wasRetried ? "This run failed at first and was retried." : run.message}
               </p>
@@ -1517,7 +1543,8 @@ export function RunViewer({
                 has spoken for the wait. */}
             {run.phase === "PENDING" &&
               podLogNodes(run.nodes ?? []).length === 0 &&
-              !run.queueWait && (
+              !run.queueWait &&
+              !trouble && (
                 <NothingBackYetLine
                   createdAt={run.createdAt}
                   cluster={run.connectorName}
@@ -1545,7 +1572,7 @@ export function RunViewer({
                 retryLockedBy={lockedBy}
                 rejected={rejected}
                 onRetryStep={
-                  !run.adopted && !run.archived && !run.controlsUnavailable && (run.phase === "FAILED" || run.phase === "ERROR")
+                  !run.adopted && !run.archived && !run.rejection && !run.controlsUnavailable && (run.phase === "FAILED" || run.phase === "ERROR")
                     ? (nodeId) => retryWith("retry the step", () => api.retryRunNode(runId, nodeId))
                     : undefined
                 }
@@ -2213,6 +2240,7 @@ function RunTotals({ timeline }: { timeline: Timeline }) {
 function RunChanges({ runId, onOpenRun }: { runId: string; onOpenRun?: (runId: string) => void }) {
   const [diff, setDiff] = useState<RunDiff | null>(null);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let live = true;
@@ -2229,18 +2257,30 @@ function RunChanges({ runId, onOpenRun }: { runId: string; onOpenRun?: (runId: s
     return () => {
       live = false;
     };
-  }, [runId]);
+  }, [runId, attempt]);
 
+  const heading = <h3 className="run-section">Changes since the last successful run</h3>;
   if (failed)
     return (
       <>
-        <h3 className="run-section">Changes since the previous run</h3>
-        <p className="modal-hint">Could not compare this run with the previous one.</p>
+        {heading}
+        <p className="modal-hint" role="alert">
+          Couldn't compare with the last successful run.{" "}
+          <button type="button" className="link-button" onClick={() => setAttempt((n) => n + 1)}>
+            Try again
+          </button>
+        </p>
       </>
     );
-  if (!diff) return null;
-  // Not a fourth answer: with no run behind this one there was no comparison to report.
-  if (!diff.previousRunId) return null;
+  if (!diff || !diff.previousRunId)
+    return (
+      <>
+        {heading}
+        <p className="modal-hint" role="status">
+          {diff ? "No earlier successful run to compare with." : "Comparing with the last successful run…"}
+        </p>
+      </>
+    );
   const previousId = diff.previousRunId;
   const previous = (
     <>
@@ -2257,15 +2297,15 @@ function RunChanges({ runId, onOpenRun }: { runId: string; onOpenRun?: (runId: s
 
   return (
     <>
-      <h3 className="run-section">Changes since the previous run</h3>
-      <p className="modal-hint run-diff-previous">The previous run was {previous}.</p>
+      {heading}
+      <p className="modal-hint run-diff-previous">The last successful run was {previous}.</p>
       {diff.changes.length === 0 ? (
         <p className="modal-hint">
           No change in {joinList(diff.compared)} since then.
         </p>
-      ) : (
+      ) : diff.changes.every((c) => c.kind === "definition") ? null : (
         <ul className="workflow-list run-diff-list">
-          {diff.changes.map((c) => (
+          {diff.changes.filter((c) => c.kind !== "definition").map((c) => (
             <li key={`${c.kind}-${c.name}`}>
               <span className="run-diff-row">
                 <span className="run-diff-kind">{c.kind}</span>
@@ -2279,6 +2319,25 @@ function RunChanges({ runId, onOpenRun }: { runId: string; onOpenRun?: (runId: s
           ))}
         </ul>
       )}
+      {diff.changes
+        .filter((c) => c.kind === "definition")
+        .map((c) => (
+          <div className="run-diff-definition" key={c.kind}>
+            <h4 className="run-section">Workflow definition changed</h4>
+            {c.before && c.before === c.after ? (
+              <p className="modal-hint">Its steps are the same. Only its layout or settings changed.</p>
+            ) : c.before && c.after ? (
+              <YamlDiff
+                before={c.before}
+                after={c.after}
+                label="Workflow definition changes"
+                legend="Lines with - are from the last successful run. Lines with + are from this run."
+              />
+            ) : (
+              <p className="modal-hint">The earlier definition is no longer stored.</p>
+            )}
+          </div>
+        ))}
       {diff.unknown.length > 0 && (
         <p className="modal-hint run-diff-unknown">
           Not compared: {diff.unknown.join("; ")}.

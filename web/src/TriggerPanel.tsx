@@ -96,6 +96,7 @@ export function TriggerPanel({
                 spec={cron.schedule ?? ""}
                 timezone={cron.timezone ?? ""}
                 className="trigger-panel-note"
+                off={cron.suspend ? "Suspended: no runs until you make it active." : undefined}
               />
             </label>
             <label className="settings-field">

@@ -2163,7 +2163,7 @@ func (s *Server) duplicateWorkflow(w http.ResponseWriter, r *http.Request) {
 	}
 	name = strings.TrimSpace(name + " copy")
 	// In the document too: every save names the row from it, so a copy saved unchanged would lose " copy".
-	ir, err = withName(ir, name)
+	ir, err = withOwnName(ir, name)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return

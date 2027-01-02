@@ -39,7 +39,7 @@ function relationHint(r: GrantRelation, objType: Props["objType"]): string {
         ? "Can view: see this cluster and its health. Everyone on the team can already do this."
         : "Can view: see it, but not change it.";
     case "runner":
-      return "Can run: start runs, but not change it. Give Can view as well if they should see it.";
+      return "Can run: start runs, but not change it.";
     case "editor":
       return objType === "workflow"
         ? "Can edit: change it. Includes Can view, Can run and Can delete."
@@ -80,6 +80,7 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [self, setSelf] = useState("");
   const [groups, setGroups] = useState<Group[]>([]);
+  const [groupsRead, setGroupsRead] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The instance has no grants route: sharing needs teams, which an admin turns on.
   const [unavailable, setUnavailable] = useState(false);
@@ -124,6 +125,7 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
       setSelf(me?.status === "authed" ? me.user.email.toLowerCase() : "");
       try {
         setGroups(await api.listGroups(activeTeamId));
+        setGroupsRead(true);
       } catch (e) {
         // Unmounted without a group store, and the mux's 404 does mean none here.
         if (!(e instanceof ApiError && e.status === 404)) throw e;
@@ -179,7 +181,7 @@ export function ShareModal({ objType, id, name, onClose }: Props) {
   // Resolve a grant to something readable, falling back to the raw id.
   const labelFor = (g: Grant) =>
     g.groupId
-      ? groups.find((x) => x.id === g.groupId)?.name ?? g.groupId
+      ? groups.find((x) => x.id === g.groupId)?.name ?? (groupsRead ? "Deleted group" : g.groupId)
       : members.find((m) => m.userId === g.userId)?.email ?? g.userId ?? "";
 
   // Submitting disabled the Share button, which drops the keyboard's focus to the page behind. After a

@@ -59,9 +59,8 @@ spec:
                 name: {{ $fullname }}-server
                 port:
                   name: http
-{{- if not (include "dagweave.embedded" .) }}
 ---
-# The connector's two RPC services, alone so ingress.connectorAnnotations can ask the
+# The connector's two RPC services, for connectors on other clusters and `dagweave login`. Alone so ingress.connectorAnnotations can ask the
 # controller for HTTP/2 to the server without touching the web paths.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -96,5 +95,4 @@ spec:
                 port:
                   name: rpc
           {{- end }}
-{{- end }}
 {{- end }}

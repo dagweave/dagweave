@@ -38,6 +38,11 @@ const BundledConnectorName = "in-cluster"
 // before a genuine outage is reported.
 const connectorOfflineThreshold = 300 * time.Second
 
+// connectorUnresponsiveAfter is when people are told a cluster still counted as online has stopped answering: three
+// missed beats. LastSeenAt is written on every beat, so a healthy connector's is never much over 30 seconds old.
+// It is for screens only; dispatch and alerts keep connectorOfflineThreshold.
+const connectorUnresponsiveAfter = 90 * time.Second
+
 // connectorCreateResponse is returned once from POST /api/connectors. The
 // plaintext enrollment token is shown here and never again; helmCommand embeds it
 // in a ready-to-run install command.
@@ -65,8 +70,12 @@ type connectorView struct {
 	CreatedAt        time.Time              `json:"createdAt"`
 	// Set when the connector said it was stopping. Status stays offline, because dispatch reads nothing else.
 	Disconnected bool `json:"disconnected"`
+	// Online by connectorStatus, but silent past connectorUnresponsiveAfter.
+	Unresponsive bool `json:"unresponsive"`
 	// The upgrade that adds the ArgoConnection an older chart left out. No secret in it.
 	UpgradeCommand string `json:"upgradeCommand"`
+	// Bundled marks the row seeded for the server chart's own connector.
+	Bundled bool `json:"bundled,omitempty"`
 	// Why an online cluster serves no Argo, which decides what the row tells its admin.
 	UnservedReason string `json:"unservedReason,omitempty"`
 }
@@ -102,7 +111,13 @@ func toConnectorView(c store.Connector) connectorView {
 		LastSeenAt:       c.LastSeenAt,
 		CreatedAt:        c.CreatedAt,
 		Disconnected:     c.Status == store.ConnectorStatusDisconnected,
+		Unresponsive:     connectorUnresponsive(c, time.Now()),
 	}
+}
+
+func connectorUnresponsive(c store.Connector, now time.Time) bool {
+	return c.Enrolled && c.LastSeenAt != nil && connectorStatus(c, now) == store.ConnectorStatusOnline &&
+		now.Sub(*c.LastSeenAt) > connectorUnresponsiveAfter
 }
 
 // connectorStatus derives the connector's reported liveness from its stored
@@ -205,8 +220,9 @@ func (s *Server) listConnectors(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		v := toConnectorView(c)
+		v.Bundled = bundled(c)
 		// The server chart installs its own connector, so that row has no release to upgrade.
-		if !bundled(c) {
+		if !v.Bundled {
 			v.UpgradeCommand = s.helmUpgradeCommand(c.Name)
 		}
 		if v.Status == store.ConnectorStatusOnline && len(v.ServedInstances) == 0 {

@@ -14,8 +14,8 @@ spec:
     {{- toYaml .Values.gateway.parentRefs | nindent 4 }}
   hostnames: [{{ $app | quote }}]
   rules:
-    {{- if not (include "dagweave.embedded" .) }}
-    # The connector's two RPC services go to the rpc port, which asks for HTTP/2.
+    # The connector's two RPC services, for connectors on other clusters and `dagweave login`, go to
+    # the rpc port, which asks for HTTP/2.
     {{- range list "/dagweave.connector.v1.EnrollmentService" "/dagweave.connector.v1.ConnectorService" }}
     - matches:
         - path: {type: PathPrefix, value: {{ . }}}
@@ -25,7 +25,6 @@ spec:
       # The command and status streams stay open for hours.
       timeouts:
         request: 0s
-    {{- end }}
     {{- end }}
     - matches:
         - path: {type: PathPrefix, value: /api}

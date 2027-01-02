@@ -13,7 +13,7 @@ import {
 } from "./ConfirmDialog";
 import { ShareModal } from "./ShareModal";
 import { ASK_TO_DELETE, useCan, VIEW_ONLY_NOTE } from "./useCan";
-import type { Viewer } from "./runWords";
+import { stoppedBy, type Viewer } from "./runWords";
 import { ViewOnlyNote } from "./ViewOnlyNote";
 import type { WorkflowSummary } from "./types";
 import { unreadNotice } from "./unreadNotice";
@@ -149,7 +149,7 @@ function plainClick(e: ReactMouseEvent) {
   return !(e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey);
 }
 
-function FailedLately({ onOpen, onRun }: { onOpen: () => void; onRun: (id: string) => void }) {
+function FailedLately({ me, onOpen, onRun }: { me: Viewer; onOpen: () => void; onRun: (id: string) => void }) {
   const [runs, setRuns] = useState<RunSummary[]>([]);
   useEffect(() => {
     let live = true;
@@ -181,7 +181,7 @@ function FailedLately({ onOpen, onRun }: { onOpen: () => void; onRun: (id: strin
       </div>
       <ul className="ws-failed-list">
         {runs.slice(0, 3).map((r) => (
-          <li key={r.id} title={[r.rootCauseNode, r.rootCauseMessage].filter(Boolean).join(": ")}>
+          <li key={r.id} title={r.stopped ? stoppedBy(r.stopped, me) : [r.rootCauseNode, r.rootCauseMessage].filter(Boolean).join(": ")}>
             <a
               className="ws-failed-run"
               href={routePath({ page: "run", runId: r.id })}
@@ -192,7 +192,8 @@ function FailedLately({ onOpen, onRun }: { onOpen: () => void; onRun: (id: strin
               }}
             >
               <span className="ws-failed-wf">{r.workflowName || <NoWorkflowName source={r.source} deletedName={r.deletedWorkflowName} id={r.workflowId} />}</span>
-              {(r.rootCauseNode || r.rootCauseMessage) && (
+              {r.stopped && <span className="ws-failed-cause">{stoppedBy(r.stopped, me)}</span>}
+              {!r.stopped && (r.rootCauseNode || r.rootCauseMessage) && (
                 <span className="ws-failed-cause">
                   {r.rootCauseNode && <strong>{r.rootCauseNode}: </strong>}
                   {r.rootCauseMessage}
@@ -533,7 +534,7 @@ export function WorkflowsPage({
         </header>
         <ViewOnlyNote />
 
-        <FailedLately onOpen={onFailedRuns} onRun={onRun} />
+        <FailedLately me={me} onOpen={onFailedRuns} onRun={onRun} />
 
         {!loaded && unread ? (
           <div className="ws-empty">

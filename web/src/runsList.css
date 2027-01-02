@@ -200,6 +200,15 @@
   white-space: nowrap;
 }
 
+.exec-table .runs-row > .runs-by-token {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.runs-token {
+  display: block;
+  color: var(--text-muted);
+}
+
 /* Under 1366 Started by goes; Status, Workflow, Why, When, Took and the action stay. */
 @media (max-width: 1365px) {
   .exec-table {
@@ -257,6 +266,9 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--muted, #57606a);
+  }
+  .exec-table .runs-row > .runs-by-token {
+    white-space: normal;
   }
   /* Beside "Rejected" a bare name reads as the rejecter. */
   .exec-table .runs-rejected > .runs-col-by::before {

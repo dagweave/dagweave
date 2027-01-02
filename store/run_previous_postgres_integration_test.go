@@ -28,16 +28,16 @@ func TestPostgresPreviousRunOrdersByWhenARunRan(t *testing.T) {
 	live := mk(now.Add(-2*time.Hour), &ranSecond)
 	noStart := mk(now.Add(-30*time.Minute), nil)
 
-	prev, err := p.PreviousRun(owner, wf, now)
+	prev, err := p.PreviousSuccess(owner, wf, now)
 	if err != nil || prev.ID != noStart {
-		t.Fatalf("PreviousRun before now = %s, %v; want the run with no start time, %s", prev.ID, err, noStart)
+		t.Fatalf("PreviousSuccess before now = %s, %v; want the run with no start time, %s", prev.ID, err, noStart)
 	}
-	prev, err = p.PreviousRun(owner, wf, now.Add(-30*time.Minute))
+	prev, err = p.PreviousSuccess(owner, wf, now.Add(-30*time.Minute))
 	if err != nil || prev.ID != live {
-		t.Fatalf("PreviousRun = %s, %v; want the live run %s, not the archived one written back later", prev.ID, err, live)
+		t.Fatalf("PreviousSuccess = %s, %v; want the live run %s, not the archived one written back later", prev.ID, err, live)
 	}
-	prev, err = p.PreviousRun(owner, wf, ranSecond)
+	prev, err = p.PreviousSuccess(owner, wf, ranSecond)
 	if err != nil || prev.ID != archived {
-		t.Fatalf("PreviousRun before the second run = %s, %v; want the archived run %s", prev.ID, err, archived)
+		t.Fatalf("PreviousSuccess before the second run = %s, %v; want the archived run %s", prev.ID, err, archived)
 	}
 }

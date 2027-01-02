@@ -80,14 +80,23 @@ func (p *PostgresStore) RenameGroup(ctx context.Context, id, name string) error 
 }
 
 func (p *PostgresStore) DeleteGroup(ctx context.Context, id string) error {
-	tag, err := p.pool.Exec(ctx, `DELETE FROM groups WHERE id = $1`, id)
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tag, err := tx.Exec(ctx, `DELETE FROM groups WHERE id = $1`, id)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
 		return ErrGroupNotFound
 	}
-	return nil
+	if _, err := tx.Exec(ctx,
+		`DELETE FROM relation_tuples WHERE subject_type = $1 AND subject_id = $2`, subjectTypeGroup, id); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (p *PostgresStore) AddGroupMember(ctx context.Context, m GroupMember) error {

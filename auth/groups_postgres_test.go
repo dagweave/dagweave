@@ -17,6 +17,11 @@ func TestPostgresGroupStoreCRUD(t *testing.T) {
 	groupStoreCRUD(t, st, st, st)
 }
 
+func TestPostgresDeleteGroupDropsGrants(t *testing.T) {
+	st := startPostgres(t)
+	groupDeleteDropsGrants(t, st, st, st)
+}
+
 func TestPostgresTupleSubjectKinds(t *testing.T) {
 	tupleSubjectKinds(t, startPostgres(t))
 }

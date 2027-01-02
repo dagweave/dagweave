@@ -14,14 +14,14 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
-// contentHashSuffix matches the trailing "-<12 lowercase hex>" segment that the
+// contentHashSuffix matches the trailing "-<12 lowercase hex>" segments that the
 // decomposed compile appends to a content-varying child template name (e.g.
 // run-container-a1b2c3d4e5f6, or a base + advancedHash). Bases are hyphenated
 // words (run-container, git-checkout-public) whose segments are never 12 hex
 // chars, so stripping this segment recovers the base cleanly without a registry
 // lookup. A name with no such suffix (run-container, approval-timed) is its own
 // base.
-var contentHashSuffix = regexp.MustCompile(`-[0-9a-f]{12}$`)
+var contentHashSuffix = regexp.MustCompile(`(-[0-9a-f]{12})+$`)
 
 // ChildBase strips the content-hash suffix a decomposed child WFT name carries,
 // yielding the version-free family base. run-container-a1b2c3d4e5f6 -> run-container;

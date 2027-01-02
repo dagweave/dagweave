@@ -127,7 +127,7 @@ func (s *Server) impersonateTarget(w http.ResponseWriter, r *http.Request, admin
 	// Scope the event to the target's team so it also surfaces in that team's
 	// audit trail; the actor is the real admin.
 	s.auditEvent(r, target.ID, admin.ID, admin.Email, auditActionImpersonateStart,
-		store.AuditOutcomeSuccess, "user", target.ID, nil)
+		store.AuditOutcomeSuccess, "user", target.ID, map[string]string{"email": target.Email})
 	writeJSON(w, http.StatusOK, s.userResponse(target))
 }
 
@@ -152,7 +152,7 @@ func (s *Server) stopImpersonation(w http.ResponseWriter, r *http.Request) {
 		_ = s.Auth.Sessions.Revoke(r.Context(), c.Value)
 	}
 	s.auditEvent(r, target.ID, imp.realAdminID, imp.realAdminEmail, auditActionImpersonateStop,
-		store.AuditOutcomeSuccess, "user", target.ID, nil)
+		store.AuditOutcomeSuccess, "user", target.ID, map[string]string{"email": target.Email})
 	// The id comes from the session, so a miss is an inconsistency on our side.
 	admin, err := s.Auth.Store.UserByID(r.Context(), imp.realAdminID)
 	if err != nil {

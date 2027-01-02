@@ -170,7 +170,7 @@ func (s *Server) createSASpec(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordAudit(r, owner, auditActionSASpecCreate, store.AuditOutcomeSuccess, saSpecObjectType, created.ID,
-		saSpecAuditDetails(created, ""))
+		s.saSpecAuditDetails(r, created, ""))
 	writeJSON(w, http.StatusOK, saSpecViewOf(created))
 }
 
@@ -194,7 +194,7 @@ func (s *Server) updateSASpec(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordAudit(r, sp.OwnerID, auditActionSASpecUpdate, store.AuditOutcomeSuccess, saSpecObjectType, sp.ID,
-		saSpecAuditDetails(next, ""))
+		s.saSpecAuditDetails(r, next, ""))
 	writeJSON(w, http.StatusOK, saSpecViewOf(next))
 }
 
@@ -214,7 +214,7 @@ func (s *Server) deleteSASpec(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordAudit(r, sp.OwnerID, auditActionSASpecDelete, store.AuditOutcomeSuccess, saSpecObjectType, sp.ID,
-		saSpecAuditDetails(sp, ""))
+		s.saSpecAuditDetails(r, sp, ""))
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -236,7 +236,7 @@ func (s *Server) submitSASpec(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordAudit(r, sp.OwnerID, auditActionSASpecSubmit, store.AuditOutcomeSuccess, saSpecObjectType, sp.ID,
-		saSpecAuditDetails(moved, ""))
+		s.saSpecAuditDetails(r, moved, ""))
 
 	if !s.saSpecAutoApproves(r, sp.OwnerID) || !s.canApproveSASpec(r, sp.ID) {
 		writeJSON(w, http.StatusOK, saSpecViewOf(moved))
@@ -247,7 +247,7 @@ func (s *Server) submitSASpec(w http.ResponseWriter, r *http.Request) {
 		writeSASpecErr(w, err)
 		return
 	}
-	details := saSpecAuditDetails(approved, "")
+	details := s.saSpecAuditDetails(r, approved, "")
 	details["selfApproved"] = "true"
 	s.recordAudit(r, sp.OwnerID, auditActionSASpecApprove, store.AuditOutcomeSuccess, saSpecObjectType, sp.ID, details)
 	writeJSON(w, http.StatusOK, saSpecViewOf(approved))
@@ -287,7 +287,7 @@ func (s *Server) decideSASpec(w http.ResponseWriter, r *http.Request, from, to, 
 		writeSASpecErr(w, err)
 		return
 	}
-	details := saSpecAuditDetails(moved, "")
+	details := s.saSpecAuditDetails(r, moved, "")
 	if moved.DecidedBy != "" && moved.DecidedBy == moved.CreatedBy {
 		details["selfApproved"] = "true"
 	}
@@ -320,7 +320,7 @@ func (s *Server) forkSASpec(w http.ResponseWriter, r *http.Request) {
 		writeSASpecErr(w, err)
 		return
 	}
-	details := saSpecAuditDetails(forked, "")
+	details := s.saSpecAuditDetails(r, forked, "")
 	details["forkedFrom"] = sp.ID
 	s.recordAudit(r, sp.OwnerID, auditActionSASpecCreate, store.AuditOutcomeSuccess, saSpecObjectType, forked.ID, details)
 	writeJSON(w, http.StatusOK, saSpecViewOf(forked))
@@ -504,7 +504,7 @@ func (s *Server) saSpecComplete(w http.ResponseWriter, r *http.Request, sp store
 	known, offered := s.templateOffered(sp)
 	if known && !offered {
 		s.recordAudit(r, sp.OwnerID, auditActionSASpecSubmit, store.AuditOutcomeDenied, saSpecObjectType, sp.ID,
-			saSpecAuditDetails(sp, "template_not_on_menu"))
+			s.saSpecAuditDetails(r, sp, "template_not_on_menu"))
 		writeError(w, http.StatusBadRequest, errTemplateNotOnMenu(sp.TemplateID))
 		return false
 	}
@@ -576,11 +576,11 @@ func (s *Server) refuseSASpec(r *http.Request, sp store.SASpec, action string, e
 		reason = "wrong_state"
 	}
 	s.recordAudit(r, sp.OwnerID, action, store.AuditOutcomeDenied, saSpecObjectType, sp.ID,
-		saSpecAuditDetails(sp, reason))
+		s.saSpecAuditDetails(r, sp, reason))
 }
 
 // saSpecAuditDetails names the template, the subject and the state, so a reviewer can read the decision without the row.
-func saSpecAuditDetails(sp store.SASpec, reason string) map[string]string {
+func (s *Server) saSpecAuditDetails(r *http.Request, sp store.SASpec, reason string) map[string]string {
 	d := map[string]string{
 		"name":        sp.Name,
 		"version":     strconv.Itoa(sp.Version),
@@ -589,6 +589,9 @@ func saSpecAuditDetails(sp store.SASpec, reason string) map[string]string {
 		"subjectType": sp.SubjectType,
 		"subjectId":   sp.SubjectID,
 		"scopes":      strings.Join(sp.ScopeIDs, ","),
+	}
+	if sp.SubjectType == store.SASubjectUser {
+		d["subjectEmail"] = s.actorEmail(r.Context(), sp.SubjectID)
 	}
 	if reason != "" {
 		d["reason"] = reason

@@ -34,12 +34,13 @@ const MONTHS = [
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 
-// "14 Aug 09:00", UTC. Built by hand so the string does not move with a locale.
+// "14 Aug, 09:00 to 10:00", UTC: calls are counted per hour, so a bucket is a span.
+// Built by hand so the string does not move with a locale.
 export function fmtHour(iso: string): string {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return iso;
-  const hh = String(d.getUTCHours()).padStart(2, "0");
-  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${hh}:00`;
+  const hh = (h: number) => `${String(h % 24).padStart(2, "0")}:00`;
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}, ${hh(d.getUTCHours())} to ${hh(d.getUTCHours() + 1)}`;
 }
 
 export function rollUpReads(
