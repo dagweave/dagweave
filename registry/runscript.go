@@ -32,6 +32,9 @@ type runScriptConfig struct {
 	// a template input the source reads as {{inputs.parameters.<name>}}, which is
 	// the only scope a leaf body has for another task's output.
 	Params []string `json:"params,omitempty"`
+	// NoFiles declares only the file artifacts an edge uses. The editor sets it on
+	// new steps; a saved step without it keeps both.
+	NoFiles bool `json:"noFiles,omitempty"`
 }
 
 // scriptRuntimes maps a language to its image and interpreter.
@@ -164,5 +167,5 @@ func (runScript) ConfigFromArguments(tmpl wfv1.Template, _ wfv1.Arguments) (json
 	for _, p := range tmpl.Inputs.Parameters {
 		params = append(params, p.Name)
 	}
-	return json.Marshal(runScriptConfig{Language: language, Source: tmpl.Script.Source, Params: params})
+	return json.Marshal(runScriptConfig{Language: language, Source: tmpl.Script.Source, Params: params, NoFiles: lacksFiles(tmpl)})
 }

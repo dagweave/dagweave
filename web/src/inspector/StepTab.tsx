@@ -238,9 +238,11 @@ export function buildNodeSections(env: InspectorEnv): ReactNode[] {
     if (!isRawNode && selectedSchema) {
       const isCatalog = selectedNode.data.typeId === CATALOG_REF_TYPE;
       const cfg = (selectedNode.data.config ?? {}) as Record<string, unknown>;
+      // noFiles is not a setting, so the form, which refuses a key its schema lacks, never sees it.
+      const { noFiles, ...shown } = cfg;
       const formData = isCatalog
         ? ((cfg.params as Record<string, unknown> | undefined) ?? {})
-        : selectedNode.data.config;
+        : shown;
       nodeSections.push(
         <div
           key="config"
@@ -275,7 +277,7 @@ export function buildNodeSections(env: InspectorEnv): ReactNode[] {
               const fd = (e.formData ?? {}) as Record<string, unknown>;
               onConfigChange(
                 selectedNode.id,
-                isCatalog ? { ...cfg, params: fd } : fd,
+                isCatalog ? { ...cfg, params: fd } : noFiles === undefined ? fd : { ...fd, noFiles },
               );
             }}
           />
