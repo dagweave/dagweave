@@ -40,6 +40,131 @@ func templateByName(t *testing.T, spec *wfv1.WorkflowSpec, name string) wfv1.Tem
 	return wfv1.Template{}
 }
 
+// A nested template or the entrypoint can hand on a file no edge shows, and so can a hook or an
+// argument whose token the import draws no edge for. The step it comes from still declares the file.
+func TestFilesReadWithoutAnEdgeStayDeclared(t *testing.T) {
+	const script = `
+  - name: run-script-aaaaaaaaaaaa
+    outputs: {artifacts: [{name: repo, path: /work}]}
+    script: {image: "alpine:3.20", command: [sh], workingDir: /work, source: echo hi}`
+	for name, templates := range map[string]string{
+		"nested outputs": `
+  - name: main
+    dag: {tasks: [{name: sub, template: nest}]}
+  - name: nest
+    outputs: {artifacts: [{name: repo, from: "{{tasks.inner.outputs.artifacts.repo}}"}]}
+    dag: {tasks: [{name: inner, template: run-script-aaaaaaaaaaaa}]}`,
+		"nested steps outputs": `
+  - name: main
+    dag: {tasks: [{name: sub, template: nest}]}
+  - name: nest
+    outputs: {artifacts: [{name: repo, from: "{{steps.inner.outputs.artifacts.repo}}"}]}
+    steps: [[{name: inner, template: run-script-aaaaaaaaaaaa}]]`,
+		"entrypoint outputs": `
+  - name: main
+    outputs: {artifacts: [{name: repo, from: "{{tasks.inner.outputs.artifacts.repo}}"}]}
+    dag: {tasks: [{name: inner, template: run-script-aaaaaaaaaaaa}]}`,
+		"entrypoint expression": `
+  - name: main
+    outputs: {artifacts: [{name: repo, fromExpression: "tasks['inner'].outputs.artifacts.repo"}]}
+    dag: {tasks: [{name: inner, template: run-script-aaaaaaaaaaaa}]}`,
+		"spaced argument": `
+  - name: main
+    dag:
+      tasks:
+      - {name: inner, template: run-script-aaaaaaaaaaaa}
+      - {name: use, template: list, depends: inner, arguments: {artifacts: [{name: src, from: "{{ tasks.inner.outputs.artifacts.repo }}"}]}}
+  - name: list
+    inputs: {artifacts: [{name: src, path: /src}]}
+    container: {image: "alpine:3.20", command: [ls, /src]}`,
+		"bracketed expression": `
+  - name: main
+    outputs: {artifacts: [{name: repo, fromExpression: "tasks['inner']['outputs']['artifacts']['repo']"}]}
+    dag: {tasks: [{name: inner, template: run-script-aaaaaaaaaaaa}]}`,
+		"optional chain": `
+  - name: main
+    outputs: {artifacts: [{name: repo, fromExpression: "tasks?.inner?.outputs?.artifacts?.repo"}]}
+    dag: {tasks: [{name: inner, template: run-script-aaaaaaaaaaaa}]}`,
+		"argument expression": `
+  - name: main
+    dag:
+      tasks:
+      - {name: inner, template: run-script-aaaaaaaaaaaa}
+      - {name: use, template: list, depends: inner, arguments: {artifacts: [{name: src, fromExpression: "tasks.inner.outputs.artifacts['repo']"}]}}
+  - name: list
+    inputs: {artifacts: [{name: src, path: /src}]}
+    container: {image: "alpine:3.20", command: [ls, /src]}`,
+		"hook": `
+  - name: main
+    dag: {tasks: [{name: inner, template: run-script-aaaaaaaaaaaa, hooks: {exit: {template: list, arguments: {artifacts: [{name: src, from: "{{tasks.inner.outputs.artifacts.repo}}"}]}}}}]}
+  - name: list
+    inputs: {artifacts: [{name: src, path: /src}]}
+    container: {image: "alpine:3.20", command: [ls, /src]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			wf, err := Decompile([]byte("apiVersion: argoproj.io/v1alpha1\nkind: Workflow\nmetadata: {name: w}\nspec:\n  entrypoint: main\n  templates:" + templates + script + "\n"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := compiler.Compile(mustJSON(t, wf))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got wfv1.Workflow
+			if err := yaml.Unmarshal(out, &got); err != nil {
+				t.Fatal(err)
+			}
+			for _, tmpl := range got.Spec.Templates {
+				if tmpl.Script != nil && tmpl.Outputs.Artifacts.GetArtifactByName("repo") == nil {
+					t.Errorf("the script lost the output something reads:\n%s", out)
+				}
+			}
+			if err := compiler.ValidateArgoAccepts(out); err != nil {
+				t.Errorf("Argo would refuse it: %v\n%s", err, out)
+			}
+		})
+	}
+}
+
+// A file read from one step leaves a step nothing reads without files.
+func TestUnreadStepBesideAReadOneDeclaresNoFiles(t *testing.T) {
+	wf, err := Decompile([]byte(`apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata: {name: w}
+spec:
+  entrypoint: main
+  templates:
+  - name: main
+    outputs: {artifacts: [{name: repo, from: "{{tasks.inner.outputs.artifacts.repo}}"}]}
+    dag: {tasks: [{name: inner, template: run-script-aaaaaaaaaaaa}, {name: alone, template: run-script-bbbbbbbbbbbb}]}
+  - name: run-script-aaaaaaaaaaaa
+    outputs: {artifacts: [{name: repo, path: /work}]}
+    script: {image: "alpine:3.20", command: [sh], workingDir: /work, source: echo inner}
+  - name: run-script-bbbbbbbbbbbb
+    script: {image: "alpine:3.20", command: [sh], source: echo alone}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := compiler.Compile(mustJSON(t, wf))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got wfv1.Workflow
+	if err := yaml.Unmarshal(out, &got); err != nil {
+		t.Fatal(err)
+	}
+	declares := map[string]bool{}
+	for _, tmpl := range got.Spec.Templates {
+		if tmpl.Script != nil {
+			declares[tmpl.Script.Source] = len(tmpl.Inputs.Artifacts)+len(tmpl.Outputs.Artifacts) > 0
+		}
+	}
+	if len(declares) != 2 || !declares["echo inner"] || declares["echo alone"] {
+		t.Errorf("declares files = %v, want only the step whose files are read:\n%s", declares, out)
+	}
+}
+
 // TestNestedDagImportsAsEditableSubflow is the headline authoring-P0 proof: a task
 // that references a NESTED (non-entrypoint) DAG template imports as an editable
 // subflow, its inner tasks become their own editable nodes and edges, instead of

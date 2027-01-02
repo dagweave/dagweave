@@ -180,6 +180,16 @@ test("+ after a script with no files only orders the steps", async ({ page }) =>
   await addScript(page, "first", "second");
   await expect.poll(async () => (await stored(page, id)).nodes.length).toBe(2);
   expect(await kinds(page, id)).toEqual(["control"]);
+  expect((await stored(page, id)).nodes.find((n) => n.id !== "first")).toMatchObject({ config: { noFiles: true } });
+
+  // Editing the added step's settings keeps the flag.
+  await card(page, "second").click();
+  await page.locator("#sec-config .cm-content").fill("pwd");
+  await expect
+    .poll(async () => (await stored(page, id)).nodes.find((n) => n.id !== "first"))
+    .toMatchObject({ config: { source: "pwd", noFiles: true } });
+  // The flag is no setting, so the form does not refuse it.
+  await expect(page.locator("#sec-config")).not.toContainText("isn't a setting");
 });
 
 test("+ still hands files on from a checkout, through one script to the next", async ({ page }) => {
@@ -189,4 +199,17 @@ test("+ still hands files on from a checkout, through one script to the next", a
   await addScript(page, "build", "publish");
   await expect.poll(async () => (await stored(page, id)).nodes.length).toBe(3);
   expect(await kinds(page, id)).toEqual(["control", "control", "data", "data"]);
+});
+
+test("a Container step added with + passes no files until an edge says so", async ({ page }) => {
+  const id = await open(page, [script("first")]);
+  await card(page, "first").click();
+  await card(page, "first").locator(".wf-node-add").click();
+  await page.locator(".node-picker-name").filter({ hasText: /^Container$/ }).click();
+  const dialog = page.locator(".node-config");
+  await dialog.locator("#root_image").fill("alpine:3.20");
+  await dialog.getByRole("button", { name: "Add step" }).click();
+  await expect
+    .poll(async () => (await stored(page, id)).nodes.find((n) => n.id !== "first"))
+    .toMatchObject({ typeId: "run-container", config: { noFiles: true } });
 });

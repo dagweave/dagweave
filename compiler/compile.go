@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -357,7 +358,7 @@ func build(raw []byte, opts Options) (*buildResult, error) {
 
 	renamed := map[string]string{}
 	prefer := map[string]leafPref{}
-	byName, nameOrder, tasks, sourced, err := processGraph(graphNodes, wf.Edges, renamed, wf.TemplateExtras, epName, prefer)
+	byName, nameOrder, tasks, sourced, err := processGraph(declareReadFiles(graphNodes, wf.EntrypointOutputs), wf.Edges, renamed, wf.TemplateExtras, epName, prefer)
 	if err != nil {
 		return nil, err
 	}
@@ -556,6 +557,12 @@ func processGraph(nodeList []ir.Node, edges []ir.Edge, renamed map[string]string
 		}
 		bp, _ := registry.Resolve(n.TypeID, n.NodeVersion) // already validated in indexNodes
 		tmpl := bp.Template(n.Config)
+		if n.TypeID == "run-script" || n.TypeID == "run-container" {
+			// Hashed like the suffixes below, so the exported versions still count under the step type.
+			if left := registry.DropUnusedFiles(n.Config, &tmpl, filesEdge(edges, n.ID, true), filesEdge(edges, n.ID, false)); left != "" {
+				tmpl.Name += "-" + extrasHash([]byte(left))
+			}
+		}
 		// An Advanced block layers template-scoped knobs onto this instance. Since
 		// those are baked into the template body, the name must vary with them so
 		// two same-type instances with different Advanced blocks emit distinct
@@ -639,6 +646,17 @@ func processGraph(nodeList []ir.Node, edges []ir.Edge, renamed map[string]string
 	return byName, nameOrder, tasks, sourced, nil
 }
 
+// filesEdge reports a data edge into (fed) or out of the node's "repo" port.
+func filesEdge(edges []ir.Edge, nodeID string, fed bool) bool {
+	return slices.ContainsFunc(edges, func(e ir.Edge) bool {
+		end := e.From
+		if fed {
+			end = e.To
+		}
+		return e.Kind == ir.EdgeData && end.NodeID == nodeID && end.Port == "repo"
+	})
+}
+
 // markUnsuppliedArtifactsOptional flags every input artifact of a materialized
 // leaf that the task invoking it does not supply. Argo refuses the whole
 // submission over one of those, with "inputs.artifacts.<name> was not supplied"
@@ -703,7 +721,7 @@ func reconstructSubflow(n ir.Node, renamed map[string]string, extras map[string]
 	}
 	// Argo's template list is flat, so an inner leaf's rename belongs to the whole spec.
 	// An inner name is not a candidate for the outer entrypoint, so sourced is dropped.
-	byName, nameOrder, tasks, _, err := processGraph(cfg.Nodes, cfg.Edges, renamed, extras, epName, prefer)
+	byName, nameOrder, tasks, _, err := processGraph(declareReadFiles(cfg.Nodes, cfg.Shell), cfg.Edges, renamed, extras, epName, prefer)
 	if err != nil {
 		return wfv1.Template{}, nil, fmt.Errorf("node %q: reconstruct subflow: %w", n.ID, err)
 	}

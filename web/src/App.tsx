@@ -979,6 +979,8 @@ export function FlowEditor({
     ) => {
       const meta = metaOverride ?? typesMap[typeId];
       if (!meta) return;
+      // A new script or container step passes no files until an edge says so (see registry.DropUnusedFiles).
+      if (typeId === "run-script" || typeId === "run-container") config = { ...config, noFiles: true };
       // Ports the config declares are drawn too, as they are after a reload.
       const ports = portsForConfig(meta.ports, config);
       const newNode: RFNode = {

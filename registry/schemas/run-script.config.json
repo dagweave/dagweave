@@ -14,7 +14,7 @@
     "source": {
       "type": "string",
       "title": "Script",
-      "description": "Runs against the working tree at /work",
+      "description": "Runs in /work when files are passed in or out, otherwise in the image's own folder",
       "format": "textarea",
       "minLength": 1
     },

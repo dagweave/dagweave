@@ -47,6 +47,8 @@ type runContainerConfig struct {
 	// template input the args and env read as {{inputs.parameters.<name>}}, which
 	// is the only scope a leaf body has for another task's output.
 	Params []string `json:"params,omitempty"`
+	// NoFiles is runScriptConfig's.
+	NoFiles bool `json:"noFiles,omitempty"`
 }
 
 // runContainerOwnParams are the input parameter names run-container reserves, so
@@ -217,7 +219,7 @@ func (runContainer) ConfigFromArguments(tmpl wfv1.Template, args wfv1.Arguments)
 	if image == "" {
 		return nil, fmt.Errorf("run-container: missing image parameter")
 	}
-	c := runContainerConfig{Image: image}
+	c := runContainerConfig{Image: image, NoFiles: lacksFiles(tmpl)}
 
 	// command: dagweave carries a single command string as a param. A foreign
 	// container's command is an exec array, its first word is the command and the
