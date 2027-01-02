@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { rangeBody } from "./run-log-mock";
 import { openHeaderItem } from "./support/header";
 
@@ -107,6 +107,33 @@ function sseBody(frames: Record<string, unknown>[]): string {
 }
 
 
+// Reads every rail button in one go: how many rows they are on, and which are clipped, spill out
+// of the rail or are drawn over another one.
+async function railButtons(rail: Locator) {
+  return rail.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const buttons = Array.from(el.querySelectorAll("button"), (b) => ({
+      name: b.textContent?.trim() ?? "",
+      scroll: b.scrollWidth,
+      r: b.getBoundingClientRect(),
+    }));
+    const problems: string[] = [];
+    buttons.forEach(({ name, scroll, r }, i) => {
+      if (scroll > Math.ceil(r.width)) problems.push(`${name} is clipped`);
+      if (r.left < box.left - 0.5 || r.right > box.right + 0.5 || r.top < box.top - 0.5 || r.bottom > box.bottom + 0.5) {
+        problems.push(`${name} spills out of the rail`);
+      }
+      for (const o of buttons.slice(0, i)) {
+        const x = Math.min(r.right, o.r.right) - Math.max(r.left, o.r.left);
+        const y = Math.min(r.bottom, o.r.bottom) - Math.max(r.top, o.r.top);
+        if (x > 0.5 && y > 0.5) problems.push(`${name} overlaps ${o.name}`);
+      }
+    });
+    const rows = new Set(buttons.map(({ r }) => Math.round(r.top + r.height / 2))).size;
+    return { rows, problems };
+  });
+}
+
 // Starts a test run from the canvas; changing the returned run changes what the server says next.
 async function startRailRun(page: Page) {
   const runId = "run-rail-logs";
@@ -147,28 +174,15 @@ async function startRailRun(page: Page) {
   return { rail, run };
 }
 
-// The rail's buttons sit on one row. With Edit sample, Stop run and Logs all showing, each
-// has to keep its own room: Logs is the only way from the canvas to a run's step logs, and a
-// button drawn under its neighbour cannot be read or hit.
+// With Edit sample, Stop run and Logs all showing, each button has to keep its own room, on one
+// row or two: Logs is the only way from the canvas to a run's step logs, and a button drawn under
+// its neighbour cannot be read or hit.
 test("the live rail keeps Logs clear of the other rail buttons and opens the step logs", async ({ page }) => {
   const { rail } = await startRailRun(page);
 
   const logsButton = rail.getByRole("button", { name: "Logs" });
   await expect(logsButton).toBeVisible();
-  const boxes = await rail.getByRole("button").evaluateAll((els) =>
-    els.map((el) => {
-      const r = el.getBoundingClientRect();
-      return { name: el.textContent?.trim() ?? "", left: r.left, right: r.right, width: r.width, scroll: (el as HTMLElement).scrollWidth };
-    }),
-  );
-  // Each button is wide enough for its own label, and no button starts before the one before it ends.
-  for (const b of boxes) expect(b.scroll, `${b.name} is clipped`).toBeLessThanOrEqual(Math.ceil(b.width));
-  for (let i = 1; i < boxes.length; i++) {
-    expect(boxes[i].left, `${boxes[i].name} overlaps ${boxes[i - 1].name}`).toBeGreaterThanOrEqual(boxes[i - 1].right - 0.5);
-  }
-  const railBox = (await rail.boundingBox())!;
-  const last = boxes[boxes.length - 1];
-  expect(last.right, "the rail's buttons spill out of it").toBeLessThanOrEqual(railBox.x + railBox.width + 0.5);
+  expect((await railButtons(rail)).problems).toEqual([]);
 
   await logsButton.click();
   const modal = page.locator(".rp");
@@ -183,4 +197,23 @@ test("the rail's Stop dialog closes when somebody else rejects the run", async (
   Object.assign(run, { rejection: { by: "marco@example.com", at: new Date().toISOString(), steps: "build" } });
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(rail.getByRole("button", { name: "Stop run" })).toHaveCount(0);
+});
+
+test("the rail's buttons stay clear of each other when they wrap onto a second row", async ({ page }) => {
+  const { rail } = await startRailRun(page);
+  await expect(rail.getByRole("button", { name: "Stop run" })).toBeVisible();
+
+  // Narrow enough that the buttons split over two rows, whichever progress label is showing.
+  await rail.evaluate((el) => (el.style.maxWidth = "680px"));
+  expect(await railButtons(rail)).toEqual({ rows: 2, problems: [] });
+
+  // Each problem, forced in turn, is reported. Which buttons share a row depends on the progress
+  // label, but Logs and the close button after it always do.
+  await rail.getByRole("button", { name: "Close run view" }).evaluate((el) => (el.style.marginLeft = "-40px"));
+  expect((await railButtons(rail)).problems).toContain("✕ overlaps Logs");
+  await rail.getByRole("button", { name: "Logs" }).evaluate((el) => (el.style.transform = "translateX(-2000px)"));
+  expect((await railButtons(rail)).problems).toContain("Logs spills out of the rail");
+  const stop = rail.getByRole("button", { name: "Stop run" });
+  await stop.evaluate((el) => (el.style.width = "20px"));
+  expect((await railButtons(rail)).problems).toContain("Stop run is clipped");
 });
