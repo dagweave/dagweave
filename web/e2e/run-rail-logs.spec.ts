@@ -203,7 +203,8 @@ test("the rail's buttons stay clear of each other when they wrap onto a second r
   const { rail } = await startRailRun(page);
   await expect(rail.getByRole("button", { name: "Stop run" })).toBeVisible();
 
-  // Narrow enough that the buttons split over two rows, whichever progress label is showing.
+  // Wider than the rail's own 600px limit: here the buttons split over two rows whichever progress
+  // label is showing, while at 600px one of the labels moves all of them to the second row.
   await rail.evaluate((el) => (el.style.maxWidth = "680px"));
   expect(await railButtons(rail)).toEqual({ rows: 2, problems: [] });
 
