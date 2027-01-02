@@ -125,20 +125,6 @@ func withEmail(email string, d map[string]string) map[string]string {
 	return d
 }
 
-// inviteEmail is the invited address of one of the team's pending invites, "" when there is none to read.
-func inviteEmail(ctx context.Context, is auth.InviteStore, teamID, inviteID string) string {
-	pending, err := is.ListInvites(ctx, teamID)
-	if err != nil {
-		return ""
-	}
-	for _, inv := range pending {
-		if inv.ID == inviteID {
-			return inv.Email
-		}
-	}
-	return ""
-}
-
 // readableTeam gates a group read on plain team membership, the way listMembers
 // does, and hands back that membership.
 func (s *Server) readableTeam(w http.ResponseWriter, r *http.Request) (auth.GroupStore, auth.TeamMember, bool) {
@@ -418,7 +404,13 @@ func (s *Server) removeGroupInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	inviteID := r.PathValue("inviteId")
-	email := inviteEmail(r.Context(), is, g.TeamID, inviteID)
+	// As in removeGroupMember: only an invite that was waiting in the group is named as leaving it.
+	email := ""
+	if waiting, err := is.ListGroupInvites(r.Context(), g.ID); err == nil {
+		if at := slices.IndexFunc(waiting, func(inv auth.TeamInvite) bool { return inv.ID == inviteID }); at >= 0 {
+			email = waiting[at].Email
+		}
+	}
 	if err := is.RemoveInviteFromGroup(r.Context(), inviteID, g.ID); err != nil {
 		writeSentinelErr(w, err)
 		return

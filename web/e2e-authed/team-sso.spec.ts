@@ -144,6 +144,21 @@ test("the role picker does not offer owner, which no sync can take back", async 
   expect(roles).toEqual(["Admin", "Editor", "Viewer"]);
 });
 
+test("a mapping whose groups can't be read again says so on this pane", async ({ context, page }) => {
+  await asNewOwner(context, page, "Mapped unseen");
+  const domain = freshDomain();
+  const pane = await openSignIn(page);
+  await pane.getByLabel("Workspace domain").fill(domain);
+  await pane.getByRole("button", { name: "Save domain" }).click();
+  await pane.getByLabel("Google group").fill(`ops@${domain}`);
+  await pane.getByLabel("Fills the Dagweave group").fill("Ops");
+  await page.route(/\/api\/teams\/[^/]+\/groups$/, (route) =>
+    route.request().method() === "GET" ? route.fulfill({ status: 500, json: { error: "groups unread" } }) : route.fallback(),
+  );
+  await pane.getByRole("button", { name: "Map group" }).click();
+  await expect(pane.locator(".modal-error")).toContainText("groups unread");
+});
+
 // DELETE /api/teams/{id}/sso frees the domain for another team, and a mapping row can go.
 test("Google sign-in can be removed, and a mapping deleted", async ({ context, page }) => {
   const { teamId } = await asNewOwner(context, page, "Changed its mind");

@@ -391,9 +391,12 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
     if (!teamId) return;
     setGroupError(null);
     try {
-      setGroups(await api.listGroups(teamId));
+      const list = await api.listGroups(teamId);
+      if (selectedRef.current !== teamId) return;
+      setGroups(list);
       setGroupsFor(teamId);
     } catch (e) {
+      if (selectedRef.current !== teamId) return;
       setGroups([]);
       setGroupsFor("");
       setGroupError(e instanceof Error ? e.message : String(e));
@@ -2907,7 +2910,9 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                               });
                               setMapIdpGroup("");
                               setMapGroupName("");
-                              await loadGroups(selectedTeam.id);
+                              const list = await api.listGroups(selectedTeam.id);
+                              setGroups(list);
+                              setGroupsFor(selectedTeam.id);
                               setSsoError(null);
                             } catch (err) {
                               setSsoError(err instanceof Error ? err.message : String(err));

@@ -192,6 +192,44 @@ test("another team's groups, still held after a switch, call none of this team's
   await expect(pane).not.toContainText("Deleted group");
 });
 
+test("a permission saved after a switch leaves the other team its own groups", async ({ context, page }) => {
+  const { teamId } = await asNewOwner(context, page, "Left behind");
+  const request = context.request;
+  const { live } = await twoGroups(request, teamId);
+  await send(request, "post", "/api/connectors", { name: "prod" });
+  const elsewhere = await createTeam(request, "Elsewhere");
+  await newGroup(request, elsewhere, "Outsiders");
+  await switchTeam(request, teamId);
+
+  await page.reload();
+  const pane = await openTeamPane(page, "Dispatch scoping");
+  await pane.getByLabel("Cluster").selectOption({ label: "prod" });
+  await pane.getByLabel("Namespace").fill("team-ns");
+  await pane.getByLabel("Who").selectOption(`group:${live}`);
+
+  // The list read after the save is held until the other team is on screen.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/dispatch-scopes", async (route) => {
+    if (route.request().method() === "GET") await held;
+    await route.fallback();
+  });
+  const reread = page.waitForRequest((r) => r.url().endsWith("/api/dispatch-scopes") && r.method() === "GET");
+  await pane.getByRole("button", { name: "Allow", exact: true }).click();
+  await reread;
+  await openTeamPane(page, "Team");
+  await page.locator(".team-rail .team-nav-item", { hasText: "Elsewhere" }).click();
+  await openTeamPane(page, "Groups");
+  await expect(pane.locator(".team-group-name")).toHaveText(/Outsiders/);
+
+  const late = page.waitForResponse((r) => r.url().endsWith(`/api/teams/${teamId}/groups`));
+  release();
+  await (await late).finished();
+  // Long enough for the answer to be drawn, were it going to be.
+  await page.waitForTimeout(500);
+  await expect(pane.locator(".team-group-name")).toHaveText(/Outsiders/);
+});
+
 test("a failed groups read calls no group deleted", async ({ context, page }) => {
   const { teamId } = await asNewOwner(context, page, "Groups unread");
   const request = context.request;
