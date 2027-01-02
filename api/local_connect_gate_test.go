@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/dagweave/dagweave/auth"
+	"github.com/dagweave/dagweave/authz"
 	"github.com/dagweave/dagweave/store"
 )
 
@@ -189,6 +191,124 @@ func TestTheClusterRoutesLeaveMachinesAlone(t *testing.T) {
 	m.s.deleteConnector(w, r)
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("DELETE /api/connectors on a machine: %d, want 404", w.Code)
+	}
+}
+
+// newPersonalMachinesTeam is the owner's personal team with one machine each for
+// the owner and for every guest, who joins with the role given.
+func newPersonalMachinesTeam(t *testing.T, guests ...authz.Role) (machinesTeam, []auth.User) {
+	t.Helper()
+	s, as := teamServer()
+	s.TeamsEnabled = true
+	st := newMachineStore()
+	s.Connectors, s.Audit = st, st
+	owner := mkTeamUser(t, as, "owner@test")
+	if err := as.CreateTeam(context.Background(), auth.Team{ID: owner.ID, Personal: true}); err != nil {
+		t.Fatal(err)
+	}
+	addMemberDirect(t, as, owner.ID, owner, authz.RoleOwner)
+	m := machinesTeam{s: s, st: st, owner: owner, team: owner.ID, ownerMac: st.addMachine(t, owner.ID, owner.ID, "owners-mac")}
+	var users []auth.User
+	for i, role := range guests {
+		u := mkTeamUser(t, as, fmt.Sprintf("guest%d@test", i))
+		addMemberDirect(t, as, owner.ID, u, role)
+		st.addMachine(t, owner.ID, u.ID, "guests-mac")
+		users = append(users, u)
+	}
+	return m, users
+}
+
+// machineOf is the ID of u's only machine.
+func (m machinesTeam) machineOf(t *testing.T, u auth.User) string {
+	t.Helper()
+	mine := m.list(t, u).Mine
+	if len(mine) != 1 {
+		t.Fatalf("%s's machines = %+v, want one", u.Email, mine)
+	}
+	return mine[0].ID
+}
+
+// listed is the entry for id in the everyone list.
+func listed(everyone *[]machineView, id string) (machineView, bool) {
+	if everyone != nil {
+		for _, v := range *everyone {
+			if v.ID == id {
+				return v, true
+			}
+		}
+	}
+	return machineView{}, false
+}
+
+// memberlessStore is the memory store with its member list down.
+type memberlessStore struct{ *auth.MemoryStore }
+
+func (memberlessStore) ListMembers(context.Context, string) ([]auth.TeamMember, error) {
+	return nil, errors.New("the database is down")
+}
+
+func TestPersonalTeamMachinesOwnerRevokesGuest(t *testing.T) {
+	m, guests := newPersonalMachinesTeam(t, authz.RoleEditor)
+	id := m.machineOf(t, guests[0])
+	if v, ok := listed(m.list(t, m.owner).Everyone, id); !ok || v.OwnerEmail != guests[0].Email {
+		t.Fatalf("guest's machine in the owner's everyone list = %+v (listed %v)", v, ok)
+	}
+	if code := m.remove(m.owner, id); code != http.StatusNoContent {
+		t.Fatalf("the owner revoking a guest's machine: %d, want 204", code)
+	}
+	if _, ok := listed(m.list(t, m.owner).Everyone, id); ok {
+		t.Fatal("the revoked machine is still listed")
+	}
+	if _, err := m.st.GetConnector(id, m.team); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("the revoked machine in the store: %v, want not found", err)
+	}
+
+	// A member list that can't be read is an outage, not a team of one.
+	m.s.Auth.Store = memberlessStore{m.s.Auth.Store.(*auth.MemoryStore)}
+	w := httptest.NewRecorder()
+	m.s.listMachines(w, reqAsTeamMember(http.MethodGet, "", m.owner, m.team))
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("GET /api/machines with the member list down: %d, want 503", w.Code)
+	}
+}
+
+func TestPersonalTeamMachinesMemberCannotManage(t *testing.T) {
+	m, guests := newPersonalMachinesTeam(t, authz.RoleEditor)
+	if got := m.list(t, guests[0]).Everyone; got != nil {
+		t.Fatalf("an editor was shown everyone's machines: %+v", *got)
+	}
+	if code := m.remove(guests[0], m.ownerMac); code != http.StatusNotFound {
+		t.Fatalf("an editor removing the owner's machine: %d, want 404", code)
+	}
+	if _, err := m.st.GetConnector(m.ownerMac, m.team); err != nil {
+		t.Fatalf("the owner's machine: %v", err)
+	}
+}
+
+func TestPersonalTeamMachinesAdminManages(t *testing.T) {
+	m, guests := newPersonalMachinesTeam(t, authz.RoleAdmin)
+	everyone := m.list(t, guests[0]).Everyone
+	if everyone == nil || len(*everyone) != 2 {
+		t.Fatalf("an admin's everyone = %v, want both machines", everyone)
+	}
+	if code := m.remove(guests[0], m.ownerMac); code != http.StatusNoContent {
+		t.Fatalf("an admin revoking the owner's machine: %d, want 204", code)
+	}
+}
+
+func TestPersonalTeamMachinesSoloOwner(t *testing.T) {
+	m, _ := newPersonalMachinesTeam(t)
+	if got := m.list(t, m.owner).Everyone; got != nil {
+		t.Fatalf("a one-person team was given an everyone list: %+v", *got)
+	}
+	if code := m.remove(m.owner, m.ownerMac); code != http.StatusNoContent {
+		t.Fatalf("the owner removing their own machine: %d, want 204", code)
+	}
+
+	// Only a personal team needs company: a shared team of one keeps the list.
+	m.team = createTeamAs(t, m.s, m.owner, "Solo")
+	if m.list(t, m.owner).Everyone == nil {
+		t.Fatal("a shared team of one lost its everyone list")
 	}
 }
 
