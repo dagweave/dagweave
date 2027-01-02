@@ -65,3 +65,16 @@ func TestBadYAMLIsSaidInWords(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+// The parser can name the line before the broken one, so the hint covers the line below too.
+func TestBadYAMLHintCoversTheLineBelow(t *testing.T) {
+	_, err := Decompile([]byte("apiVersion: argoproj.io/v1alpha1\nkind: Workflow\nmetadata:\n  name: a\nspec:\n  entrypoint: main\n templates:\n  - name: main\n    container:\n      image: alpine\n"))
+	want := "This isn't valid YAML. Check line 6 and the lines just above and below it: indentation, colons and quotes."
+	if err == nil || err.Error() != want {
+		t.Errorf("got %v", err)
+	}
+	want = "This isn't valid YAML. Check the indentation, colons and quotes."
+	if got := (yamlSyntaxError{errors.New("yaml: no line here")}).Error(); got != want {
+		t.Errorf("got %q", got)
+	}
+}
