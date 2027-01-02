@@ -268,6 +268,8 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
 
   // Groups. Built here, with or without an identity provider behind them.
   const [groups, setGroups] = useState<Group[]>([]);
+  // The team whose groups were read, "" when the read failed. Only its own list can show that a group is gone.
+  const [groupsFor, setGroupsFor] = useState("");
   const [openGroupId, setOpenGroupId] = useState("");
   const [groupMembers, setGroupMembers] = useState<GroupEntry[]>([]);
   const [newGroupName, setNewGroupName] = useState("");
@@ -390,8 +392,10 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
     setGroupError(null);
     try {
       setGroups(await api.listGroups(teamId));
+      setGroupsFor(teamId);
     } catch (e) {
       setGroups([]);
+      setGroupsFor("");
       setGroupError(e instanceof Error ? e.message : String(e));
     }
   }, []);
@@ -853,7 +857,10 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
     setScopeError(null);
     try {
       await action();
-      setScopes(await api.listDispatchScopes());
+      const list = await api.listDispatchScopes();
+      // A permission may name a group made since the groups were read.
+      await loadGroups(activeTeamId);
+      setScopes(list);
     } catch (e) {
       setScopeError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -1125,10 +1132,15 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
     return members.find((m) => m.userId === userId)?.email ?? userId;
   }
 
+  // A group's name, "Deleted group" once the active team's list shows it gone, nothing while that list is unread.
+  function groupName(id: string | undefined): string | undefined {
+    return groups.find((g) => g.id === id)?.name ?? (groupsFor === activeTeamId ? "Deleted group" : undefined);
+  }
+
   function specSubjectLabel(sp: SASpec): string {
     if (sp.subjectType === "team") return "everyone on the team";
     if (sp.subjectType === "group") {
-      return groups.find((g) => g.id === sp.subjectId)?.name ?? (sp.subjectId ?? "");
+      return groupName(sp.subjectId) ?? (sp.subjectId ?? "");
     }
     return members.find((m) => m.userId === sp.subjectId)?.email ?? (sp.subjectId ?? "");
   }
@@ -1137,7 +1149,9 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
   function granteeLabel(g: Grant): string {
     if (g.role) return DISPATCH_ROLE_LABEL[g.role];
     if (g.groupId) {
-      return `${groups.find((x) => x.id === g.groupId)?.name ?? g.groupId} (group)`;
+      // "Deleted group" already says what it is.
+      const gone = groupsFor === activeTeamId && !groups.some((x) => x.id === g.groupId);
+      return gone ? "Deleted group" : `${groupName(g.groupId) ?? g.groupId} (group)`;
     }
     const email = members.find((m) => m.userId === g.userId)?.email;
     if (email) return email;
@@ -2893,7 +2907,7 @@ export function TeamSettingsModal({ instanceAdmin, onSections, onSwitched, pane 
                               });
                               setMapIdpGroup("");
                               setMapGroupName("");
-                              setGroups(await api.listGroups(selectedTeam.id));
+                              await loadGroups(selectedTeam.id);
                               setSsoError(null);
                             } catch (err) {
                               setSsoError(err instanceof Error ? err.message : String(err));

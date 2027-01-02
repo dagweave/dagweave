@@ -91,6 +91,16 @@ export function auditSentence(e: AuditEvent): string {
       const where = e.objectName ? ` in ${e.objectName}` : "";
       return `${e.action === "run.resume" ? "Approved" : "Rejected"} ${steps}${where}${denied}`;
     }
+    case "group.member.add":
+    case "group.member.remove": {
+      const email = str(d, "email");
+      const group = str(d, "name");
+      if (!email || !group) return "";
+      const who = str(d, "inviteId") ? `${email} (invited)` : email;
+      return e.action === "group.member.add"
+        ? `Added ${who} to the group ${group}${denied}`
+        : `Removed ${who} from the group ${group}${denied}`;
+    }
     case "team.member.role": {
       const email = str(d, "email") || (e.objectName ?? "");
       const to = str(d, "to") || str(d, "role");
