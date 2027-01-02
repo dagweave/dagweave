@@ -7,6 +7,7 @@ import { api } from "./api";
 import type { RunEvent, RunNode, RunPhase, RunQueueWait, RunDecision } from "./types";
 import { TRIGGER_NODE_TYPE, WORKFLOW_TEMPLATE_REF_TYPE, type RFNode } from "./graph";
 import { mapRunNodes, type RunOverlay } from "./runOverlay";
+import { abandonedNodeIds, countRetriesOnce } from "./stepGroups";
 import { phaseTitle, phaseWord, startedBy, type Viewer } from "./runWords";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 import { causeMessage } from "./causeMessage";
@@ -377,13 +378,15 @@ function nodeProgress(nodes: RunNode[] | undefined): string {
 }
 
 // Argo counts a step once it has started (pods and suspends alike) and never a
-// skipped one, so add both: the total then stays put or grows while a run is live.
+// skipped one, so add both: the total then stays put or grows while a run is live, unless a
+// retried group starts over. Argo also counts every try of a retried step, so only the last is kept.
 const GROUP_TYPES = new Set(["DAG", "Steps", "StepGroup", "TaskGroup", "Retry"]);
 
-function progressOf(progress: string, steps: RFNode[], nodes: RunNode[] | undefined, live: boolean): string {
-  const m = /^(\d+)\/(\d+)$/.exec(progress);
+export function progressOf(progress: string, steps: RFNode[], nodes: RunNode[] | undefined, live: boolean): string {
+  const m = /^(\d+)\/(\d+)$/.exec(countRetriesOnce(progress, nodes));
   if (!m) return progress;
-  const skipped = (nodes ?? []).filter((n) => n.type === "Skipped");
+  const abandoned = abandonedNodeIds(nodes ?? []);
+  const skipped = (nodes ?? []).filter((n) => n.type === "Skipped" && !abandoned.has(n.id));
   const omitted = skipped.filter((n) => n.message?.startsWith("omitted")).length;
   const started = mapRunNodes(steps, nodes).phaseByNodeId;
   // A group that has no child yet counts nothing in Argo's total.

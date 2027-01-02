@@ -87,6 +87,35 @@ export function pendingSteps<T extends { name: string }>(planned: T[], nodes: Ru
   return planned.filter((p) => !nodes.some((n) => n.name === p.name || n.name.startsWith(p.name + "(")));
 }
 
+const EXECUTABLE = new Set(["Pod", "HTTP", "Plugin", "Container", "Suspend"]);
+
+// The nodes only an earlier try of a retried step led to. A Retry node's children are its tries, in order, and the
+// last one is the try that counts. A try that is a group holds its steps further down the same children links.
+export function abandonedNodeIds(nodes: RunNode[]): Set<string> {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const reach = (ids: string[]) => {
+    const seen = new Set(ids);
+    for (const id of seen) for (const c of byId.get(id)?.children ?? []) seen.add(c);
+    return seen;
+  };
+  const out = new Set<string>();
+  for (const n of nodes) {
+    if (n.type !== "Retry" || !n.children || n.children.length < 2) continue;
+    const kept = reach(n.children.slice(-1));
+    for (const id of reach(n.children.slice(0, -1))) if (!kept.has(id)) out.add(id);
+  }
+  return out;
+}
+
+// Argo's "N/M" counts every try of a retried step as one more step, so the earlier tries are taken out again.
+export function countRetriesOnce<T extends string | undefined>(progress: T, nodes: RunNode[] | undefined): T | string {
+  const m = /^(\d+)\/(\d+)$/.exec(progress ?? "");
+  if (!m || !nodes) return progress;
+  const gone = abandonedNodeIds(nodes);
+  const extra = nodes.filter((n) => gone.has(n.id) && EXECUTABLE.has(n.type ?? ""));
+  return `${Number(m[1]) - extra.filter((n) => n.phase === "SUCCEEDED").length}/${Number(m[2]) - extra.length}`;
+}
+
 // Argo's count is of the steps it has created, so the ones still to come are added when their number is known.
 export function progressLabel(progress: string | undefined, pending: { pause?: boolean }[], open: boolean): string {
   const [done, made] = (progress || "0/0").split("/").map(Number);

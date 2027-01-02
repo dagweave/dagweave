@@ -19,7 +19,7 @@ import { RunTree } from "./RunTree";
 import { LogReader } from "./LogReader";
 import { RerunDrawer } from "./RerunDrawer";
 import { StepList } from "./StepList";
-import { awaitsApproval, failedStepCount, pendingSteps, progressLabel, stepTitle } from "./stepGroups";
+import { awaitsApproval, countRetriesOnce, failedStepCount, pendingSteps, progressLabel, stepTitle } from "./stepGroups";
 import { timeAgo } from "./timeAgo";
 import { StepExtras } from "./StepExtras";
 
@@ -916,7 +916,8 @@ export function RunViewer({
   }, [stale, asks, approving, waiting, run?.phase]);
   // Argo's own count once the run is over, and when the workflow's steps are not known.
   const pending = live ? pendingSteps(run?.plannedSteps ?? [], run?.nodes ?? []) : [];
-  const progress = live && run?.plannedSteps ? progressLabel(run.progress, pending, !!run.stepsOpen) : run?.progress && run.progress + " steps";
+  const counted = countRetriesOnce(run?.progress, run?.nodes);
+  const progress = live && run?.plannedSteps ? progressLabel(counted, pending, !!run.stepsOpen) : counted && counted + " steps";
   const waitedSince = (run?.nodes ?? []).filter(awaitsApproval).map((n) => n.startedAt ?? "").filter(Boolean).sort()[0];
   const waited = elapsedSpan(waitedSince, undefined);
   // Who let a finished run past its approvals. A rejection says its own line.
@@ -1438,7 +1439,7 @@ export function RunViewer({
             )}
             <p className="modal-hint">
               <span className="run-mono">{run.id}</span>
-              {live && run.plannedSteps ? ` · ${progress}` : run.progress ? ` · ${run.progress}` : ""}
+              {live && run.plannedSteps ? ` · ${progress}` : counted ? ` · ${counted}` : ""}
             </p>
             {(run.approvals ?? []).map((a, i) => (
               <p key={i} className="modal-hint run-approved">
