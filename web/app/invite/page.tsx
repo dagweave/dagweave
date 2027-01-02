@@ -54,7 +54,10 @@ function InviteContent() {
         const said = message(e);
         try {
           const [me, invite] = await Promise.all([api.me(), api.lookupInvite(token)]);
-          setState({ kind: "otherAccount", message: said, me: me.status === "authed" ? me.user.email : undefined, invited: invite.email });
+          const mine = me.status === "authed" ? me.user.email : undefined;
+          // The right account can be refused too, as while impersonating, and then the server's own reason is the one to show.
+          const differs = mine?.toLowerCase() !== invite.email.toLowerCase();
+          setState({ kind: "otherAccount", message: said, me: differs ? mine : undefined, invited: invite.email });
         } catch {
           setState({ kind: "otherAccount", message: said });
         }

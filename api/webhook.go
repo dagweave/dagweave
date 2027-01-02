@@ -279,8 +279,8 @@ func (s *Server) webhookHandler() http.HandlerFunc {
 	}
 }
 
-// webhookNotFound writes the uniform 404 shared by unknown, disabled, wrong-type,
-// and bad-secret requests. Keeping it identical is what makes trigger ids
+// webhookNotFound writes the uniform 404 shared by unknown, wrong-type and
+// bad-secret requests, disabled or not. Keeping it identical is what makes trigger ids
 // non-enumerable.
 func webhookNotFound(w http.ResponseWriter) {
 	writeError(w, http.StatusNotFound, errors.New("not found"))

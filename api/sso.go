@@ -280,7 +280,7 @@ func (s *Server) putSSOEnforced(w http.ResponseWriter, r *http.Request) {
 // signOutSSOBound ends every session of the members a connection binds, except the caller's.
 func (s *Server) signOutSSOBound(r *http.Request, conn auth.SSOConnection, members []auth.TeamMember) error {
 	caller, _ := userFromContext(r.Context())
-	// Both auth stores implement these, and auth/tokens.go asserts the first.
+	// Both auth stores implement these.
 	es, _ := s.Auth.Store.(auth.EndedSessionStore)
 	bs, _ := s.Auth.Store.(auth.SSOBindStore)
 	seen := map[string]bool{caller.ID: true}

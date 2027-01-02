@@ -43,6 +43,17 @@ export function MachineSignInLimit({ days, disabled, onChange }: { days: number;
 // What the admin has to register with the provider, before a test can work.
 export function RedirectAddresses({ provider }: { provider?: SSOProvider }) {
   const [copied, setCopied] = useState("");
+  const [failed, setFailed] = useState("");
+  const copy = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(url);
+      setFailed("");
+    } catch {
+      setCopied("");
+      setFailed(url);
+    }
+  };
   if (!provider?.redirects?.length) return null;
   return (
     <div className="sso-redirects">
@@ -50,16 +61,17 @@ export function RedirectAddresses({ provider }: { provider?: SSOProvider }) {
       <ul>
         {provider.redirects.map((url, i) => {
           const label = provider.id === "saml" ? (i === 0 ? "ACS URL" : "Metadata URL") : "";
+          const action = copied === url ? "Copied" : failed === url ? "Couldn't copy" : "Copy";
           return (
             <li key={url}>
               {label && <span className="sso-step-note">{label}</span>}
               <code>{url}</code>
               <button
                 type="button"
-                aria-label={copied === url ? `Copied ${url}` : `Copy ${url}`}
-                onClick={() => void navigator.clipboard.writeText(url).then(() => setCopied(url))}
+                aria-label={`${action} ${url}`}
+                onClick={() => void copy(url)}
               >
-                {copied === url ? "Copied" : "Copy"}
+                {action}
               </button>
             </li>
           );

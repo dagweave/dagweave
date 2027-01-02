@@ -180,7 +180,7 @@ func (s *Server) snsHandler() http.HandlerFunc {
 			return
 		}
 
-		// Unscoped lookup: unknown, disabled and wrong-type share one 404.
+		// Unscoped lookup: unknown and wrong-type share one 404. A disabled trigger is settled once its sender is known.
 		t, err := s.Triggers.GetTriggerByID(id)
 		if err != nil || !snsDeliverable(t.Type) {
 			refuseSNS(w, limiter, id, http.StatusNotFound, errors.New("not found"))

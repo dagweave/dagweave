@@ -202,7 +202,7 @@ func (s *Server) finishSSOVerify(w http.ResponseWriter, r *http.Request) {
 	domain, groups, err := ssoProof(r.Context(), p, code, conn.HDDomain)
 	if err != nil {
 		log.Printf("sso: the test sign-in for %s: %v", teamID, err)
-		writeSSOTestFailure(w, r, http.StatusBadGateway, teamID, fmt.Errorf("%s signed you in, but Dagweave couldn't check the sign-in.", name))
+		writeSSOTestFailure(w, r, http.StatusBadGateway, teamID, fmt.Errorf("%s signed you in, but Dagweave couldn't check the sign-in: %s", name, providerText(err.Error())))
 		return
 	}
 	// A personal gmail account has no hd at all, which reads as a mismatch and is refused.

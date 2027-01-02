@@ -82,6 +82,16 @@ test("the redirect address is shown to copy, and a failed test's reason stays", 
   await expect(pane).toContainText('The last test failed: Google Workspace said "access_denied"');
 });
 
+test("a redirect address that can't be copied says so", async ({ context, page }) => {
+  // A page served over plain http has no clipboard.
+  await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", { value: undefined }));
+  await asNewOwner(context, page, "Has No Clipboard");
+  const pane = await verifiedPane(page, []);
+  const url = "https://dagweave.test/api/auth/google/callback";
+  await pane.getByRole("button", { name: `Copy ${url}` }).click();
+  await expect(pane.getByRole("button", { name: `Couldn't copy ${url}` })).toBeVisible();
+});
+
 test("an address that signs in with a provider is told before leaving for it", async ({ page }) => {
   await page.route("**/api/auth/discover", (route) => route.fulfill({ json: { method: "sso", provider: "google" } }));
   await page.goto("/");
@@ -132,6 +142,19 @@ test("an invite opened by the wrong account names both", async ({ browser, conte
   const card = page.locator(".auth-card");
   await expect(card).toContainText(`You're signed in as ${email}. This invite was sent to ${invited}.`);
   await expect(card.getByRole("button", { name: "Sign out" })).toBeVisible();
+});
+
+test("an invite refused to the right account shows the server's reason", async ({ context, page }) => {
+  const { email } = await asNewOwner(context, page, "Right Account Co");
+  const reason = "you can't do this while impersonating someone";
+  await page.route("**/api/invites/accept", (route) => route.fulfill({ status: 403, json: { error: reason } }));
+  await page.route("**/api/invites/lookup", (route) =>
+    route.fulfill({ json: { email: email.toUpperCase(), teamName: "Acme", account: true, direct: true } }),
+  );
+  await page.goto("/invite?token=t1");
+  const card = page.locator(".auth-card");
+  await expect(card).toContainText(reason);
+  await expect(card).not.toContainText("This invite was sent to");
 });
 
 test("an empty personal team says it is yours", async ({ context, page }) => {

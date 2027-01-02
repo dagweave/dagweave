@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"html"
 	"net/http"
 	"net/http/httptest"
@@ -378,4 +379,15 @@ func TestSSOTestPageKeepsAGitHubFailure(t *testing.T) {
 	if key, result := run("&code=abc"); key != "dagweave-sso-test:alice@test" || result == "" {
 		t.Errorf("not a member: %q %q", key, result)
 	}
+	s.Auth.GitHub = uncheckableGitHubOrg{}
+	if key, result := run("&code=abc"); key != "dagweave-sso-test:alice@test" || !strings.HasSuffix(result, "couldn't check the sign-in: github: acme has not approved this app") {
+		t.Errorf("membership unreadable: %q %q", key, result)
+	}
+}
+
+// uncheckableGitHubOrg signs people in, but can't read whether they are members.
+type uncheckableGitHubOrg struct{ fakeGitHubOrg }
+
+func (uncheckableGitHubOrg) orgClaims(context.Context, string, string, bool) (githubOrgClaims, error) {
+	return githubOrgClaims{}, errors.New("github: acme has not approved this app")
 }
